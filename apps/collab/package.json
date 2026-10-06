@@ -5,11 +5,25 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/main.ts",
-    "build": "tsdown src/main.ts --platform node --target node24 --clean --no-dts --deps.always-bundle '/^@virta\\//'",
+    "build": "tsdown",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
   "devDependencies": {
+    "@hocuspocus/provider": "^4.7.0",
+    "@types/pg": "^8.23.1",
+    "@types/ws": "^8.18.2",
     "tsx": "^4.23.15"
+  },
+  "dependencies": {
+    "@hocuspocus/server": "^4.7.0",
+    "@virta/schema": "workspace:*",
+    "drizzle-orm": "^0.45.3",
+    "ioredis": "^6.0.0",
+    "pg": "^8.23.1",
+    "ws": "^8.22.0",
+    "y-protocols": "^1.0.7",
+    "yjs": "^13.6.33",
+    "zod": "^4.6.5"
   }
 }

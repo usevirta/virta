@@ -1,13 +1,136 @@
-import { createServer as createHttpServer } from "node:http";
-import type { Server } from "node:http";
+import { createServer, type IncomingMessage, type Server } from "node:http";
+import { Hocuspocus, type Extension } from "@hocuspocus/server";
+import { WebSocketServer, type RawData, type WebSocket } from "ws";
+import {
+  createAuthenticator,
+  isAllowedOrigin,
+  type AuthDeps,
+  type ConnectionContext,
+} from "./auth";
+import type { Config } from "./config";
+import type { AddressInfo } from "node:net";
 
-export function createServer(): Server {
-  return createHttpServer((req, res) => {
-    if (req.url === "/health") {
+export type CollabServerOptions = {
+  config: Pick<
+    Config,
+    | "WEB_URL"
+    | "SESSION_COOKIE_SECURE"
+    | "SESSION_TTL_SECONDS"
+    | "SESSION_ABSOLUTE_TTL"
+    | "COLLAB_SERVICE_TOKEN"
+  >;
+  db: AuthDeps["db"];
+  redis: AuthDeps["redis"];
+  /**
+   * Document lifecycle extensions. Persistence (M0-24) plugs in here; without it documents live
+   * in memory only and are dropped when the last connection closes.
+   */
+  extensions?: Extension<ConnectionContext>[];
+};
+
+export type CollabServer = {
+  httpServer: Server;
+  hocuspocus: Hocuspocus<ConnectionContext>;
+  listen(port: number, host?: string): Promise<AddressInfo>;
+  /** Closes every connection, runs the `onDestroy` hooks and stops listening. */
+  close(): Promise<void>;
+};
+
+function logError(message: string, error: unknown): void {
+  const detail = error instanceof Error ? error.message : String(error);
+  process.stderr.write(
+    `${JSON.stringify({ level: "error", time: new Date().toISOString(), message, error: detail })}\n`,
+  );
+}
+
+/** Hocuspocus reads only headers and query parameters from the upgrade request. */
+function toWebRequest(req: IncomingMessage): Request {
+  const headers = new Headers();
+  for (const [name, value] of Object.entries(req.headers)) {
+    if (value === undefined) continue;
+    for (const item of Array.isArray(value) ? value : [value]) headers.append(name, item);
+  }
+  return new Request(new URL(req.url ?? "/", "http://collab.invalid"), { headers });
+}
+
+function toBytes(data: RawData): Uint8Array {
+  if (Array.isArray(data)) return Buffer.concat(data);
+  return data instanceof ArrayBuffer ? new Uint8Array(data) : data;
+}
+
+/**
+ * Standalone collab server: a plain HTTP server for `/health` and WebSocket upgrades handed to
+ * Hocuspocus. Every document connection is authorized by `onAuthenticate` (see auth.ts).
+ */
+export function createCollabServer(options: CollabServerOptions): CollabServer {
+  const { config } = options;
+  const hocuspocus = new Hocuspocus<ConnectionContext>({
+    quiet: true,
+    extensions: options.extensions ?? [],
+    onAuthenticate: createAuthenticator({
+      db: options.db,
+      redis: options.redis,
+      sessionCookieSecure: config.SESSION_COOKIE_SECURE,
+      sessionLifetime: {
+        ttlSeconds: config.SESSION_TTL_SECONDS,
+        absoluteTtlSeconds: config.SESSION_ABSOLUTE_TTL,
+      },
+      serviceToken: config.COLLAB_SERVICE_TOKEN,
+    }),
+  });
+
+  const httpServer = createServer((req, res) => {
+    if (req.url === "/health" && (req.method === "GET" || req.method === "HEAD")) {
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify({ status: "ok" }));
       return;
     }
     res.writeHead(404).end();
   });
+
+  const wss = new WebSocketServer({ noServer: true });
+
+  const attach = (ws: WebSocket, req: IncomingMessage) => {
+    const client = hocuspocus.handleConnection(ws, toWebRequest(req));
+    ws.on("message", (data) => client.handleMessage(toBytes(data)));
+    ws.on("close", (code, reason) => {
+      client.handleClose({ code, reason: reason.toString() });
+    });
+    ws.on("error", (error) => logError("WebSocket error", error));
+  };
+
+  httpServer.on("upgrade", (req, socket, head) => {
+    if (!isAllowedOrigin(req.headers.origin, config.WEB_URL)) {
+      socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+      return;
+    }
+    wss.handleUpgrade(req, socket, head, (ws) => attach(ws, req));
+  });
+
+  return {
+    httpServer,
+    hocuspocus,
+    listen: (port, host = "0.0.0.0") =>
+      new Promise((resolve, reject) => {
+        httpServer.once("error", reject);
+        httpServer.listen(port, host, () => {
+          httpServer.off("error", reject);
+          resolve(httpServer.address() as AddressInfo);
+        });
+      }),
+    close: async () => {
+      hocuspocus.closeConnections();
+      hocuspocus.flushPendingStores();
+      for (const ws of wss.clients) ws.terminate();
+      await hocuspocus.hooks("onDestroy", { instance: hocuspocus });
+      await new Promise<void>((resolve) => {
+        wss.close(() => resolve());
+      });
+      if (httpServer.listening) {
+        await new Promise<void>((resolve, reject) => {
+          httpServer.close((error) => (error ? reject(error) : resolve()));
+        });
+      }
+    },
+  };
 }

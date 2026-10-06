@@ -1,0 +1,35 @@
+import { describe, expect, it } from "vitest";
+import { ConfigError, loadConfig } from "./config";
+
+const valid = {
+  DATABASE_URL: "postgres://x",
+  REDIS_URL: "redis://x",
+  WEB_URL: "http://localhost:5180",
+};
+
+describe("loadConfig", () => {
+  it("applies defaults matching the API session settings", () => {
+    expect(loadConfig(valid)).toMatchObject({
+      COLLAB_PORT: 3102,
+      SESSION_COOKIE_SECURE: true,
+      SESSION_TTL_SECONDS: 2_592_000,
+      SESSION_ABSOLUTE_TTL: 7_776_000,
+    });
+    expect(loadConfig(valid).COLLAB_SERVICE_TOKEN).toBeUndefined();
+  });
+
+  it("treats an empty service token as disabled and rejects a short one", () => {
+    expect(loadConfig({ ...valid, COLLAB_SERVICE_TOKEN: "" }).COLLAB_SERVICE_TOKEN).toBeUndefined();
+    expect(() => loadConfig({ ...valid, COLLAB_SERVICE_TOKEN: "short" })).toThrow(
+      /COLLAB_SERVICE_TOKEN: must be at least 32 characters/,
+    );
+    const token = "t".repeat(32);
+    expect(loadConfig({ ...valid, COLLAB_SERVICE_TOKEN: token }).COLLAB_SERVICE_TOKEN).toBe(token);
+  });
+
+  it("names every missing variable", () => {
+    expect(() => loadConfig({})).toThrow(ConfigError);
+    expect(() => loadConfig({})).toThrow(/DATABASE_URL: is required but not set/);
+    expect(() => loadConfig({})).toThrow(/WEB_URL: is required but not set/);
+  });
+});

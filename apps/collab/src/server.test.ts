@@ -1,17 +1,28 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { createServer } from "./server";
-import type { AddressInfo } from "node:net";
+import { createCollabServer } from "./server";
+import type { Db } from "@virta/schema/db";
+import type { SessionRedis } from "@virta/schema/session";
 
 describe("health endpoint", () => {
-  const server = createServer();
+  const server = createCollabServer({
+    config: {
+      WEB_URL: "http://localhost:5180",
+      SESSION_COOKIE_SECURE: false,
+      SESSION_TTL_SECONDS: 3600,
+      SESSION_ABSOLUTE_TTL: 7200,
+      COLLAB_SERVICE_TOKEN: undefined,
+    },
+    db: {} as Db,
+    redis: {} as SessionRedis,
+  });
 
-  afterEach(() => {
-    server.close();
+  afterEach(async () => {
+    await server.close();
   });
 
   async function baseUrl(): Promise<string> {
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const { port } = await server.listen(0, "127.0.0.1");
+    return `http://127.0.0.1:${port}`;
   }
 
   it("answers 200 on /health", async () => {
