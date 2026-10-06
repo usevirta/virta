@@ -1,7 +1,7 @@
 import { Dialog } from "radix-ui";
 import { cx } from "../cx";
 import { CloseButton } from "./CloseButton";
-import type { ReactElement, ReactNode } from "react";
+import type { ReactElement, ReactNode, RefObject } from "react";
 import "./Modal.css";
 
 export type ModalSize = "sm" | "md" | "lg" | "xl";
@@ -21,6 +21,10 @@ export type ModalProps = {
   /** Action row; usually buttons. */
   footer?: ReactNode;
   className?: string;
+  /** Element that takes focus when the modal opens, instead of the first focusable one (the close button). */
+  initialFocus?: RefObject<HTMLElement | null>;
+  /** Element that takes focus when the modal closes, for modals without a trigger (route-driven ones). */
+  finalFocus?: RefObject<HTMLElement | null>;
   children: ReactNode;
 };
 
@@ -38,6 +42,8 @@ export function Modal({
   size = "md",
   footer,
   className,
+  initialFocus,
+  finalFocus,
   children,
 }: ModalProps) {
   return (
@@ -48,6 +54,18 @@ export function Modal({
           <Dialog.Content
             className={cx("v-modal", size !== "md" && `v-modal--${size}`, className)}
             {...(description ? {} : { "aria-describedby": undefined })}
+            onOpenAutoFocus={(event) => {
+              if (initialFocus?.current) {
+                event.preventDefault();
+                initialFocus.current.focus();
+              }
+            }}
+            onCloseAutoFocus={(event) => {
+              if (finalFocus?.current) {
+                event.preventDefault();
+                finalFocus.current.focus();
+              }
+            }}
           >
             <div className="v-modal__head">
               <div>
