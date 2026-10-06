@@ -52,6 +52,22 @@
   background: var(--inverse-wash);
 }
 
-.v-toast:not(:has(.v-toast__action)) {
-  padding-right: 16px;
+.v-toast__close {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-pill);
+  color: inherit;
+  opacity: 0.8;
+}
+
+.v-toast__close:hover {
+  background: var(--inverse-wash);
+  opacity: 1;
+}
+
+.v-toast__close .ic {
+  width: 14px;
+  height: 14px;
 }

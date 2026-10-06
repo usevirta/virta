@@ -1,8 +1,8 @@
-import { Toast as Primitive } from "radix-ui";
 import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -35,7 +35,11 @@ export function useToast(): (options: ToastOptions) => void {
   return show;
 }
 
-/** Renders the toast stack at the bottom center. Toasts are announced politely (`role="status"`). */
+/**
+ * Renders the toast stack at the bottom center. Toasts are announced politely (`role="status"`).
+ * They are not modal: they stay out of the Escape stack, so Esc always reaches the top-most
+ * dialog, menu or popover. A toast goes away on its timeout or with its close button.
+ */
 export function ToastProvider({ children }: { children: ReactNode }) {
   const t = useT("ui");
   const [items, setItems] = useState<ToastItem[]>([]);
@@ -47,52 +51,95 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setItems((current) => [...current, { ...options, id, open: true }]);
   }, []);
 
-  const close = (id: number) => {
+  const close = useCallback((id: number) => {
     setItems((current) =>
       current.map((item) => (item.id === id ? { ...item, open: false } : item)),
     );
-  };
-  const remove = (id: number) => {
+  }, []);
+  const remove = useCallback((id: number) => {
     setItems((current) => current.filter((item) => item.id !== id));
-  };
+  }, []);
 
   const value = useMemo(() => show, [show]);
 
   return (
     <ToastContext.Provider value={value}>
-      <Primitive.Provider
-        duration={DEFAULT_DURATION_MS}
-        swipeDirection="down"
-        label={t("notifications")}
-      >
-        {children}
+      {children}
+      <section className="v-toasts" aria-label={t("notifications")}>
         {items.map((item) => (
-          <Primitive.Root
-            key={item.id}
-            className="v-toast"
-            type="background"
-            open={item.open}
-            duration={item.duration}
-            onOpenChange={(open) => {
-              if (!open) close(item.id);
-            }}
-            onAnimationEnd={() => {
-              if (!item.open) remove(item.id);
-            }}
-          >
-            {item.icon ? <Icon name={item.icon} /> : null}
-            <Primitive.Description>{item.message}</Primitive.Description>
-            {item.action ? (
-              <Primitive.Action asChild altText={item.action.label}>
-                <button type="button" className="v-toast__action" onClick={item.action.onClick}>
-                  {item.action.label}
-                </button>
-              </Primitive.Action>
-            ) : null}
-          </Primitive.Root>
+          <ToastView key={item.id} item={item} onClose={close} onRemove={remove} />
         ))}
-        <Primitive.Viewport className="v-toasts" />
-      </Primitive.Provider>
+      </section>
     </ToastContext.Provider>
+  );
+}
+
+type ToastViewProps = {
+  item: ToastItem;
+  onClose: (id: number) => void;
+  onRemove: (id: number) => void;
+};
+
+function ToastView({ item, onClose, onRemove }: ToastViewProps) {
+  const t = useT("ui");
+  const { id, open, duration = DEFAULT_DURATION_MS } = item;
+  const [paused, setPaused] = useState(false);
+
+  useEffect(() => {
+    if (!open || paused) return;
+    const timer = setTimeout(() => {
+      onClose(id);
+    }, duration);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [open, paused, duration, id, onClose]);
+
+  return (
+    <div
+      className="v-toast"
+      role="status"
+      data-state={open ? "open" : "closed"}
+      onMouseEnter={() => {
+        setPaused(true);
+      }}
+      onMouseLeave={() => {
+        setPaused(false);
+      }}
+      onFocus={() => {
+        setPaused(true);
+      }}
+      onBlur={() => {
+        setPaused(false);
+      }}
+      onAnimationEnd={() => {
+        if (!open) onRemove(id);
+      }}
+    >
+      {item.icon ? <Icon name={item.icon} /> : null}
+      <span>{item.message}</span>
+      {item.action ? (
+        <button
+          type="button"
+          className="v-toast__action"
+          onClick={() => {
+            item.action?.onClick();
+            onClose(id);
+          }}
+        >
+          {item.action.label}
+        </button>
+      ) : null}
+      <button
+        type="button"
+        className="v-toast__close"
+        aria-label={t("close")}
+        onClick={() => {
+          onClose(id);
+        }}
+      >
+        <Icon name="close" />
+      </button>
+    </div>
   );
 }

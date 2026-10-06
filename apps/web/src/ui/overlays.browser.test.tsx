@@ -11,6 +11,8 @@ import {
   Popover,
   RadialMenu,
   Tooltip,
+  ToastProvider,
+  useToast,
   type MenuEntry,
 } from "./index";
 
@@ -249,6 +251,35 @@ describe("Escape stack", () => {
 
     await userEvent.keyboard("{Escape}");
     await expect.element(page.getByRole("dialog", { name: "Settings" })).not.toBeInTheDocument();
+  });
+
+  it("lets Escape reach the dialog while toasts are visible", async () => {
+    function Notify() {
+      const toast = useToast();
+      return (
+        <Button
+          onClick={() => {
+            toast({ message: "Saved" });
+            toast({ message: "Synced" });
+          }}
+        >
+          Notify
+        </Button>
+      );
+    }
+    await render(
+      <ToastProvider>
+        <Modal title="Members" defaultOpen>
+          <Notify />
+        </Modal>
+      </ToastProvider>,
+    );
+    await page.getByRole("button", { name: "Notify" }).click();
+    await expect.element(page.getByText("Saved")).toBeVisible();
+    await expect.element(page.getByText("Synced")).toBeVisible();
+
+    await userEvent.keyboard("{Escape}");
+    await expect.element(page.getByRole("dialog", { name: "Members" })).not.toBeInTheDocument();
   });
 
   it("includes the radial menu in the same stack", async () => {
