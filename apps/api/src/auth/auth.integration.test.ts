@@ -280,4 +280,38 @@ describe("auth: magic link and sessions", () => {
     expect(allowed.headers.get("access-control-allow-origin")).toBe(config.WEB_URL);
     expect(allowed.headers.get("access-control-allow-credentials")).toBe("true");
   });
+  it("saves interface preferences with PATCH /me/preferences and returns them from /auth/me", async () => {
+    const cookie = await signIn(email());
+    const patch = (body: unknown) =>
+      fetch(`${base}/me/preferences`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json", origin: config.WEB_URL, cookie },
+        body: JSON.stringify(body),
+      });
+    const prefs = async () => ((await (await me(cookie)).json()) as { uiPrefs: unknown }).uiPrefs;
+
+    expect(await prefs()).toBeNull();
+
+    const first = await patch({ mode: "focus" });
+    expect(first.status).toBe(200);
+    expect(await first.json()).toEqual({ mode: "focus", theme: "system" });
+    expect(await prefs()).toEqual({ mode: "focus", theme: "system" });
+
+    expect((await patch({ theme: "dark" })).status).toBe(200);
+    expect(await prefs()).toEqual({ mode: "focus", theme: "dark" });
+
+    for (const body of [{}, { mode: "zen" }, { theme: "sepia" }, { mode: "classic", extra: 1 }]) {
+      const res = await patch(body);
+      expect(res.status).toBe(400);
+      expect(((await res.json()) as ErrorJson).error.code).toBe("validation");
+    }
+    expect(await prefs()).toEqual({ mode: "focus", theme: "dark" });
+
+    const anonymous = await fetch(`${base}/me/preferences`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", origin: config.WEB_URL },
+      body: JSON.stringify({ mode: "classic" }),
+    });
+    expect(anonymous.status).toBe(401);
+  });
 });

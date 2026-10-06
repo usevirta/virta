@@ -1,9 +1,15 @@
 import { Inject, Injectable } from "@nestjs/common";
+import {
+  DEFAULT_UI_PREFS,
+  readUiPrefs,
+  type UiPrefs,
+  type UiPrefsPatch,
+  type Locale,
+} from "@virta/schema";
 import { users, type Db } from "@virta/schema/db";
 import { NotFoundError } from "@virta/schema/errors";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { DB } from "../db/db.module";
-import type { Locale } from "@virta/schema";
 
 export type UserProfile = {
   id: string;
@@ -11,6 +17,8 @@ export type UserProfile = {
   name: string;
   locale: string | null;
   avatarAssetId: string | null;
+  /** Interface preferences; null while the user has never changed one. */
+  uiPrefs: UiPrefs | null;
 };
 
 const profileColumns = {
@@ -19,7 +27,14 @@ const profileColumns = {
   name: users.name,
   locale: users.locale,
   avatarAssetId: users.avatarAssetId,
+  uiPrefs: users.uiPrefs,
 };
+
+type ProfileRow = Omit<UserProfile, "uiPrefs"> & { uiPrefs: unknown };
+
+function toProfile({ uiPrefs, ...rest }: ProfileRow): UserProfile {
+  return { ...rest, uiPrefs: readUiPrefs(uiPrefs) };
+}
 
 /** Default display name for a new account: the email's local part. */
 export function defaultNameFromEmail(email: string): string {
@@ -33,13 +48,13 @@ export class UsersService {
 
   async findById(userId: string): Promise<UserProfile | null> {
     const rows = await this.db.select(profileColumns).from(users).where(eq(users.id, userId));
-    return rows[0] ?? null;
+    return rows[0] ? toProfile(rows[0]) : null;
   }
 
   /** Email comparison is case-insensitive (citext). */
   async findByEmail(email: string): Promise<UserProfile | null> {
     const rows = await this.db.select(profileColumns).from(users).where(eq(users.email, email));
-    return rows[0] ?? null;
+    return rows[0] ? toProfile(rows[0]) : null;
   }
 
   /** Returns the account for an email, creating it with a default name and the given locale. */
@@ -49,7 +64,7 @@ export class UsersService {
       .values({ email, name: defaultNameFromEmail(email), locale })
       .onConflictDoNothing({ target: users.email })
       .returning(profileColumns);
-    const user = created[0] ?? (await this.findByEmail(email));
+    const user = created[0] ? toProfile(created[0]) : await this.findByEmail(email);
     if (!user) throw new Error("User vanished right after an email conflict");
     return user;
   }
@@ -62,5 +77,22 @@ export class UsersService {
       .returning({ locale: users.locale });
     if (updated.length === 0) throw new NotFoundError("User not found");
     return locale;
+  }
+
+  /**
+   * Merges a partial change into the stored preferences in one statement (a user without saved
+   * preferences starts from the defaults) and returns the result.
+   */
+  async setUiPrefs(userId: string, patch: UiPrefsPatch): Promise<UiPrefs> {
+    const updated = await this.db
+      .update(users)
+      .set({
+        uiPrefs: sql`coalesce(${users.uiPrefs}, ${JSON.stringify(DEFAULT_UI_PREFS)}::jsonb) || ${JSON.stringify(patch)}::jsonb`,
+      })
+      .where(eq(users.id, userId))
+      .returning({ uiPrefs: users.uiPrefs });
+    const row = updated[0];
+    if (!row) throw new NotFoundError("User not found");
+    return readUiPrefs(row.uiPrefs) ?? DEFAULT_UI_PREFS;
   }
 }
