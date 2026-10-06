@@ -1,0 +1,39 @@
+.v-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--fs);
+}
+
+.v-table th {
+  text-align: left;
+  font-size: var(--fs-label);
+  font-weight: 600;
+  color: var(--muted);
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  position: sticky;
+  top: 0;
+  background: var(--raised);
+  z-index: 1;
+  white-space: nowrap;
+}
+
+.v-table td {
+  padding: 0 10px;
+  height: var(--row);
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+
+.v-table tr:hover td {
+  background: color-mix(in srgb, var(--hover) 60%, transparent);
+}
+
+.v-table tr.is-group td {
+  height: 30px;
+  background: var(--chrome);
+  font-size: var(--fs-label);
+  font-weight: 600;
+  color: var(--muted);
+}

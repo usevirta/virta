@@ -1,0 +1,24 @@
+.v-tip {
+  z-index: var(--z-toast);
+  padding: 5px 9px;
+  border-radius: 9px;
+  background: var(--text);
+  color: var(--chrome);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  animation: v-fade-in var(--dur-fast) var(--ease-out) both;
+}
+
+.v-tip[data-state="closed"] {
+  animation: v-fade-out var(--dur-fast) var(--ease-out) both;
+}
+
+.v-tip .v-kbd {
+  background: var(--inverse-wash);
+  color: inherit;
+  box-shadow: none;
+}

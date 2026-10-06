@@ -1,0 +1,118 @@
+.v-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: var(--btn-h);
+  padding: 0 14px;
+  border-radius: var(--r-pill);
+  background: var(--raised);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-weight: 500;
+  white-space: nowrap;
+  user-select: none;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out),
+    transform var(--dur) var(--ease);
+}
+
+.v-btn:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.v-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.v-btn .ic {
+  width: 15px;
+  height: 15px;
+}
+
+.v-btn--primary {
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: none;
+  font-weight: 600;
+}
+
+.v-btn--primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.v-btn--soft {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: none;
+}
+
+.v-btn--soft:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent-soft) 70%, var(--accent) 12%);
+}
+
+.v-btn--ghost {
+  background: transparent;
+  box-shadow: none;
+}
+
+.v-btn--ghost:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.v-btn--danger {
+  background: var(--danger);
+  color: var(--on-solid);
+  box-shadow: none;
+}
+
+.v-btn--flow {
+  background: var(--flow);
+  color: var(--on-solid);
+  box-shadow: none;
+}
+
+.v-btn--rec {
+  background: var(--rec);
+  color: var(--on-solid);
+  box-shadow: none;
+}
+
+.v-btn--danger:hover:not(:disabled),
+.v-btn--flow:hover:not(:disabled),
+.v-btn--rec:hover:not(:disabled) {
+  filter: brightness(0.92);
+}
+
+.v-btn--sm {
+  height: var(--btn-h-sm);
+  padding: 0 10px;
+  font-size: var(--fs-sm);
+  gap: 5px;
+}
+
+.v-btn--sm .ic {
+  width: 13px;
+  height: 13px;
+}
+
+.v-btn--block {
+  display: flex;
+  width: 100%;
+}
+
+.v-btn--icon {
+  width: var(--btn-h);
+  padding: 0;
+}
+
+.v-btn--icon.v-btn--sm {
+  width: var(--btn-h-sm);
+}
+
+.v-btn.is-active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: none;
+}

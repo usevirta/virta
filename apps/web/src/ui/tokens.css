@@ -1,0 +1,215 @@
+/*
+  Virta UI tokens. Shape, type, density and motion: Tidepool. Palette: Meridian.
+  These tokens style the Virta chrome only. Frame content uses its own project tokens, so no
+  name here may start with a reserved project-token prefix. This is the only stylesheet that
+  may contain color literals; every other stylesheet reads colors through these tokens.
+*/
+
+:root {
+  /* Type */
+  --font-ui: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Instrument Serif", Georgia, serif;
+  --font-num: "Instrument Sans", system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --fs: 13px;
+  --fs-sm: 12px;
+  --fs-label: 11.5px;
+  --fs-micro: 10.5px;
+  --fs-title: 14px;
+  --fs-h2: 22px;
+  --fs-display: 34px;
+  --fs-num: 12px;
+  --fs-code: 11.5px;
+  --lh: 1.4;
+
+  /* Density */
+  --row: 32px;
+  --fld-h: 30px;
+  --btn-h: 32px;
+  --btn-h-sm: 26px;
+  --tool: 34px;
+  --dock-tool: 40px;
+
+  /* Shape */
+  --r-xs: 4px;
+  --r-sm: 8px;
+  --r-md: 10px;
+  --r-lg: 18px;
+  --r-pop: 16px;
+  --r-xl: 22px;
+  --r-pill: 999px;
+  --bw: 1px;
+
+  /* Icons */
+  --ic-stroke: 1.75;
+  --ic-fill-op: 0.16;
+
+  /* Motion (spring with slight overshoot) */
+  --dur-fast: 140ms;
+  --dur: 220ms;
+  --dur-pop: 360ms;
+  --ease: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --ease-pop: cubic-bezier(0.34, 1.45, 0.64, 1);
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Spacing scale */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+
+  /* Layout */
+  --top-h: 52px;
+  --left-w: 260px;
+  --right-w: 292px;
+
+  /* Layers */
+  --z-canvas-ui: 20;
+  --z-chrome: 40;
+  --z-float: 60;
+  --z-drawer: 200;
+  --z-page: 300;
+  --z-modal: 400;
+  --z-viewer: 500;
+  --z-popover: 600;
+  --z-menu: 700;
+  --z-toast: 800;
+
+  /* Fixed sticky palette (board content, same in both themes) */
+  --sticky-yellow: #f3e58c;
+  --sticky-pink: #f6c5d6;
+  --sticky-green: #c7e8c9;
+  --sticky-blue: #c9ddf6;
+  --sticky-violet: #dcd3fb;
+  --sticky-ink: #2e2a16;
+}
+
+@media (width < 1360px) {
+  :root {
+    --left-w: 240px;
+    --right-w: 280px;
+  }
+}
+
+/*
+  Light (Meridian). The interface theme is set with data-theme on <html>. The data-theme-scope
+  attribute applies the same tokens to a subtree, used to show both themes side by side.
+*/
+:root,
+html[data-theme="light"],
+[data-theme-scope="light"] {
+  color-scheme: light;
+  --canvas: #e3e6ea;
+  --dot: #c3c9d1;
+  --chrome: #f8f9fa;
+  --raised: #ffffff;
+  --sunken: #f1f3f5;
+  --hover: #eef0f3;
+  --press: #e4e7ec;
+  --line: #dadde2;
+  --line-strong: #b9bec6;
+  --text: #16191e;
+  --muted: #646c78;
+  --faint: #959ca7;
+  --accent: #5b3df5;
+  --accent-hover: #4c2fe0;
+  --accent-soft: #ece8fe;
+  --accent-line: #c9befd;
+  --on-accent: #ffffff;
+  --flow: #1462df;
+  --flow-soft: #e3edfd;
+  --danger: #ce2b1e;
+  --danger-soft: #fdecea;
+  --warning: #b54708;
+  --warning-soft: #fef0dc;
+  --success: #0c7a56;
+  --success-soft: #e2f5ee;
+  --rec: #e22427;
+  --c1: #e8590c;
+  --c2: #0f9d6e;
+  --c3: #d33a82;
+  --agent: #06677f;
+  --agent-ink: #ffffff;
+  --me: #5b3df5;
+  --on-solid: #ffffff;
+  --knob: #ffffff;
+  --scrim: rgba(22, 25, 30, 0.28);
+  --shadow-c: rgba(16, 28, 52, 0.2);
+  --shadow-pop: 0 1px 2px var(--shadow-c), 0 18px 40px -12px var(--shadow-c);
+  --shadow-dock: 0 1px 2px var(--shadow-c), 0 14px 34px -10px var(--shadow-c);
+  --shadow-sm: 0 1px 2px rgba(16, 28, 52, 0.1);
+  --shadow-lift: 0 1px 3px rgba(16, 28, 52, 0.14);
+  --shadow-knob: 0 1px 2px rgba(16, 28, 52, 0.25);
+  --frame-shadow: 0 1px 2px rgba(16, 28, 52, 0.08), 0 10px 30px -12px rgba(16, 28, 52, 0.26);
+  --ring-neutral: rgba(128, 128, 128, 0.35);
+  --inverse-wash: rgba(255, 255, 255, 0.14);
+  --code-bg: #f6f7f9;
+  --code-tag: #5b3df5;
+  --code-attr: #b54708;
+  --code-str: #0f7a55;
+  --code-com: #8a919c;
+  --code-kw: #c21f6a;
+  --code-num: #2470eb;
+  --code-hl: #ece8fe;
+}
+
+/* Dark (Meridian) */
+html[data-theme="dark"],
+[data-theme-scope="dark"] {
+  color-scheme: dark;
+  --canvas: #101215;
+  --dot: #262a31;
+  --chrome: #191c20;
+  --raised: #22262b;
+  --sunken: #15181b;
+  --hover: #262a30;
+  --press: #2e333a;
+  --line: #2b3036;
+  --line-strong: #3e444c;
+  --text: #e7e9ec;
+  --muted: #8c949f;
+  --faint: #636b76;
+  --accent: #9582ff;
+  --accent-hover: #9f8eff;
+  --accent-soft: #2a2550;
+  --accent-line: #4b3f96;
+  --on-accent: #0e0b24;
+  --flow: #5291ff;
+  --flow-soft: #182a4a;
+  --danger: #ff6b5e;
+  --danger-soft: #3a1a18;
+  --warning: #f5a524;
+  --warning-soft: #3a2a10;
+  --success: #2fd08f;
+  --success-soft: #11322a;
+  --rec: #ff5a5f;
+  --c1: #ff8a3d;
+  --c2: #2fd08f;
+  --c3: #f062a8;
+  --agent: #22b8da;
+  --agent-ink: #06232b;
+  --me: #8c78ff;
+  --on-solid: #0e0b24;
+  --knob: #ffffff;
+  --scrim: rgba(0, 0, 0, 0.5);
+  --shadow-c: rgba(0, 0, 0, 0.55);
+  --shadow-pop: 0 0 0 1px var(--line), 0 18px 40px -12px var(--shadow-c);
+  --shadow-dock: 0 0 0 1px var(--line), 0 14px 34px -10px var(--shadow-c);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-lift: 0 1px 3px rgba(0, 0, 0, 0.4);
+  --shadow-knob: 0 1px 2px rgba(0, 0, 0, 0.45);
+  --frame-shadow: 0 0 0 1px rgba(255, 255, 255, 0.04), 0 12px 32px -12px rgba(0, 0, 0, 0.7);
+  --ring-neutral: rgba(128, 128, 128, 0.35);
+  --inverse-wash: rgba(0, 0, 0, 0.1);
+  --code-bg: #15181b;
+  --code-tag: #a898ff;
+  --code-attr: #f5a524;
+  --code-str: #4fd6a2;
+  --code-com: #66707c;
+  --code-kw: #f062a8;
+  --code-num: #6aa2ff;
+  --code-hl: #2a2550;
+}

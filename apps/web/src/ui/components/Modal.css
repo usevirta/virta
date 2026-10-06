@@ -1,0 +1,81 @@
+.v-scrim {
+  position: fixed;
+  inset: 0;
+  background: var(--scrim);
+  z-index: var(--z-modal);
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  animation: v-fade-in var(--dur) var(--ease-out) both;
+}
+
+.v-scrim[data-state="closed"] {
+  animation: v-fade-out var(--dur-fast) var(--ease-out) both;
+}
+
+.v-modal {
+  width: min(560px, 100%);
+  max-height: min(760px, calc(100vh - 48px));
+  display: flex;
+  flex-direction: column;
+  background: var(--raised);
+  color: var(--text);
+  border-radius: var(--r-xl);
+  box-shadow: var(--shadow-pop);
+  overflow: hidden;
+  outline: none;
+  animation: v-pop-in var(--dur-pop) var(--ease-pop) both;
+}
+
+.v-modal[data-state="closed"] {
+  animation: v-pop-out var(--dur-fast) var(--ease-out) both;
+}
+
+.v-modal--sm {
+  width: min(420px, 100%);
+}
+
+.v-modal--lg {
+  width: min(820px, 100%);
+}
+
+.v-modal--xl {
+  width: min(1120px, 100%);
+  height: min(820px, calc(100vh - 48px));
+}
+
+.v-modal__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 20px 10px;
+}
+
+.v-modal__title {
+  font: 400 var(--fs-h2) / 1.15 var(--font-display);
+}
+
+.v-modal__sub {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.v-modal__head .v-btn--icon {
+  margin-left: auto;
+}
+
+.v-modal__body {
+  padding: 6px 20px 20px;
+  overflow: auto;
+  flex: 1;
+  min-height: 0;
+}
+
+.v-modal__foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--line);
+}

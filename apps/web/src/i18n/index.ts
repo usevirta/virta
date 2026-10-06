@@ -4,7 +4,7 @@ import { initReactI18next } from "react-i18next";
 
 export { DEFAULT_LOCALE, SUPPORTED_LOCALES, type Locale };
 
-export const NAMESPACES = ["common", "errors"] as const;
+export const NAMESPACES = ["common", "errors", "ui"] as const;
 export type Namespace = (typeof NAMESPACES)[number];
 
 export const LOCALE_STORAGE_KEY = "virta.locale";
@@ -80,7 +80,7 @@ export async function createI18n(language: Locale): Promise<i18n> {
       lng: language,
       fallbackLng: DEFAULT_LOCALE,
       supportedLngs: [...SUPPORTED_LOCALES],
-      ns: ["common"],
+      ns: ["common", "ui"],
       defaultNS: "common",
       interpolation: { escapeValue: false },
       react: { useSuspense: false },

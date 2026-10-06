@@ -1,0 +1,35 @@
+.v-pageview {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-page);
+  background: var(--chrome);
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  outline: none;
+  animation: v-fade-in var(--dur) var(--ease-out) both;
+}
+
+.v-pageview[data-state="closed"] {
+  animation: v-fade-out var(--dur-fast) var(--ease-out) both;
+}
+
+.v-pageview__bar {
+  height: var(--top-h);
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.v-pageview__title {
+  font: 400 22px / 1 var(--font-display);
+}
+
+.v-pageview__body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}

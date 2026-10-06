@@ -1,0 +1,80 @@
+.v-radial {
+  position: fixed;
+  z-index: var(--z-menu);
+  width: 0;
+  height: 0;
+}
+
+.v-radial__core {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  margin: -6px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.v-radial__item {
+  position: absolute;
+  width: 64px;
+  height: 64px;
+  margin: -32px;
+  border-radius: 50%;
+  background: var(--raised);
+  color: var(--text);
+  box-shadow: var(--shadow-pop);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  font-size: var(--fs-micro);
+  font-weight: 600;
+  padding: 0 6px;
+  text-align: center;
+  line-height: 1.1;
+  transform: translate(var(--dx), var(--dy));
+  animation: v-radial-in var(--dur-pop) var(--ease-pop) both;
+  animation-delay: calc(var(--i, 0) * 18ms);
+  transition:
+    background var(--dur-fast),
+    color var(--dur-fast);
+}
+
+.v-radial__item span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@keyframes v-radial-in {
+  from {
+    transform: translate(0, 0) scale(0.3);
+    opacity: 0;
+  }
+
+  to {
+    transform: translate(var(--dx), var(--dy)) scale(1);
+    opacity: 1;
+  }
+}
+
+.v-radial__item .ic {
+  width: 18px;
+  height: 18px;
+}
+
+.v-radial__item:hover,
+.v-radial__item:focus-visible {
+  background: var(--accent);
+  color: var(--on-accent);
+  outline: none;
+}
+
+.v-radial__item.is-danger:hover,
+.v-radial__item.is-danger:focus-visible {
+  background: var(--danger);
+  color: var(--on-solid);
+}

@@ -22,6 +22,7 @@ export default tseslint.config(
           allowDefaultProject: [
             "apps/*/vite.config.ts",
             "apps/*/vitest.config.ts",
+            "apps/*/vitest.browser.config.ts",
             "packages/schema/drizzle.config.ts",
           ],
         },
@@ -70,6 +71,11 @@ export default tseslint.config(
         },
       ],
     },
+  },
+  {
+    // Development-only gallery: sample content, never shipped and never translated.
+    files: ["apps/web/src/dev/**/*.tsx"],
+    rules: { "i18next/no-literal-string": "off" },
   },
   {
     files: ["**/*.js", "**/*.mjs", "**/*.cjs"],

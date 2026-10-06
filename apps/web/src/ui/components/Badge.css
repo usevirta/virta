@@ -1,0 +1,99 @@
+.v-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: var(--r-pill);
+  background: var(--hover);
+  color: var(--muted);
+  font-size: var(--fs-micro);
+  font-weight: 600;
+  white-space: nowrap;
+  flex: none;
+}
+
+.v-badge .ic {
+  width: 11px;
+  height: 11px;
+}
+
+.v-badge--accent {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.v-badge--flow {
+  background: var(--flow-soft);
+  color: var(--flow);
+}
+
+.v-badge--danger {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.v-badge--warning {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.v-badge--success {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.v-badge--agent {
+  background: color-mix(in srgb, var(--agent) 16%, transparent);
+  color: var(--agent);
+}
+
+.v-badge--solid {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.v-badge--count {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  justify-content: center;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.v-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: var(--r-pill);
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+
+.v-chip .ic {
+  width: 13px;
+  height: 13px;
+}
+
+.v-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentcolor;
+  flex: none;
+  display: inline-block;
+}
+
+.v-swatch {
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  flex: none;
+  box-shadow: inset 0 0 0 1px var(--ring-neutral);
+  display: inline-block;
+}

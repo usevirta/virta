@@ -1,0 +1,70 @@
+.v-tool {
+  width: var(--tool);
+  height: var(--tool);
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-pill);
+  color: var(--text);
+  position: relative;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    color var(--dur-fast),
+    transform var(--dur) var(--ease);
+}
+
+.v-tool:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.v-tool:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
+.v-tool.is-active {
+  background: var(--raised);
+  color: var(--accent);
+  box-shadow: var(--shadow-lift);
+}
+
+.v-tool .ic {
+  width: 17px;
+  height: 17px;
+}
+
+.v-tool__caret {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentcolor;
+  border-bottom: 1.5px solid currentcolor;
+  opacity: 0.45;
+  transform: rotate(45deg) scale(0.8);
+}
+
+/* Dock (Focus): bigger, and the active tool is a solid accent pill */
+.v-tool--dock {
+  width: var(--dock-tool);
+  height: var(--dock-tool);
+}
+
+.v-tool--dock .ic {
+  width: 19px;
+  height: 19px;
+}
+
+.v-tool--dock.is-active {
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: none;
+}
+
+.v-tool--dock.v-tool--flow.is-active {
+  background: var(--flow);
+  color: var(--on-solid);
+}
+
+.v-tool--flow.is-active {
+  color: var(--flow);
+}

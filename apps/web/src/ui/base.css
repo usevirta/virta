@@ -1,0 +1,317 @@
+/*
+  Base layer: reset, typography roles, icons and layout helpers. Component styles live next to
+  their components. Colors, sizes, shadows and durations come from tokens.css only.
+*/
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--canvas);
+  color: var(--text);
+  font: var(--fs) / var(--lh) var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+h4,
+p,
+ul,
+ol,
+dl,
+dd,
+figure {
+  margin: 0;
+  padding: 0;
+}
+
+ul,
+ol {
+  list-style: none;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: var(--accent-soft);
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* Icons */
+.ic {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  display: block;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: var(--ic-stroke);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ic .f {
+  fill: currentcolor;
+  fill-opacity: var(--ic-fill-op);
+}
+
+.ic .s {
+  fill: currentcolor;
+  stroke: none;
+}
+
+.ic--sm {
+  width: 13px;
+  height: 13px;
+}
+
+.ic--lg {
+  width: 20px;
+  height: 20px;
+}
+
+/* Typography roles */
+.v-display {
+  font: 400 var(--fs-display) / 1.05 var(--font-display);
+  letter-spacing: -0.01em;
+}
+
+.v-h1 {
+  font: 400 28px / 1.1 var(--font-display);
+  letter-spacing: -0.01em;
+}
+
+.v-h2 {
+  font: 400 var(--fs-h2) / 1.15 var(--font-display);
+  letter-spacing: -0.005em;
+}
+
+.v-title {
+  font-size: var(--fs-title);
+  font-weight: 600;
+}
+
+.v-label {
+  font-size: var(--fs-label);
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.v-micro {
+  font-size: var(--fs-micro);
+  color: var(--muted);
+}
+
+.v-muted {
+  color: var(--muted);
+}
+
+.v-faint {
+  color: var(--faint);
+}
+
+.v-num {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--fs-num);
+}
+
+.v-mono {
+  font-family: var(--font-mono);
+  font-size: var(--fs-code);
+}
+
+.v-ellipsis {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+/* Layout helpers */
+.v-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.v-hstack {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.v-spacer {
+  flex: 1;
+}
+
+.v-grid2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.v-grid3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.v-grid4 {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.v-divider {
+  height: 1px;
+  background: var(--line);
+  margin: var(--sp-2) 0;
+  border: 0;
+}
+
+.v-scroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+.v-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Shared entrance keyframes (used by overlays) */
+@keyframes v-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.95);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes v-pop-out {
+  to {
+    opacity: 0;
+    transform: translateY(4px) scale(0.97);
+  }
+}
+
+@keyframes v-fade-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes v-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes v-drawer-in {
+  from {
+    transform: translateX(40px);
+    opacity: 0;
+  }
+
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@keyframes v-drawer-out {
+  to {
+    transform: translateX(40px);
+    opacity: 0;
+  }
+}
+
+@keyframes v-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.96);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes v-toast-out {
+  to {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+  }
+}

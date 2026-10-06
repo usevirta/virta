@@ -1,0 +1,32 @@
+.v-popover {
+  z-index: var(--z-popover);
+  min-width: 200px;
+  max-width: min(380px, calc(100vw - 16px));
+  background: var(--raised);
+  color: var(--text);
+  border-radius: var(--r-pop);
+  box-shadow: var(--shadow-pop);
+  transform-origin: var(--radix-popover-content-transform-origin, top left);
+  animation: v-pop-in var(--dur-pop) var(--ease-pop) both;
+  outline: none;
+}
+
+.v-popover[data-state="closed"] {
+  animation: v-pop-out var(--dur-fast) var(--ease-out) both;
+}
+
+.v-popover--pad {
+  padding: 12px;
+}
+
+.v-popover__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px 8px;
+  font-weight: 600;
+}
+
+.v-popover__body {
+  padding: 4px 14px 14px;
+}

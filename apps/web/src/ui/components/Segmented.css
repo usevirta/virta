@@ -1,0 +1,51 @@
+.v-seg {
+  display: inline-flex;
+  padding: 2px;
+  gap: 2px;
+  background: var(--hover);
+  border-radius: var(--r-pill);
+}
+
+.v-seg > button {
+  height: calc(var(--fld-h) - 4px);
+  min-width: 28px;
+  padding: 0 10px;
+  border-radius: var(--r-pill);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  transition:
+    background var(--dur-fast),
+    color var(--dur-fast),
+    box-shadow var(--dur-fast);
+}
+
+.v-seg > button:hover {
+  color: var(--text);
+}
+
+.v-seg > button.is-active {
+  background: var(--raised);
+  color: var(--text);
+  box-shadow: var(--shadow-lift);
+}
+
+.v-seg > button .ic {
+  width: 14px;
+  height: 14px;
+}
+
+.v-seg--block {
+  display: flex;
+}
+
+.v-seg--block > button {
+  flex: 1;
+}
+
+.v-seg--icons > button {
+  padding: 0 6px;
+}

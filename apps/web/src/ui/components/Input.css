@@ -1,0 +1,77 @@
+.v-input,
+.v-select,
+.v-textarea {
+  height: var(--fld-h);
+  width: 100%;
+  min-width: 0;
+  padding: 0 10px;
+  background: var(--sunken);
+  border: var(--bw) solid transparent;
+  border-radius: var(--r-sm);
+  color: var(--text);
+  outline: none;
+  transition:
+    border-color var(--dur-fast),
+    background var(--dur-fast),
+    box-shadow var(--dur-fast);
+}
+
+.v-input:hover:not(:disabled),
+.v-select:hover:not(:disabled),
+.v-textarea:hover:not(:disabled) {
+  border-color: var(--line);
+}
+
+.v-input:focus,
+.v-select:focus,
+.v-textarea:focus {
+  border-color: var(--accent);
+  background: var(--raised);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.v-input::placeholder,
+.v-textarea::placeholder {
+  color: var(--faint);
+}
+
+.v-input:disabled,
+.v-select:disabled,
+.v-textarea:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.v-input[aria-invalid="true"],
+.v-select[aria-invalid="true"],
+.v-textarea[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.v-textarea {
+  height: auto;
+  min-height: 64px;
+  padding: 8px 10px;
+  resize: vertical;
+  line-height: 1.45;
+}
+
+.v-select {
+  appearance: none;
+  padding-right: 26px;
+  cursor: pointer;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+    linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position:
+    calc(100% - 14px) 50%,
+    calc(100% - 10px) 50%;
+  background-size: 4px 4px;
+  background-repeat: no-repeat;
+}
+
+.v-input--sm,
+.v-select--sm {
+  height: var(--btn-h-sm);
+  font-size: var(--fs-sm);
+}

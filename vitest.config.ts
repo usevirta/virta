@@ -5,6 +5,7 @@ export default defineConfig({
     projects: [
       "packages/*",
       "apps/*",
+      "apps/web/vitest.browser.config.ts",
       { test: { name: "scripts", include: ["scripts/**/*.test.ts"] } },
     ],
   },

@@ -1,0 +1,57 @@
+.v-toasts {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: var(--z-toast);
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  outline: none;
+  pointer-events: none;
+}
+
+.v-toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 6px 8px 6px 14px;
+  background: var(--text);
+  color: var(--chrome);
+  border-radius: var(--r-pill);
+  box-shadow: var(--shadow-pop);
+  font-weight: 500;
+  max-width: min(560px, calc(100vw - 32px));
+  animation: v-toast-in var(--dur-pop) var(--ease-pop) both;
+}
+
+.v-toast[data-state="closed"] {
+  animation: v-toast-out var(--dur) var(--ease-out) both;
+}
+
+.v-toast .ic {
+  width: 16px;
+  height: 16px;
+  opacity: 0.8;
+}
+
+.v-toast__action {
+  color: var(--accent-soft);
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: var(--r-pill);
+}
+
+.v-toast__action:hover {
+  background: var(--inverse-wash);
+}
+
+.v-toast:not(:has(.v-toast__action)) {
+  padding-right: 16px;
+}
