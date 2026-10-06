@@ -22,18 +22,6 @@ function emptyTab(icon: IconName, copy: Copy) {
 }
 
 definePanel({
-  id: "sidebar.pages",
-  titleKey: "shell.tabs.pages",
-  icon: "page",
-  placement: "sidebar-tab",
-  order: 10,
-  component: emptyTab("page", (t) => ({
-    title: t("shell.tabs.pagesEmpty.title"),
-    body: t("shell.tabs.pagesEmpty.body"),
-  })),
-});
-
-definePanel({
   id: "sidebar.layers",
   titleKey: "shell.tabs.layers",
   icon: "layers",

@@ -1,4 +1,13 @@
-import { NodeId, type Node, type ProjectDocAccessor } from "@virta/schema";
+import {
+  addNode,
+  DocId,
+  NodeId,
+  PageId,
+  type Node,
+  type PageKind,
+  type ProjectDocAccessor,
+  type ProjectRole,
+} from "@virta/schema";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -9,6 +18,7 @@ import { createSelectionStore, type SelectionStore } from "../../canvas/selectio
 import { SelectionLayer } from "../../canvas/selection/SelectionLayer";
 import { Viewport } from "../../canvas/Viewport";
 import { BOARD, frame, group, projectWith } from "../../doc/node-test-utils";
+import { createPage, type PageSourcesApi } from "../../doc/page-ops";
 import { readBoards } from "../../features/editor/boards";
 import { Shell } from "../../shell/Shell";
 import { MODE_STORAGE_KEY } from "../../shell/ui-prefs";
@@ -19,10 +29,30 @@ import { LeftPanelProvider } from "./LeftPanel";
 
 const id = (value: string) => NodeId.parse(value);
 
+function fakePageApi(): PageSourcesApi {
+  const next = () => Promise.resolve(DocId.parse(crypto.randomUUID()));
+  return { create: next, duplicate: next };
+}
+
 type Setup = { project: ProjectDocAccessor; selection: SelectionStore };
 
-async function setup(nodes: Node[], options: { mode?: "classic" | "focus" } = {}): Promise<Setup> {
-  const project = projectWith(nodes);
+type Options = {
+  mode?: "classic" | "focus";
+  role?: ProjectRole;
+  tab?: "Layers" | "Pages";
+  pages?: [string, PageKind?][];
+  /** Adds a frame named "Landing" showing the first page. */
+  frames?: boolean;
+  project?: ProjectDocAccessor;
+};
+
+async function setup(nodes: Node[], options: Options = {}): Promise<Setup> {
+  const project = options.project ?? projectWith(nodes);
+  if (options.pages) await addPages(project, options.pages);
+  if (options.frames) {
+    const pid = PageId.parse(project.pages.ids()[0]);
+    addNode(project, BOARD, frame("frame0000001", { pageId: pid, name: "Landing" }), "system");
+  }
   const selection = createSelectionStore();
   const camera = createCameraStore({ x: 0, y: 0, zoom: 1 });
   const boards = readBoards(project);
@@ -39,6 +69,12 @@ async function setup(nodes: Node[], options: { mode?: "classic" | "focus" } = {}
                 onBoardChange: () => undefined,
                 selection,
                 readOnly: false,
+                pageOps: {
+                  projectId: "p-1",
+                  role: options.role ?? "editor",
+                  project,
+                  api: fakePageApi(),
+                },
               }}
             >
               <Shell
@@ -70,7 +106,7 @@ async function setup(nodes: Node[], options: { mode?: "classic" | "focus" } = {}
     </ThemeProvider>,
   );
   if (options.mode === "focus") await page.getByRole("button", { name: "Layers & pages" }).click();
-  await page.getByRole("tab", { name: "Layers" }).click();
+  await page.getByRole("tab", { name: options.tab ?? "Layers" }).click();
   return { project, selection };
 }
 
@@ -224,5 +260,88 @@ describe("boards list", () => {
     await setup(TWO, { mode: "focus" });
     await expect.element(page.getByRole("group", { name: "Boards" })).toBeVisible();
     await expect.element(page.getByRole("tree", { name: "Layers" })).toBeVisible();
+  });
+});
+
+const pageNames = (project: ProjectDocAccessor) =>
+  project.pages
+    .ids()
+    .map((pid) => String(project.pages.get(pid)?.name))
+    .sort();
+
+async function addPages(project: ProjectDocAccessor, names: [string, PageKind?][]) {
+  const context = { projectId: "p-1", role: "editor" as const, project, api: fakePageApi() };
+  for (const [name, kind] of names) await createPage(context, { name, kind });
+}
+
+describe("pages list", () => {
+  it("lists pages with their kind and filters by name ignoring case and diacritics", async () => {
+    const project = projectWith([]);
+    await addPages(project, [["Café menu"], ["Welcome", "email"], ["Footer", "fragment"]]);
+    await setup([], { tab: "Pages", project });
+    await expect.element(page.getByRole("button", { name: "Email: Welcome" })).toBeVisible();
+    await expect.element(page.getByRole("button", { name: "Fragment: Footer" })).toBeVisible();
+    await page.getByRole("searchbox", { name: "Search pages" }).fill("CAFE");
+    await expect.element(page.getByRole("button", { name: "Screen: Café menu" })).toBeVisible();
+    await expect.element(page.getByText("Welcome")).not.toBeInTheDocument();
+    await page.getByRole("searchbox", { name: "Search pages" }).fill("zzz");
+    await expect.element(page.getByText("No matching pages")).toBeVisible();
+  });
+
+  it("creates a page and renames it inline", async () => {
+    const { project } = await setup([], { tab: "Pages" });
+    await page.getByRole("button", { name: "New page" }).click();
+    const field = page.getByRole("textbox", { name: "Page name" });
+    await expect.element(field).toHaveValue("Page 1");
+    await field.fill("Pricing");
+    await userEvent.keyboard("{Enter}");
+    await expect.element(page.getByRole("button", { name: "Screen: Pricing" })).toBeVisible();
+    expect(pageNames(project)).toEqual(["Pricing"]);
+  });
+
+  it("duplicates a page with a localized copy name", async () => {
+    const { project } = await setup([], { tab: "Pages", pages: [["Home"]] });
+    await page.getByRole("button", { name: "Page actions: Home" }).click();
+    await page.getByRole("menuitem", { name: "Duplicate" }).click();
+    await expect.element(page.getByRole("button", { name: "Screen: Home copy" })).toBeVisible();
+    expect(pageNames(project)).toEqual(["Home", "Home copy"]);
+  });
+
+  it("confirms a delete listing the frames that show the page", async () => {
+    const { project } = await setup([], { tab: "Pages", pages: [["Home"]], frames: true });
+    await page.getByRole("button", { name: "Page actions: Home" }).click();
+    await page.getByRole("menuitem", { name: "Delete page" }).click();
+    await expect.element(page.getByRole("dialog", { name: "Delete this page?" })).toBeVisible();
+    await expect
+      .element(page.getByRole("list", { name: "Frames that will be deleted" }))
+      .toBeVisible();
+    await expect.element(page.getByText("Board 1 · Landing")).toBeVisible();
+    await page.getByRole("button", { name: "Delete page" }).click();
+    expect(pageNames(project)).toEqual([]);
+    expect(project.boards.at(BOARD)?.record("nodes")?.size).toBe(0);
+  });
+
+  it("offers no mutating action to a viewer", async () => {
+    await setup([], { tab: "Pages", pages: [["Home"]], role: "viewer" });
+    await expect.element(page.getByRole("button", { name: "New page" })).toBeDisabled();
+    await page.getByRole("button", { name: "Page actions: Home" }).click();
+    await expect.element(page.getByRole("menuitem", { name: "Delete page" })).toBeDisabled();
+  });
+
+  it("works in the Focus navigation card", async () => {
+    await setup([], { mode: "focus", tab: "Pages", pages: [["Home"]] });
+    await expect.element(page.getByRole("button", { name: "Screen: Home" })).toBeVisible();
+  });
+
+  it("sets the typed drag payload with the page id", async () => {
+    const { project } = await setup([], { tab: "Pages", pages: [["Home"]] });
+    const row = document.querySelector<HTMLElement>("[data-kind]");
+    const data = new DataTransfer();
+    row?.dispatchEvent(new DragEvent("dragstart", { bubbles: true, dataTransfer: data }));
+    const pid = project.pages.ids()[0];
+    expect(JSON.parse(data.getData("application/x-virta-page"))).toEqual({
+      pageId: pid,
+      projectId: "p-1",
+    });
   });
 });

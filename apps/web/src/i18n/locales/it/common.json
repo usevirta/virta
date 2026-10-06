@@ -290,10 +290,6 @@
       "design": "Design",
       "prototype": "Prototipo",
       "code": "Codice",
-      "pagesEmpty": {
-        "title": "Pagine",
-        "body": "Qui trovi le pagine del progetto e i loro stati."
-      },
       "layersEmpty": {
         "title": "Livelli",
         "body": "Qui trovi i nodi della board corrente."
@@ -320,6 +316,37 @@
       "deleteBody_other": "“{{name}}” e i suoi {{count}} livelli verranno eliminati. Puoi annullare.",
       "deleteBodyEmpty": "“{{name}}” verrà eliminata. Puoi annullare.",
       "deleteConfirm": "Elimina board"
+    },
+    "pages": {
+      "title": "Pagine",
+      "add": "Nuova pagina",
+      "search": "Cerca pagine",
+      "actions": "Azioni della pagina",
+      "rename": "Rinomina",
+      "renameLabel": "Nome della pagina",
+      "duplicate": "Duplica",
+      "delete": "Elimina pagina",
+      "copyName": "{{name}} copia",
+      "kind": {
+        "screen": "Schermata",
+        "email": "Email",
+        "fragment": "Frammento"
+      },
+      "empty": {
+        "title": "Ancora nessuna pagina",
+        "body": "Crea una pagina per progettarla con HTML reale."
+      },
+      "noMatch": {
+        "title": "Nessuna pagina trovata",
+        "body": "Prova un altro nome."
+      },
+      "deleteTitle": "Eliminare questa pagina?",
+      "deleteFrames": "Frame che verranno eliminati",
+      "deleteBody_one": "“{{name}}” e il {{count}} frame che la mostra verranno eliminati, con i suoi flussi e snapshot. Puoi annullare.",
+      "deleteBody_many": "“{{name}}” e i {{count}} frame che la mostrano verranno eliminati, con i loro flussi e snapshot. Puoi annullare.",
+      "deleteBody_other": "“{{name}}” e i {{count}} frame che la mostrano verranno eliminati, con i loro flussi e snapshot. Puoi annullare.",
+      "deleteBodyEmpty": "“{{name}}” e i suoi snapshot verranno eliminati. Puoi annullare.",
+      "deleteConfirm": "Elimina pagina"
     },
     "layers": {
       "tree": "Livelli",

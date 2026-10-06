@@ -5,9 +5,10 @@ import { definePanel } from "../../shell/panels/registry";
 import { EmptyState, type IconName } from "../../ui";
 import { LayersTree } from "./LayersTree";
 import { LeftPanelContext, type LeftPanelValue } from "./left-context";
+import { PagesList } from "./PagesList";
 import type { ReactNode } from "react";
 
-/** Gives the boards list and the layers tab the project, the active board and the selection. */
+/** Gives the boards list, the pages tab and the layers tab the project, the active board and the selection. */
 export function LeftPanelProvider({
   value,
   children,
@@ -32,6 +33,15 @@ function placeholder(icon: IconName, copy: Copy) {
     );
   };
 }
+
+definePanel({
+  id: "sidebar.pages",
+  titleKey: "shell.tabs.pages",
+  icon: "page",
+  placement: "sidebar-tab",
+  order: 10,
+  component: PagesList,
+});
 
 definePanel({
   id: "sidebar.layers",

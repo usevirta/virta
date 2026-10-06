@@ -20,6 +20,7 @@ import { useShell, type ShellContextValue } from "./shell-context";
 import { setInspectorAnchor } from "./shell-store";
 import { MODE_STORAGE_KEY, type UiPrefs, type UiPrefsPatch } from "./ui-prefs";
 import { UiPrefsProvider } from "./UiPrefsProvider";
+import "../panels/left/LeftPanel";
 
 type Params = { label: string };
 

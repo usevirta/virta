@@ -99,3 +99,14 @@
 .lt .lt-lock.is-on {
   color: var(--accent);
 }
+
+/* Pages: search field under the header, frames listed in the delete confirmation. */
+.pg-search {
+  padding: 0 var(--sp-2) 6px;
+}
+
+.pg-impact {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  color: var(--muted);
+}

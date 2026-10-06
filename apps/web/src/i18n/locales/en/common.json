@@ -288,10 +288,6 @@
       "design": "Design",
       "prototype": "Prototype",
       "code": "Code",
-      "pagesEmpty": {
-        "title": "Pages",
-        "body": "The pages of this project and their states are listed here."
-      },
       "layersEmpty": {
         "title": "Layers",
         "body": "The nodes of the current board are listed here."
@@ -317,6 +313,36 @@
       "deleteBody_other": "“{{name}}” and its {{count}} layers will be deleted. You can undo this.",
       "deleteBodyEmpty": "“{{name}}” will be deleted. You can undo this.",
       "deleteConfirm": "Delete board"
+    },
+    "pages": {
+      "title": "Pages",
+      "add": "New page",
+      "search": "Search pages",
+      "actions": "Page actions",
+      "rename": "Rename",
+      "renameLabel": "Page name",
+      "duplicate": "Duplicate",
+      "delete": "Delete page",
+      "copyName": "{{name}} copy",
+      "kind": {
+        "screen": "Screen",
+        "email": "Email",
+        "fragment": "Fragment"
+      },
+      "empty": {
+        "title": "No pages yet",
+        "body": "Create a page to design it with real HTML."
+      },
+      "noMatch": {
+        "title": "No matching pages",
+        "body": "Try another name."
+      },
+      "deleteTitle": "Delete this page?",
+      "deleteFrames": "Frames that will be deleted",
+      "deleteBody_one": "“{{name}}” and the {{count}} frame that shows it will be deleted, with its flows and snapshots. You can undo this.",
+      "deleteBody_other": "“{{name}}” and the {{count}} frames that show it will be deleted, with their flows and snapshots. You can undo this.",
+      "deleteBodyEmpty": "“{{name}}” and its snapshots will be deleted. You can undo this.",
+      "deleteConfirm": "Delete page"
     },
     "layers": {
       "tree": "Layers",

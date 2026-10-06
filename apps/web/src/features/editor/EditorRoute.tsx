@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useApi } from "../../app/api-context";
 import { createCameraStore } from "../../canvas/camera";
 import { NodeLayer } from "../../canvas/NodeLayer";
 import { contentBounds } from "../../canvas/nodes/node-box";
@@ -16,6 +17,7 @@ import { useProjectDoc } from "../../collab/useProjectDoc";
 import { useYValue } from "../../collab/useYValue";
 import { useDevHandle } from "../../dev/dev-handle";
 import { ensureBoard } from "../../doc/board-ops";
+import { pageSourcesApi } from "../../doc/page-ops";
 import { useBoardUndo } from "../../doc/use-board-undo";
 import { useT } from "../../i18n/hooks";
 import { BoardsList } from "../../panels/left/BoardsList";
@@ -52,6 +54,7 @@ export function EditorRoute({
   connectTimeoutMs = CONNECT_TIMEOUT_MS,
 }: Props) {
   const t = useT("common");
+  const api = useApi();
   const [attempt, setAttempt] = useState(0);
   const [timedOut, setTimedOut] = useState(false);
   // The active board is local view state: the first board by order until another is chosen.
@@ -130,9 +133,15 @@ export function EditorRoute({
             onBoardChange: setActiveBoard,
             selection,
             readOnly: doc.readOnly,
+            pageOps: {
+              projectId: project.id,
+              role: project.role,
+              project: doc.project,
+              api: pageSourcesApi(api),
+            },
           }
         : null,
-    [doc.project, boards, activeId, selection, doc.readOnly],
+    [doc.project, boards, activeId, selection, doc.readOnly, project.id, project.role, api],
   );
 
   return (

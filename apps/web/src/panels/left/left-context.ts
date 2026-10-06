@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
 import type { SelectionStore } from "../../canvas/selection/selection-store";
+import type { PageOpsContext } from "../../doc/page-ops";
 import type { BoardSummary } from "../../features/editor/boards";
 import type { ProjectDocAccessor } from "@virta/schema";
 
@@ -12,6 +13,8 @@ export type LeftPanelValue = {
   onBoardChange: (id: string) => void;
   selection: SelectionStore;
   readOnly: boolean;
+  /** Page operations (create, rename, duplicate, delete) bound to the project, role and API. */
+  pageOps: PageOpsContext;
 };
 
 export const LeftPanelContext = createContext<LeftPanelValue | null>(null);
