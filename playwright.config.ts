@@ -1,6 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const baseURL = process.env.E2E_BASE_URL ?? "http://localhost:5173";
+const baseURL = process.env.E2E_BASE_URL ?? "http://localhost:5180";
 
 export default defineConfig({
   testDir: "./e2e",
@@ -15,7 +15,7 @@ export default defineConfig({
   webServer: process.env.E2E_BASE_URL
     ? undefined
     : {
-        command: "pnpm --dir apps/web exec vite --port 5173 --strictPort",
+        command: "pnpm --dir apps/web exec vite --port 5180 --strictPort",
         gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
         url: baseURL,
         reuseExistingServer: false,

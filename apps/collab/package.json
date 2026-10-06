@@ -4,9 +4,12 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
-    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsx watch src/main.ts",
+    "build": "tsdown src/main.ts --platform node --target node24 --clean --no-dts --deps.always-bundle '/^@virta\\//'",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.15"
   }
 }

@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/main.ts",
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsdown src/main.ts --platform node --target node24 --clean --no-dts --deps.always-bundle '/^@virta\\//'",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
