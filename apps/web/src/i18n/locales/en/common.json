@@ -313,6 +313,9 @@
       "fit": "Zoom to fit",
       "selection": "Zoom to selection",
       "value": "{{value}}%"
+    },
+    "selection": {
+      "locked": "Locked"
     }
   },
   "preferences": {

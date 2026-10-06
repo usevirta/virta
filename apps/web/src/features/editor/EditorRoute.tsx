@@ -2,6 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import { createCameraStore } from "../../canvas/camera";
 import { NodeLayer } from "../../canvas/NodeLayer";
 import { contentBounds } from "../../canvas/nodes/node-box";
+import { boundsOfNodes, readBoardNodes } from "../../canvas/selection/board-nodes";
+import { createSelectionStore } from "../../canvas/selection/selection-store";
+import { SelectionLayer } from "../../canvas/selection/SelectionLayer";
 import { Viewport } from "../../canvas/Viewport";
 import { ZoomPill } from "../../canvas/ZoomControls";
 import { SubdocPoolContext } from "../../collab/usePageSource";
@@ -48,6 +51,8 @@ export function EditorRoute({
   const [activeBoardId, setActiveBoard] = useState<string | null>(null);
   // Local view state, never in the document. The origin sits clear of the Focus pills.
   const [camera] = useState(() => createCameraStore({ x: 96, y: 96, zoom: 1 }));
+  // Selection is local too; it belongs to the active board.
+  const [selection] = useState(() => createSelectionStore());
   const doc = useProjectDoc(project.rootDocId, attempt);
   const waiting = doc.openable === null && !doc.denied && doc.failure === null;
   const boards =
@@ -65,9 +70,16 @@ export function EditorRoute({
           activeId === undefined ? undefined : doc.project?.boards.at(activeId)?.record("nodes");
         return contentBounds(nodes?.ids().flatMap((id) => nodes.at(id)?.y ?? []) ?? []);
       },
+      selection: () => {
+        if (!doc.project || activeId === undefined) return null;
+        return boundsOfNodes(readBoardNodes(doc.project, activeId), selection.getSnapshot());
+      },
     }),
-    [doc.project, activeId],
+    [doc.project, activeId, selection],
   );
+  useEffect(() => {
+    selection.clear();
+  }, [selection, activeId]);
   useBoardUndo(doc.project, doc.readOnly);
   useDevHandle(doc.project);
 
@@ -125,7 +137,20 @@ export function EditorRoute({
       >
         {doc.project && showBoard ? (
           <>
-            <Viewport camera={camera} bounds={bounds}>
+            <Viewport
+              camera={camera}
+              bounds={bounds}
+              overlay={
+                currentBoard ? (
+                  <SelectionLayer
+                    project={doc.project}
+                    boardId={currentBoard.id}
+                    store={selection}
+                    readOnly={doc.readOnly}
+                  />
+                ) : null
+              }
+            >
               {currentBoard ? <NodeLayer project={doc.project} boardId={currentBoard.id} /> : null}
             </Viewport>
             <BoardRename project={doc.project} readOnly={doc.readOnly} />

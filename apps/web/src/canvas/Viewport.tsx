@@ -21,6 +21,8 @@ type Props = {
   bounds?: BoundsProviders;
   /** Board content, positioned in board coordinates inside the transformed layer. */
   children?: ReactNode;
+  /** Screen-space chrome above the board (selection, handles); fills the canvas. */
+  overlay?: ReactNode;
 };
 
 /** Floating chrome of Focus (top pills, bottom dock) that fitted content must stay clear of. */
@@ -40,7 +42,7 @@ function gridStep(zoom: number): number {
  * grid behind it. Camera changes reach the DOM through a store subscription and one rAF write, so
  * wheel and drag never re-render React. Fills the shell's canvas slot.
  */
-export function Viewport({ camera, handTool = false, bounds, children }: Props) {
+export function Viewport({ camera, handTool = false, bounds, children, overlay }: Props) {
   const { mode, onCanvasShift } = useShell();
   const rootRef = useRef<HTMLDivElement>(null);
   const layerRef = useRef<HTMLDivElement>(null);
@@ -220,6 +222,7 @@ export function Viewport({ camera, handTool = false, bounds, children }: Props) 
         <div ref={layerRef} className="cv__layer">
           {children}
         </div>
+        {overlay}
         {mode === "classic" ? <ZoomDock camera={camera} /> : null}
       </div>
     </CameraContext>

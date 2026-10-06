@@ -315,6 +315,9 @@
       "fit": "Adatta tutto",
       "selection": "Adatta alla selezione",
       "value": "{{value}}%"
+    },
+    "selection": {
+      "locked": "Bloccato"
     }
   },
   "preferences": {

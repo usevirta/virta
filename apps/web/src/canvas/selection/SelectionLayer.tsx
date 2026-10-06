@@ -1,0 +1,560 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useYValue } from "../../collab/useYValue";
+import { useShell } from "../../shell/shell-context";
+import { isEditableTarget, registerShortcut } from "../../shell/shortcuts";
+import { useCameraStore, useCamera } from "../camera-hooks";
+import {
+  boardToScreen,
+  clientToScreen,
+  screenToBoard,
+  unionRects,
+  type Camera,
+  type Point,
+  type Rect,
+} from "../coords";
+import {
+  indexNodes,
+  isTransformable,
+  readBoardNodes,
+  sameBoardNodes,
+  selectableAt,
+  selectableIds,
+  subtreeOf,
+  type BoardIndex,
+} from "./board-nodes";
+import { commitGeometry, commitMove } from "./commit";
+import { hitTest, marqueeHits, type HitItem } from "./hit-test";
+import { Marquee } from "./Marquee";
+import {
+  angleAround,
+  applyResize,
+  applyRotation,
+  boundsOf,
+  resizeFrame,
+  selectionFrame,
+  snapAngle,
+  SHIFT_STEP,
+  translateAll,
+  type Geometry,
+  type GeometryMap,
+  type HandleId,
+} from "./transform";
+import { SelectionOutline, TransformHandles, type ScreenBox } from "./TransformHandles";
+import type { SelectionStore } from "./selection-store";
+import type { BoardId, NodeId, ProjectDocAccessor } from "@virta/schema";
+import type { PointerEvent as ReactPointerEvent } from "react";
+import "./selection.css";
+
+/** Movement before a press on a node becomes a drag, in pixels. */
+const DRAG_THRESHOLD = 3;
+
+type Props = {
+  project: ProjectDocAccessor;
+  boardId: BoardId;
+  store: SelectionStore;
+  /** Viewers cannot move, resize or rotate; they can still select. */
+  readOnly?: boolean;
+  /** Off while another tool owns the pointer (hand, creation tools). */
+  enabled?: boolean;
+};
+
+type Gesture =
+  | {
+      kind: "move";
+      start: Point;
+      client: Point;
+      roots: NodeId[];
+      set: GeometryMap;
+      moved: boolean;
+      delta: Point;
+      target: NodeId;
+      wasSelected: boolean;
+      shift: boolean;
+    }
+  | {
+      kind: "resize";
+      start: Point;
+      handle: HandleId;
+      from: Geometry;
+      set: GeometryMap;
+      single: boolean;
+    }
+  | {
+      kind: "rotate";
+      center: Point;
+      startAngle: number;
+      base: number;
+      set: GeometryMap;
+      single: boolean;
+    }
+  | { kind: "marquee"; origin: Point; base: readonly NodeId[] };
+
+function screenBox(box: Geometry, camera: Camera): ScreenBox {
+  const center = boardToScreen({ x: box.x + box.w / 2, y: box.y + box.h / 2 }, camera);
+  return {
+    cx: center.x,
+    cy: center.y,
+    w: box.w * camera.zoom,
+    h: box.h * camera.zoom,
+    rotation: box.rotation,
+  };
+}
+
+function writeGeometry(element: HTMLElement, box: Geometry): void {
+  element.style.left = `${box.x}px`;
+  element.style.top = `${box.y}px`;
+  element.style.width = `${box.w}px`;
+  element.style.height = `${box.h}px`;
+  element.style.transform = box.rotation % 360 === 0 ? "" : `rotate(${box.rotation}deg)`;
+}
+
+function geometriesOf(index: BoardIndex, ids: Iterable<NodeId>): Map<string, Geometry> {
+  const result = new Map<string, Geometry>();
+  for (const id of ids) {
+    const box = index.byId.get(id)?.box;
+    if (box) result.set(id, { x: box.x, y: box.y, w: box.w, h: box.h, rotation: box.rotation });
+  }
+  return result;
+}
+
+function capture(target: Element, event: ReactPointerEvent): void {
+  try {
+    target.setPointerCapture(event.pointerId);
+  } catch {
+    // The pointer is already gone (synthetic or cancelled): the gesture still works without capture.
+  }
+}
+
+/**
+ * Selection of the active board: click, Shift+click, marquee, move, resize, rotate, arrow keys,
+ * select all, Esc. It fills the viewport above the node layer and draws the chrome in screen space
+ * (constant size at any zoom). While a gesture runs, nodes are moved locally in the DOM and the
+ * overlay follows; nothing is written to the document until the pointer is released, in one
+ * transaction (one undo step). The outcome is not streamed to collaborators during the drag.
+ */
+export function SelectionLayer({
+  project,
+  boardId,
+  store,
+  readOnly = false,
+  enabled = true,
+}: Props) {
+  const camera = useCameraStore();
+  const cam = useCamera(camera);
+  const { mode, store: shell } = useShell();
+  const surfaceRef = useRef<HTMLDivElement>(null);
+  const gesture = useRef<Gesture | null>(null);
+  const elements = useRef(new Map<string, HTMLElement>());
+  const [preview, setPreview] = useState<GeometryMap | null>(null);
+  const previewRef = useRef<GeometryMap | null>(null);
+  const [marquee, setMarquee] = useState<Rect | null>(null);
+  const [hover, setHover] = useState<NodeId | null>(null);
+  const [canvasRevision, setCanvasRevision] = useState(0);
+
+  const board = project.boards.at(boardId);
+  const nodes = useYValue(board?.y ?? null, () => readBoardNodes(project, boardId), sameBoardNodes);
+  const index = useMemo(() => indexNodes(nodes ?? []), [nodes]);
+  const indexRef = useRef(index);
+  const selection = useSyncExternalStore(store.subscribe, store.getSnapshot);
+
+  // Nodes deleted by a peer or by an undo leave the selection.
+  useEffect(() => {
+    if (nodes === undefined) return;
+    const alive = selection.filter((id) => index.byId.has(id));
+    if (alive.length !== selection.length) store.set(alive);
+  }, [index, nodes, selection, store]);
+
+  const selected = useMemo(() => selection.filter((id) => index.byId.has(id)), [selection, index]);
+  const geometryOf = (id: NodeId): Geometry | null => {
+    const live = preview?.get(id);
+    if (live) return live;
+    const box = index.byId.get(id)?.box;
+    return box ? { x: box.x, y: box.y, w: box.w, h: box.h, rotation: box.rotation } : null;
+  };
+  const movable = useMemo(
+    () => selected.filter((id) => isTransformable(index, id)),
+    [index, selected],
+  );
+  const movableRef = useRef(movable);
+  useLayoutEffect(() => {
+    indexRef.current = index;
+    movableRef.current = movable;
+  }, [index, movable]);
+
+  const toBoard = (clientX: number, clientY: number): Point => {
+    const rect = surfaceRef.current?.getBoundingClientRect();
+    const screen = clientToScreen({ x: clientX, y: clientY }, rect ?? { left: 0, top: 0 });
+    return screenToBoard(screen, camera.getSnapshot());
+  };
+  const toScreen = (clientX: number, clientY: number): Point => {
+    const rect = surfaceRef.current?.getBoundingClientRect();
+    return clientToScreen({ x: clientX, y: clientY }, rect ?? { left: 0, top: 0 });
+  };
+
+  const hitItems = (): HitItem<NodeId>[] =>
+    indexRef.current.nodes.map((node) => ({ id: node.id, ...node.box }));
+
+  const cacheElements = (ids: Iterable<string>) => {
+    elements.current.clear();
+    const root = surfaceRef.current?.closest(".cv");
+    for (const id of ids) {
+      const element = root?.querySelector<HTMLElement>(`[data-node-id="${CSS.escape(id)}"]`);
+      if (element) elements.current.set(id, element);
+    }
+  };
+
+  const showPreview = (next: GeometryMap) => {
+    for (const [id, box] of next) {
+      const element = elements.current.get(id);
+      if (element) writeGeometry(element, box);
+    }
+    previewRef.current = next;
+    setPreview(next);
+  };
+
+  const finish = (original: GeometryMap | null) => {
+    if (original) {
+      for (const [id, box] of original) {
+        const element = elements.current.get(id);
+        if (element) writeGeometry(element, box);
+      }
+    }
+    elements.current.clear();
+    gesture.current = null;
+    previewRef.current = null;
+    setPreview(null);
+    setMarquee(null);
+  };
+
+  const startFrame = () => {
+    const boxes = movableRef.current.flatMap((id) => geometryOf(id) ?? []);
+    return selectionFrame(boxes);
+  };
+
+  const onSurfacePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!enabled || event.button !== 0 || gesture.current) return;
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && isEditableTarget(active)) active.blur();
+    const point = toBoard(event.clientX, event.clientY);
+    const hit = hitTest(hitItems(), point);
+    const target = hit === null ? null : selectableAt(indexRef.current, hit);
+    const surface = event.currentTarget;
+
+    if (target === null) {
+      if (!event.shiftKey) store.clear();
+      gesture.current = {
+        kind: "marquee",
+        origin: toScreen(event.clientX, event.clientY),
+        base: event.shiftKey ? store.getSnapshot() : [],
+      };
+      capture(surface, event);
+      return;
+    }
+
+    setHover(null);
+    const wasSelected = store.has(target);
+    if (event.shiftKey) {
+      store.toggle(target);
+      if (!store.has(target)) return;
+    } else if (!wasSelected) {
+      store.set([target]);
+    }
+    const roots = store.getSnapshot().filter((id) => isTransformable(indexRef.current, id));
+    const set = geometriesOf(indexRef.current, subtreeOf(indexRef.current, roots));
+    gesture.current = {
+      kind: "move",
+      start: point,
+      client: { x: event.clientX, y: event.clientY },
+      roots: readOnly ? [] : roots,
+      set: readOnly ? new Map() : set,
+      moved: false,
+      delta: { x: 0, y: 0 },
+      target,
+      wasSelected,
+      shift: event.shiftKey,
+    };
+    capture(surface, event);
+  };
+
+  const onResizeStart = (handle: HandleId, event: ReactPointerEvent<HTMLElement>) => {
+    const surface = surfaceRef.current;
+    const frame = startFrame();
+    if (!surface || !frame || readOnly || event.button !== 0) return;
+    event.stopPropagation();
+    const set = geometriesOf(indexRef.current, subtreeOf(indexRef.current, movableRef.current));
+    gesture.current = {
+      kind: "resize",
+      start: toBoard(event.clientX, event.clientY),
+      handle,
+      from: frame,
+      set,
+      single: movableRef.current.length === 1 && set.size === 1,
+    };
+    cacheElements(set.keys());
+    capture(surface, event);
+  };
+
+  const onRotateStart = (event: ReactPointerEvent<HTMLElement>) => {
+    const surface = surfaceRef.current;
+    const frame = startFrame();
+    if (!surface || !frame || readOnly || event.button !== 0) return;
+    event.stopPropagation();
+    const set = geometriesOf(indexRef.current, subtreeOf(indexRef.current, movableRef.current));
+    const center = { x: frame.x + frame.w / 2, y: frame.y + frame.h / 2 };
+    gesture.current = {
+      kind: "rotate",
+      center,
+      startAngle: angleAround(center, toBoard(event.clientX, event.clientY)),
+      base: frame.rotation,
+      set,
+      single: movableRef.current.length === 1 && set.size === 1,
+    };
+    cacheElements(set.keys());
+    capture(surface, event);
+  };
+
+  const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const current = gesture.current;
+    if (!current) {
+      if (!enabled) return;
+      const hit = hitTest(hitItems(), toBoard(event.clientX, event.clientY));
+      const next = hit === null ? null : selectableAt(indexRef.current, hit);
+      setHover((previous) => (previous === next ? previous : next));
+      return;
+    }
+    const point = toBoard(event.clientX, event.clientY);
+    if (current.kind === "move") {
+      if (
+        !current.moved &&
+        Math.hypot(event.clientX - current.client.x, event.clientY - current.client.y) <
+          DRAG_THRESHOLD
+      ) {
+        return;
+      }
+      if (current.roots.length === 0) return;
+      if (!current.moved) cacheElements(current.set.keys());
+      current.moved = true;
+      current.delta = {
+        x: Math.round(point.x - current.start.x),
+        y: Math.round(point.y - current.start.y),
+      };
+      showPreview(translateAll(current.set, current.delta.x, current.delta.y));
+    } else if (current.kind === "resize") {
+      const to = resizeFrame(
+        current.from,
+        current.handle,
+        { x: point.x - current.start.x, y: point.y - current.start.y },
+        { keepRatio: event.shiftKey, fromCenter: event.altKey },
+      );
+      showPreview(applyResize(current.set, current.from, to, current.single));
+    } else if (current.kind === "rotate") {
+      let delta = angleAround(current.center, point) - current.startAngle;
+      if (event.shiftKey) {
+        delta = current.single ? snapAngle(current.base + delta) - current.base : snapAngle(delta);
+      }
+      showPreview(applyRotation(current.set, current.center, delta));
+    } else {
+      const here = toScreen(event.clientX, event.clientY);
+      const rect = {
+        x: Math.min(current.origin.x, here.x),
+        y: Math.min(current.origin.y, here.y),
+        w: Math.abs(here.x - current.origin.x),
+        h: Math.abs(here.y - current.origin.y),
+      };
+      setMarquee(rect);
+      const snapshot = camera.getSnapshot();
+      const a = screenToBoard({ x: rect.x, y: rect.y }, snapshot);
+      const b = screenToBoard({ x: rect.x + rect.w, y: rect.y + rect.h }, snapshot);
+      const hits = marqueeHits(hitItems(), { x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y });
+      const picked = hits.map((id) => selectableAt(indexRef.current, id));
+      store.set([...current.base, ...picked]);
+    }
+  };
+
+  const onPointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const current = gesture.current;
+    if (!current) return;
+    if (surfaceRef.current?.hasPointerCapture(event.pointerId)) {
+      surfaceRef.current.releasePointerCapture(event.pointerId);
+    }
+    if (current.kind === "move") {
+      const { roots, delta, moved, set } = current;
+      finish(moved ? set : null);
+      if (moved) commitMove(project, boardId, roots, delta.x, delta.y);
+      else if (!current.shift && current.wasSelected && store.getSnapshot().length > 1) {
+        store.set([current.target]);
+      }
+    } else if (current.kind === "resize" || current.kind === "rotate") {
+      const next = previewRef.current;
+      const set = current.set;
+      finish(set);
+      if (next) commitGeometry(project, boardId, next, set);
+    } else {
+      finish(null);
+    }
+  };
+
+  const cancel = () => {
+    const current = gesture.current;
+    if (!current) return;
+    if (current.kind === "marquee") store.set(current.base);
+    finish(current.kind === "marquee" ? null : current.set);
+  };
+
+  // Esc during a gesture abandons it, before the shared Escape stack and the shortcut registry.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || !gesture.current) return;
+      event.preventDefault();
+      event.stopPropagation();
+      cancel();
+    };
+    window.addEventListener("keydown", onKeyDown, { capture: true });
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, { capture: true });
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- cancel only reads refs and stable setters
+  }, []);
+
+  // Select all, Esc and the arrow keys, through the shell shortcut registry (never in text fields).
+  const hasSelection = selected.length > 0;
+  useEffect(() => {
+    if (!enabled) return;
+    const removers = [
+      registerShortcut({
+        combo: "mod+a",
+        run: () => {
+          store.set(selectableIds(indexRef.current));
+        },
+      }),
+    ];
+    if (hasSelection) {
+      removers.push(
+        registerShortcut({
+          combo: "escape",
+          run: () => {
+            store.clear();
+          },
+        }),
+      );
+    }
+    if (hasSelection && !readOnly) {
+      const arrows = [
+        ["arrowleft", -1, 0],
+        ["arrowright", 1, 0],
+        ["arrowup", 0, -1],
+        ["arrowdown", 0, 1],
+      ] as const;
+      for (const [key, dx, dy] of arrows) {
+        for (const big of [false, true]) {
+          const step = big ? SHIFT_STEP : 1;
+          removers.push(
+            registerShortcut({
+              combo: big ? `shift+${key}` : key,
+              run: () => {
+                commitMove(project, boardId, movableRef.current, dx * step, dy * step);
+              },
+            }),
+          );
+        }
+      }
+    }
+    return () => {
+      for (const remove of removers) remove();
+    };
+  }, [enabled, hasSelection, readOnly, project, boardId, store]);
+
+  // The selection's screen rectangle drives the Focus inspector card: it follows pan, zoom, move.
+  useEffect(() => {
+    const surface = surfaceRef.current;
+    if (!surface) return;
+    const observer = new ResizeObserver(() => {
+      setCanvasRevision((n) => n + 1);
+    });
+    observer.observe(surface);
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
+  const anchorBounds = unionRects(selected.flatMap((id) => geometryOf(id) ?? []).map(boundsOf));
+  const lastAnchor = useRef("");
+  useLayoutEffect(() => {
+    const surface = surfaceRef.current;
+    if (!surface) return;
+    const origin = surface.getBoundingClientRect();
+    const anchor = anchorBounds
+      ? {
+          left: Math.round(origin.left + anchorBounds.x * cam.zoom + cam.x),
+          top: Math.round(origin.top + anchorBounds.y * cam.zoom + cam.y),
+          width: Math.round(anchorBounds.w * cam.zoom),
+          height: Math.round(anchorBounds.h * cam.zoom),
+        }
+      : null;
+    const key = anchor ? `${anchor.left},${anchor.top},${anchor.width},${anchor.height}` : "";
+    if (key === lastAnchor.current) return;
+    lastAnchor.current = key;
+    shell.setInspectorAnchor(anchor);
+    // `mode` and `canvasRevision` move the canvas on screen without touching the camera.
+  }, [anchorBounds, cam, shell, mode, canvasRevision]);
+  useEffect(
+    () => () => {
+      lastAnchor.current = "";
+      shell.setInspectorAnchor(null);
+    },
+    [shell],
+  );
+
+  // Chrome.
+  const frameBoard = selectionFrame(movable.flatMap((id) => geometryOf(id) ?? []));
+  const multiple = selected.length > 1;
+  const single = selected.length === 1 ? selected[0] : undefined;
+  const singleMovable = movable.length === 1 && movable[0] === single;
+  const sizeBox = singleMovable && frameBoard ? boundsOf(frameBoard) : null;
+  const sizeAt = sizeBox
+    ? boardToScreen({ x: sizeBox.x + sizeBox.w / 2, y: sizeBox.y + sizeBox.h }, cam)
+    : null;
+  const hovered = hover !== null && !store.has(hover) ? hover : null;
+  const hoverGeometry = hovered ? geometryOf(hovered) : null;
+  const showHandles = !readOnly && enabled && frameBoard !== null && marquee === null;
+
+  return (
+    <div
+      ref={surfaceRef}
+      className="sel"
+      onPointerDown={onSurfacePointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={cancel}
+      onPointerLeave={() => {
+        setHover(null);
+      }}
+    >
+      {hoverGeometry ? <SelectionOutline hover box={screenBox(hoverGeometry, cam)} /> : null}
+      {selected.map((id) => {
+        const geometry = geometryOf(id);
+        if (!geometry) return null;
+        return (
+          <SelectionOutline
+            key={id}
+            box={screenBox(geometry, cam)}
+            locked={!movable.includes(id)}
+          />
+        );
+      })}
+      {multiple && frameBoard ? <SelectionOutline group box={screenBox(frameBoard, cam)} /> : null}
+      {showHandles && frameBoard ? (
+        <TransformHandles
+          box={screenBox(frameBoard, cam)}
+          onResizeStart={onResizeStart}
+          onRotateStart={onRotateStart}
+        />
+      ) : null}
+      {sizeBox && sizeAt ? (
+        <div className="sel-size" style={{ left: sizeAt.x, top: sizeAt.y + 8 }}>
+          {`${Math.round(frameBoard?.w ?? 0)} × ${Math.round(frameBoard?.h ?? 0)}`}
+        </div>
+      ) : null}
+      {marquee ? <Marquee rect={marquee} /> : null}
+    </div>
+  );
+}
