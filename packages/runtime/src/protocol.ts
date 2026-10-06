@@ -13,6 +13,8 @@ import {
   MAX_ERROR_SOURCE_LENGTH,
   MAX_ERROR_STACK_LENGTH,
   MAX_FRAME_ID_LENGTH,
+  MAX_RECTS,
+  MAX_VID_LENGTH,
   PROTOCOL_CHANNEL,
   PROTOCOL_VERSION,
 } from "./messages";
@@ -22,10 +24,20 @@ export {
   MAX_ERROR_MESSAGE_LENGTH,
   MAX_ERROR_STACK_LENGTH,
   MAX_FRAME_ID_LENGTH,
+  MAX_RECTS,
+  MAX_VID_LENGTH,
   PROTOCOL_CHANNEL,
   PROTOCOL_VERSION,
 } from "./messages";
-export type { HostMessage, HostMessageBody, InitMessage, PingMessage } from "./messages";
+export type {
+  HostMessage,
+  HostMessageBody,
+  InitMessage,
+  PingMessage,
+  ReplaceSheetMessage,
+  RequestRectsMessage,
+  SubscribeRectsMessage,
+} from "./messages";
 
 const envelope = {
   channel: z.literal(PROTOCOL_CHANNEL),
@@ -70,11 +82,45 @@ export const ErrorsSuppressedMessage = z.object({
 });
 export type ErrorsSuppressedMessage = z.infer<typeof ErrorsSuppressedMessage>;
 
+export const SizeMessage = z.object({
+  ...envelope,
+  type: z.literal("size"),
+  frameId: FrameId,
+  width: z.number().int().nonnegative(),
+  height: z.number().int().nonnegative(),
+});
+export type SizeMessage = z.infer<typeof SizeMessage>;
+
+export const VidRect = z.object({
+  x: z.number(),
+  y: z.number(),
+  width: z.number().nonnegative(),
+  height: z.number().nonnegative(),
+});
+export type VidRect = z.infer<typeof VidRect>;
+
+export const RectsMessage = z.object({
+  ...envelope,
+  type: z.literal("rects"),
+  frameId: FrameId,
+  seq: z.number().nullable(),
+  rects: z
+    .record(z.string().min(1).max(MAX_VID_LENGTH), z.array(VidRect).min(1).max(MAX_RECTS))
+    .refine(
+      (rects) => Object.values(rects).reduce((count, list) => count + list.length, 0) <= MAX_RECTS,
+      { message: `At most ${MAX_RECTS} rects` },
+    ),
+  truncated: z.boolean(),
+});
+export type RectsMessage = z.infer<typeof RectsMessage>;
+
 export const FrameMessage = z.discriminatedUnion("type", [
   ReadyMessage,
   PongMessage,
   ErrorMessage,
   ErrorsSuppressedMessage,
+  SizeMessage,
+  RectsMessage,
 ]);
 export type FrameMessage = z.infer<typeof FrameMessage>;
 

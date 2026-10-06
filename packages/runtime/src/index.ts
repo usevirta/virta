@@ -5,7 +5,10 @@
  */
 import { createChannel } from "./channel";
 import { installErrorReporting } from "./errors";
+import { createSizeReporter, observeLayout } from "./measure";
+import { replaceSheet } from "./sheets";
 import { installStorageShim } from "./storage-shim";
+import { createRectsReporter } from "./vid-rects";
 
 const STARTED = Symbol.for("virta.runtime");
 
@@ -23,6 +26,41 @@ function start(win: Window & { [STARTED]?: true }): void {
       channel.post({ type: "pong", seq: message.seq });
     }
   });
+
+  const post = channel.post.bind(channel);
+  const rects = createRectsReporter(win, post);
+  channel.on("requestRects", (message) => {
+    if (typeof message.seq === "number") {
+      rects.request(message.seq);
+    }
+  });
+  channel.on("subscribeRects", (message) => {
+    if (typeof message.enabled === "boolean") {
+      rects.subscribe(message.enabled);
+    }
+  });
+  channel.on("replaceSheet", (message) => {
+    if (typeof message.id === "string" && typeof message.css === "string") {
+      replaceSheet(win.document, message.id, message.css);
+    }
+  });
+
+  // Measurement needs the body (M1-18: the runtime runs from <head>).
+  const startMeasuring = (): void => {
+    const reportSize = createSizeReporter(win, post);
+    observeLayout(win, () => {
+      reportSize();
+      rects.changed();
+    });
+    // Scrolling inside nested scroll containers moves rects without resizing anything.
+    win.addEventListener("scroll", () => rects.changed(), { capture: true, passive: true });
+    reportSize();
+  };
+  if (win.document.readyState === "loading") {
+    win.document.addEventListener("DOMContentLoaded", startMeasuring, { once: true });
+  } else {
+    startMeasuring();
+  }
 }
 
 start(window);

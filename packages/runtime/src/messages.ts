@@ -16,6 +16,10 @@ export const MAX_ERROR_MESSAGE_LENGTH = 2000;
 export const MAX_ERROR_STACK_LENGTH = 8000;
 export const MAX_ERROR_SOURCE_LENGTH = 2000;
 export const MAX_FRAME_ID_LENGTH = 64;
+/** Elements whose `data-vid` is longer than this are left out of rect maps (real vids have 8). */
+export const MAX_VID_LENGTH = 64;
+/** A rect map holds at most this many rects; the rest are dropped and `truncated` is set. */
+export const MAX_RECTS = 5000;
 
 interface Envelope {
   channel: typeof PROTOCOL_CHANNEL;
@@ -40,7 +44,36 @@ export interface PingMessage extends Envelope {
   seq: number;
 }
 
-export type HostMessage = InitMessage | PingMessage;
+/** Asks for one `rects` message carrying the same `seq`. */
+export interface RequestRectsMessage extends Envelope {
+  type: "requestRects";
+  frameId: string;
+  seq: number;
+}
+
+/**
+ * Turns change-driven `rects` messages (with `seq: null`) on or off. Enabling sends a map right
+ * away, then again after mutations, resizes and scrolls, throttled.
+ */
+export interface SubscribeRectsMessage extends Envelope {
+  type: "subscribeRects";
+  frameId: string;
+  enabled: boolean;
+}
+
+/**
+ * Replaces the text of the `<style data-virta-sheet="<id>">` element in the frame `<head>`
+ * without reloading. Unknown ids are ignored.
+ */
+export interface ReplaceSheetMessage extends Envelope {
+  type: "replaceSheet";
+  frameId: string;
+  id: string;
+  css: string;
+}
+
+export type HostMessage =
+  InitMessage | PingMessage | RequestRectsMessage | SubscribeRectsMessage | ReplaceSheetMessage;
 
 // Frame → host. `frameId` is null only on `ready`, sent before the host assigned one.
 
@@ -78,7 +111,42 @@ export interface ErrorsSuppressedMessage extends Envelope {
   count: number;
 }
 
-export type FrameMessage = ReadyMessage | PongMessage | ErrorMessage | ErrorsSuppressedMessage;
+/**
+ * Content size of the document in CSS pixels, sent after load and whenever it changes. `height`
+ * is the height of the laid out content, not of the viewport: an auto height frame resized to it
+ * reports the same value again. `width` is the scroll width, at least the viewport width.
+ */
+export interface SizeMessage extends Envelope {
+  type: "size";
+  frameId: string;
+  width: number;
+  height: number;
+}
+
+/** Border box of an element relative to the document (scroll offsets added). */
+export interface VidRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Rects of the `[data-vid]` elements that have a layout box, in document order. One vid may map
+ * to several elements (parser clones, page scripts), hence an array per vid.
+ */
+export interface RectsMessage extends Envelope {
+  type: "rects";
+  frameId: string;
+  /** The `seq` of the `requestRects` answered, null for subscription updates. */
+  seq: number | null;
+  rects: Record<string, VidRect[]>;
+  /** True when the document had more than `MAX_RECTS` rects and the rest were left out. */
+  truncated: boolean;
+}
+
+export type FrameMessage =
+  ReadyMessage | PongMessage | ErrorMessage | ErrorsSuppressedMessage | SizeMessage | RectsMessage;
 
 type WithoutEnvelope<T> = T extends unknown ? Omit<T, keyof Envelope | "frameId"> : never;
 

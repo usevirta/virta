@@ -3,7 +3,7 @@
  * before page content as in production (M1-18).
  */
 import { afterEach, describe, expect, inject, it, vi } from "vitest";
-import { hostMessage, postToFrame, readFrameMessage } from "./protocol";
+import { hostMessage, MAX_RECTS, postToFrame, readFrameMessage } from "./protocol";
 import type { FrameMessage } from "./protocol";
 
 const bundle = inject("runtimeBundle").replace(/<\/(script)/gi, "<\\/$1");
@@ -16,6 +16,8 @@ interface Harness {
   pageData: unknown[];
   send(frameId: string, body: Parameters<typeof hostMessage>[1]): void;
   load(body: string): void;
+  /** Posts plain data to page scripts (not a protocol message). */
+  toPage(data: unknown): void;
 }
 
 const cleanups: (() => void)[] = [];
@@ -26,12 +28,15 @@ afterEach(() => {
   }
 });
 
-function frameDocument(body: string): string {
-  return `<!doctype html><html><head><meta charset="utf-8"><script>${bundle}</script></head><body>${body}</body></html>`;
+function frameDocument(body: string, head = ""): string {
+  return `<!doctype html><html><head><meta charset="utf-8"><script>${bundle}</script>${head}</head><body>${body}</body></html>`;
 }
 
 /** Mounts a frame; with `autoInit` the host answers every `ready` with `init(frameId)`. */
-function mountFrame(body: string, options: { frameId?: string; autoInit?: boolean } = {}): Harness {
+function mountFrame(
+  body: string,
+  options: { frameId?: string; autoInit?: boolean; head?: string } = {},
+): Harness {
   const frameId = options.frameId ?? "frame-1";
   const iframe = document.createElement("iframe");
   iframe.setAttribute("sandbox", "allow-scripts allow-forms");
@@ -44,7 +49,10 @@ function mountFrame(body: string, options: { frameId?: string; autoInit?: boolea
       postToFrame(iframe.contentWindow!, hostMessage(id, message));
     },
     load(html) {
-      iframe.srcdoc = frameDocument(html);
+      iframe.srcdoc = frameDocument(html, options.head);
+    },
+    toPage(data) {
+      iframe.contentWindow!.postMessage(data, "*");
     },
   };
   const onMessage = (event: MessageEvent) => {
@@ -183,5 +191,193 @@ describe("runtime in a sandboxed frame", () => {
     h.send("frame-1", { type: "ping", seq: 1 });
     await vi.waitFor(() => expect(ofType(h.messages, "pong")).toHaveLength(1));
     expect(h.pageData).toEqual([]);
+  });
+});
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Page script answering `{ run: "<expression>" }` with `{ result }`. */
+const evaluator = `<script>
+  addEventListener("message", (e) => {
+    if (e.data && typeof e.data.run === "string") {
+      parent.postMessage({ result: new Function("return " + e.data.run)() }, "*");
+    }
+  });
+</script>`;
+
+async function evaluate(h: Harness, expression: string): Promise<unknown> {
+  const before = h.pageData.length;
+  h.toPage({ run: expression });
+  await vi.waitFor(() => expect(h.pageData.length).toBeGreaterThan(before));
+  return (h.pageData[before] as { result: unknown }).result;
+}
+
+const lastSize = (h: Harness) => ofType(h.messages, "size").at(-1);
+
+describe("document size", () => {
+  it("reports the content height on load and after the content grows", async () => {
+    const h = mountFrame(`<div style="height: 300px"></div>${evaluator}`, {
+      head: "<style>body { margin: 0 }</style>",
+    });
+    await vi.waitFor(() => expect(lastSize(h)).toMatchObject({ height: 300 }));
+    expect(lastSize(h)?.width).toBe(h.iframe.clientWidth);
+
+    await evaluate(
+      h,
+      `document.body.append(Object.assign(document.createElement("div"), { style: "height: 200px" })), 1`,
+    );
+    await vi.waitFor(() => expect(lastSize(h)).toMatchObject({ height: 500 }));
+  });
+
+  it("counts body margins and overflowing descendants", async () => {
+    const h = mountFrame(
+      `<div style="height: 50px"><div style="height: 400px"></div></div><p style="margin: 0">x</p>`,
+      { head: "<style>body { margin: 10px 0 30px } p { line-height: 20px }</style>" },
+    );
+    // 10 + max(50 + 20, overflow 400) + 30
+    await vi.waitFor(() => expect(lastSize(h)).toMatchObject({ height: 440 }));
+  });
+
+  it("settles when the frame is resized to the reported height", async () => {
+    const h = mountFrame(`<div style="height: 300px"></div>${evaluator}`);
+    await vi.waitFor(() => expect(lastSize(h)).toBeDefined());
+    const height = lastSize(h)!.height;
+    expect(height).toBeGreaterThan(300);
+
+    h.iframe.style.height = `${height}px`;
+    await sleep(300);
+    h.iframe.style.height = "1000px";
+    await sleep(300);
+    expect(ofType(h.messages, "size").map((m) => m.height)).toEqual([height]);
+
+    // A tall frame still reports a shrinking document.
+    await evaluate(h, `document.querySelector("div").style.height = "100px", 1`);
+    await vi.waitFor(() => expect(lastSize(h)?.height).toBe(height - 200));
+  });
+
+  it("does not grow content sized to the viewport", async () => {
+    const h = mountFrame(`<main style="min-height: 100vh">x</main>`, {
+      head: "<style>body { margin: 0 }</style>",
+    });
+    h.iframe.style.height = "200px";
+    await vi.waitFor(() => expect(lastSize(h)?.height).toBe(200));
+    for (let i = 0; i < 3; i++) {
+      h.iframe.style.height = `${lastSize(h)!.height}px`;
+      await sleep(100);
+    }
+    expect(lastSize(h)?.height).toBe(200);
+  });
+});
+
+describe("vid rects", () => {
+  const page = `
+    <div data-vid="aaaaaaaa" style="height: 100px; margin-top: 20px">
+      <span data-vid="bbbbbbbb">text</span>
+    </div>
+    <p data-vid="hidden00" style="display: none">hidden</p>
+    <i data-vid="dup00000">one</i><i data-vid="dup00000">two</i>
+    <div style="height: 2000px"></div>
+    ${evaluator}`;
+  const head = "<style>body { margin: 0 } i { display: inline-block; width: 30px }</style>";
+
+  it("maps every vid with a layout box to document relative rects", async () => {
+    const h = mountFrame(page, { head });
+    await vi.waitFor(() => expect(lastSize(h)).toBeDefined());
+    await evaluate(h, "scrollTo(0, 50), scrollY");
+    h.send("frame-1", { type: "requestRects", seq: 7 });
+    await vi.waitFor(() => expect(ofType(h.messages, "rects")).toHaveLength(1));
+    const [message] = ofType(h.messages, "rects");
+    expect(message).toMatchObject({ seq: 7, truncated: false });
+    expect(Object.keys(message!.rects).sort()).toEqual(["aaaaaaaa", "bbbbbbbb", "dup00000"]);
+    expect(message!.rects["aaaaaaaa"]).toEqual([
+      { x: 0, y: 20, width: h.iframe.clientWidth, height: 100 },
+    ]);
+    const dup = message!.rects["dup00000"]!;
+    expect(dup).toHaveLength(2);
+    expect(dup[1]!.x).toBeGreaterThan(dup[0]!.x);
+  });
+
+  it("sends updates on change while subscribed", async () => {
+    const h = mountFrame(page, { head });
+    await vi.waitFor(() => expect(lastSize(h)).toBeDefined());
+    h.send("frame-1", { type: "subscribeRects", enabled: true });
+    await vi.waitFor(() => expect(ofType(h.messages, "rects")).toHaveLength(1));
+    expect(ofType(h.messages, "rects")[0]?.seq).toBeNull();
+
+    await evaluate(h, `document.querySelector("[data-vid=hidden00]").style.display = "block", 1`);
+    await vi.waitFor(() =>
+      expect(ofType(h.messages, "rects").at(-1)?.rects["hidden00"]).toHaveLength(1),
+    );
+
+    h.send("frame-1", { type: "subscribeRects", enabled: false });
+    await sleep(50);
+    const count = ofType(h.messages, "rects").length;
+    await evaluate(h, `document.body.prepend(document.createElement("hr")), 1`);
+    await sleep(300);
+    expect(ofType(h.messages, "rects")).toHaveLength(count);
+  });
+
+  it("caps very large maps and flags them as truncated", async () => {
+    const h = mountFrame(
+      `<script>
+        for (let i = 0; i < ${MAX_RECTS + 10}; i++) {
+          const el = document.createElement("b");
+          el.dataset.vid = "v" + i;
+          document.body.append(el, " ");
+        }
+      </script>`,
+    );
+    await vi.waitFor(() => expect(lastSize(h)).toBeDefined());
+    h.send("frame-1", { type: "requestRects", seq: 1 });
+    await vi.waitFor(() => expect(ofType(h.messages, "rects")).toHaveLength(1));
+    const [message] = ofType(h.messages, "rects");
+    expect(message?.truncated).toBe(true);
+    expect(Object.keys(message!.rects)).toHaveLength(MAX_RECTS);
+  });
+});
+
+describe("sheet hot swap", () => {
+  const head = `<style data-virta-sheet="page">.box { color: rgb(255, 0, 0) }</style>`;
+  const page = `<div class="box">x</div>${evaluator}<script>window.marker = Math.random();</script>`;
+  const color = `getComputedStyle(document.querySelector(".box")).color`;
+
+  it("replaces a managed sheet without reloading the page", async () => {
+    const h = mountFrame(page, { head });
+    await vi.waitFor(() => expect(lastSize(h)).toBeDefined());
+    const marker = await evaluate(h, "marker");
+    expect(await evaluate(h, color)).toBe("rgb(255, 0, 0)");
+
+    h.send("frame-1", { type: "replaceSheet", id: "page", css: ".box { color: rgb(0, 0, 255) }" });
+    await vi.waitFor(async () => expect(await evaluate(h, color)).toBe("rgb(0, 0, 255)"));
+    expect(await evaluate(h, "marker")).toBe(marker);
+    expect(ofType(h.messages, "ready")).toHaveLength(1);
+  });
+
+  it("treats the css as text and ignores unknown sheet ids", async () => {
+    const h = mountFrame(page, { head });
+    await vi.waitFor(() => expect(lastSize(h)).toBeDefined());
+    h.send("frame-1", {
+      type: "replaceSheet",
+      id: "managed",
+      css: ".box { color: rgb(0, 0, 255) }",
+    });
+    // Host messages are handled in order, before the page sees the next plain message.
+    expect(await evaluate(h, color)).toBe("rgb(255, 0, 0)");
+
+    h.send("frame-1", {
+      type: "replaceSheet",
+      id: "page",
+      css: `</style><script>parent.postMessage("injected", "*")</script><style>.box { color: rgb(0, 128, 0) }`,
+    });
+    await vi.waitFor(async () =>
+      expect(await evaluate(h, `document.querySelector("style").textContent.slice(0, 8)`)).toBe(
+        "</style>",
+      ),
+    );
+    // One invalid rule: the old color is gone, nothing new applies, no element was created.
+    expect(await evaluate(h, color)).toBe("rgb(0, 0, 0)");
+    expect(await evaluate(h, `document.querySelectorAll("script, style").length`)).toBe(4);
+    await sleep(50);
+    expect(h.pageData).not.toContain("injected");
   });
 });
