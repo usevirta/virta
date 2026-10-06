@@ -1,3 +1,4 @@
+import { DEFAULT_LOCK_TTL_SECONDS } from "@virta/schema/locks";
 import {
   DEFAULT_SESSION_ABSOLUTE_TTL_SECONDS,
   DEFAULT_SESSION_TTL_SECONDS,
@@ -76,6 +77,10 @@ const EnvSchema = z.object({
     .int()
     .min(1)
     .default(60 * 60),
+  /** Lock lifetime without a heartbeat. */
+  LOCK_TTL_SECONDS: z.coerce.number().min(0.1).default(DEFAULT_LOCK_TTL_SECONDS),
+  /** How often expired locks are detected and announced on the lock event channel. */
+  LOCK_SWEEP_INTERVAL_MS: z.coerce.number().int().min(50).default(1000),
   GOOGLE_CLIENT_ID: optionalSecret,
   GOOGLE_CLIENT_SECRET: optionalSecret,
   GITHUB_CLIENT_ID: optionalSecret,

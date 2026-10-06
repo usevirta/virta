@@ -8,6 +8,7 @@ import { ConfigModule } from "./config/config.module";
 import { DbModule } from "./db/db.module";
 import { HealthModule } from "./health/health.module";
 import { I18nModule } from "./i18n/i18n.module";
+import { LocksModule } from "./locks/locks.module";
 import { MailModule } from "./mail/mail.module";
 import { PagesModule } from "./pages/pages.module";
 import { ProjectsModule } from "./projects/projects.module";
@@ -29,6 +30,7 @@ import { WorkspacesModule } from "./workspaces/workspaces.module";
     WorkspacesModule,
     ProjectsModule,
     PagesModule,
+    LocksModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: DomainExceptionFilter }],
 })
