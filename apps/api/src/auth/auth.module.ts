@@ -1,8 +1,12 @@
 import { Global, Module, type MiddlewareConsumer, type NestModule } from "@nestjs/common";
+import { CONFIG, type Config } from "../config/config";
 import { UsersModule } from "../users/users.module";
 import { AuthController } from "./auth.controller";
 import { AuthGuard } from "./auth.guard";
 import { MagicLinkService } from "./magic-link.service";
+import { OAUTH_FETCH, OAUTH_PROVIDERS, type OAuthFetch } from "./oauth/oauth-provider";
+import { OAuthController } from "./oauth/oauth.controller";
+import { createOAuthProviders, OAuthService } from "./oauth/oauth.service";
 import { OriginCheckMiddleware } from "./origin-check.middleware";
 import { RateLimiter } from "./rate-limiter";
 import { SessionService } from "./session.service";
@@ -11,8 +15,20 @@ import { SessionService } from "./session.service";
 @Global()
 @Module({
   imports: [UsersModule],
-  controllers: [AuthController],
-  providers: [SessionService, MagicLinkService, RateLimiter, AuthGuard],
+  controllers: [AuthController, OAuthController],
+  providers: [
+    SessionService,
+    MagicLinkService,
+    RateLimiter,
+    AuthGuard,
+    OAuthService,
+    { provide: OAUTH_FETCH, useValue: ((input, init) => fetch(input, init)) satisfies OAuthFetch },
+    {
+      provide: OAUTH_PROVIDERS,
+      inject: [CONFIG, OAUTH_FETCH],
+      useFactory: (config: Config, fetchFn: OAuthFetch) => createOAuthProviders(config, fetchFn),
+    },
+  ],
   exports: [SessionService, AuthGuard],
 })
 export class AuthModule implements NestModule {

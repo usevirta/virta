@@ -2,6 +2,18 @@ import { z } from "zod";
 
 export const CONFIG = Symbol("CONFIG");
 
+/** An optional secret where an empty value (`NAME=` in an env file) counts as not set. */
+const optionalSecret = z.preprocess(
+  (value) => (value === "" ? undefined : value),
+  z.string().min(1).optional(),
+);
+
+/** OAuth client credential pairs: a provider is enabled only when both halves are set. */
+const OAUTH_CREDENTIAL_PAIRS = [
+  ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"],
+  ["GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET"],
+] as const;
+
 const EnvSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   API_PORT: z.coerce.number().int().min(1).max(65535).default(3101),
@@ -55,6 +67,36 @@ const EnvSchema = z.object({
     .default(15 * 60),
   MAGIC_LINK_EMAIL_LIMIT: z.coerce.number().int().min(1).default(5),
   MAGIC_LINK_IP_LIMIT: z.coerce.number().int().min(1).default(20),
+  GOOGLE_CLIENT_ID: optionalSecret,
+  GOOGLE_CLIENT_SECRET: optionalSecret,
+  GITHUB_CLIENT_ID: optionalSecret,
+  GITHUB_CLIENT_SECRET: optionalSecret,
+  /** Lifetime of a pending OAuth sign-in (state and PKCE verifier) in seconds. */
+  OAUTH_STATE_TTL_SECONDS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .default(10 * 60),
+  /** OAuth sign-ins a single IP may start per OAUTH_RATE_WINDOW_SECONDS. */
+  OAUTH_START_IP_LIMIT: z.coerce.number().int().min(1).default(30),
+  OAUTH_RATE_WINDOW_SECONDS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .default(15 * 60),
+});
+
+const ConfigSchema = EnvSchema.superRefine((env, ctx) => {
+  for (const [id, secret] of OAUTH_CREDENTIAL_PAIRS) {
+    if ((env[id] === undefined) !== (env[secret] === undefined)) {
+      const missing = env[id] === undefined ? id : secret;
+      ctx.addIssue({
+        code: "custom",
+        path: [missing],
+        message: `must be set together with ${missing === id ? secret : id}`,
+      });
+    }
+  }
 });
 
 export type Config = z.infer<typeof EnvSchema>;
@@ -67,11 +109,11 @@ export class ConfigError extends Error {
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
-  const result = EnvSchema.safeParse(env);
+  const result = ConfigSchema.safeParse(env);
   if (result.success) return result.data;
   const lines = result.error.issues.map((issue) => {
     const name = issue.path.join(".");
-    const missing = env[name] === undefined || env[name] === "";
+    const missing = issue.code !== "custom" && (env[name] === undefined || env[name] === "");
     return `  ${name}: ${missing ? "is required but not set" : issue.message}`;
   });
   throw new ConfigError(`Invalid environment configuration:\n${lines.join("\n")}`);

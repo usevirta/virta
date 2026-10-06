@@ -51,6 +51,18 @@ describe("loadConfig", () => {
     expect(() => loadConfig({})).toThrow(/REDIS_URL: is required but not set/);
   });
 
+  it("treats OAuth credentials as optional pairs", () => {
+    const none = loadConfig({ ...valid, GOOGLE_CLIENT_ID: "", GOOGLE_CLIENT_SECRET: "" });
+    expect(none.GOOGLE_CLIENT_ID).toBeUndefined();
+    expect(none.GITHUB_CLIENT_ID).toBeUndefined();
+    expect(none.OAUTH_STATE_TTL_SECONDS).toBe(600);
+    const google = loadConfig({ ...valid, GOOGLE_CLIENT_ID: "id", GOOGLE_CLIENT_SECRET: "secret" });
+    expect(google).toMatchObject({ GOOGLE_CLIENT_ID: "id", GOOGLE_CLIENT_SECRET: "secret" });
+    expect(() => loadConfig({ ...valid, GITHUB_CLIENT_ID: "id" })).toThrow(
+      /GITHUB_CLIENT_SECRET: must be set together with GITHUB_CLIENT_ID/,
+    );
+  });
+
   it("rejects an invalid value", () => {
     expect(() => loadConfig({ ...valid, API_PORT: "abc" })).toThrow(/API_PORT/);
   });

@@ -7,5 +7,8 @@
   "locked": "This is locked by someone else right now.",
   "orphaned_refs": "This can't be done because other items still depend on it.",
   "rate_limited": "Too many attempts. Please wait a few minutes and try again.",
-  "internal": "Something went wrong on our side. Please try again."
+  "internal": "Something went wrong on our side. Please try again.",
+  "oauth_failed": "Sign-in with that provider didn't complete. Please try again.",
+  "oauth_denied": "Sign-in was cancelled at the provider.",
+  "oauth_email_unverified": "Your account with that provider has no verified email address. Verify it there, or sign in with an email link."
 }

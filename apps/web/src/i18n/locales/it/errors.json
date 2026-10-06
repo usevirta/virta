@@ -7,5 +7,8 @@
   "locked": "In questo momento è bloccato da un altro utente.",
   "orphaned_refs": "Non è possibile perché altri elementi dipendono ancora da questo.",
   "rate_limited": "Troppi tentativi. Attendi qualche minuto e riprova.",
-  "internal": "Qualcosa è andato storto da parte nostra. Riprova."
+  "internal": "Qualcosa è andato storto da parte nostra. Riprova.",
+  "oauth_failed": "L'accesso con quel provider non è andato a buon fine. Riprova.",
+  "oauth_denied": "L'accesso è stato annullato presso il provider.",
+  "oauth_email_unverified": "Il tuo account presso quel provider non ha un indirizzo email verificato. Verificalo lì, oppure accedi con un link via email."
 }
