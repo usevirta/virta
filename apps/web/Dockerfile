@@ -7,6 +7,8 @@ COPY . .
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store pnpm install --frozen-lockfile
 # The proxy service mounts the API under /api on the same origin as the web app
 ENV VITE_API_URL=/api
+# and the collab WebSocket under /collab, resolved against the page origin at runtime
+ENV VITE_COLLAB_URL=/collab
 RUN pnpm --filter @virta/web build
 
 FROM nginx:1-alpine

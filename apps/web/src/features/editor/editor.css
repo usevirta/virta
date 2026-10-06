@@ -1,0 +1,69 @@
+.ed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+
+.ed__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.ed__loading {
+  padding: var(--sp-8);
+  text-align: center;
+}
+
+/* Save indicator: the mock's `.v-sync` chip, with one tone per state. */
+.ed-sync {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--r-pill);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  outline: none;
+  transition: background var(--dur-fast);
+}
+
+.ed-sync:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.ed-sync:focus-visible {
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.ed-sync .ic {
+  width: 15px;
+  height: 15px;
+}
+
+.ed-sync--synced .ic {
+  color: var(--success);
+}
+
+.ed-sync--offline .ic {
+  color: var(--warning);
+}
+
+.ed-debug {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  max-width: 560px;
+}
+
+.ed-debug__form {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.ed-debug__form .v-field {
+  flex: 1;
+}

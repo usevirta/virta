@@ -34,6 +34,15 @@ export default defineConfig({
           timeout: 120_000,
         },
         {
+          // The collab server shares the API's Postgres and Redis (session cookie lookup).
+          command:
+            "pnpm --dir apps/collab exec node --env-file=../../.env.example --env-file-if-exists=../../.env --import tsx src/main.ts",
+          gracefulShutdown: { signal: "SIGTERM", timeout: 15_000 },
+          url: `http://localhost:${process.env["COLLAB_PORT"] ?? "3102"}/health`,
+          reuseExistingServer: false,
+          timeout: 120_000,
+        },
+        {
           command: "pnpm --dir apps/web exec vite --port 5180 --strictPort",
           gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
           url: baseURL,

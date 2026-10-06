@@ -191,13 +191,60 @@
     "unavailable": {
       "title": "This project isn't available"
     },
-    "placeholder": {
-      "title": "The editor is coming soon",
-      "body": "This is where the board and the pages of your project will open."
-    },
     "archivedPage": {
       "title": "This project is archived",
       "body": "Restore it to keep working on it."
+    }
+  },
+  "editor": {
+    "region": "Project editor",
+    "loading": "Opening the project…",
+    "readOnly": "Read only",
+    "sync": {
+      "connecting": {
+        "label": "Connecting…",
+        "detail": "Connecting to the server"
+      },
+      "synced": {
+        "label": "Saved",
+        "detail": "All changes saved"
+      },
+      "syncing": {
+        "label": "Saving…",
+        "detail": "Saving your changes"
+      },
+      "offline": {
+        "label": "Offline",
+        "detail": "You are offline. Changes stay on this device and sync when you reconnect."
+      }
+    },
+    "denied": {
+      "title": "You can't open this project",
+      "body": "Your session may have ended, or you no longer have access. Sign in again or ask an admin."
+    },
+    "failed": {
+      "title": "Could not open the project",
+      "body": "Something went wrong on our side while loading this project. Try again in a moment."
+    },
+    "slow": {
+      "title": "Still connecting",
+      "body": "This is taking longer than usual. Check your connection, then try again."
+    },
+    "retry": "Try again",
+    "reload": {
+      "pageTitle": "Update required",
+      "back": "Back to workspace",
+      "title": "Reload to keep working",
+      "body": "This project was saved with a newer version of Virta than the one open in this tab. Reload the page to get the latest version.",
+      "action": "Reload"
+    },
+    "debug": {
+      "title": "Boards (temporary debug view)",
+      "note": "Renaming the first board proves the document round-trip. This view goes away with the board canvas.",
+      "boards": "Boards in this project",
+      "renameLabel": "Name of the first board",
+      "save": "Save board name",
+      "empty": "This project has no boards yet."
     }
   }
 }

@@ -4,6 +4,7 @@ import { useApiResource } from "../../app/use-api-resource";
 import { useErrorMessage } from "../../app/use-error-message";
 import { useT } from "../../i18n/hooks";
 import { Badge, Button, EmptyState, Icon, Text, useToast } from "../../ui";
+import { EditorRoute } from "../editor/EditorRoute";
 import { NameModal } from "../workspaces/NameModal";
 import { workspacePath } from "../workspaces/workspace-paths";
 import { useWorkspaces } from "../workspaces/workspaces-context";
@@ -11,7 +12,7 @@ import { PROJECT_NAME_MAX, ProjectSchema } from "./project-schemas";
 import { canManageProject, useProjectActions } from "./use-project-actions";
 import "./projects.css";
 
-/** `/p/:projectId`: project header with rename and archive; the editor itself arrives later. */
+/** `/p/:projectId`: project header with rename and archive; the editor opens below the header. */
 export function ProjectPage() {
   const { projectId } = useParams();
   const t = useT("common");
@@ -58,6 +59,9 @@ export function ProjectPage() {
   const project = resource.data;
   const workspace = workspaces.find((candidate) => candidate.id === project.workspaceId);
   const archived = project.archivedAt !== null;
+  const leave = () => {
+    void navigate(workspace ? workspacePath(workspace.slug) : "/");
+  };
   const manage = canManageProject(project);
 
   function report(promise: Promise<unknown>) {
@@ -109,12 +113,13 @@ export function ProjectPage() {
           </Button>
         ) : null}
       </header>
-      <EmptyState
-        icon="board"
-        title={archived ? t("projects.archivedPage.title") : t("projects.placeholder.title")}
-      >
-        {archived ? t("projects.archivedPage.body") : t("projects.placeholder.body")}
-      </EmptyState>
+      {archived ? (
+        <EmptyState icon="board" title={t("projects.archivedPage.title")}>
+          {t("projects.archivedPage.body")}
+        </EmptyState>
+      ) : (
+        <EditorRoute project={project} onLeave={leave} />
+      )}
       {renaming ? (
         <NameModal
           title={t("projects.rename")}

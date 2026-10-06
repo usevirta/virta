@@ -6,6 +6,8 @@ export const ProjectSchema = z.object({
   workspaceId: z.string(),
   name: z.string(),
   slug: z.string(),
+  /** `docs.id` of the root document; the collab document name is built from it. */
+  rootDocId: z.uuid(),
   /** The caller's resolved role on this project. */
   role: z.enum(PROJECT_ROLES),
   createdAt: z.string(),

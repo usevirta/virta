@@ -193,13 +193,60 @@
     "unavailable": {
       "title": "Questo progetto non è disponibile"
     },
-    "placeholder": {
-      "title": "L'editor arriva presto",
-      "body": "Qui si aprirà la board con le pagine del tuo progetto."
-    },
     "archivedPage": {
       "title": "Questo progetto è archiviato",
       "body": "Ripristinalo per continuare a lavorarci."
+    }
+  },
+  "editor": {
+    "region": "Editor del progetto",
+    "loading": "Apertura del progetto…",
+    "readOnly": "Sola lettura",
+    "sync": {
+      "connecting": {
+        "label": "Connessione…",
+        "detail": "Connessione al server"
+      },
+      "synced": {
+        "label": "Salvato",
+        "detail": "Tutte le modifiche sono salvate"
+      },
+      "syncing": {
+        "label": "Salvataggio…",
+        "detail": "Salvataggio delle modifiche"
+      },
+      "offline": {
+        "label": "Offline",
+        "detail": "Sei offline. Le modifiche restano su questo dispositivo e si sincronizzano alla riconnessione."
+      }
+    },
+    "denied": {
+      "title": "Non puoi aprire questo progetto",
+      "body": "La sessione potrebbe essere scaduta o potresti non avere più accesso. Accedi di nuovo o chiedi a un admin."
+    },
+    "failed": {
+      "title": "Impossibile aprire il progetto",
+      "body": "Qualcosa è andato storto da parte nostra durante il caricamento del progetto. Riprova tra un momento."
+    },
+    "slow": {
+      "title": "Connessione ancora in corso",
+      "body": "Ci sta mettendo più del solito. Controlla la connessione e riprova."
+    },
+    "retry": "Riprova",
+    "reload": {
+      "pageTitle": "Aggiornamento necessario",
+      "back": "Torna al workspace",
+      "title": "Ricarica per continuare",
+      "body": "Questo progetto è stato salvato con una versione di Virta più recente di quella aperta in questa scheda. Ricarica la pagina per ottenere l'ultima versione.",
+      "action": "Ricarica"
+    },
+    "debug": {
+      "title": "Board (vista di debug temporanea)",
+      "note": "Rinominare la prima board verifica il giro completo del documento. Questa vista sparirà con il canvas delle board.",
+      "boards": "Board di questo progetto",
+      "renameLabel": "Nome della prima board",
+      "save": "Salva nome della board",
+      "empty": "Questo progetto non ha ancora board."
     }
   }
 }

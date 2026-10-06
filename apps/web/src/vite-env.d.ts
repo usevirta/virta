@@ -3,6 +3,8 @@
 interface ImportMetaEnv {
   /** Base URL of the API: absolute in development, a path prefix such as `/api` behind the proxy. */
   readonly VITE_API_URL?: string;
+  /** WebSocket URL of the collab server: absolute in development, a path such as `/collab` behind the proxy. */
+  readonly VITE_COLLAB_URL?: string;
 }
 
 interface ImportMeta {
