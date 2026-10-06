@@ -62,12 +62,7 @@ export class AuthController {
     res.setHeader("cache-control", "no-store");
     res.setHeader("referrer-policy", "no-referrer");
     const user = await this.magicLinks.verify(query.token);
-    const secure = this.config.SESSION_COOKIE_SECURE;
-    const name = sessionCookieName(secure);
-    const previous = readCookie(req.headers.cookie, name);
-    if (previous) await this.sessions.destroy(previous);
-    const sessionId = await this.sessions.create(user.id);
-    res.cookie(name, sessionId, sessionCookieOptions(secure, this.sessions.ttlSeconds));
+    await this.sessions.signIn(req, res, user.id);
     res.redirect(HttpStatus.SEE_OTHER, new URL("/", this.config.WEB_URL).toString());
   }
 
