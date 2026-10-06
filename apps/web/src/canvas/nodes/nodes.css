@@ -1,0 +1,86 @@
+/* Board nodes in board units, inside the viewport layer. Look from the mock (board.css). */
+
+.nd-layer {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+
+.nd {
+  position: absolute;
+  transform-origin: 50% 50%;
+}
+
+.nd-frame {
+  position: absolute;
+  inset: 0;
+  background: var(--frame-bg);
+  box-shadow: var(--frame-shadow);
+}
+
+.nd-frame__body {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+/* Frame label: constant screen size through the inverse zoom the viewport layer provides. */
+.nd-flabel {
+  container-type: inline-size;
+  position: absolute;
+  left: 0;
+  bottom: 100%;
+  width: calc(100% * var(--zoom, 1));
+  transform: scale(var(--inv, 1));
+  transform-origin: 0 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 7px;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.nd-flabel__main {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nd-flabel__main .ic {
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+
+.nd-flabel__main b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.nd-flabel__main i {
+  font-style: normal;
+  color: var(--faint);
+}
+
+.nd-flabel__meta {
+  display: contents;
+}
+
+@container (max-width: 200px) {
+  .nd-flabel__meta {
+    display: none;
+  }
+}
+
+.nd-placeholder {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--r-sm);
+  background: var(--sunken);
+  box-shadow: inset 0 0 0 var(--bw) var(--line);
+}

@@ -54,30 +54,27 @@
   color: var(--warning);
 }
 
-.ed-debug {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-3);
-  max-width: 560px;
-}
-
-.ed-debug__form {
+/* Board rename, floating over the canvas; Focus moves it to the bottom, clear of the floating pills. */
+.ed-rename {
+  position: absolute;
+  z-index: var(--z-canvas-ui);
+  top: var(--sp-3);
+  left: var(--sp-3);
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-}
-
-.ed-debug__form .v-field {
-  flex: 1;
-}
-
-/* Temporary board node: sits at the board origin, in board units, inside the viewport layer. */
-.ed-node {
-  width: 600px;
-  padding: var(--sp-6);
-  border-radius: var(--r-lg);
+  width: 340px;
+  padding: var(--sp-2);
+  border-radius: var(--r-md);
   background: var(--raised);
-  box-shadow: var(--shadow-lift);
-  cursor: default;
-  user-select: text;
+  box-shadow: var(--shadow-dock);
+}
+
+.v-app[data-mode="focus"] .ed-rename {
+  top: auto;
+  bottom: var(--sp-3);
+}
+
+.ed-rename .v-field {
+  flex: 1;
 }

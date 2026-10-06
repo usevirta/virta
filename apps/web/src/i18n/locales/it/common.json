@@ -240,13 +240,9 @@
       "body": "Questo progetto è stato salvato con una versione di Virta più recente di quella aperta in questa scheda. Ricarica la pagina per ottenere l'ultima versione.",
       "action": "Ricarica"
     },
-    "debug": {
-      "title": "Board (vista di debug temporanea)",
-      "note": "Rinominare la prima board verifica il giro completo del documento. Questa vista sparirà con il canvas delle board.",
-      "boards": "Board di questo progetto",
-      "renameLabel": "Nome della prima board",
-      "save": "Salva nome della board",
-      "empty": "Questo progetto non ha ancora board."
+    "boardRename": {
+      "label": "Nome della prima board",
+      "save": "Salva nome della board"
     }
   },
   "shell": {
@@ -308,6 +304,9 @@
     }
   },
   "canvas": {
+    "frame": {
+      "untitled": "Frame senza nome"
+    },
     "zoom": {
       "controls": "Controlli di zoom",
       "menu": "Menu dello zoom",

@@ -63,7 +63,9 @@ describe("editor route", () => {
 
     collab.set({ status: "synced" });
     await expect.element(page.getByText("Saved")).toBeVisible();
-    await expect.element(page.getByRole("list", { name: "Boards in this project" })).toBeVisible();
+    await expect
+      .element(page.getByRole("textbox", { name: "Name of the first board" }))
+      .toBeVisible();
     await expect
       .element(page.getByRole("textbox", { name: "Name of the first board" }))
       .toHaveValue(FIRST_BOARD_NAME);
@@ -119,7 +121,7 @@ describe("editor route", () => {
       .element(page.getByRole("heading", { name: "Reload to keep working" }))
       .toBeVisible();
     await expect.element(page.getByRole("button", { name: "Reload" })).toBeVisible();
-    expect(page.getByRole("list", { name: "Boards in this project" }).query()).toBeNull();
+    expect(page.getByRole("textbox", { name: "Name of the first board" }).query()).toBeNull();
 
     await userEvent.keyboard("{Escape}");
     expect(onLeave).toHaveBeenCalled();
@@ -210,7 +212,9 @@ describe("editor route", () => {
     }
     const collab = fakeCollab(doc, { status: "synced" });
     await open(collab);
-    await expect.element(page.getByRole("list", { name: "Boards in this project" })).toBeVisible();
+    await expect
+      .element(page.getByRole("textbox", { name: "Name of the first board" }))
+      .toBeVisible();
     expect(collab.opened()).toBe(1);
     expect(collab.subdocsOpened()).toEqual([]);
   });

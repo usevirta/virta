@@ -238,13 +238,9 @@
       "body": "This project was saved with a newer version of Virta than the one open in this tab. Reload the page to get the latest version.",
       "action": "Reload"
     },
-    "debug": {
-      "title": "Boards (temporary debug view)",
-      "note": "Renaming the first board proves the document round-trip. This view goes away with the board canvas.",
-      "boards": "Boards in this project",
-      "renameLabel": "Name of the first board",
-      "save": "Save board name",
-      "empty": "This project has no boards yet."
+    "boardRename": {
+      "label": "Name of the first board",
+      "save": "Save board name"
     }
   },
   "shell": {
@@ -306,6 +302,9 @@
     }
   },
   "canvas": {
+    "frame": {
+      "untitled": "Untitled frame"
+    },
     "zoom": {
       "controls": "Zoom controls",
       "menu": "Zoom menu",

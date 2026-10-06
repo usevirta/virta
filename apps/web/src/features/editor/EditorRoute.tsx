@@ -1,15 +1,19 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createCameraStore } from "../../canvas/camera";
+import { NodeLayer } from "../../canvas/NodeLayer";
+import { contentBounds } from "../../canvas/nodes/node-box";
 import { Viewport } from "../../canvas/Viewport";
 import { ZoomPill } from "../../canvas/ZoomControls";
 import { SubdocPoolContext } from "../../collab/usePageSource";
 import { useProjectDoc } from "../../collab/useProjectDoc";
 import { useYValue } from "../../collab/useYValue";
+import { useDevHandle } from "../../dev/dev-handle";
+import { useBoardUndo } from "../../doc/use-board-undo";
 import { useT } from "../../i18n/hooks";
 import { Shell } from "../../shell/Shell";
 import { Badge, Button, EmptyState, Icon } from "../../ui";
+import { BoardRename } from "./BoardRename";
 import { readBoards, sameBoards } from "./boards";
-import { BoardsDebugView } from "./BoardsDebugView";
 import { BoardsList } from "./BoardsList";
 import { ReloadRequired } from "./ReloadRequired";
 import { SyncChip } from "./SyncChip";
@@ -40,19 +44,10 @@ export function EditorRoute({
   const t = useT("common");
   const [attempt, setAttempt] = useState(0);
   const [timedOut, setTimedOut] = useState(false);
-  const [boardId, setBoardId] = useState<string | null>(null);
+  // The active board is local view state: the first board by order until another is chosen.
+  const [activeBoardId, setActiveBoard] = useState<string | null>(null);
   // Local view state, never in the document. The origin sits clear of the Focus pills.
   const [camera] = useState(() => createCameraStore({ x: 96, y: 96, zoom: 1 }));
-  const debugNode = useRef<HTMLDivElement>(null);
-  const bounds = useMemo(
-    () => ({
-      content: () => {
-        const node = debugNode.current;
-        return node ? { x: 0, y: 0, w: node.offsetWidth, h: node.offsetHeight } : null;
-      },
-    }),
-    [],
-  );
   const doc = useProjectDoc(project.rootDocId, attempt);
   const waiting = doc.openable === null && !doc.denied && doc.failure === null;
   const boards =
@@ -61,7 +56,20 @@ export function EditorRoute({
       () => (doc.project ? readBoards(doc.project) : []),
       sameBoards,
     ) ?? [];
-  const currentBoard = boards.find((board) => board.id === boardId) ?? boards[0];
+  const currentBoard = boards.find((board) => board.id === activeBoardId) ?? boards[0];
+  const activeId = currentBoard?.id;
+  const bounds = useMemo(
+    () => ({
+      content: () => {
+        const nodes =
+          activeId === undefined ? undefined : doc.project?.boards.at(activeId)?.record("nodes");
+        return contentBounds(nodes?.ids().flatMap((id) => nodes.at(id)?.y ?? []) ?? []);
+      },
+    }),
+    [doc.project, activeId],
+  );
+  useBoardUndo(doc.project, doc.readOnly);
+  useDevHandle(doc.project);
 
   // A project that never syncs (server down, blocked socket) must not spin forever.
   useEffect(() => {
@@ -92,7 +100,7 @@ export function EditorRoute({
         projectName={project.name}
         boards={ready ? boards : []}
         boardId={currentBoard?.id ?? null}
-        onBoardChange={setBoardId}
+        onBoardChange={setActiveBoard}
         zoom={showBoard ? <ZoomPill camera={camera} /> : null}
         saveStatus={
           <>
@@ -110,18 +118,18 @@ export function EditorRoute({
             <BoardsList
               boards={boards}
               currentId={currentBoard?.id ?? null}
-              onSelect={setBoardId}
+              onSelect={setActiveBoard}
             />
           ) : null
         }
       >
         {doc.project && showBoard ? (
-          // Temporary node in board coordinates until the board node layer replaces it.
-          <Viewport camera={camera} bounds={bounds}>
-            <div ref={debugNode} className="ed-node">
-              <BoardsDebugView project={doc.project} readOnly={doc.readOnly} />
-            </div>
-          </Viewport>
+          <>
+            <Viewport camera={camera} bounds={bounds}>
+              {currentBoard ? <NodeLayer project={doc.project} boardId={currentBoard.id} /> : null}
+            </Viewport>
+            <BoardRename project={doc.project} readOnly={doc.readOnly} />
+          </>
         ) : (
           <div className="ed">
             {doc.denied ? (

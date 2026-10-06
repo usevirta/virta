@@ -143,6 +143,7 @@ html[data-theme="light"],
   --shadow-sm: 0 1px 2px rgba(16, 28, 52, 0.1);
   --shadow-lift: 0 1px 3px rgba(16, 28, 52, 0.14);
   --shadow-knob: 0 1px 2px rgba(16, 28, 52, 0.25);
+  --frame-bg: #ffffff;
   --frame-shadow: 0 1px 2px rgba(16, 28, 52, 0.08), 0 10px 30px -12px rgba(16, 28, 52, 0.26);
   --ring-neutral: rgba(128, 128, 128, 0.35);
   --inverse-wash: rgba(255, 255, 255, 0.14);
@@ -201,6 +202,7 @@ html[data-theme="dark"],
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
   --shadow-lift: 0 1px 3px rgba(0, 0, 0, 0.4);
   --shadow-knob: 0 1px 2px rgba(0, 0, 0, 0.45);
+  --frame-bg: #ffffff;
   --frame-shadow: 0 0 0 1px rgba(255, 255, 255, 0.04), 0 12px 32px -12px rgba(0, 0, 0, 0.7);
   --ring-neutral: rgba(128, 128, 128, 0.35);
   --inverse-wash: rgba(0, 0, 0, 0.1);
