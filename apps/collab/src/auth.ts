@@ -8,6 +8,7 @@ import {
   projects,
   workspaceMembers,
   type Db,
+  type DocKind,
 } from "@virta/schema/db";
 import {
   readCookie,
@@ -30,6 +31,8 @@ export type DocOwner =
 export type ConnectionContext = {
   actor: Actor;
   docId: string;
+  /** Kind of the document itself; page and component sources are subdocuments (subdocs.ts). */
+  docKind: DocKind;
   owner: DocOwner;
   /** The user's effective role on the owner; null for service connections. */
   role: ProjectRole | null;
@@ -76,12 +79,15 @@ export function isServiceToken(token: string, expected: string | undefined): boo
   return expected !== undefined && timingSafeEqual(digest(token), digest(expected));
 }
 
+/** A document's own kind and the root project or library it belongs to. */
+export type ResolvedDoc = { kind: DocKind; owner: DocOwner };
+
 /**
  * Walks `parent_doc_id` up to the root document. Page and component subdocuments are authorized
  * against the project or library of their root; every document in the chain must have the same
  * owner, otherwise the chain is treated as corrupt and refused.
  */
-export async function resolveDocOwner(db: Db, docId: string): Promise<DocOwner | null> {
+export async function resolveDoc(db: Db, docId: string): Promise<ResolvedDoc | null> {
   const load = async (id: string) =>
     (
       await db
@@ -91,14 +97,14 @@ export async function resolveDocOwner(db: Db, docId: string): Promise<DocOwner |
     )[0];
   let doc = await load(docId);
   if (!doc) return null;
-  const ownerId = doc.ownerId;
+  const { kind, ownerId } = doc;
   for (let depth = 0; doc.parentDocId !== null; depth++) {
     if (depth >= MAX_DOC_DEPTH) return null;
     doc = await load(doc.parentDocId);
     if (!doc || doc.ownerId !== ownerId) return null;
   }
-  if (doc.kind === "project") return { kind: "project", projectId: ownerId };
-  if (doc.kind === "library") return { kind: "library", libraryId: ownerId };
+  if (doc.kind === "project") return { kind, owner: { kind: "project", projectId: ownerId } };
+  if (doc.kind === "library") return { kind, owner: { kind: "library", libraryId: ownerId } };
   return null;
 }
 
@@ -208,13 +214,14 @@ export function createAuthenticator(deps: AuthDeps) {
     }
 
     // Unknown documents and documents without access are indistinguishable to the client.
-    const owner = await resolveDocOwner(deps.db, docId);
-    if (owner === null) throw new ConnectionDenied("forbidden");
-    if (actor.kind === "service") return { actor, docId, owner, role: null };
+    const resolved = await resolveDoc(deps.db, docId);
+    if (resolved === null) throw new ConnectionDenied("forbidden");
+    const { kind: docKind, owner } = resolved;
+    if (actor.kind === "service") return { actor, docId, docKind, owner, role: null };
 
     const access = await accessTo(deps.db, owner, actor.userId);
     if (access === null || !can(access.role, "view")) throw new ConnectionDenied("forbidden");
     payload.connectionConfig.readOnly = !access.canWrite;
-    return { actor, docId, owner, role: access.role };
+    return { actor, docId, docKind, owner, role: access.role };
   };
 }
