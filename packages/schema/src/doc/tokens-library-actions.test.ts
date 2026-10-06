@@ -6,6 +6,7 @@ import {
   actionFixtures,
   anchorFixtures,
   componentFixture,
+  componentSourceFixture,
   flowFixture,
   importFixtures,
   libraryFixture,
@@ -16,7 +17,7 @@ import {
 } from "./fixtures";
 import { Flow } from "./flow";
 import { ExternalImport } from "./imports";
-import { Component, LibraryContent } from "./library";
+import { Component, ComponentSource, LibraryContent } from "./library";
 import { Snapshot } from "./snapshot";
 import { Bindable, Collection, TokenSet, Variable } from "./tokens";
 import { WireframeMeta } from "./wireframe";
@@ -96,6 +97,12 @@ describe("tokens", () => {
 describe("library", () => {
   it("parses library content", () => {
     expect(LibraryContent.parse(libraryFixture)).toEqual(libraryFixture);
+  });
+
+  it("keeps sources out of component metadata", () => {
+    expect(Component.safeParse(omit(componentFixture, "sourceDocId")).success).toBe(false);
+    expect(ComponentSource.parse(componentSourceFixture)).toEqual(componentSourceFixture);
+    expect(ComponentSource.safeParse(omit(componentSourceFixture, "template")).success).toBe(false);
   });
 
   it("rejects the reserved virta- tag prefix", () => {

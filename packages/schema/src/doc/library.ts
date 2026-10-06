@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AssetId, ComponentId, IconSetId, SnapshotId } from "./ids";
+import { AssetId, ComponentId, DocId, IconSetId, SnapshotId } from "./ids";
 
 /** The `virta-` tag prefix is reserved for system components such as `<virta-icon>`. */
 export const RESERVED_TAG_PREFIX = "virta";
@@ -38,8 +38,8 @@ export const ComponentSlot = z.object({
 export type ComponentSlot = z.infer<typeof ComponentSlot>;
 
 /**
- * Template, css and js live in the component's own subdocument (02); here they
- * are plain strings, as for `Page.files`.
+ * Component metadata stored in the library content. Template, css and js live
+ * in the component's own source document, referenced by `sourceDocId` (02).
  */
 export const Component = z.object({
   id: ComponentId,
@@ -50,9 +50,7 @@ export const Component = z.object({
   name: z.string(),
   description: z.string().optional(),
   category: z.string().optional(),
-  template: z.string(),
-  css: z.string(),
-  js: z.string().optional(),
+  sourceDocId: DocId,
   props: z.array(PropDef),
   slots: z.array(ComponentSlot),
   variants: z.array(VariantAxis).optional(),
@@ -60,6 +58,14 @@ export const Component = z.object({
   previewSnapshotIds: z.array(SnapshotId).optional(),
 });
 export type Component = z.infer<typeof Component>;
+
+/** JSON content of a component source document. */
+export const ComponentSource = z.object({
+  template: z.string(),
+  css: z.string(),
+  js: z.string(),
+});
+export type ComponentSource = z.infer<typeof ComponentSource>;
 
 export const IconSet = z.object({
   id: IconSetId,

@@ -6,12 +6,13 @@ import {
   nodeFixtures,
   omit,
   pageFixture,
+  pageSourceFixture,
   projectFixture,
   snapshotFixture,
 } from "./fixtures";
 import { Flow } from "./flow";
 import { Node, NodeType } from "./nodes";
-import { Page } from "./page";
+import { Page, PageSource } from "./page";
 import { ProjectDoc } from "./project";
 import { Snapshot } from "./snapshot";
 
@@ -74,9 +75,15 @@ describe("Page and Snapshot", () => {
     expect(Snapshot.safeParse(snapshotFixture).success).toBe(true);
   });
 
-  it("rejects an invalid page kind or missing files", () => {
+  it("rejects an invalid page kind or a missing or invalid source doc id", () => {
     expect(Page.safeParse({ ...pageFixture, kind: "popup" }).success).toBe(false);
-    expect(Page.safeParse(omit(pageFixture, "files")).success).toBe(false);
+    expect(Page.safeParse(omit(pageFixture, "sourceDocId")).success).toBe(false);
+    expect(Page.safeParse({ ...pageFixture, sourceDocId: "page00000001" }).success).toBe(false);
+  });
+
+  it("parses a page source and rejects a missing field", () => {
+    expect(PageSource.parse(pageSourceFixture)).toEqual(pageSourceFixture);
+    expect(PageSource.safeParse(omit(pageSourceFixture, "managedCss")).success).toBe(false);
   });
 
   it("rejects a snapshot without actions", () => {

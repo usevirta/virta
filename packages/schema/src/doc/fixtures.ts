@@ -16,6 +16,8 @@ export const ids = {
   user: "0b1e6f4e-6f0e-4c2b-8c1c-3f2d1a9b7e55",
   asset: "5f0a4c2e-1d3b-4a6e-9b7c-2e8f1d0a3b44",
   library: "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+  pageSourceDoc: "3d6f0a8e-2b4c-4e1a-9f7d-6c5b4a3e2d11",
+  componentSourceDoc: "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
 } as const;
 
 export const wireframeMetaFixture = {
@@ -123,13 +125,19 @@ export const flowFixture = {
 export const pageFixture = {
   id: ids.page,
   name: "Home",
-  files: { html: "<h1>Hi</h1>", css: "", js: "" },
+  sourceDocId: ids.pageSourceDoc,
   meta: { tags: [] },
-  managedCss: "",
   attachments: [ids.asset],
   datasets: { default: { name: "Ada" } },
   kind: "screen",
   deterministic: true,
+};
+
+export const pageSourceFixture = {
+  html: "<h1>Hi</h1>",
+  css: "h1{color:red}",
+  js: "",
+  managedCss: "",
 };
 
 export const snapshotFixture = {
@@ -290,14 +298,18 @@ export const componentFixture = {
   name: "Button",
   description: "A button",
   category: "Actions",
-  template: '<button><slot name="label"></slot></button>',
-  css: "v-button{display:inline-flex}",
-  js: "",
+  sourceDocId: ids.componentSourceDoc,
   props: [{ name: "variant", type: "enum", default: "primary", options: ["primary", "ghost"] }],
   slots: [{ name: "label", default: "Click" }],
   variants: [{ name: "size", values: ["sm", "md", "lg"] }],
   encapsulation: "light",
   previewSnapshotIds: [ids.snapshot],
+};
+
+export const componentSourceFixture = {
+  template: '<button><slot name="label"></slot></button>',
+  css: "v-button{display:inline-flex}",
+  js: "",
 };
 
 export const libraryFixture = {

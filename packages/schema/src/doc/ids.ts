@@ -46,6 +46,9 @@ export const LibraryId = z.uuid().brand<"LibraryId">();
 export type LibraryId = z.infer<typeof LibraryId>;
 export const AssetId = z.uuid().brand<"AssetId">();
 export type AssetId = z.infer<typeof AssetId>;
+/** Id of a `docs` row: each collaborative document (project, library, page or component source) is keyed by it. */
+export const DocId = z.uuid().brand<"DocId">();
+export type DocId = z.infer<typeof DocId>;
 
 /** Stable element identifier stored in `data-vid`; also used in `.virta-<vid>` class names. */
 export const Vid = z
