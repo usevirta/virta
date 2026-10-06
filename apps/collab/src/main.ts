@@ -1,7 +1,12 @@
 import { createDb } from "@virta/schema/db";
 import { Redis } from "ioredis";
 import { ConfigError, loadConfig } from "./config";
-import { createPersistence, writeLog } from "./persistence";
+import {
+  createCompactionQueue,
+  createCompactionScheduler,
+  createPersistence,
+  writeLog,
+} from "./persistence";
 import { createCollabServer } from "./server";
 import { shutdown } from "./shutdown";
 
@@ -26,8 +31,26 @@ async function bootstrap() {
     );
   });
 
+  const compactionQueue = createCompactionQueue(redis);
+  const compaction = createCompactionScheduler({
+    enqueue: (docId) => compactionQueue.enqueue(docId),
+    everyUpdates: config.COLLAB_COMPACT_EVERY_UPDATES,
+    activityMs: config.COLLAB_COMPACT_ACTIVITY_MS,
+    onError: (error, docId) => {
+      writeLog({
+        level: "warn",
+        message: "Enqueuing compaction failed",
+        docId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    },
+  });
+
   const persistence = createPersistence({
     db,
+    onPersisted: (docId, count) => {
+      compaction.recordPersisted(docId, count);
+    },
     flushIntervalMs: config.COLLAB_PERSIST_FLUSH_INTERVAL_MS,
     flushMaxUpdates: config.COLLAB_PERSIST_FLUSH_MAX_UPDATES,
     backlogWarnThreshold: config.COLLAB_PERSIST_BACKLOG_WARN_THRESHOLD,
@@ -42,7 +65,8 @@ async function bootstrap() {
     shutdown({
       stop: async () => {
         await server.close();
-        await Promise.allSettled([redis.quit(), db.$client.end()]);
+        compaction.dispose();
+        await Promise.allSettled([compactionQueue.close(), redis.quit(), db.$client.end()]);
       },
       timeoutMs: config.COLLAB_SHUTDOWN_TIMEOUT_MS,
       pendingByDoc: () => persistence.pendingByDoc(),

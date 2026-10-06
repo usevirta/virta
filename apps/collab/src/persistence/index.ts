@@ -8,6 +8,12 @@ import type { Db } from "@virta/schema/db";
 
 export { Batcher, type RetryPolicy } from "./batcher";
 export { hydrate, loadDocument, SYSTEM_ACTOR } from "./load";
+export {
+  createCompactionQueue,
+  createCompactionScheduler,
+  type CompactionQueue,
+  type CompactionScheduler,
+} from "./enqueue-compaction";
 export { createDocStore, type ActorRef, type DocStore, type PendingUpdate } from "./store";
 
 export type PersistenceOptions = {
@@ -19,6 +25,8 @@ export type PersistenceOptions = {
   retry?: RetryPolicy;
   /** Warn when a document has more than this many unpersisted updates (e.g. database outage). */
   backlogWarnThreshold?: number;
+  /** Called after each batch of updates of a document has been written to Postgres. */
+  onPersisted?: (docId: string, count: number) => void;
   /** Storage of documents and updates; defaults to Postgres through `db`. */
   store?: DocStore;
   /** Structured log sink; defaults to JSON lines on stderr. */
@@ -82,7 +90,10 @@ export function createPersistence(options: PersistenceOptions): Persistence {
     if (batcher) return batcher;
     const docId = docIdOf(document.name);
     batcher = new Batcher<PendingUpdate>({
-      write: (updates) => store.append(docId, updates),
+      write: async (updates) => {
+        await store.append(docId, updates);
+        options.onPersisted?.(docId, updates.length);
+      },
       maxItems: options.flushMaxUpdates,
       intervalMs: options.flushIntervalMs,
       retry,

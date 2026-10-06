@@ -11,5 +11,13 @@
   },
   "devDependencies": {
     "tsx": "^4.23.15"
+  },
+  "dependencies": {
+    "@virta/schema": "workspace:*",
+    "bullmq": "^6.3.11",
+    "drizzle-orm": "^0.45.3",
+    "ioredis": "^6.0.0",
+    "yjs": "^13.6.33",
+    "zod": "^4.6.5"
   }
 }

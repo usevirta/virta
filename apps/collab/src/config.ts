@@ -27,6 +27,10 @@ const EnvSchema = z.object({
   COLLAB_PERSIST_FLUSH_MAX_UPDATES: z.coerce.number().int().min(1).default(100),
   /** A warning is logged when a document has more unpersisted updates than this. */
   COLLAB_PERSIST_BACKLOG_WARN_THRESHOLD: z.coerce.number().int().min(1).default(10_000),
+  /** A checkpoint compaction is requested after this many persisted updates of a document (02 §3). */
+  COLLAB_COMPACT_EVERY_UPDATES: z.coerce.number().int().min(1).default(500),
+  /** ... or this long after the first persisted update not yet covered by a request. */
+  COLLAB_COMPACT_ACTIVITY_MS: z.coerce.number().int().min(1).default(600_000),
   /** Graceful shutdown (closing connections, flushing updates) is abandoned after this long. */
   COLLAB_SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().min(1).default(10_000),
   /**
