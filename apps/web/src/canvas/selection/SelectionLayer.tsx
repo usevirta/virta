@@ -2,16 +2,20 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { useYValue } from "../../collab/useYValue";
 import { useShell } from "../../shell/shell-context";
 import { isEditableTarget, registerShortcut } from "../../shell/shortcuts";
+import { ALIGN_COMMANDS, runAlignCommand } from "../align";
 import { useCameraStore, useCamera } from "../camera-hooks";
 import {
   boardToScreen,
   clientToScreen,
   screenToBoard,
   unionRects,
+  visibleBoardRect,
   type Camera,
   type Point,
   type Rect,
 } from "../coords";
+import { Guides } from "../snap/Guides";
+import { snapMove, snapResize, snapTargets, snapThreshold, type SnapGuides } from "../snap/snap";
 import {
   indexNodes,
   isTransformable,
@@ -45,6 +49,9 @@ import type { BoardId, NodeId, ProjectDocAccessor } from "@virta/schema";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import "./selection.css";
 
+/** Cmd or Ctrl held: snapping is off for the move. */
+const snapOff = (event: { metaKey: boolean; ctrlKey: boolean }) => event.metaKey || event.ctrlKey;
+
 /** Movement before a press on a node becomes a drag, in pixels. */
 const DRAG_THRESHOLD = 3;
 
@@ -70,6 +77,9 @@ type Gesture =
       target: NodeId;
       wasSelected: boolean;
       shift: boolean;
+      /** Bounds of the moving roots at the start and the rectangles they may snap to. */
+      bounds: Rect | null;
+      targets: Rect[];
     }
   | {
       kind: "resize";
@@ -78,6 +88,7 @@ type Gesture =
       from: Geometry;
       set: GeometryMap;
       single: boolean;
+      targets: Rect[];
     }
   | {
       kind: "rotate";
@@ -148,6 +159,7 @@ export function SelectionLayer({
   const [preview, setPreview] = useState<GeometryMap | null>(null);
   const previewRef = useRef<GeometryMap | null>(null);
   const [marquee, setMarquee] = useState<Rect | null>(null);
+  const [guides, setGuides] = useState<SnapGuides | null>(null);
   const [hover, setHover] = useState<NodeId | null>(null);
   const [canvasRevision, setCanvasRevision] = useState(0);
 
@@ -176,10 +188,12 @@ export function SelectionLayer({
     [index, selected],
   );
   const movableRef = useRef(movable);
+  const selectedRef = useRef(selected);
   useLayoutEffect(() => {
     indexRef.current = index;
     movableRef.current = movable;
-  }, [index, movable]);
+    selectedRef.current = selected;
+  }, [index, movable, selected]);
 
   const toBoard = (clientX: number, clientY: number): Point => {
     const rect = surfaceRef.current?.getBoundingClientRect();
@@ -203,6 +217,18 @@ export function SelectionLayer({
     }
   };
 
+  /** Visible nodes outside the moving set: what a move or resize may snap to. */
+  const targetsFor = (moving: ReadonlySet<string>): Rect[] => {
+    const surface = surfaceRef.current;
+    if (!surface) return [];
+    const snapshot = camera.getSnapshot();
+    const visible = visibleBoardRect(snapshot, {
+      width: surface.clientWidth,
+      height: surface.clientHeight,
+    });
+    return snapTargets(indexRef.current.nodes, moving, visible, snapThreshold(snapshot.zoom));
+  };
+
   const showPreview = (next: GeometryMap) => {
     for (const [id, box] of next) {
       const element = elements.current.get(id);
@@ -224,6 +250,7 @@ export function SelectionLayer({
     previewRef.current = null;
     setPreview(null);
     setMarquee(null);
+    setGuides(null);
   };
 
   const startFrame = () => {
@@ -272,6 +299,8 @@ export function SelectionLayer({
       target,
       wasSelected,
       shift: event.shiftKey,
+      bounds: null,
+      targets: [],
     };
     capture(surface, event);
   };
@@ -289,6 +318,7 @@ export function SelectionLayer({
       from: frame,
       set,
       single: movableRef.current.length === 1 && set.size === 1,
+      targets: targetsFor(new Set(set.keys())),
     };
     cacheElements(set.keys());
     capture(surface, event);
@@ -332,26 +362,58 @@ export function SelectionLayer({
         return;
       }
       if (current.roots.length === 0) return;
-      if (!current.moved) cacheElements(current.set.keys());
+      if (!current.moved) {
+        cacheElements(current.set.keys());
+        current.bounds = unionRects(
+          current.roots.flatMap((id) => current.set.get(id) ?? []).map(boundsOf),
+        );
+        current.targets = targetsFor(new Set(current.set.keys()));
+      }
       current.moved = true;
-      current.delta = {
+      let delta = {
         x: Math.round(point.x - current.start.x),
         y: Math.round(point.y - current.start.y),
       };
-      showPreview(translateAll(current.set, current.delta.x, current.delta.y));
+      let found: SnapGuides | null = null;
+      if (current.bounds && !snapOff(event)) {
+        const moving = {
+          ...current.bounds,
+          x: current.bounds.x + delta.x,
+          y: current.bounds.y + delta.y,
+        };
+        const result = snapMove(moving, current.targets, snapThreshold(camera.getSnapshot().zoom));
+        delta = { x: delta.x + result.dx, y: delta.y + result.dy };
+        found = result;
+      }
+      current.delta = delta;
+      setGuides(found && (found.guides.length > 0 || found.spacing.length > 0) ? found : null);
+      showPreview(translateAll(current.set, delta.x, delta.y));
     } else if (current.kind === "resize") {
-      const to = resizeFrame(
+      let to = resizeFrame(
         current.from,
         current.handle,
         { x: point.x - current.start.x, y: point.y - current.start.y },
         { keepRatio: event.shiftKey, fromCenter: event.altKey },
       );
+      let lines: SnapGuides | null = null;
+      if (!event.shiftKey && !event.altKey && !snapOff(event)) {
+        const snapped = snapResize(
+          to,
+          current.handle,
+          current.targets,
+          snapThreshold(camera.getSnapshot().zoom),
+        );
+        to = snapped.frame;
+        if (snapped.guides.length > 0) lines = { guides: snapped.guides, spacing: [] };
+      }
+      setGuides(lines);
       showPreview(applyResize(current.set, current.from, to, current.single));
     } else if (current.kind === "rotate") {
       let delta = angleAround(current.center, point) - current.startAngle;
       if (event.shiftKey) {
         delta = current.single ? snapAngle(current.base + delta) - current.base : snapAngle(delta);
       }
+      setGuides(null);
       showPreview(applyRotation(current.set, current.center, delta));
     } else {
       const here = toScreen(event.clientX, event.clientY);
@@ -439,6 +501,17 @@ export function SelectionLayer({
       );
     }
     if (hasSelection && !readOnly) {
+      for (const command of ALIGN_COMMANDS) {
+        removers.push(
+          registerShortcut({
+            combo: command.combo,
+            run: () => {
+              if (selectedRef.current.length < 2) return;
+              runAlignCommand(project, boardId, selectedRef.current, command);
+            },
+          }),
+        );
+      }
       const arrows = [
         ["arrowleft", -1, 0],
         ["arrowright", 1, 0],
@@ -554,6 +627,7 @@ export function SelectionLayer({
           {`${Math.round(frameBoard?.w ?? 0)} × ${Math.round(frameBoard?.h ?? 0)}`}
         </div>
       ) : null}
+      {guides ? <Guides guides={guides} camera={cam} /> : null}
       {marquee ? <Marquee rect={marquee} /> : null}
     </div>
   );

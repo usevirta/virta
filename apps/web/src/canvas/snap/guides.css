@@ -1,0 +1,75 @@
+/* Smart guides: pink line from the mock (board.css .bd-snap) on the --c3 token, spacing label as the size pill. */
+
+.sn-line,
+.sn-gap {
+  position: absolute;
+  pointer-events: none;
+  background: var(--c3);
+}
+
+.sn-line--x {
+  width: 1px;
+}
+
+.sn-line--y {
+  height: 1px;
+}
+
+.sn-gap--x {
+  height: 1px;
+}
+
+.sn-gap--y {
+  width: 1px;
+}
+
+.sn-gap::before,
+.sn-gap::after {
+  content: "";
+  position: absolute;
+  background: var(--c3);
+}
+
+.sn-gap--x::before,
+.sn-gap--x::after {
+  top: -4px;
+  width: 1px;
+  height: 9px;
+}
+
+.sn-gap--x::before {
+  left: 0;
+}
+
+.sn-gap--x::after {
+  right: 0;
+}
+
+.sn-gap--y::before,
+.sn-gap--y::after {
+  left: -4px;
+  width: 9px;
+  height: 1px;
+}
+
+.sn-gap--y::before {
+  top: 0;
+}
+
+.sn-gap--y::after {
+  bottom: 0;
+}
+
+.sn-gap__label {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  padding: 1px 6px;
+  border-radius: var(--r-pill);
+  background: var(--c3);
+  color: var(--on-accent);
+  font: 500 var(--fs-micro) / 1.5 var(--font-num);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

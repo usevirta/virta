@@ -215,6 +215,40 @@ describe("selection", () => {
     undo.destroy();
   });
 
+  it("snaps a drag to the edges of other nodes, shows guides", async () => {
+    const { project } = await setup();
+    pointer("pointerdown", 150, 150);
+    pointer("pointermove", 453, 450);
+    expect(document.querySelector<HTMLElement>("[data-node-id=frame0000001]")?.style.left).toBe(
+      "400px",
+    );
+    await expect.poll(() => document.querySelector(".sn-line--x")).not.toBeNull();
+    pointer("pointerup", 453, 450);
+    expect(position(project, A).x).toBe(400);
+    await expect.poll(() => document.querySelector(".sn-line")).toBeNull();
+  });
+
+  it("moves freely while Cmd or Ctrl is held", async () => {
+    const { project } = await setup();
+    pointer("pointerdown", 150, 150);
+    pointer("pointermove", 453, 450, { ctrlKey: true });
+    await expect.poll(() => document.querySelector(".sn-line")).toBeNull();
+    pointer("pointerup", 453, 450, { ctrlKey: true });
+    expect(position(project, A).x).toBe(403);
+  });
+
+  it("aligns the selection with the Figma shortcuts, one undo step", async () => {
+    const { project, store } = await setup();
+    store.set([A, B]);
+    const undo = createBoardUndo(project);
+    await expect.poll(() => document.querySelector(".sel-box--group")).not.toBeNull();
+    key("d", { code: "KeyD", altKey: true });
+    await expect.poll(() => position(project, A).x).toBe(400);
+    undo.undo();
+    expect(position(project, A).x).toBe(100);
+    undo.destroy();
+  });
+
   it("Esc during a drag abandons it", async () => {
     const { project } = await setup();
     pointer("pointerdown", 150, 150);
