@@ -17,7 +17,9 @@
     "lint": "eslint .",
     "format": "node scripts/format.mjs",
     "format:check": "node scripts/format.mjs --check",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "db:generate": "pnpm --filter @virta/schema db:generate",
+    "db:migrate": "pnpm --filter @virta/schema db:migrate"
   },
   "devDependencies": {
     "@aws-sdk/client-s3": "^3.1146.0",
@@ -25,6 +27,7 @@
     "@playwright/test": "^1.63.0",
     "@types/node": "^26.6.4",
     "@typescript/typescript6": "^6.0.2",
+    "drizzle-orm": "^0.45.3",
     "eslint": "^10.12.0",
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-import-x": "^4.17.1",
