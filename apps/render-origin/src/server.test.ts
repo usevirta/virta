@@ -166,6 +166,16 @@ describe("render origin", () => {
     expect(res.headers.get("access-control-allow-origin")).toBe("*");
   });
 
+  it("names the current runtime version in a briefly cached manifest", async () => {
+    const version = runtimeBundleVersion(Buffer.from(RUNTIME_SOURCE));
+    const res = await fetch(`${base}/runtime/manifest.json`, { headers: { origin: "null" } });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ version, url: `/runtime/${version}.js` });
+    expect(res.headers.get("content-type")).toBe("application/json; charset=utf-8");
+    expect(res.headers.get("cache-control")).toBe("public, max-age=60");
+    expect(res.headers.get("access-control-allow-origin")).toBe("*");
+  });
+
   it("reloads a rebuilt runtime bundle and forgets the old version", async () => {
     const oldVersion = runtimeBundleVersion(Buffer.from(RUNTIME_SOURCE));
     const next = "window.virta = { v: 2 };\n";

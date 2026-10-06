@@ -1,7 +1,7 @@
 import { createServer as createHttpServer } from "node:http";
 import { BASE_HEADERS, sendError, writeLog } from "./http";
 import { handleAsset } from "./routes/asset";
-import { handleRuntime } from "./routes/runtime";
+import { handleRuntime, handleRuntimeManifest } from "./routes/runtime";
 import type { AssetCache, CacheStats } from "./cache";
 import type { RuntimeBundle } from "./routes/runtime";
 import type { AssetVerifier } from "./signing";
@@ -22,6 +22,7 @@ export type RenderOrigin = { server: Server; metrics(): RenderOriginMetrics };
 
 const ASSET_PATH = /^\/a\/([^/]+)$/;
 const RUNTIME_PATH = /^\/runtime\/([^/]+)\.js$/;
+const RUNTIME_MANIFEST_PATH = "/runtime/manifest.json";
 
 /**
  * The render origin: a separate origin serving signed workspace assets and the runtime bundle to
@@ -42,7 +43,8 @@ export function createRenderOrigin(deps: RenderOriginDeps): RenderOrigin {
     }
     const asset = ASSET_PATH.exec(url.pathname);
     const runtime = asset ? null : RUNTIME_PATH.exec(url.pathname);
-    if (!asset && !runtime) {
+    const manifest = url.pathname === RUNTIME_MANIFEST_PATH;
+    if (!asset && !runtime && !manifest) {
       sendError(res, 404, "not_found", "Not found");
       return;
     }
@@ -62,7 +64,9 @@ export function createRenderOrigin(deps: RenderOriginDeps): RenderOrigin {
 
     const handled = asset
       ? handleAsset(req, res, decodeSegment(asset[1] ?? ""), url.searchParams, assetDeps)
-      : handleRuntime(req, res, decodeSegment(runtime?.[1] ?? ""), deps.runtime);
+      : manifest
+        ? handleRuntimeManifest(req, res, deps.runtime)
+        : handleRuntime(req, res, decodeSegment(runtime?.[1] ?? ""), deps.runtime);
     handled.catch((error: unknown) => {
       writeLog({
         level: "error",

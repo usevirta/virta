@@ -72,3 +72,32 @@ export async function handleRuntime(
   });
   res.end(req.method === "HEAD" ? undefined : current.body);
 }
+
+/** The manifest may be cached briefly: a rebuilt bundle is picked up within this many seconds. */
+export const RUNTIME_MANIFEST_MAX_AGE_SECONDS = 60;
+
+/**
+ * `GET|HEAD /runtime/manifest.json`: the current runtime version and its path, so the web app
+ * can compose frame documents that load it (`{ version, url }`, url relative to this origin).
+ */
+export async function handleRuntimeManifest(
+  req: IncomingMessage,
+  res: ServerResponse,
+  bundle: RuntimeBundle,
+): Promise<void> {
+  const current = await bundle.current();
+  if (!current) {
+    sendError(res, 503, "internal", "Runtime bundle unavailable");
+    return;
+  }
+  const body = Buffer.from(
+    JSON.stringify({ version: current.version, url: `/runtime/${current.version}.js` }),
+  );
+  res.writeHead(200, {
+    ...BASE_HEADERS,
+    "content-type": "application/json; charset=utf-8",
+    "content-length": body.length,
+    "cache-control": `public, max-age=${RUNTIME_MANIFEST_MAX_AGE_SECONDS}`,
+  });
+  res.end(req.method === "HEAD" ? undefined : body);
+}
