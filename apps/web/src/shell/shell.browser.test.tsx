@@ -3,6 +3,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { IS_MAC } from "../shortcuts/registry";
 import { ThemeProvider, ToastProvider } from "../ui";
 import { openBoardMenu, type BoardMenuEntry } from "./context-menu";
 import { CARD_BOTTOM, CARD_TOP } from "./inspector-placement";
@@ -17,7 +18,6 @@ import {
 import { Shell } from "./Shell";
 import { useShell, type ShellContextValue } from "./shell-context";
 import { setInspectorAnchor } from "./shell-store";
-import { IS_MAC } from "./shortcuts";
 import { MODE_STORAGE_KEY, type UiPrefs, type UiPrefsPatch } from "./ui-prefs";
 import { UiPrefsProvider } from "./UiPrefsProvider";
 

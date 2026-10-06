@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatShortcut, matchesCombo, parseCombo, type KeyLike } from "./shortcuts";
+import { formatShortcut, matchesCombo, parseCombo, type KeyLike } from "./registry";
 
 function key(init: Partial<KeyLike> & { key: string }): KeyLike {
   return { code: "", metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, ...init };
@@ -33,5 +33,16 @@ describe("shortcuts", () => {
     expect(formatShortcut("mod+\\", false)).toBe("Ctrl+\\");
     expect(formatShortcut("alt+l", true)).toBe("⌥L");
     expect(formatShortcut("mod+shift+k", false)).toBe("Ctrl+Shift+K");
+  });
+
+  it("labels named keys, with translated words off Mac", () => {
+    expect(formatShortcut("shift+arrowleft", true)).toBe("⇧←");
+    expect(formatShortcut("backspace", true)).toBe("⌫");
+    expect(formatShortcut("escape", false)).toBe("Esc");
+    expect(formatShortcut("mod+shift+g", false, { shift: "Maiusc", mod: "Ctrl" })).toBe(
+      "Ctrl+Maiusc+G",
+    );
+    expect(formatShortcut("enter", false, { enter: "Invio" })).toBe("Invio");
+    expect(formatShortcut("mod+=", true)).toBe("⌘+");
   });
 });

@@ -269,7 +269,8 @@
       "classicMode": "Modalità Classic",
       "focusMode": "Modalità Focus",
       "allProjects": "Tutti i progetti",
-      "members": "Membri del workspace"
+      "members": "Membri del workspace",
+      "shortcuts": "Scorciatoie da tastiera"
     },
     "theme": {
       "dark": "Tema scuro",
@@ -369,6 +370,25 @@
     },
     "selection": {
       "locked": "Bloccato"
+    },
+    "tools": {
+      "select": "Sposta",
+      "hand": "Mano",
+      "frame": "Frame (nuova pagina)",
+      "section": "Sezione",
+      "rect": "Rettangolo",
+      "ellipse": "Ellisse",
+      "diamond": "Rombo",
+      "triangle": "Triangolo",
+      "line": "Linea",
+      "text": "Testo",
+      "sticky": "Post-it",
+      "wire": "Blocco wireframe",
+      "connector": "Connettore",
+      "pen": "Disegno libero",
+      "image": "Immagine",
+      "comment": "Commento",
+      "shapes": "Forme"
     }
   },
   "preferences": {
@@ -390,5 +410,91 @@
     },
     "done": "Fatto",
     "saveFailed": "Non siamo riusciti a salvare le preferenze nel tuo account. Valgono solo su questo dispositivo."
+  },
+  "shortcuts": {
+    "title": "Scorciatoie da tastiera",
+    "groups": {
+      "tools": "Strumenti",
+      "view": "Vista",
+      "edit": "Modifica",
+      "arrange": "Disponi",
+      "panels": "Pannelli",
+      "help": "Aiuto"
+    },
+    "keys": {
+      "shift": "Maiusc",
+      "alt": "Alt",
+      "ctrl": "Ctrl",
+      "escape": "Esc",
+      "enter": "Invio",
+      "delete": "Canc",
+      "backspace": "Backspace",
+      "space": "Spazio"
+    },
+    "gestures": {
+      "pan": "Sposta la vista",
+      "panKeys": "Spazio + trascina",
+      "zoom": "Zoom",
+      "zoomKeys": "{{modifier}} + rotella, pinch"
+    },
+    "actions": {
+      "tool": {
+        "select": "Sposta",
+        "hand": "Mano",
+        "frame": "Frame (nuova pagina)",
+        "section": "Sezione",
+        "rect": "Rettangolo",
+        "ellipse": "Ellisse",
+        "diamond": "Rombo",
+        "triangle": "Triangolo",
+        "line": "Linea",
+        "text": "Testo",
+        "sticky": "Post-it",
+        "wire": "Blocco wireframe",
+        "connector": "Connettore",
+        "pen": "Disegno libero",
+        "image": "Immagine",
+        "comment": "Commento",
+        "exit": "Torna a Sposta"
+      },
+      "view": {
+        "mode": "Classic / Focus",
+        "navigation": "Livelli e pagine",
+        "zoomFit": "Adatta tutto",
+        "zoomSelection": "Adatta alla selezione",
+        "zoom100": "Zoom al 100%",
+        "zoomIn": "Ingrandisci",
+        "zoomOut": "Riduci"
+      },
+      "edit": {
+        "undo": "Annulla",
+        "redo": "Ripeti",
+        "selectAll": "Seleziona tutto",
+        "deselect": "Deseleziona",
+        "duplicate": "Duplica",
+        "delete": "Elimina",
+        "group": "Raggruppa",
+        "ungroup": "Separa",
+        "nudge": "Sposta di 1 px",
+        "nudgeBig": "Sposta di 10 px"
+      },
+      "arrange": {
+        "align": {
+          "left": "Allinea a sinistra",
+          "center": "Allinea i centri orizzontali",
+          "right": "Allinea a destra",
+          "top": "Allinea in alto",
+          "middle": "Allinea i centri verticali",
+          "bottom": "Allinea in basso"
+        },
+        "distribute": {
+          "horizontal": "Distribuisci in orizzontale",
+          "vertical": "Distribuisci in verticale"
+        }
+      },
+      "help": {
+        "shortcuts": "Scorciatoie da tastiera"
+      }
+    }
   }
 }

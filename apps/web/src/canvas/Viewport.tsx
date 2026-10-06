@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { useShell } from "../shell/shell-context";
-import { isEditableTarget, registerShortcut } from "../shell/shortcuts";
+import { isEditableTarget, type Shortcut } from "../shortcuts/registry";
+import { useShortcuts } from "../shortcuts/useShortcut";
 import {
   wheelIntent,
   ZOOM_STEP,
@@ -29,6 +30,10 @@ type Props = {
 const FOCUS_INSETS: Insets = { top: 60, right: 0, bottom: 70, left: 0 };
 
 const INTERACTIVE = "button, a, [role='button'], [role='menuitem'], [role='tab'], [role='radio']";
+
+function view(id: string, combo: string, run: () => void, order: number): Shortcut {
+  return { id, combo, group: "view", labelKey: id, order, run };
+}
 
 /** Dot grid spacing: 28px at 100%, doubled while it would get denser than 14px. */
 function gridStep(zoom: number): number {
@@ -194,27 +199,15 @@ export function Viewport({ camera, handTool = false, bounds, children, overlay }
     };
   }, [camera, handTool]);
 
-  // View shortcuts, through the shell registry (they stay out of text fields).
-  useLayoutEffect(() => {
-    const bind = (combo: string, run: () => void) => registerShortcut({ combo, run });
-    const removers = [
-      bind(ZOOM_SHORTCUTS.to100, camera.zoomTo100),
-      bind(ZOOM_SHORTCUTS.fit, camera.zoomToFit),
-      bind(ZOOM_SHORTCUTS.selection, camera.zoomToSelection),
-      bind(ZOOM_SHORTCUTS.in, () => {
-        camera.zoomBy(ZOOM_STEP);
-      }),
-      bind(ZOOM_SHORTCUTS.inNumpad, () => {
-        camera.zoomBy(ZOOM_STEP);
-      }),
-      bind(ZOOM_SHORTCUTS.out, () => {
-        camera.zoomBy(1 / ZOOM_STEP);
-      }),
-    ];
-    return () => {
-      for (const remove of removers) remove();
-    };
-  }, [camera]);
+  // View shortcuts, through the shortcut registry (they stay out of text fields).
+  useShortcuts([
+    view("view.zoomFit", ZOOM_SHORTCUTS.fit, camera.zoomToFit, 10),
+    view("view.zoomSelection", ZOOM_SHORTCUTS.selection, camera.zoomToSelection, 11),
+    view("view.zoom100", ZOOM_SHORTCUTS.to100, camera.zoomTo100, 12),
+    view("view.zoomIn", ZOOM_SHORTCUTS.in, () => camera.zoomBy(ZOOM_STEP), 13),
+    view("view.zoomIn", ZOOM_SHORTCUTS.inNumpad, () => camera.zoomBy(ZOOM_STEP), 13),
+    view("view.zoomOut", ZOOM_SHORTCUTS.out, () => camera.zoomBy(1 / ZOOM_STEP), 14),
+  ]);
 
   return (
     <CameraContext value={camera}>

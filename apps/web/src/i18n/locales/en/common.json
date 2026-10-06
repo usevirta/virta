@@ -267,7 +267,8 @@
       "classicMode": "Classic mode",
       "focusMode": "Focus mode",
       "allProjects": "All projects",
-      "members": "Workspace members"
+      "members": "Workspace members",
+      "shortcuts": "Keyboard shortcuts"
     },
     "theme": {
       "dark": "Dark theme",
@@ -366,6 +367,25 @@
     },
     "selection": {
       "locked": "Locked"
+    },
+    "tools": {
+      "select": "Move",
+      "hand": "Hand",
+      "frame": "Frame (new page)",
+      "section": "Section",
+      "rect": "Rectangle",
+      "ellipse": "Ellipse",
+      "diamond": "Diamond",
+      "triangle": "Triangle",
+      "line": "Line",
+      "text": "Text",
+      "sticky": "Sticky note",
+      "wire": "Wireframe block",
+      "connector": "Connector",
+      "pen": "Freehand",
+      "image": "Image",
+      "comment": "Comment",
+      "shapes": "Shapes"
     }
   },
   "preferences": {
@@ -387,5 +407,91 @@
     },
     "done": "Done",
     "saveFailed": "We couldn't save your preferences to your account. They are applied on this device only."
+  },
+  "shortcuts": {
+    "title": "Keyboard shortcuts",
+    "groups": {
+      "tools": "Tools",
+      "view": "View",
+      "edit": "Edit",
+      "arrange": "Arrange",
+      "panels": "Panels",
+      "help": "Help"
+    },
+    "keys": {
+      "shift": "Shift",
+      "alt": "Alt",
+      "ctrl": "Ctrl",
+      "escape": "Esc",
+      "enter": "Enter",
+      "delete": "Del",
+      "backspace": "Backspace",
+      "space": "Space"
+    },
+    "gestures": {
+      "pan": "Pan",
+      "panKeys": "Space + drag",
+      "zoom": "Zoom",
+      "zoomKeys": "{{modifier}} + wheel, pinch"
+    },
+    "actions": {
+      "tool": {
+        "select": "Move",
+        "hand": "Hand",
+        "frame": "Frame (new page)",
+        "section": "Section",
+        "rect": "Rectangle",
+        "ellipse": "Ellipse",
+        "diamond": "Diamond",
+        "triangle": "Triangle",
+        "line": "Line",
+        "text": "Text",
+        "sticky": "Sticky note",
+        "wire": "Wireframe block",
+        "connector": "Connector",
+        "pen": "Freehand",
+        "image": "Image",
+        "comment": "Comment",
+        "exit": "Back to Move"
+      },
+      "view": {
+        "mode": "Classic / Focus",
+        "navigation": "Layers and pages",
+        "zoomFit": "Zoom to fit",
+        "zoomSelection": "Zoom to selection",
+        "zoom100": "Zoom to 100%",
+        "zoomIn": "Zoom in",
+        "zoomOut": "Zoom out"
+      },
+      "edit": {
+        "undo": "Undo",
+        "redo": "Redo",
+        "selectAll": "Select all",
+        "deselect": "Clear selection",
+        "duplicate": "Duplicate",
+        "delete": "Delete",
+        "group": "Group",
+        "ungroup": "Ungroup",
+        "nudge": "Nudge 1 px",
+        "nudgeBig": "Nudge 10 px"
+      },
+      "arrange": {
+        "align": {
+          "left": "Align left",
+          "center": "Align horizontal centers",
+          "right": "Align right",
+          "top": "Align top",
+          "middle": "Align vertical centers",
+          "bottom": "Align bottom"
+        },
+        "distribute": {
+          "horizontal": "Distribute horizontally",
+          "vertical": "Distribute vertically"
+        }
+      },
+      "help": {
+        "shortcuts": "Keyboard shortcuts"
+      }
+    }
   }
 }

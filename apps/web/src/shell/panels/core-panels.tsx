@@ -1,5 +1,6 @@
 import { useT } from "../../i18n/hooks";
 import { EmptyState, type IconName } from "../../ui";
+import "../../shortcuts/HelpPanel";
 import { definePanel } from "./registry";
 
 type Copy = (t: ReturnType<typeof useT>) => { title: string; body: string };

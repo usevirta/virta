@@ -1,11 +1,11 @@
 import { useT } from "../i18n/hooks";
+import { formatShortcut } from "../shortcuts/registry";
 import { ToolButton } from "../ui";
 import { Breadcrumb } from "./Breadcrumb";
 import { MainMenu } from "./MainMenu";
 import { ModeSwitch } from "./ModeSwitch";
 import { ProjectActions } from "./ProjectActions";
 import { useShell, useShellState } from "./shell-context";
-import { formatShortcut } from "./shortcuts";
 import { ThemeButton } from "./ThemeButton";
 
 export const NAV_SHORTCUT = "alt+l";

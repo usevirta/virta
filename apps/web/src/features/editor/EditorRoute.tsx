@@ -5,6 +5,10 @@ import { contentBounds } from "../../canvas/nodes/node-box";
 import { boundsOfNodes, readBoardNodes } from "../../canvas/selection/board-nodes";
 import { createSelectionStore } from "../../canvas/selection/selection-store";
 import { SelectionLayer } from "../../canvas/selection/SelectionLayer";
+import { EditShortcuts } from "../../canvas/tools/EditShortcuts";
+import { useActiveTool, useToolShortcuts } from "../../canvas/tools/tool-hooks";
+import { createToolStore } from "../../canvas/tools/tool-store";
+import { Toolbar } from "../../canvas/tools/Toolbar";
 import { Viewport } from "../../canvas/Viewport";
 import { ZoomPill } from "../../canvas/ZoomControls";
 import { SubdocPoolContext } from "../../collab/usePageSource";
@@ -56,6 +60,9 @@ export function EditorRoute({
   const [camera] = useState(() => createCameraStore({ x: 96, y: 96, zoom: 1 }));
   // Selection is local too; it belongs to the active board.
   const [selection] = useState(() => createSelectionStore());
+  // The active tool is local view state too.
+  const [tools] = useState(() => createToolStore());
+  const tool = useActiveTool(tools);
   const doc = useProjectDoc(project.rootDocId, attempt);
   const waiting = doc.openable === null && !doc.denied && doc.failure === null;
   const boards =
@@ -84,6 +91,7 @@ export function EditorRoute({
     selection.clear();
   }, [selection, activeId]);
   useBoardUndo(doc.project, doc.readOnly);
+  useToolShortcuts(tools);
   useDevHandle(doc.project);
 
   // A project that never syncs (server down, blocked socket) must not spin forever.
@@ -138,6 +146,7 @@ export function EditorRoute({
           boards={ready ? boards : []}
           boardId={currentBoard?.id ?? null}
           onBoardChange={setActiveBoard}
+          tools={showBoard ? <Toolbar store={tools} /> : null}
           zoom={showBoard ? <ZoomPill camera={camera} /> : null}
           saveStatus={
             <>
@@ -154,8 +163,18 @@ export function EditorRoute({
         >
           {doc.project && showBoard && !(empty && doc.readOnly) ? (
             <>
+              {currentBoard ? (
+                <EditShortcuts
+                  project={doc.project}
+                  boardId={currentBoard.id}
+                  selection={selection}
+                  readOnly={doc.readOnly}
+                  active={tool === "select"}
+                />
+              ) : null}
               <Viewport
                 camera={camera}
+                handTool={tool === "hand"}
                 bounds={bounds}
                 overlay={
                   currentBoard ? (
@@ -164,6 +183,7 @@ export function EditorRoute({
                       boardId={currentBoard.id}
                       store={selection}
                       readOnly={doc.readOnly}
+                      enabled={tool === "select"}
                     />
                   ) : null
                 }

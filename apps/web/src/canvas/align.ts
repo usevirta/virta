@@ -161,6 +161,11 @@ export const ALIGN_COMMANDS: readonly AlignCommand[] = [
   { combo: "mod+alt+v", kind: "distribute", axis: "vertical" },
 ];
 
+/** Stable key of a command, for its shortcut id and label (`align.left`, `distribute.horizontal`). */
+export function alignKey(command: AlignCommand): string {
+  return command.kind === "align" ? `align.${command.mode}` : `distribute.${command.axis}`;
+}
+
 /** Runs a command on the nodes; returns how many moved. */
 export function runAlignCommand(
   project: ProjectDocAccessor,

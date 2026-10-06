@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useYValue } from "../../collab/useYValue";
 import { useShell } from "../../shell/shell-context";
-import { isEditableTarget, registerShortcut } from "../../shell/shortcuts";
-import { ALIGN_COMMANDS, runAlignCommand } from "../align";
+import { isEditableTarget, type Shortcut } from "../../shortcuts/registry";
+import { useShortcuts } from "../../shortcuts/useShortcut";
+import { ALIGN_COMMANDS, alignKey, runAlignCommand } from "../align";
 import { useCameraStore, useCamera } from "../camera-hooks";
 import {
   boardToScreen,
@@ -51,6 +52,31 @@ import "./selection.css";
 
 /** Cmd or Ctrl held: snapping is off for the move. */
 const snapOff = (event: { metaKey: boolean; ctrlKey: boolean }) => event.metaKey || event.ctrlKey;
+
+const ARROWS = [
+  ["arrowleft", -1, 0],
+  ["arrowright", 1, 0],
+  ["arrowup", 0, -1],
+  ["arrowdown", 0, 1],
+] as const;
+
+/** Arrow keys move the selection by 1 px, by 10 px with Shift. */
+function nudgeShortcuts(when: () => boolean, move: (dx: number, dy: number) => void): Shortcut[] {
+  return ARROWS.flatMap(([key, dx, dy]) =>
+    [false, true].map((big): Shortcut => ({
+      id: big ? "edit.nudgeBig" : "edit.nudge",
+      combo: big ? `shift+${key}` : key,
+      group: "edit",
+      labelKey: big ? "edit.nudgeBig" : "edit.nudge",
+      order: big ? 61 : 60,
+      when,
+      run: () => {
+        const step = big ? SHIFT_STEP : 1;
+        move(dx * step, dy * step);
+      },
+    })),
+  );
+}
 
 /** Movement before a press on a node becomes a drag, in pixels. */
 const DRAG_THRESHOLD = 3;
@@ -478,64 +504,50 @@ export function SelectionLayer({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- cancel only reads refs and stable setters
   }, []);
 
-  // Select all, Esc and the arrow keys, through the shell shortcut registry (never in text fields).
-  const hasSelection = selected.length > 0;
-  useEffect(() => {
-    if (!enabled) return;
-    const removers = [
-      registerShortcut({
-        combo: "mod+a",
-        run: () => {
-          store.set(selectableIds(indexRef.current));
-        },
-      }),
-    ];
-    if (hasSelection) {
-      removers.push(
-        registerShortcut({
-          combo: "escape",
-          run: () => {
-            store.clear();
-          },
-        }),
-      );
-    }
-    if (hasSelection && !readOnly) {
-      for (const command of ALIGN_COMMANDS) {
-        removers.push(
-          registerShortcut({
-            combo: command.combo,
-            run: () => {
-              if (selectedRef.current.length < 2) return;
-              runAlignCommand(project, boardId, selectedRef.current, command);
-            },
-          }),
-        );
-      }
-      const arrows = [
-        ["arrowleft", -1, 0],
-        ["arrowright", 1, 0],
-        ["arrowup", 0, -1],
-        ["arrowdown", 0, 1],
-      ] as const;
-      for (const [key, dx, dy] of arrows) {
-        for (const big of [false, true]) {
-          const step = big ? SHIFT_STEP : 1;
-          removers.push(
-            registerShortcut({
-              combo: big ? `shift+${key}` : key,
-              run: () => {
-                commitMove(project, boardId, movableRef.current, dx * step, dy * step);
-              },
-            }),
-          );
-        }
-      }
-    }
-    return () => {
-      for (const remove of removers) remove();
-    };
-  }, [enabled, hasSelection, readOnly, project, boardId, store]);
+  // Select all, Esc, nudge and align, through the shortcut registry (never in text fields). They
+  // are always registered so the help lists them; `when` keeps each one idle until it applies.
+  const canEdit = () => enabled && !readOnly;
+  useShortcuts([
+    {
+      id: "edit.selectAll",
+      combo: "mod+a",
+      group: "edit",
+      labelKey: "edit.selectAll",
+      order: 40,
+      when: () => enabled,
+      run: () => {
+        store.set(selectableIds(index));
+      },
+    },
+    {
+      id: "edit.deselect",
+      combo: "escape",
+      group: "edit",
+      labelKey: "edit.deselect",
+      order: 41,
+      when: () => enabled && selected.length > 0,
+      run: () => {
+        store.clear();
+      },
+    },
+    ...ALIGN_COMMANDS.map((command): Shortcut => ({
+      id: `arrange.${alignKey(command)}`,
+      combo: command.combo,
+      group: "arrange",
+      labelKey: `arrange.${alignKey(command)}`,
+      order: ALIGN_COMMANDS.indexOf(command),
+      when: () => canEdit() && selected.length > 1,
+      run: () => {
+        runAlignCommand(project, boardId, selected, command);
+      },
+    })),
+    ...nudgeShortcuts(
+      () => canEdit() && selected.length > 0,
+      (dx, dy) => {
+        commitMove(project, boardId, movable, dx, dy);
+      },
+    ),
+  ]);
 
   // The selection's screen rectangle drives the Focus inspector card: it follows pan, zoom, move.
   useEffect(() => {

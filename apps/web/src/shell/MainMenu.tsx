@@ -1,5 +1,7 @@
 import { PREFERENCES_PANEL } from "../features/account/PreferencesModal";
 import { useT } from "../i18n/hooks";
+import { HELP_PANEL, HELP_SHORTCUT } from "../shortcuts/HelpPanel";
+import { formatShortcut } from "../shortcuts/registry";
 import { Icon, Menu, useTheme, type MenuEntry } from "../ui";
 import { openPanel } from "./panels/registry";
 import { useShell } from "./shell-context";
@@ -46,6 +48,14 @@ export function MainMenu() {
       icon: "sliders",
       onSelect: () => {
         openPanel(PREFERENCES_PANEL.id);
+      },
+    },
+    {
+      label: t("shell.menu.shortcuts"),
+      icon: "keyboard",
+      shortcut: formatShortcut(HELP_SHORTCUT),
+      onSelect: () => {
+        openPanel(HELP_PANEL);
       },
     },
     ...(menu.account?.length ? [{ separator: true as const }, ...menu.account] : []),

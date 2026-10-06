@@ -1,5 +1,5 @@
 import { useT } from "../i18n/hooks";
-import { formatShortcut } from "../shell/shortcuts";
+import { formatShortcut } from "../shortcuts/registry";
 import { Icon, Menu, ToolButton, type MenuEntry } from "../ui";
 import { ZOOM_STEP, type CameraStore } from "./camera";
 import { useZoomPercent } from "./camera-hooks";
