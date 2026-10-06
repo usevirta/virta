@@ -8,6 +8,7 @@ import {
   type ConnectionContext,
 } from "./auth";
 import type { Config } from "./config";
+import type { LockEnforcement } from "./lock-enforcement";
 import type { AddressInfo } from "node:net";
 
 export type CollabServerOptions = {
@@ -26,6 +27,8 @@ export type CollabServerOptions = {
    * in memory only and are dropped when the last connection closes.
    */
   extensions?: Extension<ConnectionContext>[];
+  /** Lock enforcement on page and component sources (lock-enforcement.ts); always required. */
+  locks: LockEnforcement;
 };
 
 export type CollabServer = {
@@ -63,20 +66,25 @@ function toBytes(data: RawData): Uint8Array {
  * Hocuspocus. Every document connection is authorized by `onAuthenticate` (see auth.ts).
  */
 export function createCollabServer(options: CollabServerOptions): CollabServer {
-  const { config } = options;
+  const { config, locks } = options;
+  const authenticate = createAuthenticator({
+    db: options.db,
+    redis: options.redis,
+    sessionCookieSecure: config.SESSION_COOKIE_SECURE,
+    sessionLifetime: {
+      ttlSeconds: config.SESSION_TTL_SECONDS,
+      absoluteTtlSeconds: config.SESSION_ABSOLUTE_TTL,
+    },
+    serviceToken: config.COLLAB_SERVICE_TOKEN,
+  });
   const hocuspocus = new Hocuspocus<ConnectionContext>({
     quiet: true,
-    extensions: options.extensions ?? [],
-    onAuthenticate: createAuthenticator({
-      db: options.db,
-      redis: options.redis,
-      sessionCookieSecure: config.SESSION_COOKIE_SECURE,
-      sessionLifetime: {
-        ttlSeconds: config.SESSION_TTL_SECONDS,
-        absoluteTtlSeconds: config.SESSION_ABSOLUTE_TTL,
-      },
-      serviceToken: config.COLLAB_SERVICE_TOKEN,
-    }),
+    extensions: [...(options.extensions ?? []), locks.extension],
+    onAuthenticate: async (payload) => {
+      const context = await authenticate(payload);
+      await locks.authorize(context, payload.connectionConfig);
+      return context;
+    },
   });
 
   const httpServer = createServer((req, res) => {

@@ -24,6 +24,7 @@ import { WebSocket } from "ws";
 import * as Y from "yjs";
 import { loadConfig, type Config } from "../config";
 import { createCollabServer, type CollabServer } from "../server";
+import { startTestLocks } from "../testing/test-locks";
 import { createDocStore, createPersistence, type LogEntry } from ".";
 
 const root = resolve(import.meta.dirname, "../../../..");
@@ -70,6 +71,7 @@ describe("collab persistence", () => {
   /** Size of every batch written, per document: one entry per INSERT. */
   let appended = new Map<string, number[]>();
   let servers: CollabServer[] = [];
+  let lockHandles: Awaited<ReturnType<typeof startTestLocks>>[] = [];
   let providers: HocuspocusProvider[] = [];
 
   const ids = {
@@ -96,7 +98,15 @@ describe("collab persistence", () => {
       retry: { initialDelayMs: 50, maxDelayMs: 200 },
       log: (entry) => logs.push(entry),
     });
-    const server = createCollabServer({ config, db, redis, extensions: [persistence] });
+    const testLocks = await startTestLocks(redis);
+    lockHandles.push(testLocks);
+    const server = createCollabServer({
+      config,
+      db,
+      redis,
+      locks: testLocks.locks,
+      extensions: [persistence],
+    });
     servers.push(server);
     const { port } = await server.listen(0, "127.0.0.1");
     return { server, url: `ws://127.0.0.1:${port}` };
@@ -222,6 +232,8 @@ describe("collab persistence", () => {
     providers = [];
     for (const server of servers) await server.close();
     servers = [];
+    for (const handle of lockHandles) await handle.stop();
+    lockHandles = [];
     appended = new Map();
     expect(logs).toEqual([]);
   });

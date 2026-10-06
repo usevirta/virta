@@ -31,6 +31,8 @@ const EnvSchema = z.object({
   COLLAB_COMPACT_EVERY_UPDATES: z.coerce.number().int().min(1).default(500),
   /** ... or this long after the first persisted update not yet covered by a request. */
   COLLAB_COMPACT_ACTIVITY_MS: z.coerce.number().int().min(1).default(600_000),
+  /** How often expired locks are swept (exactly-once `expired` events, shared with the API). */
+  LOCK_SWEEP_INTERVAL_MS: z.coerce.number().int().min(50).default(1000),
   /** Graceful shutdown (closing connections, flushing updates) is abandoned after this long. */
   COLLAB_SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().min(1).default(10_000),
   /**

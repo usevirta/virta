@@ -16,6 +16,7 @@ describe("loadConfig", () => {
       SESSION_ABSOLUTE_TTL: 7_776_000,
       COLLAB_PERSIST_BACKLOG_WARN_THRESHOLD: 10_000,
       COLLAB_SHUTDOWN_TIMEOUT_MS: 10_000,
+      LOCK_SWEEP_INTERVAL_MS: 1000,
     });
     expect(loadConfig(valid).COLLAB_SERVICE_TOKEN).toBeUndefined();
   });

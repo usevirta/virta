@@ -36,6 +36,7 @@ import * as Y from "yjs";
 import { loadConfig, type Config } from "./config";
 import { createPersistence, type LogEntry } from "./persistence";
 import { createCollabServer, type CollabServer } from "./server";
+import { startTestLocks } from "./testing/test-locks";
 import type { ConnectionContext } from "./auth";
 
 const root = resolve(import.meta.dirname, "../../..");
@@ -74,6 +75,7 @@ describe("page subdocuments", () => {
   let viewerCookie = "";
   let foreignPageDocId = "";
   let servers: CollabServer[] = [];
+  let lockHandles: Awaited<ReturnType<typeof startTestLocks>>[] = [];
   let sockets: HocuspocusProviderWebsocket[] = [];
   let projectDocId = "";
   let pageDocId = "";
@@ -95,10 +97,19 @@ describe("page subdocuments", () => {
       retry: { initialDelayMs: 50, maxDelayMs: 200 },
       log: (entry) => logs.push(entry),
     });
+    // The editor holds the page lock, so the page is writable for them and only for them.
+    const testLocks = await startTestLocks(redis);
+    lockHandles.push(testLocks);
+    await testLocks.registry.acquire(ids.project, pageDocId, {
+      actorId: ids.editor,
+      actorKind: "user",
+      actorName: "Editor",
+    });
     const server = createCollabServer({
       config,
       db,
       redis,
+      locks: testLocks.locks,
       extensions: [
         persistence,
         {
@@ -284,6 +295,8 @@ describe("page subdocuments", () => {
     sockets = [];
     for (const server of servers) await server.close();
     servers = [];
+    for (const handle of lockHandles) await handle.stop();
+    lockHandles = [];
     contexts.length = 0;
     expect(logs).toEqual([]);
   });

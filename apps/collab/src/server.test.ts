@@ -1,4 +1,6 @@
+import { EventEmitter } from "node:events";
 import { afterEach, describe, expect, it } from "vitest";
+import { LockEnforcement, type LockEventSubscriber } from "./lock-enforcement";
 import { createCollabServer } from "./server";
 import type { Db } from "@virta/schema/db";
 import type { SessionRedis } from "@virta/schema/session";
@@ -14,6 +16,11 @@ describe("health endpoint", () => {
     },
     db: {} as Db,
     redis: {} as SessionRedis,
+    // The health endpoint never opens a document: the lock enforcement stays unstarted.
+    locks: new LockEnforcement({
+      registry: { get: () => Promise.resolve(null) },
+      subscriber: new EventEmitter() as unknown as LockEventSubscriber,
+    }),
   });
 
   afterEach(async () => {

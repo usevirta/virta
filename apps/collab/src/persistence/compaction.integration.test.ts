@@ -28,6 +28,7 @@ import { WebSocket } from "ws";
 import * as Y from "yjs";
 import { loadConfig, type Config } from "../config";
 import { createCollabServer, type CollabServer } from "../server";
+import { startTestLocks } from "../testing/test-locks";
 import { createCompactionQueue, createCompactionScheduler, createPersistence } from ".";
 
 const root = resolve(import.meta.dirname, "../../../..");
@@ -186,10 +187,13 @@ describe("checkpoint compaction", () => {
         compaction.recordPersisted(docId, count);
       },
     });
+    const testLocks = await startTestLocks(redis);
+    cleanup.push(() => testLocks.stop());
     const server: CollabServer = createCollabServer({
       config,
       db,
       redis,
+      locks: testLocks.locks,
       extensions: [persistence],
     });
     cleanup.push(() => server.close());

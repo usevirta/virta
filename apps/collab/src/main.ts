@@ -1,6 +1,8 @@
 import { createDb } from "@virta/schema/db";
+import { LockRegistry, startLockSweeper } from "@virta/schema/lock-registry";
 import { Redis } from "ioredis";
 import { ConfigError, loadConfig } from "./config";
+import { LockEnforcement } from "./lock-enforcement";
 import {
   createCompactionQueue,
   createCompactionScheduler,
@@ -55,7 +57,23 @@ async function bootstrap() {
     flushMaxUpdates: config.COLLAB_PERSIST_FLUSH_MAX_UPDATES,
     backlogWarnThreshold: config.COLLAB_PERSIST_BACKLOG_WARN_THRESHOLD,
   });
-  const server = createCollabServer({ config, db, redis, extensions: [persistence] });
+  // Lock events need a dedicated connection: a subscribed ioredis client accepts no other commands.
+  const subscriber = redis.duplicate();
+  subscriber.on("error", (error: Error) => {
+    writeLog({ level: "warn", message: "Redis subscriber error", error: error.message });
+  });
+  const registry = new LockRegistry(redis);
+  const locks = new LockEnforcement({ registry, subscriber });
+  await locks.start();
+  const stopSweeper = startLockSweeper(registry, config.LOCK_SWEEP_INTERVAL_MS, (error) => {
+    writeLog({
+      level: "warn",
+      message: "Sweeping expired locks failed",
+      error: error instanceof Error ? error.message : String(error),
+    });
+  });
+
+  const server = createCollabServer({ config, db, redis, extensions: [persistence], locks });
   await server.listen(config.COLLAB_PORT);
 
   let stopping = false;
@@ -66,7 +84,13 @@ async function bootstrap() {
       stop: async () => {
         await server.close();
         compaction.dispose();
-        await Promise.allSettled([compactionQueue.close(), redis.quit(), db.$client.end()]);
+        stopSweeper();
+        await Promise.allSettled([
+          compactionQueue.close(),
+          locks.stop().finally(() => subscriber.quit()),
+          redis.quit(),
+          db.$client.end(),
+        ]);
       },
       timeoutMs: config.COLLAB_SHUTDOWN_TIMEOUT_MS,
       pendingByDoc: () => persistence.pendingByDoc(),

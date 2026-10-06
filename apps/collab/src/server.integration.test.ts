@@ -22,6 +22,7 @@ import { WebSocket } from "ws";
 import * as Y from "yjs";
 import { loadConfig, type Config } from "./config";
 import { createCollabServer, type CollabServer } from "./server";
+import { startTestLocks } from "./testing/test-locks";
 
 const root = resolve(import.meta.dirname, "../../..");
 process.loadEnvFile(resolve(root, existsSync(resolve(root, ".env")) ? ".env" : ".env.example"));
@@ -58,6 +59,7 @@ describe("collab server authentication", () => {
   let db: Db;
   let config: Config;
   let server: CollabServer;
+  let testLocks: Awaited<ReturnType<typeof startTestLocks>>;
   let url: string;
 
   const ids = {
@@ -175,7 +177,8 @@ describe("collab server authentication", () => {
       cookies[who] = `virta_session=${await createSession(redis, ids[who], lifetime)}`;
     }
 
-    server = createCollabServer({ config, db, redis });
+    testLocks = await startTestLocks(redis);
+    server = createCollabServer({ config, db, redis, locks: testLocks.locks });
     const { port } = await server.listen(0, "127.0.0.1");
     url = `ws://127.0.0.1:${port}`;
   });
@@ -186,6 +189,7 @@ describe("collab server authentication", () => {
       provider.configuration.websocketProvider.destroy();
     }
     await server.close();
+    await testLocks.stop();
     await db.$client.end();
     await redis.flushdb();
     redis.disconnect();
@@ -227,6 +231,11 @@ describe("collab server authentication", () => {
   });
 
   it("authorizes page subdocuments against the parent project", async () => {
+    await testLocks.registry.acquire(ids.project, ids.pageDoc, {
+      actorId: ids.editor,
+      actorKind: "user",
+      actorName: "Editor",
+    });
     expect((await connect(ids.pageDoc, { cookie: cookies.editor })).outcome).toEqual({
       scope: "read-write",
     });

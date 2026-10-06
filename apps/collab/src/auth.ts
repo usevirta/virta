@@ -36,6 +36,11 @@ export type ConnectionContext = {
   owner: DocOwner;
   /** The user's effective role on the owner; null for service connections. */
   role: ProjectRole | null;
+  /**
+   * Write permission from the role alone. Source subdocuments additionally require the object
+   * lock (lock-enforcement.ts), so the effective mode is the connection's `readOnly` flag.
+   */
+  canWrite: boolean;
 };
 
 /** Reason codes sent to the client in the permission-denied message (shared domain codes). */
@@ -188,8 +193,8 @@ type AuthenticatePayload = Pick<
  * without the write permission get a read-only connection: the server acknowledges but never
  * applies their updates, so clients do not diverge.
  *
- * Lock enforcement (M8) plugs in here: page and component source subdocuments will be writable
- * only by the lock holder and read-only for everyone else.
+ * Lock enforcement (lock-enforcement.ts) narrows this further: page and component source
+ * subdocuments are writable only by the lock holder and read-only for everyone else.
  */
 export function createAuthenticator(deps: AuthDeps) {
   const cookieName = sessionCookieName(deps.sessionCookieSecure);
@@ -217,11 +222,13 @@ export function createAuthenticator(deps: AuthDeps) {
     const resolved = await resolveDoc(deps.db, docId);
     if (resolved === null) throw new ConnectionDenied("forbidden");
     const { kind: docKind, owner } = resolved;
-    if (actor.kind === "service") return { actor, docId, docKind, owner, role: null };
+    if (actor.kind === "service") {
+      return { actor, docId, docKind, owner, role: null, canWrite: true };
+    }
 
     const access = await accessTo(deps.db, owner, actor.userId);
     if (access === null || !can(access.role, "view")) throw new ConnectionDenied("forbidden");
     payload.connectionConfig.readOnly = !access.canWrite;
-    return { actor, docId, docKind, owner, role: access.role };
+    return { actor, docId, docKind, owner, role: access.role, canWrite: access.canWrite };
   };
 }
