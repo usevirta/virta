@@ -31,6 +31,7 @@ import {
   workspaces,
   type Db,
 } from "../packages/schema/src/db";
+import { BoardId, NodeId } from "../packages/schema/src/doc/ids";
 import { loadEnv } from "./env";
 
 const env = loadEnv();
@@ -369,8 +370,8 @@ describe("database schema", () => {
     const { user, project } = await seedProject("comments");
     const anchor = {
       kind: "node" as const,
-      boardId: "board0000001",
-      nodeId: "node00000001",
+      boardId: BoardId.parse("board0000001"),
+      nodeId: NodeId.parse("node00000001"),
       rx: 0.25,
       ry: 0.5,
     };
