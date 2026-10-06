@@ -9,6 +9,7 @@
     "./db": "./src/db/index.ts",
     "./errors": "./src/errors/index.ts",
     "./locales": "./src/locales/index.ts",
+    "./queues": "./src/queues/index.ts",
     "./session": "./src/session/index.ts"
   },
   "scripts": {
