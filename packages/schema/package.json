@@ -2,6 +2,7 @@
   "name": "@virta/schema",
   "version": "0.0.0",
   "type": "module",
+  "sideEffects": false,
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
@@ -14,7 +15,8 @@
     "./queues": "./src/queues/index.ts",
     "./session": "./src/session/index.ts",
     "./signing": "./src/signing/index.ts",
-    "./ui-prefs": "./src/ui-prefs/index.ts"
+    "./ui-prefs": "./src/ui-prefs/index.ts",
+    "./vid": "./src/vid/index.ts"
   },
   "scripts": {
     "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
@@ -27,7 +29,7 @@
   "dependencies": {
     "drizzle-orm": "^0.45.3",
     "nanoid": "^6.0.1",
-    "parse5": "^8.0.1",
+    "parse5": "8.0.1",
     "pg": "^8.23.1",
     "yjs": "^13.6.33",
     "zod": "^4.6.5"

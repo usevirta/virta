@@ -1,9 +1,9 @@
-import { applyEdits, VID_ATTRIBUTE } from "@virta/schema";
+import { applyEdits, VID_ATTRIBUTE } from "@virta/schema/vid";
 import { defaultTreeAdapter, html as htmlSpec, parseFragment } from "parse5";
 import { rewriteCssAssets, rewriteSrcset, rewriteUrlValue } from "./assets";
 import { escapeHtmlAttribute } from "./escape";
 import type { AssetResolver } from "./assets";
-import type { TextEdit } from "@virta/schema";
+import type { TextEdit } from "@virta/schema/vid";
 import type { DefaultTreeAdapterTypes } from "parse5";
 
 type Element = DefaultTreeAdapterTypes.Element;

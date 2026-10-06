@@ -1,8 +1,9 @@
-import { transact, type DocOrigin, type TextEdit } from "@virta/schema";
+import { transact, type DocOrigin } from "@virta/schema";
 import diff from "fast-diff";
 import { z } from "zod";
 import FormatWorker from "./format.worker?worker";
 import type { FormatLanguage } from "./prettier";
+import type { TextEdit } from "@virta/schema/vid";
 import type * as Y from "yjs";
 
 /**

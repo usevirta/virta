@@ -1,4 +1,5 @@
-import { normalizeVids, transact, type DocOrigin } from "@virta/schema";
+import { transact, type DocOrigin } from "@virta/schema";
+import { normalizeVids } from "@virta/schema/vid";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as Y from "yjs";
 import { sourceUndo } from "./source-undo";

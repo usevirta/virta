@@ -1,4 +1,4 @@
-import { applyEdits } from "@virta/schema";
+import { applyEdits } from "@virta/schema/vid";
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
 import { applyMinimalDiff, formatDocument, minimalEdits } from "./format";
