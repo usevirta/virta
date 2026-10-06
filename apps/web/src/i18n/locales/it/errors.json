@@ -10,5 +10,6 @@
   "internal": "Qualcosa è andato storto da parte nostra. Riprova.",
   "oauth_failed": "L'accesso con quel provider non è andato a buon fine. Riprova.",
   "oauth_denied": "L'accesso è stato annullato presso il provider.",
-  "oauth_email_unverified": "Il tuo account presso quel provider non ha un indirizzo email verificato. Verificalo lì, oppure accedi con un link via email."
+  "oauth_email_unverified": "Il tuo account presso quel provider non ha un indirizzo email verificato. Verificalo lì, oppure accedi con un link via email.",
+  "network": "Non riusciamo a raggiungere il server. Controlla la connessione e riprova."
 }

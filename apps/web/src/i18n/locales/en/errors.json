@@ -10,5 +10,6 @@
   "internal": "Something went wrong on our side. Please try again.",
   "oauth_failed": "Sign-in with that provider didn't complete. Please try again.",
   "oauth_denied": "Sign-in was cancelled at the provider.",
-  "oauth_email_unverified": "Your account with that provider has no verified email address. Verify it there, or sign in with an email link."
+  "oauth_email_unverified": "Your account with that provider has no verified email address. Verify it there, or sign in with an email link.",
+  "network": "We couldn't reach the server. Check your connection and try again."
 }

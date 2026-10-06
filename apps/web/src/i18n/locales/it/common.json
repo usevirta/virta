@@ -1,7 +1,6 @@
 {
   "app": {
-    "name": "Virta",
-    "tagline": "Progetta, prototipa e pubblica da un'unica tela."
+    "name": "Virta"
   },
   "locale": {
     "label": "Lingua",
@@ -18,5 +17,61 @@
   "demo": {
     "lastEdited": "Ultima modifica {{date, datetime}}",
     "members": "{{count, number}} membri"
+  },
+  "auth": {
+    "loading": "Caricamento…",
+    "unavailable": {
+      "title": "Al momento non riusciamo a raggiungere Virta",
+      "retry": "Riprova"
+    },
+    "login": {
+      "title": "Bentornato",
+      "lead": "Accedi al tuo workspace. Nessuna password da ricordare.",
+      "emailLabel": "Email di lavoro",
+      "emailPlaceholder": "tu@azienda.com",
+      "submit": "Inviami un link di accesso",
+      "sending": "Invio in corso…",
+      "sendingStatus": "Invio del link di accesso in corso",
+      "orContinueWith": "oppure continua con",
+      "terms": "Continuando accetti i Termini e l'Informativa sulla privacy.",
+      "retryIn": "Potrai riprovare tra {{seconds}} s.",
+      "error": {
+        "emailRequired": "Inserisci la tua email per ricevere un link.",
+        "emailInvalid": "Inserisci un indirizzo email valido."
+      },
+      "art": {
+        "quote": "Progetta con pagine vere, insieme.",
+        "body": "Ogni frame è HTML funzionante. Il tuo team e i tuoi agenti modificano lo stesso sorgente.",
+        "cursorHuman": "Maya",
+        "cursorAgent": "Claude Code"
+      }
+    },
+    "providers": {
+      "google": "Google",
+      "github": "GitHub"
+    },
+    "sent": {
+      "title": "Controlla la tua posta",
+      "leadBefore": "Abbiamo inviato un link di accesso monouso a",
+      "leadAfter": ". Resta valido per 15 minuti.",
+      "resend": "Invia di nuovo il link",
+      "resendIn": "Reinvia tra {{seconds}} s",
+      "resent": "Nuovo link inviato a {{email}}",
+      "back": "Usa un'altra email"
+    }
+  },
+  "account": {
+    "localeSaveFailed": "Non siamo riusciti a salvare la lingua nel tuo account. È applicata solo su questo dispositivo."
+  },
+  "layout": {
+    "mainNav": "Principale",
+    "userMenu": "Menu dell'account",
+    "darkTheme": "Tema scuro",
+    "language": "Lingua",
+    "signOut": "Esci"
+  },
+  "home": {
+    "title": "Benvenuto, {{name}}",
+    "body": "I tuoi workspace e i tuoi progetti appariranno qui."
   }
 }

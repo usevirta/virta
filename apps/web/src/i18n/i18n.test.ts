@@ -22,7 +22,7 @@ describe("catalogs", () => {
     await i18n.loadNamespaces("common");
     i18n.addResourceBundle("en", "common", { onlyInEnglish: "English only" }, true);
     expect(i18n.t("onlyInEnglish")).toBe("English only");
-    expect(i18n.t("app.tagline")).toBe("Progetta, prototipa e pubblica da un'unica tela.");
+    expect(i18n.t("app.name")).toBe("Virta");
   });
 
   it("applies plural forms in en", async () => {

@@ -1,7 +1,6 @@
 {
   "app": {
-    "name": "Virta",
-    "tagline": "Design, prototype and ship from one canvas."
+    "name": "Virta"
   },
   "locale": {
     "label": "Language",
@@ -17,5 +16,61 @@
   "demo": {
     "lastEdited": "Last edited {{date, datetime}}",
     "members": "{{count, number}} members"
+  },
+  "auth": {
+    "loading": "Loading…",
+    "unavailable": {
+      "title": "We can't reach Virta right now",
+      "retry": "Try again"
+    },
+    "login": {
+      "title": "Welcome back",
+      "lead": "Sign in to your workspace. No password to remember.",
+      "emailLabel": "Work email",
+      "emailPlaceholder": "you@company.com",
+      "submit": "Email me a sign-in link",
+      "sending": "Sending…",
+      "sendingStatus": "Sending your sign-in link",
+      "orContinueWith": "or continue with",
+      "terms": "By continuing you agree to the Terms and Privacy Policy.",
+      "retryIn": "You can try again in {{seconds}}s.",
+      "error": {
+        "emailRequired": "Enter your email to receive a link.",
+        "emailInvalid": "Enter a valid email address."
+      },
+      "art": {
+        "quote": "Design with real pages, together.",
+        "body": "Every frame is working HTML. Your team, and your agents, edit the same source.",
+        "cursorHuman": "Maya",
+        "cursorAgent": "Claude Code"
+      }
+    },
+    "providers": {
+      "google": "Google",
+      "github": "GitHub"
+    },
+    "sent": {
+      "title": "Check your inbox",
+      "leadBefore": "We sent a one-time sign-in link to",
+      "leadAfter": ". It stays valid for 15 minutes.",
+      "resend": "Resend link",
+      "resendIn": "Resend in {{seconds}}s",
+      "resent": "New link sent to {{email}}",
+      "back": "Use a different email"
+    }
+  },
+  "account": {
+    "localeSaveFailed": "We couldn't save your language to your account. It is applied on this device only."
+  },
+  "layout": {
+    "mainNav": "Main",
+    "userMenu": "Account menu",
+    "darkTheme": "Dark theme",
+    "language": "Language",
+    "signOut": "Sign out"
+  },
+  "home": {
+    "title": "Welcome, {{name}}",
+    "body": "Your workspaces and projects will appear here."
   }
 }

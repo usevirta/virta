@@ -29,7 +29,12 @@ const PLURAL_SUFFIX = /_(zero|one|two|few|many|other)$/;
 const ERRORS_NAMESPACE = "errors";
 
 /** Error codes that are translated but not part of the shared API error code list. */
-export const EXTRA_ERROR_KEYS = ["oauth_failed", "oauth_denied", "oauth_email_unverified"];
+export const EXTRA_ERROR_KEYS = [
+  "network",
+  "oauth_failed",
+  "oauth_denied",
+  "oauth_email_unverified",
+];
 /** Keys that exist for demos and tests only, so source scanning cannot see them. */
 export const ALLOW_UNUSED = ["common:demo.*", "common:items.*"];
 export const ERROR_CODES = [...DOMAIN_ERROR_CODES, "internal"];

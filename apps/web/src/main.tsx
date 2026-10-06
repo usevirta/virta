@@ -1,5 +1,6 @@
 import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
+import { BrowserRouter } from "react-router";
 import { App } from "./App";
 import { initI18n } from "./i18n";
 import { initTheme, ThemeProvider, ToastProvider } from "./ui";
@@ -26,7 +27,9 @@ createRoot(root).render(
             <UiGallery />
           </Suspense>
         ) : (
-          <App />
+          <BrowserRouter>
+            <App />
+          </BrowserRouter>
         )}
       </ToastProvider>
     </ThemeProvider>

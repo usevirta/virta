@@ -14,11 +14,31 @@ export default defineConfig({
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: process.env.E2E_BASE_URL
     ? undefined
-    : {
-        command: "pnpm --dir apps/web exec vite --port 5180 --strictPort",
-        gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
-        url: baseURL,
-        reuseExistingServer: false,
-        timeout: 120_000,
-      },
+    : [
+        {
+          // The API needs Postgres, Redis and Mailpit from `docker compose up -d`. Values come
+          // from .env.example, overridden by a local .env and by the shell environment.
+          command:
+            "pnpm --dir apps/api exec node --env-file=../../.env.example --env-file-if-exists=../../.env --import tsx src/main.ts",
+          gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
+          // Repeated local runs must not trip the per-IP and per-email rate limits.
+          env: {
+            MAGIC_LINK_EMAIL_LIMIT: "100000",
+            MAGIC_LINK_IP_LIMIT: "100000",
+            INVITE_USER_LIMIT: "100000",
+            INVITE_WORKSPACE_LIMIT: "100000",
+            OAUTH_START_IP_LIMIT: "100000",
+          },
+          url: `http://localhost:${process.env["API_PORT"] ?? "3101"}/health`,
+          reuseExistingServer: false,
+          timeout: 120_000,
+        },
+        {
+          command: "pnpm --dir apps/web exec vite --port 5180 --strictPort",
+          gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
+          url: baseURL,
+          reuseExistingServer: false,
+          timeout: 120_000,
+        },
+      ],
 });

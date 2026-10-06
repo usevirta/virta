@@ -1,30 +1,45 @@
 import { SUPPORTED_LOCALES, isLocale } from "@virta/schema/locales";
-import { useId } from "react";
+import { Segmented, Select } from "../ui";
 import { useLocale, useT } from "./hooks";
 
-/** Plain accessible language picker; the design system restyles it later. */
-export function LocaleSwitcher() {
+export type LocaleSwitcherProps = {
+  /** `select` for toolbars, `segmented` for spots with room for both codes in view. */
+  variant?: "select" | "segmented";
+};
+
+/** Language picker built from the design system; the choice applies without a reload. */
+export function LocaleSwitcher({ variant = "select" }: LocaleSwitcherProps) {
   const t = useT("common");
   const { locale, setLocale } = useLocale();
-  const id = useId();
+
+  if (variant === "segmented") {
+    return (
+      <Segmented
+        aria-label={t("locale.label")}
+        value={locale}
+        onValueChange={(next) => {
+          void setLocale(next);
+        }}
+        options={SUPPORTED_LOCALES.map((code) => ({ value: code, label: code.toUpperCase() }))}
+      />
+    );
+  }
 
   return (
-    <div>
-      <label htmlFor={id}>{t("locale.label")}</label>{" "}
-      <select
-        id={id}
-        value={locale}
-        onChange={(event) => {
-          const next = event.target.value;
-          if (isLocale(next)) void setLocale(next);
-        }}
-      >
-        {SUPPORTED_LOCALES.map((code) => (
-          <option key={code} value={code}>
-            {t(`locale.name.${code}`)}
-          </option>
-        ))}
-      </select>
-    </div>
+    <Select
+      size="sm"
+      aria-label={t("locale.label")}
+      value={locale}
+      onChange={(event) => {
+        const next = event.target.value;
+        if (isLocale(next)) void setLocale(next);
+      }}
+    >
+      {SUPPORTED_LOCALES.map((code) => (
+        <option key={code} value={code}>
+          {t(`locale.name.${code}`)}
+        </option>
+      ))}
+    </Select>
   );
 }
