@@ -352,6 +352,19 @@ importers:
         version: 4.23.15
 
   apps/render-origin:
+    dependencies:
+      '@aws-sdk/client-s3':
+        specifier: ^3.1146.0
+        version: 3.1146.0
+      '@virta/schema':
+        specifier: workspace:*
+        version: link:../../packages/schema
+      drizzle-orm:
+        specifier: ^0.45.3
+        version: 0.45.3(@types/pg@8.23.1)(pg@8.23.1)(postgres@3.4.9)
+      zod:
+        specifier: ^4.6.5
+        version: 4.6.5
     devDependencies:
       tsx:
         specifier: ^4.23.15

@@ -19,6 +19,9 @@ x-app-env: &app-env
   COLLAB_URL: ws://localhost:${PROXY_HOST_PORT:-8180}/collab
   MCP_URL: http://localhost:${MCP_HOST_PORT:-3103}
   RENDER_ORIGIN_URL: http://localhost:${RENDER_ORIGIN_HOST_PORT:-3105}
+  # Shared by the API (signs asset URLs) and the render origin (verifies them); dev default only
+  RENDER_SIGNING_KEY_ID: ${RENDER_SIGNING_KEY_ID:-k1}
+  RENDER_SIGNING_SECRET: ${RENDER_SIGNING_SECRET:-ebefb08656bcd519f43344351aea0c19e4e715e17de5e8d4d29cb6c4f9816956}
 
 services:
   postgres:

@@ -1,0 +1,53 @@
+import { verifyAsset, type SigningKeyring, type VerifyResult } from "@virta/schema/signing";
+import { z } from "zod";
+import type { Config } from "./config";
+
+export type AssetVerifier = (assetId: string, query: URLSearchParams) => VerifiedAsset | undefined;
+
+/** Workspace the asset was signed for, once the signature and expiry have been checked. */
+export type VerifiedAsset = { workspaceId: string };
+
+const SignedQuery = z.object({
+  ws: z.uuid(),
+  exp: z.string(),
+  kid: z.string(),
+  sig: z.string(),
+});
+
+export function keyringFromConfig(config: Config): SigningKeyring {
+  const keyring: SigningKeyring = {
+    current: { kid: config.RENDER_SIGNING_KEY_ID, secret: config.RENDER_SIGNING_SECRET },
+  };
+  if (config.RENDER_SIGNING_PREVIOUS_KEY_ID && config.RENDER_SIGNING_PREVIOUS_SECRET) {
+    keyring.previous = [
+      { kid: config.RENDER_SIGNING_PREVIOUS_KEY_ID, secret: config.RENDER_SIGNING_PREVIOUS_SECRET },
+    ];
+  }
+  return keyring;
+}
+
+/**
+ * Checks the `ws`, `exp`, `kid` and `sig` query parameters of an asset request. Only the first
+ * value of each parameter is considered; anything malformed is treated as an invalid signature.
+ */
+export function createAssetVerifier(options: {
+  keyring: SigningKeyring;
+  maxTtlSeconds: number;
+  now?: () => number;
+}): AssetVerifier {
+  return (assetId, query) => {
+    const parsed = SignedQuery.safeParse({
+      ws: query.get("ws"),
+      exp: query.get("exp"),
+      kid: query.get("kid"),
+      sig: query.get("sig"),
+    });
+    if (!parsed.success) return undefined;
+    const result: VerifyResult = verifyAsset(assetId, parsed.data, {
+      keyring: options.keyring,
+      maxTtlSeconds: options.maxTtlSeconds,
+      now: options.now?.(),
+    });
+    return result.ok ? { workspaceId: parsed.data.ws } : undefined;
+  };
+}
