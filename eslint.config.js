@@ -3,6 +3,7 @@ import prettier from "eslint-config-prettier";
 import { importX } from "eslint-plugin-import-x";
 import react from "eslint-plugin-react";
 import reactHooks from "eslint-plugin-react-hooks";
+import i18next from "eslint-plugin-i18next";
 import globals from "globals";
 import tseslint from "typescript-eslint";
 
@@ -52,6 +53,22 @@ export default tseslint.config(
       ...react.configs.recommended.rules,
       ...react.configs["jsx-runtime"].rules,
       ...reactHooks.configs.recommended.rules,
+    },
+  },
+  {
+    ...i18next.configs["flat/recommended"],
+    files: ["apps/web/**/*.tsx"],
+    ignores: ["**/*.test.tsx", "**/*.spec.tsx"],
+    rules: {
+      "i18next/no-literal-string": [
+        "error",
+        {
+          mode: "jsx-only",
+          "jsx-attributes": {
+            exclude: ["className", "style", "type", "key", "id", "htmlFor", "role", "data-.*"],
+          },
+        },
+      ],
     },
   },
   {
