@@ -8,9 +8,7 @@
     "preview": "vite preview",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "lint": "node -e \"\"",
-    "format": "node -e \"\""
+    "test": "vitest run"
   },
   "dependencies": {
     "react": "^19.3.0",

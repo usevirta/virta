@@ -7,8 +7,6 @@
     "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "lint": "node -e \"\"",
-    "format": "node -e \"\""
+    "test": "vitest run"
   }
 }

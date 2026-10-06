@@ -7,9 +7,7 @@
     "dev": "tsx watch src/main.ts",
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "lint": "node -e \"\"",
-    "format": "node -e \"\""
+    "test": "vitest run"
   },
   "dependencies": {
     "@nestjs/common": "^12.1.2",

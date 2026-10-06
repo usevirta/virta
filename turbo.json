@@ -1,5 +1,6 @@
 {
   "$schema": "https://turbo.build/schema.json",
+  "concurrency": "20",
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
@@ -14,8 +15,6 @@
     },
     "typecheck": {
       "dependsOn": ["^build"]
-    },
-    "lint": {},
-    "format": {}
+    }
   }
 }
