@@ -5,6 +5,7 @@ import {
   LockedError,
   NotFoundError,
   OrphanedRefsError,
+  RateLimitedError,
   ValidationError,
 } from "./index";
 
@@ -23,6 +24,12 @@ describe("domain errors", () => {
 
   it("carries the ref list for orphaned_refs", () => {
     expect(new OrphanedRefsError(["a", "b"]).toBody().error.details).toEqual({ refs: ["a", "b"] });
+  });
+
+  it("carries the retry delay for rate_limited", () => {
+    const body = new RateLimitedError(42).toBody();
+    expect(body.error.code).toBe("rate_limited");
+    expect(body.error.details).toEqual({ retryAfterSeconds: 42 });
   });
 
   it("carries issues for validation", () => {

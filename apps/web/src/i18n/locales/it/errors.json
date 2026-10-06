@@ -6,5 +6,6 @@
   "conflict": "Questa azione è in conflitto con una modifica recente. Ricarica e riprova.",
   "locked": "In questo momento è bloccato da un altro utente.",
   "orphaned_refs": "Non è possibile perché altri elementi dipendono ancora da questo.",
+  "rate_limited": "Troppi tentativi. Attendi qualche minuto e riprova.",
   "internal": "Qualcosa è andato storto da parte nostra. Riprova."
 }

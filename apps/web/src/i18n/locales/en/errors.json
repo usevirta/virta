@@ -6,5 +6,6 @@
   "conflict": "This conflicts with a recent change. Reload and try again.",
   "locked": "This is locked by someone else right now.",
   "orphaned_refs": "This can't be done because other items still depend on it.",
+  "rate_limited": "Too many attempts. Please wait a few minutes and try again.",
   "internal": "Something went wrong on our side. Please try again."
 }

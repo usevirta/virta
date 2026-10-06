@@ -47,6 +47,7 @@ describe("catalogs", () => {
       "conflict",
       "locked",
       "orphaned_refs",
+      "rate_limited",
       "internal",
     ];
     for (const lng of ["en", "it"] as const) {

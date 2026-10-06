@@ -6,7 +6,12 @@ import {
   type ExceptionFilter,
   Logger,
 } from "@nestjs/common";
-import { DomainError, type DomainErrorCode, type ErrorBody } from "@virta/schema/errors";
+import {
+  DomainError,
+  RateLimitedError,
+  type DomainErrorCode,
+  type ErrorBody,
+} from "@virta/schema/errors";
 import type { Request, Response } from "express";
 
 const STATUS_BY_CODE: Record<DomainErrorCode, number> = {
@@ -17,6 +22,7 @@ const STATUS_BY_CODE: Record<DomainErrorCode, number> = {
   conflict: HttpStatus.CONFLICT,
   locked: HttpStatus.LOCKED,
   orphaned_refs: HttpStatus.CONFLICT,
+  rate_limited: HttpStatus.TOO_MANY_REQUESTS,
 };
 
 const CODE_BY_STATUS: Partial<Record<number, DomainErrorCode>> = {
@@ -25,6 +31,7 @@ const CODE_BY_STATUS: Partial<Record<number, DomainErrorCode>> = {
   [HttpStatus.NOT_FOUND]: "not_found",
   [HttpStatus.CONFLICT]: "conflict",
   [HttpStatus.LOCKED]: "locked",
+  [HttpStatus.TOO_MANY_REQUESTS]: "rate_limited",
 };
 
 function statusOf(exception: unknown): number | undefined {
@@ -69,6 +76,9 @@ export class DomainExceptionFilter implements ExceptionFilter {
         url: request.url,
         err: { name: err.name, message: err.message, stack: err.stack },
       });
+    }
+    if (exception instanceof RateLimitedError) {
+      response.setHeader("retry-after", String(exception.retryAfterSeconds));
     }
     response.status(status).json(body);
   }

@@ -6,6 +6,7 @@ export const DOMAIN_ERROR_CODES = [
   "conflict",
   "locked",
   "orphaned_refs",
+  "rate_limited",
 ] as const;
 
 export type DomainErrorCode = (typeof DOMAIN_ERROR_CODES)[number];
@@ -22,6 +23,7 @@ export type ValidationIssue = {
 export type LockedDetails = { holder: string; since: string };
 export type OrphanedRefsDetails = { refs: string[] };
 export type ValidationDetails = { issues: ValidationIssue[] };
+export type RateLimitedDetails = { retryAfterSeconds: number };
 
 export type ErrorBody = {
   error: { code: ErrorCode; message: string; details?: unknown };
@@ -93,5 +95,14 @@ export class OrphanedRefsError extends DomainError {
     message = "Operation would orphan references",
   ) {
     super("orphaned_refs", message, { refs } satisfies OrphanedRefsDetails);
+  }
+}
+
+export class RateLimitedError extends DomainError {
+  constructor(
+    readonly retryAfterSeconds: number,
+    message = "Too many requests",
+  ) {
+    super("rate_limited", message, { retryAfterSeconds } satisfies RateLimitedDetails);
   }
 }
