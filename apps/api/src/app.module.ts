@@ -9,6 +9,7 @@ import { DbModule } from "./db/db.module";
 import { HealthModule } from "./health/health.module";
 import { I18nModule } from "./i18n/i18n.module";
 import { MailModule } from "./mail/mail.module";
+import { ProjectsModule } from "./projects/projects.module";
 import { RedisModule } from "./redis/redis.module";
 import { UsersModule } from "./users/users.module";
 import { WorkspacesModule } from "./workspaces/workspaces.module";
@@ -25,6 +26,7 @@ import { WorkspacesModule } from "./workspaces/workspaces.module";
     UsersModule,
     AuthModule,
     WorkspacesModule,
+    ProjectsModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: DomainExceptionFilter }],
 })
