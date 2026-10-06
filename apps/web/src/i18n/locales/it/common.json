@@ -521,12 +521,52 @@
       },
       "help": {
         "shortcuts": "Scorciatoie da tastiera"
-      }
+      },
+      "formatDocument": "Formatta documento"
     }
   },
   "locks": {
     "badge": "{{name}} detiene il lock",
     "banner": "{{name}} sta modificando · sola lettura",
     "discarded": "Le tue ultime modifiche alla pagina sono state scartate perché ora la sta modificando un'altra persona."
+  },
+  "code": {
+    "tabsLabel": "Sorgente della pagina",
+    "tabs": {
+      "html": "HTML",
+      "css": "CSS",
+      "js": "JS",
+      "managedCss": "Managed CSS"
+    },
+    "editorLabel": "{{tab}} di {{page}}",
+    "managedHint": "Scritto dall'editor visuale",
+    "readOnly": {
+      "badge": "Sola lettura",
+      "locked": "Sola lettura: {{name}} sta modificando questa pagina",
+      "denied": "Sola lettura: non puoi modificare questa pagina",
+      "waiting": "Accesso in modifica alla pagina in corso…"
+    },
+    "expand": "Apri l'editor esteso",
+    "loading": "Caricamento dell'editor di codice…",
+    "lines_one": "{{count}} riga",
+    "lines_many": "{{count}} righe",
+    "lines_other": "{{count}} righe",
+    "undo": "Annulla",
+    "redo": "Ripeti",
+    "empty": {
+      "title": "Nessuna pagina selezionata",
+      "body": "Seleziona un frame per leggere e modificare HTML, CSS, JS e managed CSS."
+    },
+    "format": "Formatta documento",
+    "formatFailed": "Impossibile formattare: correggi prima gli errori di sintassi",
+    "problems": {
+      "line": "Riga {{line}}: {{message}}",
+      "unclosed": "<{{tag}}> non viene mai chiuso",
+      "stray": "</{{tag}}> non ha un tag di apertura corrispondente",
+      "syntax": "Errore di sintassi HTML ({{code}})",
+      "more_one": "+{{count}} altro",
+      "more_many": "+{{count}} altri",
+      "more_other": "+{{count}} altri"
+    }
   }
 }

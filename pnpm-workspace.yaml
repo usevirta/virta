@@ -5,3 +5,8 @@ allowBuilds:
   esbuild: true
   msgpackr-extract: false
   unrs-resolver: false
+packageExtensions:
+  # y-monaco imports y-protocols at runtime without declaring it.
+  y-monaco:
+    dependencies:
+      y-protocols: ^1.0.7

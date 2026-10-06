@@ -1,0 +1,261 @@
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useTheme } from "../../ui";
+import { applyCodeTheme, monaco, MonacoBinding, setupMonaco } from "./monaco-setup";
+import { bindRemoteCursors, type Presence } from "./remote-cursors";
+import { sourceUndo } from "./source-undo";
+import { useVidNormalizer } from "./useVidNormalizer";
+import type { CodeTab } from "./tabs";
+import type { Awareness } from "y-protocols/awareness";
+import type * as Y from "yjs";
+
+export type CodeEditorLabels = {
+  /** Accessible name of the editor. */
+  editor: string;
+  /** Shown when someone types while the editor is read-only. */
+  readOnly: string;
+  undo: string;
+  redo: string;
+  /** Context menu entry of Format document. */
+  format: string;
+};
+
+/** A parse problem shown as an error marker; lines and columns are 1-based. */
+export type EditorProblem = {
+  message: string;
+  startLine: number;
+  startColumn: number;
+  endLine: number;
+  endColumn: number;
+};
+
+const MARKER_OWNER = "virta.html";
+
+export type CodeEditorHandle = {
+  /** Moves the cursor to a line and scrolls it into view. */
+  revealLine: (line: number, column?: number) => void;
+  focus: () => void;
+};
+
+export type CodeEditorProps = {
+  /** The page source text shown and edited (one tab). */
+  text: Y.Text;
+  language: CodeTab["language"];
+  /** True unless this client may write the page source (holds the lock, connection writable). */
+  readOnly: boolean;
+  labels: CodeEditorLabels;
+  /** Presence of the source document: the active editor's cursor travels through it. */
+  awareness: Awareness | null;
+  /** This user, while their cursor is shared (the lock holder); null otherwise. */
+  presence: Presence | null;
+  /** Parse problems of the text, shown as markers; they never block editing. */
+  problems?: readonly EditorProblem[];
+  /** Format document, offered in the editor's context menu. */
+  onFormat?: () => void;
+  /** The page `html`: add missing vids after a typing pause and on blur (lock holder only). */
+  normalizeVids?: boolean;
+  /** Larger type for the expanded editor (drawer). */
+  large?: boolean;
+  onFocusChange?: (focused: boolean) => void;
+  onReady?: (handle: CodeEditorHandle | null) => void;
+};
+
+const LINE_HEIGHT = 1.6;
+
+function cssNumber(value: string, fallback: number): number {
+  const parsed = Number.parseFloat(value);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+/**
+ * Monaco bound to one page source `Y.Text` through y-monaco (04 · Code editor). The binding keeps
+ * the model and the shared text in step both ways; undo and redo go to the per-user source history
+ * (own edits only), the theme is generated from the `--code-*` tokens and follows the UI theme.
+ */
+export function CodeEditor({
+  text,
+  language,
+  readOnly,
+  labels,
+  awareness,
+  presence,
+  problems,
+  onFormat,
+  normalizeVids = false,
+  large = false,
+  onFocusChange,
+  onReady,
+}: CodeEditorProps) {
+  const host = useRef<HTMLDivElement>(null);
+  const normalizer = useVidNormalizer(normalizeVids ? text : null, !readOnly);
+  const [editor, setEditor] = useState<monaco.editor.IStandaloneCodeEditor | null>(null);
+  const { resolvedTheme } = useTheme();
+  const latest = useRef({
+    onFocusChange,
+    onReady,
+    onFormat,
+    labels,
+    readOnly,
+    resolvedTheme,
+    normalizer,
+  });
+  useLayoutEffect(() => {
+    latest.current = {
+      onFocusChange,
+      onReady,
+      onFormat,
+      labels,
+      readOnly,
+      resolvedTheme,
+      normalizer,
+    };
+  });
+
+  // One editor and one model per text: switching tabs binds a fresh model to the other text.
+  useEffect(() => {
+    const element = host.current;
+    if (!element) return;
+    setupMonaco();
+    const style = getComputedStyle(element);
+    const fontSize = large ? 12.5 : cssNumber(style.getPropertyValue("--fs-code"), 11.5);
+    const model = monaco.editor.createModel("", language);
+    const theme = applyCodeTheme(element, latest.current.resolvedTheme);
+    const instance = monaco.editor.create(element, {
+      model,
+      theme,
+      readOnly: latest.current.readOnly,
+      readOnlyMessage: { value: latest.current.labels.readOnly },
+      ariaLabel: latest.current.labels.editor,
+      automaticLayout: true,
+      fixedOverflowWidgets: true,
+      minimap: { enabled: false },
+      fontFamily: style.getPropertyValue("--font-mono").trim() || "monospace",
+      fontSize,
+      lineHeight: LINE_HEIGHT,
+      lineNumbersMinChars: 3,
+      lineDecorationsWidth: 8,
+      glyphMargin: false,
+      folding: large,
+      padding: { top: 8, bottom: 8 },
+      scrollBeyondLastLine: false,
+      overviewRulerLanes: 0,
+      hideCursorInOverviewRuler: true,
+      renderLineHighlight: "line",
+      tabSize: 2,
+      insertSpaces: true,
+      detectIndentation: false,
+      stickyScroll: { enabled: false },
+      scrollbar: { verticalScrollbarSize: 8, horizontalScrollbarSize: 8, useShadows: false },
+    });
+    const binding = new MonacoBinding(text, model, new Set([instance]));
+    const undo = sourceUndo(text, MonacoBinding);
+    // Undo and redo are the user's own source history, never Monaco's model stack.
+    const actions = [
+      instance.addAction({
+        id: "virta.source.undo",
+        label: latest.current.labels.undo,
+        keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyZ],
+        run: () => {
+          undo.undo();
+        },
+      }),
+      instance.addAction({
+        id: "virta.source.redo",
+        label: latest.current.labels.redo,
+        keybindings: [
+          monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyZ,
+          monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyY,
+        ],
+        run: () => {
+          undo.redo();
+        },
+      }),
+      // The shortcut lives in the app registry (help lists it); the menu entry is Monaco's.
+      instance.addAction({
+        id: "virta.source.format",
+        label: latest.current.labels.format,
+        contextMenuGroupId: "1_modification",
+        run: () => {
+          latest.current.onFormat?.();
+        },
+      }),
+    ];
+    const focus = [
+      instance.onDidFocusEditorText(() => latest.current.onFocusChange?.(true)),
+      instance.onDidBlurEditorText(() => {
+        latest.current.normalizer.flush();
+        latest.current.onFocusChange?.(false);
+      }),
+    ];
+    setEditor(instance);
+    latest.current.onReady?.({
+      revealLine: (line, column = 1) => {
+        instance.setPosition({ lineNumber: line, column });
+        instance.revealLineInCenterIfOutsideViewport(line);
+        instance.focus();
+      },
+      focus: () => {
+        instance.focus();
+      },
+    });
+    return () => {
+      latest.current.onReady?.(null);
+      setEditor(null);
+      for (const disposable of [...actions, ...focus]) disposable.dispose();
+      binding.destroy();
+      instance.dispose();
+      model.dispose();
+    };
+  }, [text, language, large]);
+
+  useEffect(() => {
+    if (editor && host.current) applyCodeTheme(host.current, resolvedTheme);
+  }, [editor, resolvedTheme]);
+
+  useEffect(() => {
+    editor?.updateOptions({
+      readOnly,
+      readOnlyMessage: { value: labels.readOnly },
+      ariaLabel: labels.editor,
+    });
+  }, [editor, readOnly, labels.readOnly, labels.editor]);
+
+  useEffect(() => {
+    const model = editor?.getModel();
+    if (!model) return;
+    monaco.editor.setModelMarkers(
+      model,
+      MARKER_OWNER,
+      (problems ?? []).map((problem) => ({
+        message: problem.message,
+        severity: monaco.MarkerSeverity.Error,
+        startLineNumber: problem.startLine,
+        startColumn: problem.startColumn,
+        endLineNumber: problem.endLine,
+        endColumn: problem.endColumn,
+      })),
+    );
+  }, [editor, problems]);
+
+  // The active editor's cursor travels through awareness; the others render it.
+  const cursors = useRef<ReturnType<typeof bindRemoteCursors> | null>(null);
+  const presenceRef = useRef(presence);
+  useLayoutEffect(() => {
+    presenceRef.current = presence;
+  });
+  useEffect(() => {
+    if (!editor || !awareness) return;
+    const bound = bindRemoteCursors(monaco, editor, text, awareness);
+    bound.setPresence(presenceRef.current);
+    cursors.current = bound;
+    return () => {
+      cursors.current = null;
+      bound.dispose();
+    };
+  }, [editor, awareness, text]);
+  const presenceKey = presence ? `${presence.name}|${presence.color}` : "";
+  useEffect(() => {
+    cursors.current?.setPresence(presenceRef.current);
+  }, [presenceKey]);
+
+  return <div ref={host} className="cv-monaco" data-testid="code-editor" />;
+}

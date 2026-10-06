@@ -517,12 +517,50 @@
       },
       "help": {
         "shortcuts": "Keyboard shortcuts"
-      }
+      },
+      "formatDocument": "Format document"
     }
   },
   "locks": {
     "badge": "{{name}} holds the lock",
     "banner": "{{name}} is editing · view only",
     "discarded": "Your latest changes to this page were discarded because someone else is editing it."
+  },
+  "code": {
+    "tabsLabel": "Page source",
+    "tabs": {
+      "html": "HTML",
+      "css": "CSS",
+      "js": "JS",
+      "managedCss": "Managed CSS"
+    },
+    "editorLabel": "{{tab}} of {{page}}",
+    "managedHint": "Written by the visual editor",
+    "readOnly": {
+      "badge": "Read only",
+      "locked": "Read only: {{name}} is editing this page",
+      "denied": "Read only: you can't edit this page",
+      "waiting": "Getting edit access to this page…"
+    },
+    "expand": "Open large editor",
+    "loading": "Loading the code editor…",
+    "lines_one": "{{count}} line",
+    "lines_other": "{{count}} lines",
+    "undo": "Undo",
+    "redo": "Redo",
+    "empty": {
+      "title": "No page selected",
+      "body": "Select a frame to read and edit its HTML, CSS, JS and managed CSS."
+    },
+    "format": "Format document",
+    "formatFailed": "Couldn't format: fix the syntax errors first",
+    "problems": {
+      "line": "Line {{line}}: {{message}}",
+      "unclosed": "<{{tag}}> is never closed",
+      "stray": "</{{tag}}> has no matching start tag",
+      "syntax": "HTML syntax error ({{code}})",
+      "more_one": "+{{count}} more",
+      "more_other": "+{{count}} more"
+    }
   }
 }

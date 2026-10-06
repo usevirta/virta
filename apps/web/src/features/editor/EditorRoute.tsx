@@ -17,6 +17,8 @@ import { useProjectDoc } from "../../collab/useProjectDoc";
 import { useYValue } from "../../collab/useYValue";
 import { useDevHandle } from "../../dev/dev-handle";
 import { ensureBoard } from "../../doc/board-ops";
+// Defines the Code tab and the large code editor; Monaco itself loads only when one opens.
+import "../../editor/code/CodePanel";
 import { pageSourcesApi } from "../../doc/page-ops";
 import { useBoardUndo } from "../../doc/use-board-undo";
 import { useT } from "../../i18n/hooks";
