@@ -142,6 +142,9 @@ afterEach(() => {
   document.documentElement.removeAttribute("data-theme");
 });
 
+const running = (el: HTMLElement) =>
+  el.getAnimations().filter((animation) => animation.playState !== "finished").length;
+
 describe("shell modes", () => {
   it("renders the Classic chrome around the canvas and the Focus pills over it", async () => {
     await renderShell();
@@ -235,6 +238,10 @@ describe("panel placements", () => {
     return container;
   }
 
+  async function settled(el: HTMLElement) {
+    await expect.poll(() => running(el)).toBe(0);
+  }
+
   it.each(Object.keys(FIXTURES) as Placement[])(
     "%s renders in its host in both modes and survives the switch with params and state",
     async (placement) => {
@@ -246,6 +253,7 @@ describe("panel placements", () => {
       host(placement, "classic");
       if (placement === "drawer") {
         // Classic: on the right under the top bar.
+        await settled(host(placement, "classic"));
         expect(host(placement, "classic").getBoundingClientRect().top).toBe(52);
       }
       await page.getByRole("button", { name: `${placement} count 0` }).click();
@@ -261,6 +269,7 @@ describe("panel placements", () => {
       host(placement, "focus");
       if (placement === "drawer") {
         // Focus: a floating card between the pills and the dock.
+        await settled(host(placement, "focus"));
         const rect = host(placement, "focus").getBoundingClientRect();
         expect(rect.top).toBe(68);
         expect(innerWidth - rect.right).toBe(14);
@@ -309,7 +318,7 @@ describe("focus cards", () => {
         })
         .toBe(true);
       // Wait for the move transition to end before measuring.
-      await new Promise((resolve) => setTimeout(resolve, 320));
+      await expect.poll(() => running(element(".fc-card.is-open"))).toBe(0);
       const rect = element(".fc-card.is-open").getBoundingClientRect();
       inViewport(rect);
       previous = rect;

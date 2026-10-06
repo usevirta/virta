@@ -164,7 +164,7 @@ describe("Modal", () => {
 
     await userEvent.keyboard("{Escape}");
     await expect.element(dialog).not.toBeInTheDocument();
-    expect(document.activeElement).toBe(opener.element());
+    await expect.poll(() => document.activeElement).toBe(opener.element());
   });
 });
 
@@ -182,7 +182,7 @@ describe("Drawer", () => {
 
     await userEvent.keyboard("{Escape}");
     await expect.element(drawer).not.toBeInTheDocument();
-    expect(document.activeElement).toBe(opener.element());
+    await expect.poll(() => document.activeElement).toBe(opener.element());
   });
 
   it("closes with Escape from an input inside the drawer", async () => {
@@ -213,7 +213,7 @@ describe("PageView", () => {
 
     await userEvent.keyboard("{Escape}");
     await expect.element(view).not.toBeInTheDocument();
-    expect(document.activeElement).toBe(opener.element());
+    await expect.poll(() => document.activeElement).toBe(opener.element());
   });
 
   it("closes from the back button and returns focus to the opener", async () => {
@@ -226,7 +226,7 @@ describe("PageView", () => {
     await opener.click();
     await page.getByRole("button", { name: "Back to board" }).click();
     await expect.element(page.getByRole("dialog", { name: "History" })).not.toBeInTheDocument();
-    expect(document.activeElement).toBe(opener.element());
+    await expect.poll(() => document.activeElement).toBe(opener.element());
   });
 });
 
