@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
-import { INITIAL_SNAPSHOT, type DocConnection } from "./provider";
+import { INITIAL_SNAPSHOT, type CollabSnapshot, type DocConnection } from "./provider";
 import { createSubdocPool, SUBDOC_GRACE_MS } from "./subdoc-pool";
 
 const PAGE_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -143,5 +143,56 @@ describe("createSubdocPool", () => {
     vi.advanceTimersByTime(1_000);
     expect(opener.destroyed).toHaveLength(2);
     expect(() => pool.acquire(PAGE_A)).toThrow();
+  });
+
+  it("reopens a subdocument whose local edits the server rejected and reports the discard", () => {
+    const listeners = new Map<number, () => void>();
+    const snapshots: CollabSnapshot[] = [];
+    let opened = 0;
+    const destroyed: number[] = [];
+    const open = (): DocConnection => {
+      const index = opened++;
+      snapshots[index] = { ...INITIAL_SNAPSHOT, status: "synced", openable: true };
+      return {
+        doc: new Y.Doc(),
+        getSnapshot: () => snapshots[index] ?? INITIAL_SNAPSHOT,
+        subscribe: (listener) => {
+          listeners.set(index, listener);
+          return () => {
+            listeners.delete(index);
+          };
+        },
+        destroy: () => {
+          destroyed.push(index);
+        },
+      };
+    };
+    const pool = createSubdocPool(open);
+    const discarded: string[] = [];
+    pool.onDiscard((docId) => discarded.push(docId));
+    const frame = pool.acquire(PAGE_A);
+    const editor = pool.acquire(PAGE_A);
+    const before = frame.doc;
+    const notified = vi.fn();
+    frame.connection.subscribe(notified);
+
+    // The server answered an update with "not applied": the local document diverged.
+    snapshots[0] = { ...(snapshots[0] ?? INITIAL_SNAPSHOT), status: "syncing", rejected: true };
+    listeners.get(0)?.();
+
+    expect(opened).toBe(2);
+    expect(destroyed).toEqual([0]);
+    expect(discarded).toEqual([PAGE_A]);
+    expect(notified).toHaveBeenCalled();
+    expect(frame.doc).not.toBe(before);
+    expect(editor.doc).toBe(frame.doc);
+    expect(frame.connection.getSnapshot()).toMatchObject({ status: "synced", rejected: false });
+    expect(pool.openDocIds()).toEqual([PAGE_A]);
+
+    // The reopened connection keeps the claims: releasing both closes it after the grace.
+    frame.release();
+    editor.release();
+    vi.advanceTimersByTime(SUBDOC_GRACE_MS);
+    expect(destroyed).toEqual([0, 1]);
   });
 });

@@ -5,6 +5,7 @@ import {
 } from "@hocuspocus/provider";
 import { canOpen, documentName } from "@virta/schema";
 import * as Y from "yjs";
+import { isRejectedUpdate, parseAccessMessage } from "./sync-status";
 
 /** What the save chip shows: first handshake, everything stored, local edits in flight, no socket. */
 export type ConnectionStatus = "connecting" | "synced" | "syncing" | "offline";
@@ -18,8 +19,16 @@ export type CollabSnapshot = {
   denied: boolean;
   /** The server accepted the connection but could not load the document. */
   failure: CollabFailure | null;
-  /** The server accepts no edits from this connection. */
+  /**
+   * The server accepts no edits from this connection: the scope announced at authentication,
+   * replaced by the latest access message (source documents switch when the lock moves).
+   */
   readOnly: boolean;
+  /**
+   * The server refused an update this connection sent (it became read-only meanwhile). The local
+   * document has diverged and must be reopened from the server; the update never clears.
+   */
+  rejected: boolean;
   /** Known after the first sync; false when the document is newer than this build understands. */
   openable: boolean | null;
 };
@@ -49,6 +58,7 @@ export const INITIAL_SNAPSHOT: CollabSnapshot = {
   denied: false,
   failure: null,
   readOnly: false,
+  rejected: false,
   openable: null,
 };
 
@@ -93,6 +103,7 @@ function sameSnapshot(a: CollabSnapshot, b: CollabSnapshot): boolean {
     a.denied === b.denied &&
     a.failure === b.failure &&
     a.readOnly === b.readOnly &&
+    a.rejected === b.rejected &&
     a.openable === b.openable
   );
 }
@@ -127,6 +138,9 @@ function openDocument(
   let denied = false;
   let failure: CollabFailure | null = null;
   let everSynced = false;
+  // Write access sent by the server after authentication; null until the first access message.
+  let access: boolean | null = null;
+  let rejected = false;
   let snapshot = INITIAL_SNAPSHOT;
 
   function refresh(): void {
@@ -139,7 +153,8 @@ function openDocument(
       }),
       denied,
       failure,
-      readOnly: provider.authorizedScope === "readonly",
+      readOnly: access ?? provider.authorizedScope === "readonly",
+      rejected,
       openable: everSynced ? (checkOpenable?.(doc) ?? true) : null,
     };
     if (sameSnapshot(snapshot, next)) return;
@@ -154,6 +169,19 @@ function openDocument(
   provider.on("authenticated", () => {
     denied = false;
     failure = null;
+    // A (re)authentication announces the current scope; earlier access messages are outdated.
+    access = null;
+  });
+  provider.on("stateless", ({ payload }: { payload: string }) => {
+    const message = parseAccessMessage(payload);
+    if (message === null) return;
+    access = message.readOnly;
+    refresh();
+  });
+  provider.on("message", ({ event }: { event: MessageEvent }) => {
+    if (rejected || !isRejectedUpdate(event.data)) return;
+    rejected = true;
+    refresh();
   });
   for (const event of PROVIDER_EVENTS) provider.on(event, refresh);
   meta?.observe(refresh);

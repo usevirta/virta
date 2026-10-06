@@ -2,6 +2,7 @@ import { pageSourceDoc, type PageSourceDocAccessor } from "@virta/schema";
 import { createContext, useContext, useMemo, useSyncExternalStore } from "react";
 import { INITIAL_SNAPSHOT, type CollabSnapshot } from "./provider";
 import type { SubdocPool } from "./subdoc-pool";
+import type * as Y from "yjs";
 
 /** The open project's subdocument pool; provided by the editor route, null outside a project. */
 export const SubdocPoolContext = createContext<SubdocPool | null>(null);
@@ -23,15 +24,18 @@ type PageSourceStore = {
 
 /** Holds a pool claim exactly while subscribed, like the project document store. */
 function createPageSourceStore(pool: SubdocPool, docId: string): PageSourceStore {
-  let live: { handle: ReturnType<SubdocPool["acquire"]>; source: PageSourceDocAccessor } | null =
-    null;
+  let live: {
+    handle: ReturnType<SubdocPool["acquire"]>;
+    doc: Y.Doc;
+    source: PageSourceDocAccessor;
+  } | null = null;
   let state = IDLE;
   let seen: CollabSnapshot | null = null;
 
   return {
     subscribe: (onChange) => {
       const handle = pool.acquire(docId);
-      live = { handle, source: pageSourceDoc(handle.doc) };
+      live = { handle, doc: handle.doc, source: pageSourceDoc(handle.doc) };
       const unsubscribe = handle.connection.subscribe(onChange);
       onChange();
       return () => {
@@ -44,6 +48,11 @@ function createPageSourceStore(pool: SubdocPool, docId: string): PageSourceStore
     },
     getSnapshot: () => {
       if (live === null) return IDLE;
+      // The pool reopens a document whose local edits the server rejected: follow the new one.
+      if (live.doc !== live.handle.doc) {
+        live.doc = live.handle.doc;
+        live.source = pageSourceDoc(live.doc);
+      }
       const snapshot = live.handle.connection.getSnapshot();
       if (state.source !== live.source || seen !== snapshot) {
         state = { ...snapshot, source: live.source };
