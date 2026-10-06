@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import { can, resolveProjectRole, type ProjectRole } from "@virta/schema";
+import { can, parseDocumentName, resolveProjectRole, type ProjectRole } from "@virta/schema";
 import {
   docs,
   libraries,
@@ -17,7 +17,6 @@ import {
   type SessionRedis,
 } from "@virta/schema/session";
 import { and, eq } from "drizzle-orm";
-import { parseDocumentName } from "./document-name";
 import type { onAuthenticatePayload } from "@hocuspocus/server";
 
 /** Who is behind a connection. Internal services act without a user (M0-24 maps this to an actor). */

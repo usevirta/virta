@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from "@hocuspocus/provider";
+import { documentName } from "@virta/schema";
 import {
   createDb,
   docs,
@@ -20,7 +21,6 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
 import * as Y from "yjs";
 import { loadConfig, type Config } from "./config";
-import { documentName } from "./document-name";
 import { createCollabServer, type CollabServer } from "./server";
 
 const root = resolve(import.meta.dirname, "../../..");

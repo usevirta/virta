@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from "@hocuspocus/provider";
-import { createProjectDoc, CURRENT_SCHEMA_VERSION } from "@virta/schema";
+import { createProjectDoc, CURRENT_SCHEMA_VERSION, documentName } from "@virta/schema";
 import {
   applyStoredDoc,
   createDb,
@@ -27,7 +27,6 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
 import * as Y from "yjs";
 import { loadConfig, type Config } from "../config";
-import { documentName } from "../document-name";
 import { createCollabServer, type CollabServer } from "../server";
 import { createCompactionQueue, createCompactionScheduler, createPersistence } from ".";
 
