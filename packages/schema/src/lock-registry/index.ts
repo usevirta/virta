@@ -9,6 +9,7 @@ import {
   LockObjectId,
   LockProjectId,
   lockKey,
+  lockProjectIndexKey,
   type LockActorKind,
   type LockGrant,
 } from "../locks";
@@ -63,7 +64,7 @@ local function emit(channel, type_, project, object, holder, by, at)
 end
 `;
 
-// KEYS: lock key, expiry index. ARGV: ttlMs, member, channel, project, object, value json.
+// KEYS: lock key, expiry index, project index. ARGV: ttlMs, member, channel, project, object, value json.
 const ACQUIRE = `${PRELUDE}
 local cur = redis.call('GET', KEYS[1])
 local ttl = tonumber(ARGV[1])
@@ -74,12 +75,14 @@ if cur then
   if v.actorId == mine.actorId then
     redis.call('PEXPIRE', KEYS[1], ttl)
     redis.call('ZADD', KEYS[2], at + ttl, ARGV[2])
+    redis.call('SADD', KEYS[3], ARGV[5])
     return { 'renewed', cur }
   end
   return { 'locked', cur }
 end
 redis.call('SET', KEYS[1], ARGV[6], 'PX', ttl)
 redis.call('ZADD', KEYS[2], at + ttl, ARGV[2])
+redis.call('SADD', KEYS[3], ARGV[5])
 emit(ARGV[3], 'acquired', ARGV[4], ARGV[5], public_holder(cjson.decode(ARGV[6])), nil, at)
 return { 'acquired', ARGV[6] }
 `;
@@ -97,7 +100,7 @@ redis.call('ZADD', KEYS[2], now_ms() + ttl, ARGV[4])
 return { 'ok', cur }
 `;
 
-// KEYS: lock key, expiry index. ARGV: actorId, token, member, channel, project, object.
+// KEYS: lock key, expiry index, project index. ARGV: actorId, token, member, channel, project, object.
 const RELEASE = `${PRELUDE}
 local cur = redis.call('GET', KEYS[1])
 if not cur then return { 'none' } end
@@ -106,17 +109,19 @@ if v.actorId ~= ARGV[1] then return { 'not_holder', cur } end
 if v.token ~= ARGV[2] then return { 'stale', cur } end
 redis.call('DEL', KEYS[1])
 redis.call('ZREM', KEYS[2], ARGV[3])
+redis.call('SREM', KEYS[3], ARGV[6])
 emit(ARGV[4], 'released', ARGV[5], ARGV[6], public_holder(v), nil, now_ms())
 return { 'released', cur }
 `;
 
-// KEYS: lock key, expiry index. ARGV: byActorId, member, channel, project, object.
+// KEYS: lock key, expiry index, project index. ARGV: byActorId, member, channel, project, object.
 const FORCE_RELEASE = `${PRELUDE}
 local cur = redis.call('GET', KEYS[1])
 if not cur then return { 'none' } end
 local v = cjson.decode(cur)
 redis.call('DEL', KEYS[1])
 redis.call('ZREM', KEYS[2], ARGV[2])
+redis.call('SREM', KEYS[3], ARGV[5])
 emit(ARGV[3], 'force_released', ARGV[4], ARGV[5], public_holder(v), ARGV[1], now_ms())
 return { 'released', cur }
 `;
@@ -133,11 +138,24 @@ for _, member in ipairs(due) do
   else
     redis.call('ZREM', KEYS[1], member)
     local sep = string.find(member, ':', 1, true)
-    emit(ARGV[1], 'expired', string.sub(member, 1, sep - 1), string.sub(member, sep + 1), nil, nil, at)
+    local project = string.sub(member, 1, sep - 1)
+    local object = string.sub(member, sep + 1)
+    redis.call('SREM', 'locks:project:' .. project, object)
+    emit(ARGV[1], 'expired', project, object, nil, nil, at)
     expired = expired + 1
   end
 end
 return expired
+`;
+
+// KEYS: project index. ARGV: lock key prefix. Returns { objectId, lock json } pairs of live locks.
+const LIST_BY_PROJECT = `
+local out = {}
+for _, object in ipairs(redis.call('SMEMBERS', KEYS[1])) do
+  local v = redis.call('GET', ARGV[1] .. object)
+  if v then out[#out + 1] = { object, v } end
+end
+return out
 `;
 
 const StoredLock = LockHolder.extend({ token: z.string().min(1) });
@@ -210,9 +228,10 @@ export class LockRegistry {
     const { status, stored } = parseReply(
       await this.redis.eval(
         ACQUIRE,
-        2,
+        3,
         lockKey(projectId, objectId),
         LOCK_EXPIRY_INDEX,
+        lockProjectIndexKey(projectId),
         this.ttlMs,
         `${projectId}:${objectId}`,
         this.channel,
@@ -267,9 +286,10 @@ export class LockRegistry {
     const { status, stored } = parseReply(
       await this.redis.eval(
         RELEASE,
-        2,
+        3,
         lockKey(projectId, objectId),
         LOCK_EXPIRY_INDEX,
+        lockProjectIndexKey(projectId),
         actorId,
         token,
         `${projectId}:${objectId}`,
@@ -297,9 +317,10 @@ export class LockRegistry {
     const { status, stored } = parseReply(
       await this.redis.eval(
         FORCE_RELEASE,
-        2,
+        3,
         lockKey(projectId, objectId),
         LOCK_EXPIRY_INDEX,
+        lockProjectIndexKey(projectId),
         byActorId,
         `${projectId}:${objectId}`,
         this.channel,
@@ -320,6 +341,30 @@ export class LockRegistry {
     );
     const [json] = z.array(z.string()).parse(raw);
     return json === undefined ? null : toHolder(StoredLock.parse(JSON.parse(json)));
+  }
+
+  /**
+   * Holders of every live lock of a project, without tokens. Reads the per-project index (kept
+   * atomically by the scripts and the sweeper), so the cost follows the number of locks, not the
+   * size of the keyspace. A lock whose TTL ran out is skipped even before the sweeper removes it.
+   */
+  async listByProject(projectId: string): Promise<{ objectId: string; holder: LockHolder }[]> {
+    for (const issue of LockProjectId.safeParse(projectId).error?.issues ?? []) {
+      throw new ValidationError([
+        { path: ["projectId"], code: issue.code, message: issue.message },
+      ]);
+    }
+    const raw = await this.redis.eval(
+      LIST_BY_PROJECT,
+      1,
+      lockProjectIndexKey(projectId),
+      `lock:${projectId}:`,
+    );
+    const rows = z.array(z.tuple([z.string(), z.string()])).parse(raw);
+    return rows.map(([objectId, json]) => ({
+      objectId,
+      holder: toHolder(StoredLock.parse(JSON.parse(json))),
+    }));
   }
 
   /**

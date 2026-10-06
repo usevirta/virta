@@ -262,6 +262,48 @@ describe("lock registry", () => {
     expect(body.holder).not.toHaveProperty("token");
   });
 
+  it("lists the live locks of a project without tokens, other projects, or expired ones", async () => {
+    const { owner, alice, bob, viewer, projectId, sourceDocId } = await setup();
+    const other = await setup();
+    const listPath = `/projects/${projectId}/locks`;
+    type Listed = { locks: { objectId: string; holder: Record<string, string> }[] };
+    const list = async (cookie: string) =>
+      (await (await call(cookie, "GET", listPath)).json()) as Listed;
+
+    expect((await list(viewer.cookie)).locks).toEqual([]);
+    const second = (await (
+      await call(owner.cookie, "POST", `/projects/${projectId}/pages`)
+    ).json()) as {
+      sourceDocId: string;
+    };
+    const grantA = (await (await acquire(alice.cookie, projectId, sourceDocId)).json()) as Grant;
+    const grantB = (await (
+      await acquire(bob.cookie, projectId, second.sourceDocId)
+    ).json()) as Grant;
+    await acquire(other.alice.cookie, other.projectId, other.sourceDocId);
+
+    const body = await list(viewer.cookie);
+    expect(body.locks.map((l) => l.objectId).sort()).toEqual(
+      [sourceDocId, second.sourceDocId].sort(),
+    );
+    const aliceLock = body.locks.find((l) => l.objectId === sourceDocId);
+    expect(aliceLock?.holder).toMatchObject({ actorName: "Alice Editor", since: grantA.since });
+    expect(JSON.stringify(body)).not.toContain("token");
+    const otherBody = (await (
+      await call(other.owner.cookie, "GET", `/projects/${other.projectId}/locks`)
+    ).json()) as Listed;
+    expect(otherBody.locks.map((l) => l.objectId)).toEqual([other.sourceDocId]);
+
+    expect((await call(undefined, "GET", listPath)).status).toBe(401);
+    expect((await call(other.alice.cookie, "GET", listPath)).status).toBe(403);
+
+    await call(bob.cookie, "DELETE", `${listPath}/${second.sourceDocId}`, { token: grantB.token });
+    expect((await list(viewer.cookie)).locks.map((l) => l.objectId)).toEqual([sourceDocId]);
+
+    await waitFor(() => eventsFor(sourceDocId).some((e) => e.type === "expired"), 6000);
+    expect((await list(viewer.cookie)).locks).toEqual([]);
+  });
+
   it("restricts heartbeat and release to the holder's token", async () => {
     const { alice, bob, projectId, sourceDocId } = await setup();
     const path = `/projects/${projectId}/locks/${sourceDocId}`;

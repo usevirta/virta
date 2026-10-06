@@ -55,6 +55,9 @@ export type LockGrant = z.infer<typeof LockGrant>;
 export const lockKey = (projectId: string, objectId: string): string =>
   `lock:${projectId}:${objectId}`;
 
+/** Redis set of the object ids that currently have a lock key in a project. */
+export const lockProjectIndexKey = (projectId: string): string => `locks:project:${projectId}`;
+
 /**
  * Stateless collab message the server sends on a source subdocument whenever the connection's
  * write access changes at runtime (lock gained or lost). The initial access is the provider's

@@ -123,4 +123,13 @@ export class LockService implements OnModuleInit, OnModuleDestroy {
     await this.projects.resolve(this.db, projectId, userId);
     return this.registry.get(projectId, objectId);
   }
+
+  /** Holders of every live lock of the project, for clients that watch many pages. */
+  async list(
+    projectId: string,
+    userId: string,
+  ): Promise<{ objectId: string; holder: LockHolder }[]> {
+    await this.projects.resolve(this.db, projectId, userId);
+    return this.registry.listByProject(projectId);
+  }
 }

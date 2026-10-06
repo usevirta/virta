@@ -70,6 +70,15 @@ export class LocksController {
     return { released: await this.locks.release(projectId, objectId, userId, body.token) };
   }
 
+  /** Every live lock of the project, one read for clients that show many holders. */
+  @Get()
+  async list(
+    @Param("id", new ZodValidationPipe(IdParam)) projectId: string,
+    @CurrentUser() userId: string,
+  ): Promise<{ locks: { objectId: string; holder: LockHolder }[] }> {
+    return { locks: await this.locks.list(projectId, userId) };
+  }
+
   @Get(":objectId")
   async get(
     @Param("id", new ZodValidationPipe(IdParam)) projectId: string,
