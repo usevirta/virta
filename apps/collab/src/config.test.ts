@@ -14,6 +14,8 @@ describe("loadConfig", () => {
       SESSION_COOKIE_SECURE: true,
       SESSION_TTL_SECONDS: 2_592_000,
       SESSION_ABSOLUTE_TTL: 7_776_000,
+      COLLAB_PERSIST_BACKLOG_WARN_THRESHOLD: 10_000,
+      COLLAB_SHUTDOWN_TIMEOUT_MS: 10_000,
     });
     expect(loadConfig(valid).COLLAB_SERVICE_TOKEN).toBeUndefined();
   });

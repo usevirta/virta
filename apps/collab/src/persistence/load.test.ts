@@ -1,0 +1,141 @@
+import {
+  createPageSourceDoc,
+  createProjectDoc,
+  CURRENT_SCHEMA_VERSION,
+  getSchemaVersion,
+} from "@virta/schema";
+import { describe, expect, it, vi } from "vitest";
+import * as Y from "yjs";
+import { DocNotFoundError, hydrate, loadDocument, SYSTEM_ACTOR } from "./load";
+import type { DocStore, StoredDoc } from "./store";
+
+const settings = {
+  breakpoints: [{ id: "desktop", name: "Desktop", width: 1440 }],
+  defaultBreakpointId: "desktop",
+  visualEditor: { writeTailwind: false },
+};
+
+/** A project document written before schema versioning: no meta.schemaVersion. */
+function legacyProjectState(): Uint8Array {
+  const doc = new Y.Doc();
+  doc.getMap("meta").set("name", "Legacy");
+  return Y.encodeStateAsUpdate(doc);
+}
+
+function stored(partial: Partial<StoredDoc>): StoredDoc {
+  return { kind: "project", schemaVersion: 1, checkpoint: null, updates: [], ...partial };
+}
+
+describe("hydrate", () => {
+  it("applies the checkpoint, then the later updates", () => {
+    const source = createProjectDoc({ settings, libraryPrefix: "app" }, "system");
+    const checkpoint = Y.encodeStateAsUpdate(source);
+    const updates: Uint8Array[] = [];
+    source.on("update", (update: Uint8Array) => updates.push(update));
+    source.getMap("boards").set("b1", "first");
+    source.getMap("boards").set("b1", "second");
+
+    const doc = new Y.Doc();
+    const result = hydrate(doc, stored({ checkpoint, updates }));
+    expect(result).toEqual({ migration: null, schemaVersion: null });
+    expect(doc.getMap("boards").get("b1")).toBe("second");
+    expect(Y.encodeStateVector(doc)).toEqual(Y.encodeStateVector(source));
+  });
+
+  it("migrates an older project document and returns the migration update", () => {
+    const doc = new Y.Doc();
+    const checkpoint = legacyProjectState();
+    const result = hydrate(doc, stored({ schemaVersion: 0, checkpoint }));
+    expect(getSchemaVersion(doc)).toBe(CURRENT_SCHEMA_VERSION);
+    expect(doc.getMap("meta").get("name")).toBe("Legacy");
+    expect(result.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
+    expect(result.migration).not.toBeNull();
+
+    // Replaying the stored state plus the migration needs no further migration.
+    const reloaded = new Y.Doc();
+    const again = hydrate(
+      reloaded,
+      stored({
+        schemaVersion: CURRENT_SCHEMA_VERSION,
+        checkpoint,
+        updates: [result.migration as Uint8Array],
+      }),
+    );
+    expect(again).toEqual({ migration: null, schemaVersion: null });
+    expect(reloaded.getMap("meta").toJSON()).toEqual(doc.getMap("meta").toJSON());
+  });
+
+  it("realigns a stale docs.schema_version without writing an update", () => {
+    const checkpoint = Y.encodeStateAsUpdate(
+      createProjectDoc({ settings, libraryPrefix: "app" }, "system"),
+    );
+    expect(hydrate(new Y.Doc(), stored({ schemaVersion: 0, checkpoint }))).toEqual({
+      migration: null,
+      schemaVersion: CURRENT_SCHEMA_VERSION,
+    });
+  });
+
+  it("refuses a project document newer than this server", () => {
+    const newer = new Y.Doc();
+    newer.getMap("meta").set("schemaVersion", CURRENT_SCHEMA_VERSION + 1);
+    expect(() =>
+      hydrate(new Y.Doc(), stored({ checkpoint: Y.encodeStateAsUpdate(newer) })),
+    ).toThrow(/newer than the supported version/);
+  });
+
+  it("does not migrate source subdocuments", () => {
+    const page = createPageSourceDoc({ html: "<p>hi</p>" }, "system");
+    const doc = new Y.Doc();
+    const result = hydrate(doc, stored({ kind: "page", checkpoint: Y.encodeStateAsUpdate(page) }));
+    expect(result).toEqual({ migration: null, schemaVersion: null });
+    expect(doc.getMap("meta").size).toBe(0);
+    expect(doc.getText("html").toJSON()).toBe("<p>hi</p>");
+  });
+
+  it("loads an empty document without a checkpoint", () => {
+    const doc = new Y.Doc();
+    expect(hydrate(doc, stored({ kind: "component" }))).toEqual({
+      migration: null,
+      schemaVersion: null,
+    });
+  });
+});
+
+describe("loadDocument", () => {
+  const storeWith = (doc: StoredDoc | null) => {
+    const append = vi.fn(() => Promise.resolve());
+    const recordMigration = vi.fn(() => Promise.resolve());
+    const store: DocStore = { load: () => Promise.resolve(doc), append, recordMigration };
+    return { store, append, recordMigration };
+  };
+
+  it("persists the migration as a system update with the new schema version", async () => {
+    const { store, recordMigration } = storeWith(
+      stored({ schemaVersion: 0, checkpoint: legacyProjectState() }),
+    );
+    await loadDocument(store, "doc-1", new Y.Doc());
+    expect(recordMigration).toHaveBeenCalledWith(
+      "doc-1",
+      { update: expect.any(Uint8Array) as Uint8Array, actor: SYSTEM_ACTOR },
+      CURRENT_SCHEMA_VERSION,
+    );
+  });
+
+  it("writes nothing for an up-to-date document", async () => {
+    const checkpoint = Y.encodeStateAsUpdate(
+      createProjectDoc({ settings, libraryPrefix: "app" }, "system"),
+    );
+    const { store, append, recordMigration } = storeWith(
+      stored({ schemaVersion: CURRENT_SCHEMA_VERSION, checkpoint }),
+    );
+    await loadDocument(store, "doc-1", new Y.Doc());
+    expect(recordMigration).not.toHaveBeenCalled();
+    expect(append).not.toHaveBeenCalled();
+  });
+
+  it("fails for a missing document", async () => {
+    await expect(loadDocument(storeWith(null).store, "doc-1", new Y.Doc())).rejects.toBeInstanceOf(
+      DocNotFoundError,
+    );
+  });
+});

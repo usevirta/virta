@@ -21,6 +21,14 @@ const EnvSchema = z.object({
     .int()
     .min(60)
     .default(DEFAULT_SESSION_ABSOLUTE_TTL_SECONDS),
+  /** Buffered document updates are written to Postgres this long after the first one (02 §3). */
+  COLLAB_PERSIST_FLUSH_INTERVAL_MS: z.coerce.number().int().min(1).default(2000),
+  /** Buffered updates are also written as soon as a document has this many pending. */
+  COLLAB_PERSIST_FLUSH_MAX_UPDATES: z.coerce.number().int().min(1).default(100),
+  /** A warning is logged when a document has more unpersisted updates than this. */
+  COLLAB_PERSIST_BACKLOG_WARN_THRESHOLD: z.coerce.number().int().min(1).default(10_000),
+  /** Graceful shutdown (closing connections, flushing updates) is abandoned after this long. */
+  COLLAB_SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().min(1).default(10_000),
   /**
    * Shared secret for internal services (worker, MCP server) connecting without a user session.
    * Sent as the provider token. Unset or empty disables service connections.
