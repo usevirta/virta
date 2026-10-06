@@ -54,3 +54,17 @@ export type LockGrant = z.infer<typeof LockGrant>;
 
 export const lockKey = (projectId: string, objectId: string): string =>
   `lock:${projectId}:${objectId}`;
+
+/**
+ * Stateless collab message the server sends on a source subdocument whenever the connection's
+ * write access changes at runtime (lock gained or lost). The initial access is the provider's
+ * `authorizedScope`; after a switch to read-only the server rejects (never applies) further
+ * updates from that connection, so the client must stop editing, branch or drop its unsynced
+ * local changes and reopen the subdocument from the server state before writing again (later
+ * updates would depend on the rejected ones).
+ */
+export const CollabAccessMessage = z.object({
+  type: z.literal("access"),
+  readOnly: z.boolean(),
+});
+export type CollabAccessMessage = z.infer<typeof CollabAccessMessage>;
