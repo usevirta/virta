@@ -1,0 +1,75 @@
+import {
+  HttpException,
+  HttpStatus,
+  type ArgumentsHost,
+  Catch,
+  type ExceptionFilter,
+  Logger,
+} from "@nestjs/common";
+import { DomainError, type DomainErrorCode, type ErrorBody } from "@virta/schema/errors";
+import type { Request, Response } from "express";
+
+const STATUS_BY_CODE: Record<DomainErrorCode, number> = {
+  unauthenticated: HttpStatus.UNAUTHORIZED,
+  forbidden: HttpStatus.FORBIDDEN,
+  not_found: HttpStatus.NOT_FOUND,
+  validation: HttpStatus.BAD_REQUEST,
+  conflict: HttpStatus.CONFLICT,
+  locked: HttpStatus.LOCKED,
+  orphaned_refs: HttpStatus.CONFLICT,
+};
+
+const CODE_BY_STATUS: Partial<Record<number, DomainErrorCode>> = {
+  [HttpStatus.UNAUTHORIZED]: "unauthenticated",
+  [HttpStatus.FORBIDDEN]: "forbidden",
+  [HttpStatus.NOT_FOUND]: "not_found",
+  [HttpStatus.CONFLICT]: "conflict",
+  [HttpStatus.LOCKED]: "locked",
+};
+
+function statusOf(exception: unknown): number | undefined {
+  if (exception instanceof HttpException) return exception.getStatus();
+  const candidate = (exception as { status?: unknown } | null)?.status;
+  return typeof candidate === "number" && candidate >= 400 && candidate < 500
+    ? candidate
+    : undefined;
+}
+
+export function toErrorResponse(exception: unknown): { status: number; body: ErrorBody } {
+  if (exception instanceof DomainError) {
+    return { status: STATUS_BY_CODE[exception.code], body: exception.toBody() };
+  }
+  const status = statusOf(exception);
+  if (status !== undefined && status < 500) {
+    const message = exception instanceof Error ? exception.message : "Bad request";
+    return { status, body: { error: { code: CODE_BY_STATUS[status] ?? "validation", message } } };
+  }
+  return {
+    status: HttpStatus.INTERNAL_SERVER_ERROR,
+    body: { error: { code: "internal", message: "Internal server error" } },
+  };
+}
+
+@Catch()
+export class DomainExceptionFilter implements ExceptionFilter {
+  private readonly logger = new Logger("ExceptionFilter");
+
+  catch(exception: unknown, host: ArgumentsHost): void {
+    const http = host.switchToHttp();
+    const request = http.getRequest<Request & { id?: string }>();
+    const response = http.getResponse<Response>();
+    const { status, body } = toErrorResponse(exception);
+
+    if (status >= 500) {
+      const err = exception instanceof Error ? exception : new Error(String(exception));
+      this.logger.error({
+        msg: "unhandled error",
+        requestId: request.id,
+        method: request.method,
+        url: request.url,
+        err: { name: err.name, message: err.message, stack: err.stack },
+      });
+    }
+    response.status(status).json(body);
+  }
+}

@@ -18,7 +18,11 @@ export default tseslint.config(
       globals: globals.node,
       parserOptions: {
         projectService: {
-          allowDefaultProject: ["apps/*/vite.config.ts", "packages/schema/drizzle.config.ts"],
+          allowDefaultProject: [
+            "apps/*/vite.config.ts",
+            "apps/*/vitest.config.ts",
+            "packages/schema/drizzle.config.ts",
+          ],
         },
         tsconfigRootDir: import.meta.dirname,
       },
