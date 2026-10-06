@@ -1,0 +1,302 @@
+import { Inject, Injectable, Logger } from "@nestjs/common";
+import { isLocale, type Locale, type WorkspaceRole } from "@virta/schema";
+import { users, workspaceMembers, type Db } from "@virta/schema/db";
+import { ConflictError, ForbiddenError, NotFoundError } from "@virta/schema/errors";
+import { and, asc, count, eq } from "drizzle-orm";
+import { AuditService } from "../audit/audit.service";
+import { MagicLinkService, normalizeEmail } from "../auth/magic-link.service";
+import { RateLimiter } from "../auth/rate-limiter";
+import { CONFIG, type Config } from "../config/config";
+import { DB } from "../db/db.module";
+import { I18nService } from "../i18n/i18n.service";
+import { MailerService } from "../mail/mailer.service";
+import { renderInviteMail } from "../mail/templates/invite";
+import { defaultNameFromEmail } from "../users/users.service";
+import {
+  lockWorkspaceAsAdmin,
+  lockWorkspaceAsMember,
+  assertCanManage,
+  memberRole,
+  type Tx,
+} from "./access";
+
+export type MemberDto = {
+  userId: string;
+  email: string;
+  name: string;
+  avatarAssetId: string | null;
+  role: WorkspaceRole;
+};
+
+/** Invitation links outlive ordinary sign-in links: people open invitations days later. */
+export const INVITE_LINK_TTL_SECONDS = 7 * 24 * 60 * 60;
+
+const memberColumns = {
+  userId: users.id,
+  email: users.email,
+  name: users.name,
+  avatarAssetId: users.avatarAssetId,
+  role: workspaceMembers.role,
+};
+
+type Invitation = {
+  email: string;
+  inviteeLocale: Locale | null;
+  inviterName: string;
+  inviterLocale: string | null;
+  workspaceName: string;
+};
+
+@Injectable()
+export class MembersService {
+  private readonly logger = new Logger(MembersService.name);
+
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(MagicLinkService) private readonly magicLinks: MagicLinkService,
+    @Inject(MailerService) private readonly mailer: MailerService,
+    @Inject(I18nService) private readonly i18n: I18nService,
+    @Inject(CONFIG) private readonly config: Config,
+    @Inject(RateLimiter) private readonly rateLimiter: RateLimiter,
+  ) {}
+
+  /** Any member can see who else is in the workspace. */
+  async list(workspaceId: string, actorId: string): Promise<MemberDto[]> {
+    if ((await memberRole(this.db, workspaceId, actorId)) === null) {
+      throw new ForbiddenError("Not a member of this workspace");
+    }
+    return this.db
+      .select(memberColumns)
+      .from(workspaceMembers)
+      .innerJoin(users, eq(users.id, workspaceMembers.userId))
+      .where(eq(workspaceMembers.workspaceId, workspaceId))
+      .orderBy(asc(users.email));
+  }
+
+  /**
+   * Adds a member by email. Unknown emails get a pending account (a users row that has never
+   * signed in). Either way the person receives an invitation email whose link signs them in.
+   */
+  async add(
+    workspaceId: string,
+    actorId: string,
+    input: { email: string; role: WorkspaceRole },
+  ): Promise<MemberDto> {
+    const email = normalizeEmail(input.email);
+    const { member, invitation } = await this.db.transaction(async (tx) => {
+      const workspace = await lockWorkspaceAsAdmin(tx, workspaceId, actorId);
+      // After the admin check (strangers cannot burn a workspace's budget) and before any write,
+      // so a rejected request leaves nothing behind.
+      await this.assertInviteBudget(workspaceId, actorId);
+      const [inviter] = await tx
+        .select({ name: users.name, locale: users.locale })
+        .from(users)
+        .where(eq(users.id, actorId));
+      const { user, created } = await this.findOrCreatePendingUser(tx, email);
+
+      const inserted = await tx
+        .insert(workspaceMembers)
+        .values({ workspaceId, userId: user.id, role: input.role })
+        .onConflictDoNothing()
+        .returning({ userId: workspaceMembers.userId });
+      if (inserted.length === 0) throw new ConflictError("User is already a member");
+
+      await this.audit.record(
+        {
+          workspaceId,
+          actorId,
+          actorKind: "user",
+          action: "member.invite",
+          target: user.id,
+          meta: { email, role: input.role, pendingUser: created },
+        },
+        tx,
+      );
+      return {
+        member: await this.loadMember(tx, workspaceId, user.id),
+        invitation: {
+          email,
+          inviteeLocale: isLocale(user.locale) ? user.locale : null,
+          inviterName: inviter?.name ?? "",
+          inviterLocale: inviter?.locale ?? null,
+          workspaceName: workspace.name,
+        },
+      };
+    });
+
+    await this.sendInvitation(invitation);
+    return member;
+  }
+
+  async changeRole(
+    workspaceId: string,
+    actorId: string,
+    targetUserId: string,
+    role: WorkspaceRole,
+  ): Promise<MemberDto> {
+    return this.db.transaction(async (tx) => {
+      await lockWorkspaceAsAdmin(tx, workspaceId, actorId);
+      const current = await this.requireTargetRole(tx, workspaceId, targetUserId);
+      if (current === role) return this.loadMember(tx, workspaceId, targetUserId);
+
+      if (current === "admin") await this.assertNotLastAdmin(tx, workspaceId, "demoted");
+      await tx
+        .update(workspaceMembers)
+        .set({ role })
+        .where(
+          and(
+            eq(workspaceMembers.workspaceId, workspaceId),
+            eq(workspaceMembers.userId, targetUserId),
+          ),
+        );
+      await this.audit.record(
+        {
+          workspaceId,
+          actorId,
+          actorKind: "user",
+          action: "member.role_change",
+          target: targetUserId,
+          meta: { from: current, to: role },
+        },
+        tx,
+      );
+      return this.loadMember(tx, workspaceId, targetUserId);
+    });
+  }
+
+  /** Admins remove anyone; any member may remove themselves (leave). */
+  async remove(workspaceId: string, actorId: string, targetUserId: string): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      const actor = await lockWorkspaceAsMember(tx, workspaceId, actorId);
+      const leaving = actorId === targetUserId;
+      if (!leaving) assertCanManage(actor.role);
+      const current = await this.requireTargetRole(tx, workspaceId, targetUserId);
+
+      if (current === "admin") await this.assertNotLastAdmin(tx, workspaceId, "removed");
+      await tx
+        .delete(workspaceMembers)
+        .where(
+          and(
+            eq(workspaceMembers.workspaceId, workspaceId),
+            eq(workspaceMembers.userId, targetUserId),
+          ),
+        );
+      await this.audit.record(
+        {
+          workspaceId,
+          actorId,
+          actorKind: "user",
+          action: "member.remove",
+          target: targetUserId,
+          meta: { role: current, left: leaving },
+        },
+        tx,
+      );
+    });
+  }
+
+  private async assertInviteBudget(workspaceId: string, actorId: string): Promise<void> {
+    const windowSeconds = this.config.INVITE_RATE_WINDOW_SECONDS;
+    await this.rateLimiter.hit({
+      key: `invite:user:${actorId}`,
+      limit: this.config.INVITE_USER_LIMIT,
+      windowSeconds,
+    });
+    await this.rateLimiter.hit({
+      key: `invite:workspace:${workspaceId}`,
+      limit: this.config.INVITE_WORKSPACE_LIMIT,
+      windowSeconds,
+    });
+  }
+
+  private async findOrCreatePendingUser(
+    tx: Tx,
+    email: string,
+  ): Promise<{ user: { id: string; locale: string | null }; created: boolean }> {
+    const created = await tx
+      .insert(users)
+      .values({ email, name: defaultNameFromEmail(email) })
+      .onConflictDoNothing({ target: users.email })
+      .returning({ id: users.id, locale: users.locale });
+    if (created[0]) return { user: created[0], created: true };
+    const [existing] = await tx
+      .select({ id: users.id, locale: users.locale })
+      .from(users)
+      .where(eq(users.email, email));
+    if (!existing) throw new Error("User vanished right after an email conflict");
+    return { user: existing, created: false };
+  }
+
+  private async requireTargetRole(
+    tx: Tx,
+    workspaceId: string,
+    userId: string,
+  ): Promise<WorkspaceRole> {
+    const [row] = await tx
+      .select({ role: workspaceMembers.role })
+      .from(workspaceMembers)
+      .where(
+        and(eq(workspaceMembers.workspaceId, workspaceId), eq(workspaceMembers.userId, userId)),
+      );
+    if (!row) throw new NotFoundError("Member not found");
+    return row.role;
+  }
+
+  /** Callers hold the workspace lock, so the count cannot change underneath them. */
+  private async assertNotLastAdmin(
+    tx: Tx,
+    workspaceId: string,
+    verb: "demoted" | "removed",
+  ): Promise<void> {
+    const [row] = await tx
+      .select({ admins: count() })
+      .from(workspaceMembers)
+      .where(
+        and(eq(workspaceMembers.workspaceId, workspaceId), eq(workspaceMembers.role, "admin")),
+      );
+    if ((row?.admins ?? 0) <= 1) {
+      throw new ConflictError(`The last admin cannot be ${verb}`);
+    }
+  }
+
+  private async loadMember(tx: Tx, workspaceId: string, userId: string): Promise<MemberDto> {
+    const [member] = await tx
+      .select(memberColumns)
+      .from(workspaceMembers)
+      .innerJoin(users, eq(users.id, workspaceMembers.userId))
+      .where(
+        and(eq(workspaceMembers.workspaceId, workspaceId), eq(workspaceMembers.userId, userId)),
+      );
+    if (!member) throw new Error("Member vanished while locked");
+    return member;
+  }
+
+  /**
+   * Runs after the membership commits: the member exists even if mail delivery fails, so a
+   * delivery error is logged instead of failing (and misreporting) the whole request.
+   */
+  private async sendInvitation(invitation: Invitation): Promise<void> {
+    try {
+      const link = await this.magicLinks.issueLink(
+        invitation.email,
+        invitation.inviteeLocale,
+        INVITE_LINK_TTL_SECONDS,
+      );
+      await this.mailer.send(
+        renderInviteMail(this.i18n, {
+          to: invitation.email,
+          locale: invitation.inviteeLocale ?? invitation.inviterLocale ?? "",
+          link,
+          inviter: invitation.inviterName,
+          workspace: invitation.workspaceName,
+        }),
+      );
+    } catch (error) {
+      this.logger.error({
+        msg: "invitation email failed",
+        err: { message: error instanceof Error ? error.message : String(error) },
+      });
+    }
+  }
+}

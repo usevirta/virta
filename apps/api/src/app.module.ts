@@ -11,6 +11,7 @@ import { I18nModule } from "./i18n/i18n.module";
 import { MailModule } from "./mail/mail.module";
 import { RedisModule } from "./redis/redis.module";
 import { UsersModule } from "./users/users.module";
+import { WorkspacesModule } from "./workspaces/workspaces.module";
 
 @Module({
   imports: [
@@ -23,6 +24,7 @@ import { UsersModule } from "./users/users.module";
     MailModule,
     UsersModule,
     AuthModule,
+    WorkspacesModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: DomainExceptionFilter }],
 })

@@ -4,7 +4,10 @@
   },
   "invite": {
     "subject": "{{inviter}} invited you to {{workspace}} on Virta",
-    "body": "{{inviter}} invited you to join the workspace {{workspace}}."
+    "body": "{{inviter}} invited you to join the workspace {{workspace}}.",
+    "action": "Open Virta",
+    "expiry": "This sign-in link works once. If it has expired, request a new one from the sign-in page.",
+    "ignore": "If you weren't expecting this invitation, you can ignore this email."
   },
   "mention": {
     "subject_one": "You have {{count}} new mention in {{project}}",

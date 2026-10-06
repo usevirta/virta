@@ -67,6 +67,15 @@ const EnvSchema = z.object({
     .default(15 * 60),
   MAGIC_LINK_EMAIL_LIMIT: z.coerce.number().int().min(1).default(5),
   MAGIC_LINK_IP_LIMIT: z.coerce.number().int().min(1).default(20),
+  /** Invitations one user may send per INVITE_RATE_WINDOW_SECONDS, across all workspaces. */
+  INVITE_USER_LIMIT: z.coerce.number().int().min(1).default(50),
+  /** Invitations one workspace may send per INVITE_RATE_WINDOW_SECONDS, whoever sends them. */
+  INVITE_WORKSPACE_LIMIT: z.coerce.number().int().min(1).default(100),
+  INVITE_RATE_WINDOW_SECONDS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .default(60 * 60),
   GOOGLE_CLIENT_ID: optionalSecret,
   GOOGLE_CLIENT_SECRET: optionalSecret,
   GITHUB_CLIENT_ID: optionalSecret,
