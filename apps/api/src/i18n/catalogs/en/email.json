@@ -1,0 +1,13 @@
+{
+  "common": {
+    "signature": "The Virta team"
+  },
+  "invite": {
+    "subject": "{{inviter}} invited you to {{workspace}} on Virta",
+    "body": "{{inviter}} invited you to join the workspace {{workspace}}."
+  },
+  "mention": {
+    "subject_one": "You have {{count}} new mention in {{project}}",
+    "subject_other": "You have {{count}} new mentions in {{project}}"
+  }
+}

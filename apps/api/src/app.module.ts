@@ -6,10 +6,20 @@ import { RequestContextMiddleware } from "./common/request-context";
 import { ConfigModule } from "./config/config.module";
 import { DbModule } from "./db/db.module";
 import { HealthModule } from "./health/health.module";
+import { I18nModule } from "./i18n/i18n.module";
 import { RedisModule } from "./redis/redis.module";
+import { UsersModule } from "./users/users.module";
 
 @Module({
-  imports: [ConfigModule, DbModule, RedisModule, HealthModule, AuditModule],
+  imports: [
+    ConfigModule,
+    DbModule,
+    RedisModule,
+    HealthModule,
+    AuditModule,
+    I18nModule,
+    UsersModule,
+  ],
   providers: [{ provide: APP_FILTER, useClass: DomainExceptionFilter }],
 })
 export class AppModule implements NestModule {
