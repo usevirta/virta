@@ -1,0 +1,11 @@
+import { migrateToV1 } from "./v1";
+import type * as Y from "yjs";
+
+/** Moves a document from schema version N to N + 1; the runner records the new version. */
+export type Migration = (doc: Y.Doc) => void;
+
+/** Ordered migrations: index 0 moves version 0 to 1, index 1 moves 1 to 2, and so on. */
+export const MIGRATIONS: readonly Migration[] = [migrateToV1];
+
+/** Schema version of a freshly created or fully migrated document (02 §4). */
+export const CURRENT_SCHEMA_VERSION = MIGRATIONS.length;

@@ -19,6 +19,7 @@ import { Node } from "../doc/nodes";
 import { Page } from "../doc/page";
 import { ProjectDoc } from "../doc/project";
 import { Snapshot } from "../doc/snapshot";
+import { CURRENT_SCHEMA_VERSION } from "../migrations";
 import { transactionOrigin, type DocOrigin } from "./accessors";
 import { createPageSourceDoc, pageSourceToJSON } from "./page-doc";
 import {
@@ -27,7 +28,6 @@ import {
   addNode,
   addPage,
   createProjectDoc,
-  PROJECT_DOC_SCHEMA_VERSION,
   projectDoc,
   projectDocToJSON,
 } from "./project-doc";
@@ -78,7 +78,7 @@ describe("createProjectDoc", () => {
   it("creates the full top-level structure and validates", () => {
     const { doc } = newProject();
     expect(projectDocToJSON(doc)).toEqual({
-      meta: { schemaVersion: PROJECT_DOC_SCHEMA_VERSION, settings },
+      meta: { schemaVersion: CURRENT_SCHEMA_VERSION, settings },
       boards: {},
       pages: {},
       snapshots: {},

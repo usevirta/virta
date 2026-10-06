@@ -4,63 +4,23 @@ import { Component, LibraryPrefix } from "../doc/library";
 import { Node } from "../doc/nodes";
 import { Page } from "../doc/page";
 import { ProjectDoc, ProjectSettings } from "../doc/project";
+import { migrateDoc } from "../migrations/run";
+import { ObjectAccessor, RecordAccessor, transact, type DocOrigin } from "./accessors";
 import {
-  ObjectAccessor,
-  RecordAccessor,
-  toY,
-  transact,
-  yShape,
-  type DocOrigin,
-  type YObjectShape,
-} from "./accessors";
+  BoardsYShape,
+  ImportsYShape,
+  LibraryContentYShape,
+  PagesYShape,
+  ProjectMetaYShape,
+  SnapshotsYShape,
+  TokenSetYShape,
+} from "./project-shapes";
 import type { BoardId } from "../doc/ids";
 import type { LibraryContent } from "../doc/library";
 import type { ProjectMeta } from "../doc/project";
 import type { TokenSet } from "../doc/tokens";
 
-/** Schema version written by `createProjectDoc` (02 §4). */
-export const PROJECT_DOC_SCHEMA_VERSION = 1;
-
-const { value, list, record, object } = yShape;
-/** An object whose fields are all plain values, merged field by field. */
-const entity = object({});
-
-/*
- * Yjs layout of the project document (02 §2). Objects edited concurrently
- * field by field (nodes, flows, pages, styles, variables) are Y.Maps;
- * collections keyed by id are Y.Maps of entries; ordered lists (zOrder,
- * attachments, snapshot actions, modes, breakpoints) are Y.Arrays; small
- * nested values replaced as a whole (viewport, connector ends, wireframe
- * meta, page meta, timer, imports) are plain values.
- */
-export const NodeYShape = entity;
-export const BoardYShape = object({
-  nodes: record(NodeYShape),
-  zOrder: list,
-  flows: record(entity),
-  startingPoints: record(entity),
-  voting: object({ votes: record(record(value)) }),
-});
-export const PageYShape = object({ attachments: list, datasets: record(value) });
-export const SnapshotYShape = object({ actions: list });
-export const TokenSetYShape = object({
-  collections: record(
-    object({ modes: list, variables: record(object({ values: record(value) })) }),
-  ),
-  textStyles: record(entity),
-  effectStyles: record(entity),
-  gridStyles: record(entity),
-});
-export const LibraryContentYShape = object({
-  components: record(entity),
-  iconSets: record(object({ icons: record(value) })),
-});
-export const ProjectMetaYShape = object({ settings: object({ breakpoints: list }) });
-
-const BoardsYShape = record(BoardYShape);
-const PagesYShape = record(PageYShape);
-const SnapshotsYShape = record(SnapshotYShape);
-const ImportsYShape = record(value);
+export * from "./project-shapes";
 
 export type ProjectDocAccessor = {
   readonly doc: Y.Doc;
@@ -92,14 +52,8 @@ export type ProjectDocInit = {
   libraryPrefix: string;
 };
 
-function fillObject(map: Y.Map<unknown>, data: Record<string, unknown>, shape: YObjectShape) {
-  for (const [key, entry] of Object.entries(data)) {
-    map.set(key, toY(entry, shape.fields[key] ?? value));
-  }
-}
-
 /**
- * Creates a project document with the full top-level structure. Call it once,
+ * Creates a project document at the current schema version (the initial structure comes from the migrations). Call it once,
  * where the project is created; clients start from an empty `Y.Doc` and sync,
  * otherwise concurrently created nested maps would overwrite each other.
  */
@@ -108,25 +62,10 @@ export function createProjectDoc(init: ProjectDocInit, origin: DocOrigin): Y.Doc
   const prefix = LibraryPrefix.parse(init.libraryPrefix);
   const doc = new Y.Doc();
   transact(doc, origin, () => {
-    fillObject(
-      doc.getMap("meta"),
-      { schemaVersion: PROJECT_DOC_SCHEMA_VERSION, settings },
-      ProjectMetaYShape,
-    );
-    fillObject(
-      doc.getMap("tokens"),
-      { collections: {}, textStyles: {}, effectStyles: {}, gridStyles: {} },
-      TokenSetYShape,
-    );
-    fillObject(
-      doc.getMap("library"),
-      { prefix, components: {}, iconSets: {} },
-      LibraryContentYShape,
-    );
-    doc.getMap("boards");
-    doc.getMap("pages");
-    doc.getMap("snapshots");
-    doc.getMap("imports");
+    migrateDoc(doc);
+    const project = projectDoc(doc);
+    project.meta.set("settings", settings, origin);
+    project.library.set("prefix", prefix, origin);
   });
   return doc;
 }
