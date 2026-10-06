@@ -1,0 +1,5 @@
+.card {
+  color: var(--text);
+  background: var(--raised);
+  --card-pad: var(--sp-3);
+}
