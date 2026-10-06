@@ -243,9 +243,9 @@ export class ProjectsService {
 
   /**
    * Loads a project and the caller's role on it. A missing project and a missing role are both
-   * `forbidden`, so existence is never revealed.
+   * `forbidden`, so existence is never revealed. `lock` takes the project row FOR UPDATE.
    */
-  private async resolve(
+  async resolve(
     executor: Pick<Db, "select">,
     projectId: string,
     userId: string,
