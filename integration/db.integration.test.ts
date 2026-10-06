@@ -1,10 +1,19 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq, gt, sql } from "drizzle-orm";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  assetAliases,
+  assets,
   createDb,
+  docCheckpoints,
+  docs,
+  docUpdates,
+  libraries,
+  libraryVersions,
+  projectLibraryLinks,
+  projectVersions,
   projects,
   users,
   workspaceMembers,
@@ -30,7 +39,7 @@ function migrate(): string {
   });
 }
 
-describe("database schema (identity and projects)", () => {
+describe("database schema", () => {
   const admin = postgres(adminUrl, { max: 1 });
   let db: Db;
 
@@ -88,5 +97,224 @@ describe("database schema (identity and projects)", () => {
     ).rejects.toThrow();
     const rows = await db.select().from(users).where(eq(users.email, "GRACE@EXAMPLE.COM"));
     expect(rows).toHaveLength(1);
+  });
+
+  async function seedProject(slug: string) {
+    const [user] = await db
+      .insert(users)
+      .values({ email: `${slug}@example.com`, name: slug })
+      .returning();
+    const [workspace] = await db.insert(workspaces).values({ name: slug, slug }).returning();
+    if (!user || !workspace) throw new Error("insert failed");
+    const [project] = await db
+      .insert(projects)
+      .values({ workspaceId: workspace.id, name: slug, slug, createdBy: user.id })
+      .returning();
+    if (!project) throw new Error("insert failed");
+    return { user, workspace, project };
+  }
+
+  it("stores page subdocuments, ordered updates and checkpoints", async () => {
+    const { project } = await seedProject("collab");
+    const [root] = await db
+      .insert(docs)
+      .values({ kind: "project", ownerId: project.id })
+      .returning();
+    if (!root) throw new Error("insert failed");
+    const [page] = await db
+      .insert(docs)
+      .values({ kind: "page", ownerId: project.id, parentDocId: root.id })
+      .returning();
+    expect(page).toMatchObject({ kind: "page", parentDocId: root.id, schemaVersion: 1 });
+    if (!page) throw new Error("insert failed");
+
+    const inserted = await db
+      .insert(docUpdates)
+      .values(
+        [1, 2, 3, 4].map((n) => ({
+          docId: page.id,
+          update: new Uint8Array([n, 255]),
+          actorKind: "user" as const,
+        })),
+      )
+      .returning();
+    const ids = inserted.map((u) => u.id);
+    const second = ids[1];
+    if (second === undefined) throw new Error("missing update");
+    const [checkpoint] = await db
+      .insert(docCheckpoints)
+      .values({ docId: page.id, state: new Uint8Array([9, 9]), uptoUpdateId: second })
+      .returning();
+    if (!checkpoint) throw new Error("insert failed");
+    expect(checkpoint.state).toEqual(new Uint8Array([9, 9]));
+
+    const after = await db
+      .select()
+      .from(docUpdates)
+      .where(and(eq(docUpdates.docId, page.id), gt(docUpdates.id, checkpoint.uptoUpdateId)))
+      .orderBy(docUpdates.id);
+    expect(after.map((u) => u.id)).toEqual(ids.slice(2));
+    expect(after[0]?.update).toEqual(new Uint8Array([3, 255]));
+
+    await expect(
+      db.insert(docs).values({ kind: "project", ownerId: project.id }),
+    ).rejects.toThrow();
+
+    await db.delete(docs).where(eq(docs.id, root.id));
+    expect(await db.select().from(docUpdates).where(eq(docUpdates.docId, page.id))).toEqual([]);
+  });
+
+  it("indexes the unique asset lookup by workspace and hash", async () => {
+    const { user, workspace, project } = await seedProject("assets");
+    const hash = "a".repeat(64);
+    const base = {
+      workspaceId: workspace.id,
+      kind: "image" as const,
+      name: "logo.png",
+      mime: "image/png",
+      size: 1024,
+      sha256: hash,
+      storageKey: `ws/${workspace.id}/${hash}`,
+      createdBy: user.id,
+    };
+    const [asset] = await db.insert(assets).values(base).returning();
+    if (!asset) throw new Error("insert failed");
+    await expect(db.insert(assets).values(base)).rejects.toThrow();
+    await db
+      .insert(assetAliases)
+      .values({ projectId: project.id, alias: "logo", assetId: asset.id });
+    await expect(
+      db.insert(assetAliases).values({ projectId: project.id, alias: "logo", assetId: asset.id }),
+    ).rejects.toThrow();
+
+    const found = await db
+      .select()
+      .from(assets)
+      .where(and(eq(assets.workspaceId, workspace.id), eq(assets.sha256, hash)));
+    expect(found).toHaveLength(1);
+
+    await db.execute(sql`SET enable_seqscan = off`);
+    const plan = await db.execute(
+      sql`EXPLAIN SELECT id FROM assets WHERE workspace_id = ${workspace.id} AND sha256 = ${hash}`,
+    );
+    expect(JSON.stringify(plan.rows)).toContain("assets_workspace_id_sha256_key");
+
+    await db.update(users).set({ avatarAssetId: asset.id }).where(eq(users.id, user.id));
+    await db.delete(assets).where(eq(assets.id, asset.id));
+    const [reloaded] = await db.select().from(users).where(eq(users.id, user.id));
+    expect(reloaded?.avatarAssetId).toBeNull();
+    expect(await db.select().from(assetAliases)).toEqual([]);
+  });
+
+  it("keeps a shared asset when the project that uploaded it is deleted", async () => {
+    const { user, workspace, project } = await seedProject("assetgc");
+    const hash = "b".repeat(64);
+    const [asset] = await db
+      .insert(assets)
+      .values({
+        workspaceId: workspace.id,
+        projectId: project.id,
+        kind: "image",
+        name: "shared.png",
+        mime: "image/png",
+        size: 10,
+        sha256: hash,
+        storageKey: `ws/${workspace.id}/${hash}`,
+        createdBy: user.id,
+      })
+      .returning();
+    if (!asset) throw new Error("insert failed");
+    await db
+      .insert(assetAliases)
+      .values({ projectId: project.id, alias: "shared", assetId: asset.id });
+
+    await db.delete(projects).where(eq(projects.id, project.id));
+
+    const [kept] = await db.select().from(assets).where(eq(assets.id, asset.id));
+    expect(kept?.projectId).toBeNull();
+    expect(await db.select().from(assetAliases).where(eq(assetAliases.assetId, asset.id))).toEqual(
+      [],
+    );
+  });
+
+  it("links libraries, versions and project versions to checkpoints", async () => {
+    const { user, workspace, project } = await seedProject("libs");
+    const [libDoc] = await db
+      .insert(docs)
+      .values({ kind: "library", ownerId: workspace.id })
+      .returning();
+    const [projDoc] = await db
+      .insert(docs)
+      .values({ kind: "project", ownerId: project.id })
+      .returning();
+    if (!libDoc || !projDoc) throw new Error("insert failed");
+    const [update] = await db
+      .insert(docUpdates)
+      .values({ docId: libDoc.id, update: new Uint8Array([1]), actorKind: "agent" })
+      .returning();
+    if (!update) throw new Error("insert failed");
+    const [checkpoint] = await db
+      .insert(docCheckpoints)
+      .values({ docId: libDoc.id, state: new Uint8Array([1]), uptoUpdateId: update.id })
+      .returning();
+    const [projCheckpoint] = await db
+      .insert(docCheckpoints)
+      .values({ docId: projDoc.id, state: new Uint8Array([2]), uptoUpdateId: update.id })
+      .returning();
+    const [lib] = await db
+      .insert(libraries)
+      .values({ scope: "workspace", workspaceId: workspace.id, name: "Core", docId: libDoc.id })
+      .returning();
+    if (!checkpoint || !projCheckpoint || !lib) throw new Error("insert failed");
+
+    await expect(
+      db.insert(libraries).values({
+        scope: "project",
+        workspaceId: workspace.id,
+        name: "Bad",
+        docId: projDoc.id,
+      }),
+    ).rejects.toThrow();
+
+    const [version] = await db
+      .insert(libraryVersions)
+      .values({
+        libraryId: lib.id,
+        number: 1,
+        changelog: "first",
+        publishedBy: user.id,
+        docCheckpointId: checkpoint.id,
+      })
+      .returning();
+    if (!version) throw new Error("insert failed");
+    await expect(
+      db.insert(libraryVersions).values({
+        libraryId: lib.id,
+        number: 1,
+        publishedBy: user.id,
+        docCheckpointId: checkpoint.id,
+      }),
+    ).rejects.toThrow();
+    await db
+      .insert(projectLibraryLinks)
+      .values({ projectId: project.id, libraryId: lib.id, pinnedVersionId: version.id });
+    await db.insert(projectVersions).values({
+      projectId: project.id,
+      checkpointId: projCheckpoint.id,
+      kind: "named",
+      name: "v1",
+      createdBy: user.id,
+    });
+
+    await expect(
+      db.delete(docCheckpoints).where(eq(docCheckpoints.id, projCheckpoint.id)),
+    ).rejects.toThrow();
+    await db.delete(libraryVersions).where(eq(libraryVersions.id, version.id));
+    const [link] = await db.select().from(projectLibraryLinks);
+    expect(link?.pinnedVersionId).toBeNull();
+
+    await db.delete(projects).where(eq(projects.id, project.id));
+    expect(await db.select().from(projectVersions)).toEqual([]);
+    expect(await db.select().from(projectLibraryLinks)).toEqual([]);
   });
 });

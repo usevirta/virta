@@ -1,4 +1,5 @@
 import {
+  type AnyPgColumn,
   customType,
   index,
   pgEnum,
@@ -8,6 +9,7 @@ import {
   timestamp,
   uuid,
 } from "drizzle-orm/pg-core";
+import { assets } from "./assets";
 
 const citext = customType<{ data: string }>({
   dataType() {
@@ -21,8 +23,9 @@ export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
   email: citext("email").notNull().unique(),
   name: text("name").notNull(),
-  // Asset ids are plain UUIDs here: the assets table is defined in a later migration.
-  avatarAssetId: uuid("avatar_asset_id"),
+  avatarAssetId: uuid("avatar_asset_id").references((): AnyPgColumn => assets.id, {
+    onDelete: "set null",
+  }),
   locale: text("locale"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
