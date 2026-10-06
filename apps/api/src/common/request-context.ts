@@ -4,6 +4,15 @@ import type { NextFunction, Request, Response } from "express";
 
 const SAFE_ID = /^[\w.-]{1,64}$/;
 
+/** Keeps the path and the query keys but never the query values (they can carry secrets such as magic-link tokens). */
+export function redactUrl(url: string): string {
+  const index = url.indexOf("?");
+  if (index === -1) return url;
+  const keys = [...new URLSearchParams(url.slice(index + 1)).keys()];
+  if (keys.length === 0) return url.slice(0, index);
+  return `${url.slice(0, index)}?${keys.map((key) => `${encodeURIComponent(key)}=[redacted]`).join("&")}`;
+}
+
 /** Assigns a request id (honouring a sane incoming x-request-id), echoes it, and logs the completed request. */
 export class RequestContextMiddleware implements NestMiddleware {
   private readonly logger = new Logger("Http");
@@ -19,7 +28,7 @@ export class RequestContextMiddleware implements NestMiddleware {
         msg: "request completed",
         requestId: id,
         method: req.method,
-        url: req.originalUrl,
+        url: redactUrl(req.originalUrl),
         status: res.statusCode,
         durationMs: Number((process.hrtime.bigint() - started) / 1_000n) / 1000,
       });
