@@ -380,7 +380,20 @@
   },
   "canvas": {
     "frame": {
-      "untitled": "Untitled frame"
+      "untitled": "Untitled frame",
+      "title": "Preview of {{name}}",
+      "defaultState": "Default",
+      "breakpoint": "{{name}} {{width}}",
+      "customViewport": "Custom {{width}}",
+      "unavailable": "Preview unavailable",
+      "jsError": "JS error",
+      "jsErrors_one": "{{count}} JavaScript error in the page",
+      "jsErrors_other": "{{count}} JavaScript errors in the page",
+      "errorAt": "{{message}} · line {{line}}",
+      "errorsMore_one": "and {{count}} more",
+      "errorsMore_other": "and {{count}} more",
+      "capped": "Height capped",
+      "cappedTip": "The page is taller than {{max}} px: the frame shows the first {{max}} px"
     },
     "zoom": {
       "controls": "Zoom controls",

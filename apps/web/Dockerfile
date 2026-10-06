@@ -9,6 +9,9 @@ RUN --mount=type=cache,target=/root/.local/share/pnpm/store pnpm install --froze
 ENV VITE_API_URL=/api
 # and the collab WebSocket under /collab, resolved against the page origin at runtime
 ENV VITE_COLLAB_URL=/collab
+# Frames load the runtime and assets from the render origin, a separate origin by design
+ARG VITE_RENDER_ORIGIN_URL=http://localhost:3105
+ENV VITE_RENDER_ORIGIN_URL=$VITE_RENDER_ORIGIN_URL
 RUN pnpm --filter @virta/web build
 
 FROM nginx:1-alpine

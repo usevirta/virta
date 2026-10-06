@@ -1,0 +1,93 @@
+import { useT } from "../../i18n/hooks";
+import { LockIndicator } from "../../locks/LockIndicator";
+import { Icon, Tooltip } from "../../ui";
+import { MAX_AUTO_HEIGHT, type FrameError } from "./FrameHost";
+import type { LockHolderInfo } from "../../locks/holder";
+
+type Props = {
+  /** Someone else holds the page lock. */
+  lockedBy: LockHolderInfo | null;
+  errors: readonly FrameError[];
+  /** Errors reported beyond the kept list (rate limit, cap). */
+  suppressed: number;
+  /** Auto height hit `MAX_AUTO_HEIGHT`. */
+  capped: boolean;
+  /** The render origin could not be reached: frames cannot render. */
+  unavailable?: boolean;
+};
+
+/** Errors listed in the tooltip; the rest are counted. */
+export const LISTED_ERRORS = 5;
+/** Longest error message shown in the tooltip (the tooltip is one line per error). */
+const MESSAGE_CHARS = 90;
+
+const shorten = (text: string) =>
+  text.length > MESSAGE_CHARS ? `${text.slice(0, MESSAGE_CHARS - 1)}…` : text;
+
+/** Badges of a frame label (03 · Frame): lock holder, page JS errors, capped auto height. */
+export function FrameBadges({ lockedBy, errors, suppressed, capped, unavailable }: Props) {
+  const t = useT("common");
+  const total = errors.length + suppressed;
+  if (!lockedBy && total === 0 && !capped && !unavailable) return null;
+  const listed = errors.slice(-LISTED_ERRORS);
+  const more = total - listed.length;
+  return (
+    <>
+      {lockedBy ? <LockIndicator holder={lockedBy} variant="badge" /> : null}
+      {total > 0 ? (
+        <Tooltip
+          placement="top"
+          content={
+            <span className="fr-errors">
+              {listed.map((error, index) => (
+                <span key={index} className="fr-errors__item">
+                  {error.line === undefined
+                    ? shorten(error.message)
+                    : t("canvas.frame.errorAt", {
+                        message: shorten(error.message),
+                        line: error.line,
+                      })}
+                </span>
+              ))}
+              {more > 0 ? (
+                <span className="fr-errors__more">
+                  {t("canvas.frame.errorsMore", { count: more })}
+                </span>
+              ) : null}
+            </span>
+          }
+        >
+          <span
+            className="fr-badge fr-badge--error"
+            tabIndex={0}
+            role="img"
+            aria-label={t("canvas.frame.jsErrors", { count: total })}
+            data-testid="frame-errors"
+          >
+            <Icon name="error" />
+            <span className="fr-badge__t">{t("canvas.frame.jsError")}</span>
+          </span>
+        </Tooltip>
+      ) : null}
+      {unavailable ? (
+        <span className="fr-badge fr-badge--warn" role="status">
+          <Icon name="cloudOff" />
+          <span className="fr-badge__t">{t("canvas.frame.unavailable")}</span>
+        </span>
+      ) : null}
+      {capped ? (
+        <Tooltip placement="top" content={t("canvas.frame.cappedTip", { max: MAX_AUTO_HEIGHT })}>
+          <span
+            className="fr-badge fr-badge--warn"
+            tabIndex={0}
+            role="img"
+            aria-label={t("canvas.frame.cappedTip", { max: MAX_AUTO_HEIGHT })}
+          >
+            <Icon name="warning" />
+            <span className="fr-badge__t">{t("canvas.frame.capped")}</span>
+          </span>
+        </Tooltip>
+      ) : null}
+    </>
+  );
+}

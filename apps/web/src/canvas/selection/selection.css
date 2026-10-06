@@ -7,6 +7,11 @@
   overflow: hidden;
 }
 
+/* Over an interactive frame badge the surface steps aside so the badge gets hover and focus. */
+.sel--through {
+  pointer-events: none;
+}
+
 .sel-box,
 .sel-handles {
   position: absolute;

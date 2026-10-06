@@ -5,6 +5,8 @@ interface ImportMetaEnv {
   readonly VITE_API_URL?: string;
   /** WebSocket URL of the collab server: absolute in development, a path such as `/collab` behind the proxy. */
   readonly VITE_COLLAB_URL?: string;
+  /** Origin of the render origin service that serves the frame runtime and assets (a separate origin). */
+  readonly VITE_RENDER_ORIGIN_URL?: string;
 }
 
 interface ImportMeta {

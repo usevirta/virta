@@ -1,0 +1,88 @@
+import { RESET_CSS } from "@virta/render/parts";
+import {
+  addPage,
+  DocId,
+  NodeId,
+  PageId,
+  type FrameNode,
+  type ProjectDocAccessor,
+} from "@virta/schema";
+import { render } from "vitest-browser-react";
+import { createSubdocPool } from "../../collab/subdoc-pool";
+import { SubdocPoolContext } from "../../collab/usePageSource";
+import { BOARD, frame, projectWith } from "../../doc/node-test-utils";
+import { fakeCollab, projectFixture } from "../../test/fake-collab";
+import { NodeLayer } from "../NodeLayer";
+import type { FrameDocumentInput } from "./FrameHost";
+import type { ReactNode } from "react";
+
+export const PAGE = PageId.parse("page00000001");
+export const SOURCE = DocId.parse("eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee");
+export const FRAME = NodeId.parse("frame0000001");
+
+/** A frame document with the runtime inlined, laid out like `composeFrameDocument`'s. */
+export function inlineRuntimeDocument(runtime: string, { source }: FrameDocumentInput): string {
+  const script = (code: string) => code.replace(/<\/(script)/gi, "<\\/$1");
+  return [
+    "<!doctype html><html><head><meta charset='utf-8'>",
+    `<script>${script(runtime)}</script>`,
+    `<style data-virta-sheet="reset">${RESET_CSS}</style>`,
+    `<style data-virta-sheet="page">${source.css}</style>`,
+    `<style data-virta-sheet="managed">${source.managedCss}</style>`,
+    `</head><body>${source.html}`,
+    source.js ? `<script type="module">${script(source.js)}</script>` : "",
+    "</body></html>",
+  ].join("");
+}
+
+/** Renders a board with one frame showing a page whose source the test writes. */
+export async function renderFrame(
+  patch: Partial<FrameNode> = {},
+  wrap?: (project: ProjectDocAccessor, nodes: ReactNode) => ReactNode,
+) {
+  const project = projectWith([
+    frame(FRAME, { name: "Home", pageId: PAGE, x: 40, y: 60, ...patch }),
+  ]);
+  addPage(
+    project,
+    {
+      id: PAGE,
+      name: "Pricing",
+      sourceDocId: SOURCE,
+      meta: { tags: [] },
+      attachments: [],
+      datasets: {},
+      kind: "screen",
+      deterministic: false,
+    },
+    "system",
+  );
+  const collab = fakeCollab(projectFixture(), { status: "synced" });
+  const pool = createSubdocPool(collab.connect().openSubdoc, { graceMs: 100 });
+  const screen = await render(
+    <SubdocPoolContext value={pool}>
+      {wrap ? (
+        wrap(project, <NodeLayer project={project} boardId={BOARD} />)
+      ) : (
+        <NodeLayer project={project} boardId={BOARD} />
+      )}
+    </SubdocPoolContext>,
+  );
+  const node = project.boards.at(BOARD)?.record("nodes")?.at(FRAME)?.y;
+  if (!node) throw new Error("The frame node is missing");
+  /** Writes page source fields as the lock holder's collab server would deliver them. */
+  const write = (fields: Partial<FrameDocumentInput["source"]>) => {
+    const doc = collab.subdoc(SOURCE);
+    if (!doc) throw new Error("The page source is not open");
+    doc.transact(() => {
+      for (const [field, value] of Object.entries(fields)) {
+        const text = doc.getText(field);
+        text.delete(0, text.length);
+        text.insert(0, value);
+      }
+    });
+  };
+  const card = () => document.querySelector<HTMLElement>(`[data-node-id=${FRAME}] .nd-frame`);
+  const iframe = () => document.querySelector<HTMLIFrameElement>(`[data-node-id=${FRAME}] iframe`);
+  return { project, node, collab, screen, write, card, iframe };
+}

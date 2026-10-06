@@ -154,6 +154,14 @@ function geometriesOf(index: BoardIndex, ids: Iterable<NodeId>): Map<string, Geo
   return result;
 }
 
+/** Frame label parts that take pointer events above the surface. */
+const LABEL_SELECTOR = ".nd-flabel__main, .fr-badge";
+const BADGE_SELECTOR = ".fr-badge";
+
+function onBadge(clientX: number, clientY: number): boolean {
+  return document.elementsFromPoint(clientX, clientY).some((el) => el.matches(BADGE_SELECTOR));
+}
+
 function capture(target: Element, event: ReactPointerEvent): void {
   try {
     target.setPointerCapture(event.pointerId);
@@ -187,6 +195,8 @@ export function SelectionLayer({
   const [marquee, setMarquee] = useState<Rect | null>(null);
   const [guides, setGuides] = useState<SnapGuides | null>(null);
   const [hover, setHover] = useState<NodeId | null>(null);
+  /** The pointer is over an interactive frame badge: the surface lets events through to it. */
+  const [through, setThrough] = useState(false);
   const [canvasRevision, setCanvasRevision] = useState(0);
 
   const board = project.boards.at(boardId);
@@ -201,6 +211,20 @@ export function SelectionLayer({
     const alive = selection.filter((id) => index.byId.has(id));
     if (alive.length !== selection.length) store.set(alive);
   }, [index, nodes, selection, store]);
+
+  // While the surface lets events through to a badge, leaving the badge gives it back.
+  useEffect(() => {
+    if (!through) return;
+    const root = surfaceRef.current?.closest(".cv") ?? document;
+    const onMove = (event: Event) => {
+      const target = event.target;
+      if (!(target instanceof Element) || !target.closest(BADGE_SELECTOR)) setThrough(false);
+    };
+    root.addEventListener("pointermove", onMove);
+    return () => {
+      root.removeEventListener("pointermove", onMove);
+    };
+  }, [through]);
 
   const selected = useMemo(() => selection.filter((id) => index.byId.has(id)), [selection, index]);
   const geometryOf = (id: NodeId): Geometry | null => {
@@ -229,6 +253,23 @@ export function SelectionLayer({
   const toScreen = (clientX: number, clientY: number): Point => {
     const rect = surfaceRef.current?.getBoundingClientRect();
     return clientToScreen({ x: clientX, y: clientY }, rect ?? { left: 0, top: 0 });
+  };
+
+  /** The node whose frame label (or label badge) is under the pointer, if any. */
+  const labelAt = (clientX: number, clientY: number): NodeId | null => {
+    for (const element of document.elementsFromPoint(clientX, clientY)) {
+      if (!element.matches(LABEL_SELECTOR)) continue;
+      const owner = element.closest<HTMLElement>("[data-node-id]")?.dataset.nodeId;
+      const found = owner === undefined ? undefined : indexRef.current.byId.get(owner);
+      if (found) return found.id;
+    }
+    return null;
+  };
+
+  /** The node under the pointer: a hit on its box, or on its frame label above it. */
+  const nodeAt = (clientX: number, clientY: number): NodeId | null => {
+    const hit = hitTest(hitItems(), toBoard(clientX, clientY));
+    return hit ?? labelAt(clientX, clientY);
   };
 
   const hitItems = (): HitItem<NodeId>[] =>
@@ -289,7 +330,7 @@ export function SelectionLayer({
     const active = document.activeElement;
     if (active instanceof HTMLElement && isEditableTarget(active)) active.blur();
     const point = toBoard(event.clientX, event.clientY);
-    const hit = hitTest(hitItems(), point);
+    const hit = nodeAt(event.clientX, event.clientY);
     const target = hit === null ? null : selectableAt(indexRef.current, hit);
     const surface = event.currentTarget;
 
@@ -373,7 +414,8 @@ export function SelectionLayer({
     const current = gesture.current;
     if (!current) {
       if (!enabled) return;
-      const hit = hitTest(hitItems(), toBoard(event.clientX, event.clientY));
+      setThrough(onBadge(event.clientX, event.clientY));
+      const hit = nodeAt(event.clientX, event.clientY);
       const next = hit === null ? null : selectableAt(indexRef.current, hit);
       setHover((previous) => (previous === next ? previous : next));
       return;
@@ -605,7 +647,7 @@ export function SelectionLayer({
   return (
     <div
       ref={surfaceRef}
-      className="sel"
+      className={through ? "sel sel--through" : "sel"}
       onPointerDown={onSurfacePointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}

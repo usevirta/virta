@@ -19,7 +19,11 @@ function sameEntry(a: Entry, b: Entry | undefined): boolean {
 }
 
 /** One node: subscribed to its own Y.Map only, so moving it re-renders nothing else. */
-const NodeView = memo(function NodeView({ id, source }: Entry) {
+const NodeView = memo(function NodeView({
+  id,
+  source,
+  project,
+}: Entry & { project: ProjectDocAccessor }) {
   const box = useYValue(source, () => readNodeBox(source), sameBox);
   if (!box) return null;
   return (
@@ -35,7 +39,7 @@ const NodeView = memo(function NodeView({ id, source }: Entry) {
         transform: box.rotation === 0 ? undefined : `rotate(${box.rotation}deg)`,
       }}
     >
-      <NodeContent id={id} box={box} />
+      <NodeContent id={id} box={box} node={source} project={project} />
     </div>
   );
 });
@@ -66,7 +70,7 @@ export function NodeLayer({ project, boardId }: Props) {
   return (
     <div className="nd-layer">
       {entries.map((entry) => (
-        <NodeView key={entry.id} id={entry.id} source={entry.source} />
+        <NodeView key={entry.id} id={entry.id} source={entry.source} project={project} />
       ))}
     </div>
   );

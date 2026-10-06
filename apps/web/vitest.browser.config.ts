@@ -9,6 +9,8 @@ export default mergeConfig(
       name: "web-browser",
       include: ["src/**/*.browser.test.{ts,tsx}"],
       setupFiles: ["./src/test/browser-setup.ts"],
+      // Frame tests run the real runtime bundle inside sandboxed frames.
+      globalSetup: ["../../packages/runtime/src/test/bundle-setup.ts"],
       browser: {
         enabled: true,
         headless: true,

@@ -40,9 +40,11 @@
   font-size: var(--fs-sm);
   color: var(--muted);
   white-space: nowrap;
+  pointer-events: none;
 }
 
 .nd-flabel__main {
+  pointer-events: auto;
   display: flex;
   align-items: center;
   gap: 5px;
@@ -76,6 +78,10 @@
   gap: 4px;
   margin-left: auto;
   flex: none;
+}
+
+.nd-flabel__badges > * {
+  pointer-events: auto;
 }
 
 @container (max-width: 300px) {

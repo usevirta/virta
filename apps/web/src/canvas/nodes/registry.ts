@@ -1,10 +1,17 @@
 import { createElement, type ComponentType } from "react";
-import { FrameNode } from "./FrameNode";
+import { FrameNode } from "../frame/FrameNode";
 import { PlaceholderNode } from "./PlaceholderNode";
 import type { NodeBox } from "./node-box";
-import type { NodeId, NodeType } from "@virta/schema";
+import type { NodeId, NodeType, ProjectDocAccessor } from "@virta/schema";
+import type * as Y from "yjs";
 
-export type NodeRendererProps = { id: NodeId; box: NodeBox };
+export type NodeRendererProps = {
+  id: NodeId;
+  box: NodeBox;
+  /** The node's own map, for type-specific fields (validate on read: it comes from peers). */
+  node: Y.Map<unknown>;
+  project: ProjectDocAccessor;
+};
 export type NodeRenderer = ComponentType<NodeRendererProps>;
 
 const renderers: Partial<Record<NodeType, NodeRenderer>> = { frame: FrameNode };

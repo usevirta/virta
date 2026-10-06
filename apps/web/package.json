@@ -17,6 +17,8 @@
     "@fontsource/instrument-serif": "^5.3.0",
     "@hocuspocus/provider": "^4.7.0",
     "@radix-ui/react-dismissable-layer": "^1.1.19",
+    "@virta/render": "workspace:*",
+    "@virta/runtime": "workspace:*",
     "@virta/schema": "workspace:*",
     "fast-diff": "^1.3.0",
     "i18next": "^26.4.2",

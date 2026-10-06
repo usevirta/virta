@@ -43,6 +43,15 @@ export default defineConfig({
           timeout: 120_000,
         },
         {
+          // Frames load the runtime bundle from the render origin: build it, then serve it.
+          command:
+            "pnpm --filter @virta/runtime build && pnpm --dir apps/render-origin exec node --env-file=../../.env.example --env-file-if-exists=../../.env --import tsx src/main.ts",
+          gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
+          url: `http://localhost:${process.env["RENDER_ORIGIN_PORT"] ?? "3105"}/health`,
+          reuseExistingServer: false,
+          timeout: 120_000,
+        },
+        {
           command: "pnpm --dir apps/web exec vite --port 5180 --strictPort",
           gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
           url: baseURL,

@@ -101,6 +101,14 @@ export function usePageLockHolder(sourceDocId: string | null): LockHolderInfo | 
   return lockedBy(useLease(sourceDocId, "watch"));
 }
 
+/**
+ * This client holds the lock of a page source (an edit mode or code editor of this tab acquired
+ * it). Watching never acquires anything.
+ */
+export function useHoldsPageLock(sourceDocId: string | null): boolean {
+  return useLease(sourceDocId, "watch").status === "held";
+}
+
 /** The source document of a page of the open project; null while unknown. */
 export function usePageSourceDocId(pageId: PageId | null | undefined): string | null {
   const project = useContext(PageLocksContext)?.project ?? null;
