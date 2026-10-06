@@ -36,20 +36,8 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Format check
-        run: pnpm format:check
-
-      - name: Lint
-        run: pnpm lint
-
-      - name: i18n catalog check
-        run: pnpm i18n:check
-
-      - name: Typecheck
-        run: pnpm typecheck
-
-      - name: Test
-        run: pnpm test
+      - name: Verify (format, lint, i18n, typecheck, unit tests)
+        run: pnpm verify
 
       - name: Build
         run: pnpm build
