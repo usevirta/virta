@@ -13,7 +13,7 @@ export const SlugSchema = z
   .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "Use lowercase letters, digits and single hyphens");
 
 /** URL-safe slug from a display name: accents folded, everything else collapsed to hyphens. */
-export function slugify(name: string): string {
+export function slugify(name: string, fallback: string = FALLBACK_SLUG): string {
   const slug = name
     .normalize("NFKD")
     .replace(/\p{Mn}/gu, "")
@@ -22,7 +22,7 @@ export function slugify(name: string): string {
     .replace(/^-+|-+$/g, "")
     .slice(0, SLUG_MAX_LENGTH - 7)
     .replace(/-+$/g, "");
-  return slug || FALLBACK_SLUG;
+  return slug || fallback;
 }
 
 /** `base-xxxxxx`, used to resolve slug collisions. */
