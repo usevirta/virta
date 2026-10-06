@@ -2,6 +2,7 @@ import { pageSourceDoc, type PageSourceDocAccessor } from "@virta/schema";
 import { createContext, useContext, useMemo, useSyncExternalStore } from "react";
 import { INITIAL_SNAPSHOT, type CollabSnapshot } from "./provider";
 import type { SubdocPool } from "./subdoc-pool";
+import type { Awareness } from "y-protocols/awareness";
 import type * as Y from "yjs";
 
 /** The open project's subdocument pool; provided by the editor route, null outside a project. */
@@ -13,9 +14,11 @@ export type PageSourceState = CollabSnapshot & {
    * while nothing is acquired. The texts are empty until the first sync (`openable` turns true).
    */
   source: PageSourceDocAccessor | null;
+  /** Presence on the source document (the code editor's cursors); null while nothing is acquired. */
+  awareness: Awareness | null;
 };
 
-const IDLE: PageSourceState = { ...INITIAL_SNAPSHOT, source: null };
+const IDLE: PageSourceState = { ...INITIAL_SNAPSHOT, source: null, awareness: null };
 
 type PageSourceStore = {
   subscribe: (onChange: () => void) => () => void;
@@ -55,7 +58,7 @@ function createPageSourceStore(pool: SubdocPool, docId: string): PageSourceStore
       }
       const snapshot = live.handle.connection.getSnapshot();
       if (state.source !== live.source || seen !== snapshot) {
-        state = { ...snapshot, source: live.source };
+        state = { ...snapshot, source: live.source, awareness: live.handle.awareness };
         seen = snapshot;
       }
       return state;

@@ -1,4 +1,5 @@
 import type { DocConnection } from "./provider";
+import type { Awareness } from "y-protocols/awareness";
 import type * as Y from "yjs";
 
 /**
@@ -21,6 +22,8 @@ export type SubdocHandle = {
    * rejected local edits; consumers re-read it whenever the connection notifies them.
    */
   readonly doc: Y.Doc;
+  /** Presence on the current document; replaced together with `doc`. Null without presence. */
+  readonly awareness: Awareness | null;
   /** Sync status of the shared connection (observable store pair). */
   readonly connection: Pick<DocConnection, "getSnapshot" | "subscribe">;
   /** Gives the claim back; calling it again does nothing. */
@@ -127,6 +130,9 @@ export function createSubdocPool(open: OpenSubdoc, options: { graceMs?: number }
         docId,
         get doc() {
           return claimed.connection.doc;
+        },
+        get awareness() {
+          return claimed.connection.awareness ?? null;
         },
         connection: {
           getSnapshot: () => claimed.connection.getSnapshot(),

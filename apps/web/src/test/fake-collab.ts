@@ -7,6 +7,7 @@ import {
   newId,
   projectDoc,
 } from "@virta/schema";
+import { Awareness } from "y-protocols/awareness";
 import * as Y from "yjs";
 import {
   INITIAL_SNAPSHOT,
@@ -62,6 +63,8 @@ export type FakeCollab = {
   subdocsOpen: () => string[];
   /** The document behind an open subdocument, to play the server's side of the sync. */
   subdoc: (docId: string) => Y.Doc | undefined;
+  /** The presence of an open subdocument, to play other clients' cursors. */
+  subdocAwareness: (docId: string) => Awareness | undefined;
   /** Changes what an open subdocument connection reports (offline, denied, read-only). */
   setSubdoc: (docId: string, patch: Partial<Omit<CollabSnapshot, "openable">>) => void;
 };
@@ -74,6 +77,7 @@ export function fakeCollab(
   const listeners = new Set<() => void>();
   const subdocsOpened: string[] = [];
   const subdocs = new Map<string, Y.Doc>();
+  const awareness = new Map<string, Awareness>();
   const subdocStates = new Map<string, { snapshot: CollabSnapshot; listeners: Set<() => void> }>();
   let opened = 0;
   let destroyed = 0;
@@ -112,6 +116,8 @@ export function fakeCollab(
           subdocsOpened.push(docId);
           const subdoc = new Y.Doc();
           subdocs.set(docId, subdoc);
+          const presence = new Awareness(subdoc);
+          awareness.set(docId, presence);
           const state = {
             snapshot: { ...INITIAL_SNAPSHOT, status: "synced", openable: true } as CollabSnapshot,
             listeners: new Set<() => void>(),
@@ -119,6 +125,7 @@ export function fakeCollab(
           subdocStates.set(docId, state);
           return {
             doc: subdoc,
+            awareness: presence,
             getSnapshot: () => state.snapshot,
             subscribe: (listener) => {
               state.listeners.add(listener);
@@ -127,6 +134,8 @@ export function fakeCollab(
               };
             },
             destroy: () => {
+              presence.destroy();
+              awareness.delete(docId);
               subdocs.delete(docId);
               subdocStates.delete(docId);
             },
@@ -143,6 +152,7 @@ export function fakeCollab(
     subdocsOpened: () => [...subdocsOpened],
     subdocsOpen: () => [...subdocs.keys()],
     subdoc: (docId) => subdocs.get(docId),
+    subdocAwareness: (docId) => awareness.get(docId),
     setSubdoc: (docId, next) => {
       const state = subdocStates.get(docId);
       if (!state) throw new Error(`Subdocument ${docId} is not open`);

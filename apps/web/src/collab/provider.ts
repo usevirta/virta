@@ -6,6 +6,7 @@ import {
 import { canOpen, documentName } from "@virta/schema";
 import * as Y from "yjs";
 import { isRejectedUpdate, parseAccessMessage } from "./sync-status";
+import type { Awareness } from "y-protocols/awareness";
 
 /** What the save chip shows: first handshake, everything stored, local edits in flight, no socket. */
 export type ConnectionStatus = "connecting" | "synced" | "syncing" | "offline";
@@ -33,9 +34,14 @@ export type CollabSnapshot = {
   openable: boolean | null;
 };
 
-/** A live link to one collab document. Everything except `doc` is observable through the store pair. */
+/**
+ * A live link to one collab document. Everything except `doc` and `awareness` is observable through
+ * the store pair.
+ */
 export type DocConnection = {
   readonly doc: Y.Doc;
+  /** Presence on this document (cursors in the code editor); absent where there is none. */
+  readonly awareness?: Awareness;
   getSnapshot: () => CollabSnapshot;
   subscribe: (listener: () => void) => () => void;
   /** Stops syncing and frees the document; the connection cannot be reused. */
@@ -191,6 +197,7 @@ function openDocument(
 
   return {
     doc,
+    awareness: provider.awareness ?? undefined,
     getSnapshot: () => snapshot,
     subscribe: (listener) => {
       listeners.add(listener);
