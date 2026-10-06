@@ -1,0 +1,21 @@
+{
+  "app": {
+    "name": "Virta",
+    "tagline": "Design, prototype and ship from one canvas."
+  },
+  "locale": {
+    "label": "Language",
+    "name": {
+      "en": "English",
+      "it": "Italiano"
+    }
+  },
+  "items": {
+    "count_one": "{{count}} item",
+    "count_other": "{{count}} items"
+  },
+  "demo": {
+    "lastEdited": "Last edited {{date, datetime}}",
+    "members": "{{count, number}} members"
+  }
+}

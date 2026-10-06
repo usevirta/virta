@@ -1,0 +1,10 @@
+{
+  "unauthenticated": "Devi accedere per continuare.",
+  "forbidden": "Non hai i permessi per eseguire questa azione.",
+  "not_found": "Non abbiamo trovato quello che cercavi.",
+  "validation": "Alcune delle informazioni inserite non sono valide.",
+  "conflict": "Questa azione è in conflitto con una modifica recente. Ricarica e riprova.",
+  "locked": "In questo momento è bloccato da un altro utente.",
+  "orphaned_refs": "Non è possibile perché altri elementi dipendono ancora da questo.",
+  "internal": "Qualcosa è andato storto da parte nostra. Riprova."
+}

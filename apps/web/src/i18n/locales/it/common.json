@@ -1,0 +1,22 @@
+{
+  "app": {
+    "name": "Virta",
+    "tagline": "Progetta, prototipa e pubblica da un'unica tela."
+  },
+  "locale": {
+    "label": "Lingua",
+    "name": {
+      "en": "English",
+      "it": "Italiano"
+    }
+  },
+  "items": {
+    "count_one": "{{count}} elemento",
+    "count_many": "{{count}} di elementi",
+    "count_other": "{{count}} elementi"
+  },
+  "demo": {
+    "lastEdited": "Ultima modifica {{date, datetime}}",
+    "members": "{{count, number}} membri"
+  }
+}

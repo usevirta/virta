@@ -1,0 +1,10 @@
+{
+  "unauthenticated": "You need to sign in to continue.",
+  "forbidden": "You don't have permission to do this.",
+  "not_found": "We couldn't find what you were looking for.",
+  "validation": "Some of the information you entered isn't valid.",
+  "conflict": "This conflicts with a recent change. Reload and try again.",
+  "locked": "This is locked by someone else right now.",
+  "orphaned_refs": "This can't be done because other items still depend on it.",
+  "internal": "Something went wrong on our side. Please try again."
+}

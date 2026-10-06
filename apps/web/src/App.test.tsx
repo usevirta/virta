@@ -1,9 +1,16 @@
 import { renderToString } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { App } from "./App";
+import { initI18n } from "./i18n";
 
 describe("App", () => {
-  it("renders the placeholder", () => {
-    expect(renderToString(<App />)).toContain("Virta");
+  beforeAll(async () => {
+    await initI18n();
+  });
+
+  it("renders the placeholder from the catalog", () => {
+    const html = renderToString(<App />);
+    expect(html).toContain("Virta");
+    expect(html).toContain("Design, prototype and ship from one canvas.");
   });
 });
