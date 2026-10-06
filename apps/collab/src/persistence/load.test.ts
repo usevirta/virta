@@ -6,7 +6,14 @@ import {
 } from "@virta/schema";
 import { describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
-import { DocNotFoundError, hydrate, loadDocument, SYSTEM_ACTOR } from "./load";
+import {
+  DocNotFoundError,
+  DocumentLoadError,
+  hydrate,
+  loadDocument,
+  SYSTEM_ACTOR,
+  toLoadError,
+} from "./load";
 import type { DocStore, StoredDoc } from "./store";
 
 const settings = {
@@ -137,5 +144,27 @@ describe("loadDocument", () => {
     await expect(loadDocument(storeWith(null).store, "doc-1", new Y.Doc())).rejects.toBeInstanceOf(
       DocNotFoundError,
     );
+  });
+});
+
+describe("toLoadError", () => {
+  it("marks a too-new schema with its own stable reason", () => {
+    const newer = new Y.Doc();
+    newer.getMap("meta").set("schemaVersion", CURRENT_SCHEMA_VERSION + 1);
+    let cause: unknown;
+    try {
+      hydrate(new Y.Doc(), stored({ checkpoint: Y.encodeStateAsUpdate(newer) }));
+    } catch (error) {
+      cause = error;
+    }
+    const error = toLoadError(cause);
+    expect(error).toBeInstanceOf(DocumentLoadError);
+    expect(error.reason).toBe("schema_unsupported");
+    expect(error.cause).toBe(cause);
+  });
+
+  it("gives every other failure the generic reason", () => {
+    expect(toLoadError(new DocNotFoundError("d1")).reason).toBe("load_failed");
+    expect(toLoadError(new Error("db down")).reason).toBe("load_failed");
   });
 });

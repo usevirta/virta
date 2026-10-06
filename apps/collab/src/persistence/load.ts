@@ -1,4 +1,4 @@
-import { getSchemaVersion, migrateDoc } from "@virta/schema";
+import { getSchemaVersion, migrateDoc, UnsupportedSchemaVersionError } from "@virta/schema";
 import { applyStoredDoc } from "@virta/schema/db";
 import * as Y from "yjs";
 import type { ActorRef, DocStore, StoredDoc } from "./store";
@@ -63,4 +63,29 @@ export async function loadDocument(store: DocStore, docId: string, doc: Y.Doc): 
       schemaVersion ?? getSchemaVersion(doc),
     );
   }
+}
+
+/** Reason codes sent to the client when a document cannot be loaded (the web app matches them). */
+export type LoadFailureReason = "schema_unsupported" | "load_failed";
+
+/**
+ * A load failure with a stable `reason`: Hocuspocus forwards it to the provider in the
+ * permission-denied message, so the client can tell a too-new document from a server fault.
+ */
+export class DocumentLoadError extends Error {
+  constructor(
+    readonly reason: LoadFailureReason,
+    options: { cause: unknown },
+  ) {
+    super(`Document could not be loaded: ${reason}`, options);
+    this.name = "DocumentLoadError";
+  }
+}
+
+/** Maps any load failure to the error the connection is refused with. */
+export function toLoadError(error: unknown): DocumentLoadError {
+  return new DocumentLoadError(
+    error instanceof UnsupportedSchemaVersionError ? "schema_unsupported" : "load_failed",
+    { cause: error },
+  );
 }

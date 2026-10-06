@@ -1,13 +1,20 @@
-import { parseDocumentName } from "../document-name";
+import { parseDocumentName } from "@virta/schema";
 import { Batcher, type RetryPolicy } from "./batcher";
-import { loadDocument, SYSTEM_ACTOR } from "./load";
+import { loadDocument, SYSTEM_ACTOR, toLoadError } from "./load";
 import { createDocStore, type ActorRef, type DocStore, type PendingUpdate } from "./store";
 import type { ConnectionContext } from "../auth";
 import type { Document, Extension } from "@hocuspocus/server";
 import type { Db } from "@virta/schema/db";
 
 export { Batcher, type RetryPolicy } from "./batcher";
-export { hydrate, loadDocument, SYSTEM_ACTOR } from "./load";
+export {
+  DocumentLoadError,
+  hydrate,
+  loadDocument,
+  SYSTEM_ACTOR,
+  toLoadError,
+  type LoadFailureReason,
+} from "./load";
 export {
   createCompactionQueue,
   createCompactionScheduler,
@@ -147,13 +154,15 @@ export function createPersistence(options: PersistenceOptions): Persistence {
       try {
         await loadDocument(store, docId, document);
       } catch (error) {
+        const refusal = toLoadError(error);
         log({
           level: "error",
           message: "Loading document failed",
           docId,
+          reason: refusal.reason,
           error: errorMessage(error),
         });
-        throw error;
+        throw refusal;
       }
       batcherFor(document);
     },

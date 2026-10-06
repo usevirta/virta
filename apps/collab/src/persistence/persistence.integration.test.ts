@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from "@hocuspocus/provider";
-import { createProjectDoc, CURRENT_SCHEMA_VERSION } from "@virta/schema";
+import { createProjectDoc, CURRENT_SCHEMA_VERSION, documentName } from "@virta/schema";
 import {
   createDb,
   docCheckpoints,
@@ -23,7 +23,6 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
 import * as Y from "yjs";
 import { loadConfig, type Config } from "../config";
-import { documentName } from "../document-name";
 import { createCollabServer, type CollabServer } from "../server";
 import { createDocStore, createPersistence, type LogEntry } from ".";
 
@@ -347,6 +346,47 @@ describe("collab persistence", () => {
     await second.server.close();
     servers = servers.filter((server) => server !== second.server);
     expect((await rowsOf(docId)).length).toBe(persisted);
+  });
+
+  it("refuses a document stored with a newer schema and tells the client why", async () => {
+    const newer = createProjectDoc(
+      {
+        settings: {
+          breakpoints: [{ id: "desktop", name: "Desktop", width: 1440 }],
+          defaultBreakpointId: "desktop",
+          visualEditor: { writeTailwind: false },
+        },
+        libraryPrefix: "app",
+      },
+      "system",
+    );
+    newer.getMap("meta").set("schemaVersion", CURRENT_SCHEMA_VERSION + 1);
+    const docId = await seedProject(Y.encodeStateAsUpdate(newer), CURRENT_SCHEMA_VERSION + 1);
+    const { url } = await startServer(LONG_INTERVAL_MS);
+
+    class HeaderWebSocket extends WebSocket {
+      constructor(address: string) {
+        super(address, { headers: { cookie: editorCookie } });
+      }
+    }
+    const reason = await new Promise<string>((resolveReason) => {
+      const provider = new HocuspocusProvider({
+        websocketProvider: new HocuspocusProviderWebsocket({
+          url,
+          WebSocketPolyfill: HeaderWebSocket,
+        }),
+        name: documentName(docId),
+        document: new Y.Doc(),
+        onAuthenticationFailed: ({ reason: denied }) => resolveReason(denied),
+      });
+      providers.push(provider);
+      provider.attach();
+    });
+    expect(reason).toBe("schema_unsupported");
+    expect(logs).toMatchObject([
+      { level: "error", message: "Loading document failed", docId, reason: "schema_unsupported" },
+    ]);
+    logs.length = 0;
   });
 
   it("migrates a document with an older schema version on load, once", async () => {
