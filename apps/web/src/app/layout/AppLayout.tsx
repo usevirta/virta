@@ -3,10 +3,14 @@ import { useT } from "../../i18n/hooks";
 import { LocaleSwitcher } from "../../i18n/LocaleSwitcher";
 import { Spacer } from "../../ui";
 import { UserMenu } from "./UserMenu";
+import type { ReactNode } from "react";
 import "./layout.css";
 
-/** Signed-in frame: top bar with the brand, language and the account menu above the page. */
-export function AppLayout() {
+/**
+ * Signed-in frame: top bar with the brand, language and the account menu above the page. Renders
+ * the matched child route, or `children` when a page outside this layout's routes reuses it.
+ */
+export function AppLayout({ children }: { children?: ReactNode }) {
   const t = useT("common");
   return (
     <div className="app-shell">
@@ -21,9 +25,7 @@ export function AppLayout() {
         <LocaleSwitcher />
         <UserMenu />
       </header>
-      <main className="app-main">
-        <Outlet />
-      </main>
+      <main className="app-main">{children ?? <Outlet />}</main>
     </div>
   );
 }

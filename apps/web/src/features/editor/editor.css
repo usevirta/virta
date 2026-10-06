@@ -1,13 +1,16 @@
+/* Canvas slot content until the board canvas lands: scrolls inside the canvas area. */
 .ed {
   display: flex;
   flex-direction: column;
   gap: var(--sp-4);
+  height: 100%;
+  overflow: auto;
+  padding: var(--sp-8);
 }
 
-.ed__bar {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
+/* Focus: keep clear of the floating pills. */
+.v-app[data-mode="focus"] .ed {
+  padding-top: 84px;
 }
 
 .ed__loading {

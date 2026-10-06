@@ -1,0 +1,550 @@
+/* ==========================================================================
+   Editor shell: the app frame around the one canvas, Classic and Focus chrome.
+   Look from the mock (shell.css, classic.css, focus.css), values from tokens.
+   ========================================================================== */
+
+.v-app {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  background: var(--canvas);
+  color: var(--text);
+}
+
+.v-canvas-wrap {
+  grid-area: canvas;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* ---------- Pieces shared by both modes ---------- */
+
+.v-logo {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: var(--tool);
+  padding: 0 6px 0 var(--sp-1);
+  border-radius: var(--r-pill);
+  color: var(--muted);
+  flex: none;
+  transition: background var(--dur-fast);
+}
+
+.v-logo:hover {
+  background: var(--hover);
+}
+
+.v-logo__mark {
+  width: 26px;
+  height: 26px;
+  display: block;
+  transition: transform var(--dur-pop) var(--ease-pop);
+}
+
+.v-logo:hover .v-logo__mark {
+  transform: rotate(-8deg) scale(1.05);
+}
+
+.v-logo__disc {
+  fill: var(--accent);
+}
+
+.v-logo__v {
+  fill: none;
+  stroke: var(--on-accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.v-crumb {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.v-crumb__ws,
+.v-crumb__proj,
+.v-crumb__board {
+  height: 28px;
+  padding: 0 var(--sp-2);
+  border-radius: var(--r-pill);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-width: 0;
+  font: inherit;
+  color: var(--muted);
+  text-decoration: none;
+  transition: background var(--dur-fast);
+}
+
+.v-crumb__ws:hover,
+.v-crumb__board:hover {
+  background: var(--hover);
+}
+
+.v-crumb__proj {
+  display: block;
+  max-width: 140px;
+  line-height: 28px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.v-crumb__board {
+  color: var(--text);
+  font-weight: 600;
+  max-width: 220px;
+}
+
+.v-crumb__board .ic {
+  color: var(--muted);
+  flex: none;
+}
+
+.v-crumb__sep {
+  color: var(--faint);
+}
+
+.v-modeswitch > button {
+  padding: 0 10px 0 var(--sp-2);
+}
+
+.v-modeswitch > button.is-active .ic {
+  color: var(--accent);
+}
+
+.v-toolgroup {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  background: var(--hover);
+  border-radius: var(--r-pill);
+}
+
+.v-tooldiv {
+  width: var(--bw);
+  height: 18px;
+  background: var(--line);
+  margin: 0 var(--sp-1);
+  flex: none;
+}
+
+.shell-save {
+  display: inline-flex;
+}
+
+/* Tab panels render into these elements, which the hosts of the current mode attach. */
+.shell-outlet,
+.shell-panel-root {
+  height: 100%;
+  min-height: 0;
+}
+
+.shell-tab-empty {
+  padding: 48px var(--sp-5);
+}
+
+/* ---------- Sidebar ---------- */
+
+.sb {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.sb-floathead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--sp-3) 10px var(--sp-1) var(--sp-4);
+}
+
+.sb-boards {
+  padding: 6px 0 var(--sp-2);
+  border-bottom: var(--bw) solid var(--line);
+  flex: none;
+}
+
+.sb-h {
+  display: flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 var(--sp-2) 0 14px;
+  font-size: var(--fs-label);
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.sb-boards .v-row {
+  width: calc(100% - 12px);
+  margin: 0 6px;
+  text-align: left;
+}
+
+.sb-tabsroot,
+.ins-tabsroot {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.sb-tabs {
+  padding: 10px var(--sp-2) var(--sp-2);
+  flex: none;
+  gap: 0;
+}
+
+.sb-tabs .v-tab {
+  flex: 1 1 auto;
+  justify-content: center;
+  padding: 0 6px;
+  font-size: var(--fs-sm);
+}
+
+.sb-body,
+.ins-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  outline: none;
+}
+
+/* ---------- Inspector ---------- */
+
+.ins {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.ins-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 10px var(--sp-2) var(--sp-1) 14px;
+  font-weight: 600;
+}
+
+.ins-head__icon {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--r-sm);
+  background: var(--accent-soft);
+  color: var(--accent);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.ins-head__icon .ic {
+  width: 14px;
+  height: 14px;
+}
+
+.ins-head__title {
+  flex: 1;
+}
+
+.ins-tabs {
+  padding: 10px 10px var(--sp-2);
+  border-bottom: var(--bw) solid var(--line);
+  flex: none;
+}
+
+.ins-tabs .v-tab.ins-tab--flow[data-state="active"] {
+  background: var(--flow-soft);
+  color: var(--flow);
+}
+
+/* ==========================================================================
+   Classic: fixed docked panels around the canvas.
+   ========================================================================== */
+
+.v-app[data-mode="classic"] {
+  grid-template-columns: var(--left-w) minmax(0, 1fr) var(--right-w);
+  grid-template-rows: var(--top-h) minmax(0, 1fr);
+  grid-template-areas:
+    "top top top"
+    "left canvas right";
+}
+
+.cl-top {
+  grid-area: top;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--sp-3);
+  padding: 0 10px;
+  background: var(--chrome);
+  border-bottom: var(--bw) solid var(--line);
+  z-index: var(--z-chrome);
+}
+
+.cl-top__l,
+.cl-top__r {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cl-top__r {
+  justify-content: flex-end;
+}
+
+.cl-top__c {
+  display: flex;
+  justify-content: center;
+}
+
+.cl-left,
+.cl-right {
+  min-height: 0;
+  overflow: hidden;
+  background: var(--chrome);
+  z-index: var(--z-chrome);
+}
+
+.cl-left {
+  grid-area: left;
+  border-right: var(--bw) solid var(--line);
+}
+
+.cl-right {
+  grid-area: right;
+  border-left: var(--bw) solid var(--line);
+}
+
+/* Narrow desktops: labels become icons (still named for assistive technology). */
+@media (max-width: 1440px) {
+  .v-app[data-mode="classic"] .v-modeswitch > button {
+    padding: 0 var(--sp-2);
+  }
+
+  .v-app[data-mode="classic"] .v-modeswitch > button span,
+  .v-app[data-mode="classic"] .shell-save > * > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 1360px) {
+  .v-app[data-mode="classic"] .v-crumb__ws,
+  .v-app[data-mode="classic"] .v-crumb__ws + .v-crumb__sep {
+    display: none;
+  }
+
+  .v-app[data-mode="classic"] .v-tool {
+    width: 31px;
+    height: 31px;
+  }
+}
+
+/* ==========================================================================
+   Focus: full-screen canvas with floating pills, tool dock and cards.
+   ========================================================================== */
+
+.v-app[data-mode="focus"] {
+  grid-template: "canvas" minmax(0, 1fr) / minmax(0, 1fr);
+}
+
+.fc-pill {
+  position: absolute;
+  z-index: var(--z-float);
+  top: 14px;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: var(--sp-1);
+  background: var(--raised);
+  border-radius: var(--r-pill);
+  box-shadow: var(--shadow-dock);
+  animation: v-pop-in var(--dur-pop) var(--ease-pop) both;
+}
+
+.fc-file {
+  left: 14px;
+  max-width: calc(50vw - 40px);
+}
+
+.fc-file .v-crumb {
+  margin-right: 2px;
+}
+
+.fc-file .v-crumb__ws,
+.fc-file .v-crumb__ws + .v-crumb__sep {
+  display: none;
+}
+
+.fc-people {
+  right: 14px;
+}
+
+.fc-dock {
+  position: absolute;
+  z-index: var(--z-float);
+  left: 50%;
+  bottom: var(--sp-4);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px;
+  background: var(--raised);
+  border-radius: var(--r-pill);
+  box-shadow: var(--shadow-dock);
+  animation: fc-dock-in var(--dur-pop) var(--ease-pop) both;
+}
+
+@keyframes fc-dock-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 20px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+/* Navigation card (boards and sidebar tabs), summoned from the file pill. */
+.fc-left {
+  position: absolute;
+  z-index: var(--z-float);
+  left: 14px;
+  top: 68px;
+  bottom: 84px;
+  width: 288px;
+  background: var(--raised);
+  border-radius: 22px;
+  box-shadow: var(--shadow-pop);
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.fc-left.is-open {
+  opacity: 1;
+  pointer-events: auto;
+  animation: fc-left-in var(--dur-pop) var(--ease-pop) both;
+}
+
+@keyframes fc-left-in {
+  from {
+    opacity: 0;
+    transform: translateX(-16px) scale(0.98);
+  }
+}
+
+/* Contextual inspector card, placed next to the selection. */
+.fc-card {
+  position: absolute;
+  z-index: var(--z-float);
+  left: 0;
+  top: 0;
+  width: 304px;
+  background: var(--raised);
+  border-radius: 22px;
+  box-shadow: var(--shadow-pop);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform 260ms var(--ease-out),
+    opacity var(--dur) var(--ease-out);
+}
+
+.fc-card.is-open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.fc-card .ins {
+  height: auto;
+  max-height: inherit;
+  min-height: 0;
+}
+
+.fc-card .ins-tabs {
+  padding-top: var(--sp-1);
+}
+
+.fc-nub {
+  position: absolute;
+  z-index: calc(var(--z-float) - 1);
+  left: 0;
+  top: 0;
+  height: 0;
+  border-top: 1.5px dashed var(--accent);
+  opacity: 0.9;
+  pointer-events: none;
+  transition:
+    transform 260ms var(--ease-out),
+    width 260ms var(--ease-out);
+}
+
+.fc-nub::before {
+  content: "";
+  position: absolute;
+  left: -4px;
+  top: -4.75px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.fc-nub.is-left::before {
+  left: auto;
+  right: -4px;
+}
+
+/* Drawers float as cards between the pills and the dock. */
+html[data-mode="focus"] .v-drawer {
+  top: 68px;
+  right: 14px;
+  bottom: 84px;
+  border-radius: 22px;
+  overflow: hidden;
+}
+
+@media (max-width: 1320px) {
+  .fc-people .shell-save > * > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 1180px) {
+  .fc-file .v-modeswitch > button span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

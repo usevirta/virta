@@ -246,5 +246,83 @@
       "save": "Save board name",
       "empty": "This project has no boards yet."
     }
+  },
+  "shell": {
+    "canvas": "Board canvas",
+    "mainMenu": "Main menu",
+    "breadcrumb": "Location",
+    "allProjects": "All projects",
+    "navigation": "Project navigation",
+    "inspector": "Inspector",
+    "tools": "Tools",
+    "sidebarTabs": "Navigation panels",
+    "inspectorTabs": "Inspector panels",
+    "boardMenu": "Board actions",
+    "backToBoard": "Back to board",
+    "present": "Present",
+    "share": "Share",
+    "preferences": "Preferences",
+    "mode": {
+      "label": "Interface mode",
+      "classic": "Classic",
+      "focus": "Focus"
+    },
+    "menu": {
+      "classicMode": "Classic mode",
+      "focusMode": "Focus mode",
+      "allProjects": "All projects",
+      "members": "Workspace members"
+    },
+    "theme": {
+      "dark": "Dark theme",
+      "light": "Light theme"
+    },
+    "nav": {
+      "title": "Navigate",
+      "label": "Layers and pages",
+      "toggle": "Layers & pages"
+    },
+    "boards": {
+      "title": "Boards"
+    },
+    "tabs": {
+      "pages": "Pages",
+      "layers": "Layers",
+      "design": "Design",
+      "prototype": "Prototype",
+      "code": "Code",
+      "pagesEmpty": {
+        "title": "Pages",
+        "body": "The pages of this project and their states are listed here."
+      },
+      "layersEmpty": {
+        "title": "Layers",
+        "body": "The nodes of the current board are listed here."
+      },
+      "nothingSelected": "Nothing selected",
+      "designEmpty": "Select something on the board to see its properties.",
+      "prototypeEmpty": "Select a frame to see its prototype links.",
+      "codeEmpty": "Select a frame to see its code."
+    }
+  },
+  "preferences": {
+    "title": "Preferences",
+    "language": {
+      "title": "Language",
+      "body": "Used for the whole interface and for the emails Virta sends you."
+    },
+    "theme": {
+      "title": "Theme",
+      "body": "System follows your operating system and updates when it changes.",
+      "light": "Light",
+      "dark": "Dark",
+      "system": "System"
+    },
+    "mode": {
+      "title": "Default mode",
+      "body": "Classic keeps panels docked. Focus gives the canvas the whole window and floats the tools."
+    },
+    "done": "Done",
+    "saveFailed": "We couldn't save your preferences to your account. They are applied on this device only."
   }
 }

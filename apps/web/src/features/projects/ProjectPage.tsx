@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
+import { AppLayout } from "../../app/layout/AppLayout";
 import { useApiResource } from "../../app/use-api-resource";
 import { useErrorMessage } from "../../app/use-error-message";
 import { useT } from "../../i18n/hooks";
-import { Badge, Button, EmptyState, Icon, Text, useToast } from "../../ui";
+import { Badge, Button, EmptyState, Icon, Text, useToast, type MenuEntry } from "../../ui";
+import { useAuth } from "../auth/auth-context";
 import { EditorRoute } from "../editor/EditorRoute";
 import { NameModal } from "../workspaces/NameModal";
 import { workspacePath } from "../workspaces/workspace-paths";
@@ -12,7 +14,10 @@ import { PROJECT_NAME_MAX, ProjectSchema } from "./project-schemas";
 import { canManageProject, useProjectActions } from "./use-project-actions";
 import "./projects.css";
 
-/** `/p/:projectId`: project header with rename and archive; the editor opens below the header. */
+/**
+ * `/p/:projectId`: the editor shell, with rename and archive in its main menu. Loading, errors and
+ * archived projects show in the regular app layout.
+ */
 export function ProjectPage() {
   const { projectId } = useParams();
   const t = useT("common");
@@ -25,34 +30,39 @@ export function ProjectPage() {
     ProjectSchema,
   );
   const actions = useProjectActions(reload);
+  const { signOut } = useAuth();
   const [renaming, setRenaming] = useState(false);
 
   if (resource.status === "loading") {
     return (
-      <p role="status" className="v-muted proj-status">
-        {t("auth.loading")}
-      </p>
+      <AppLayout>
+        <p role="status" className="v-muted proj-status">
+          {t("auth.loading")}
+        </p>
+      </AppLayout>
     );
   }
   if (resource.status === "error") {
     return (
-      <EmptyState
-        icon="folder"
-        title={t("projects.unavailable.title")}
-        role="alert"
-        action={
-          <Button
-            variant="primary"
-            onClick={() => {
-              void navigate("/");
-            }}
-          >
-            {t("workspaces.notFound.action")}
-          </Button>
-        }
-      >
-        {errorMessage(resource.error)}
-      </EmptyState>
+      <AppLayout>
+        <EmptyState
+          icon="folder"
+          title={t("projects.unavailable.title")}
+          role="alert"
+          action={
+            <Button
+              variant="primary"
+              onClick={() => {
+                void navigate("/");
+              }}
+            >
+              {t("workspaces.notFound.action")}
+            </Button>
+          }
+        >
+          {errorMessage(resource.error)}
+        </EmptyState>
+      </AppLayout>
     );
   }
 
@@ -70,56 +80,100 @@ export function ProjectPage() {
     });
   }
 
+  if (archived) {
+    return (
+      <AppLayout>
+        <div className="proj-page">
+          <header className="proj-page__head">
+            <Link
+              to={workspace ? workspacePath(workspace.slug) : "/"}
+              className="v-btn v-btn--ghost"
+            >
+              <Icon name="arrowLeft" />
+              {workspace ? t("projects.backTo", { name: workspace.name }) : t("projects.back")}
+            </Link>
+            <h1 className="proj-page__title">
+              <Text ellipsis>{project.name}</Text>
+            </h1>
+            <Badge>{t("projects.archivedBadge")}</Badge>
+            <span className="v-spacer" aria-hidden="true" />
+            {manage ? (
+              <Button
+                onClick={() => {
+                  report(actions.unarchive(project));
+                }}
+              >
+                <Icon name="replay" />
+                {t("projects.restore")}
+              </Button>
+            ) : null}
+          </header>
+          <EmptyState icon="board" title={t("projects.archivedPage.title")}>
+            {t("projects.archivedPage.body")}
+          </EmptyState>
+        </div>
+      </AppLayout>
+    );
+  }
+
+  const menu: Record<"workspace" | "project" | "account", MenuEntry[]> = {
+    workspace: workspace
+      ? [
+          {
+            label: t("shell.menu.allProjects"),
+            icon: "home",
+            onSelect: leave,
+          },
+          {
+            label: t("shell.menu.members"),
+            icon: "users",
+            onSelect: () => {
+              void navigate(workspacePath(workspace.slug, "members"));
+            },
+          },
+        ]
+      : [],
+    project: manage
+      ? [
+          {
+            label: t("projects.rename"),
+            icon: "type",
+            onSelect: () => {
+              setRenaming(true);
+            },
+          },
+          {
+            label: t("projects.archive"),
+            icon: "folder",
+            onSelect: () => {
+              report(actions.archive(project));
+            },
+          },
+        ]
+      : [],
+    account: [
+      {
+        label: t("layout.signOut"),
+        icon: "logout",
+        onSelect: () => {
+          report(signOut());
+        },
+      },
+    ],
+  };
+
   return (
-    <div className="proj-page">
-      <header className="proj-page__head">
-        <Link to={workspace ? workspacePath(workspace.slug) : "/"} className="v-btn v-btn--ghost">
-          <Icon name="arrowLeft" />
-          {workspace ? t("projects.backTo", { name: workspace.name }) : t("projects.back")}
-        </Link>
-        <h1 className="proj-page__title">
-          <Text ellipsis>{project.name}</Text>
-        </h1>
-        {archived ? <Badge>{t("projects.archivedBadge")}</Badge> : null}
-        <span className="v-spacer" aria-hidden="true" />
-        {manage && !archived ? (
-          <>
-            <Button
-              onClick={() => {
-                setRenaming(true);
-              }}
-            >
-              <Icon name="type" />
-              {t("projects.rename")}
-            </Button>
-            <Button
-              onClick={() => {
-                report(actions.archive(project));
-              }}
-            >
-              <Icon name="folder" />
-              {t("projects.archive")}
-            </Button>
-          </>
-        ) : null}
-        {manage && archived ? (
-          <Button
-            onClick={() => {
-              report(actions.unarchive(project));
-            }}
-          >
-            <Icon name="replay" />
-            {t("projects.restore")}
-          </Button>
-        ) : null}
-      </header>
-      {archived ? (
-        <EmptyState icon="board" title={t("projects.archivedPage.title")}>
-          {t("projects.archivedPage.body")}
-        </EmptyState>
-      ) : (
-        <EditorRoute project={project} onLeave={leave} />
-      )}
+    <>
+      <EditorRoute
+        project={project}
+        onLeave={leave}
+        chrome={{
+          workspace: workspace
+            ? { name: workspace.name, href: workspacePath(workspace.slug) }
+            : null,
+          menu,
+        }}
+      />
       {renaming ? (
         <NameModal
           title={t("projects.rename")}
@@ -136,6 +190,6 @@ export function ProjectPage() {
           }}
         />
       ) : null}
-    </div>
+    </>
   );
 }

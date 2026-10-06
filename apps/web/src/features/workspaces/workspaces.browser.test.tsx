@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { getI18n, LOCALE_STORAGE_KEY, setUserLocalePreference } from "../../i18n";
 import { errorResponse, jsonResponse, type FakeCall } from "../../test/fake-fetch";
@@ -316,15 +316,22 @@ describe("members", () => {
 });
 
 describe("project page", () => {
-  it("opens a project and offers rename and archive to an editor", async () => {
+  beforeEach(async () => {
+    // The editor shell is a desktop layout.
+    await page.viewport(1440, 900);
+  });
+
+  it("opens a project in the editor shell and offers rename and archive to an editor", async () => {
     await renderApp(`/p/${project().id}`, {
       "GET /auth/me": jsonResponse(ADA),
       "GET /workspaces": jsonResponse([workspace("editor")]),
       [`GET /projects/${project().id}`]: jsonResponse(project({ role: "editor" })),
     });
     await expect.element(page.getByRole("heading", { level: 1, name: "Checkout" })).toBeVisible();
-    await expect.element(page.getByRole("link", { name: "Back to Acme" })).toBeVisible();
-    await expect.element(page.getByRole("button", { name: "Rename" })).toBeVisible();
+    await expect.element(page.getByRole("link", { name: "Back to Acme" })).toBeInTheDocument();
+    await page.getByRole("button", { name: "Main menu" }).click();
+    await expect.element(page.getByRole("menuitem", { name: "Rename" })).toBeVisible();
+    await expect.element(page.getByRole("menuitem", { name: "Archive" })).toBeVisible();
   });
 
   it("hides rename and archive from a viewer and explains a missing project", async () => {
@@ -334,8 +341,10 @@ describe("project page", () => {
       [`GET /projects/${project().id}`]: jsonResponse(project({ role: "viewer" })),
     });
     await expect.element(page.getByRole("heading", { level: 1, name: "Checkout" })).toBeVisible();
-    await expect.element(page.getByRole("button", { name: "Rename" })).not.toBeInTheDocument();
-    await expect.element(page.getByRole("button", { name: "Archive" })).not.toBeInTheDocument();
+    await page.getByRole("button", { name: "Main menu" }).click();
+    await expect.element(page.getByRole("menuitem", { name: "Sign out" })).toBeVisible();
+    await expect.element(page.getByRole("menuitem", { name: "Rename" })).not.toBeInTheDocument();
+    await expect.element(page.getByRole("menuitem", { name: "Archive" })).not.toBeInTheDocument();
   });
 
   it("shows a translated message when the project is forbidden", async () => {

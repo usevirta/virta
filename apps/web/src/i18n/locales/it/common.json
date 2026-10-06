@@ -248,5 +248,83 @@
       "save": "Salva nome della board",
       "empty": "Questo progetto non ha ancora board."
     }
+  },
+  "shell": {
+    "canvas": "Canvas della board",
+    "mainMenu": "Menu principale",
+    "breadcrumb": "Posizione",
+    "allProjects": "Tutti i progetti",
+    "navigation": "Navigazione del progetto",
+    "inspector": "Inspector",
+    "tools": "Strumenti",
+    "sidebarTabs": "Pannelli di navigazione",
+    "inspectorTabs": "Pannelli dell'inspector",
+    "boardMenu": "Azioni della board",
+    "backToBoard": "Torna alla board",
+    "present": "Presenta",
+    "share": "Condividi",
+    "preferences": "Preferenze",
+    "mode": {
+      "label": "Modalità dell'interfaccia",
+      "classic": "Classic",
+      "focus": "Focus"
+    },
+    "menu": {
+      "classicMode": "Modalità Classic",
+      "focusMode": "Modalità Focus",
+      "allProjects": "Tutti i progetti",
+      "members": "Membri del workspace"
+    },
+    "theme": {
+      "dark": "Tema scuro",
+      "light": "Tema chiaro"
+    },
+    "nav": {
+      "title": "Naviga",
+      "label": "Livelli e pagine",
+      "toggle": "Livelli e pagine"
+    },
+    "boards": {
+      "title": "Board"
+    },
+    "tabs": {
+      "pages": "Pagine",
+      "layers": "Livelli",
+      "design": "Design",
+      "prototype": "Prototipo",
+      "code": "Codice",
+      "pagesEmpty": {
+        "title": "Pagine",
+        "body": "Qui trovi le pagine del progetto e i loro stati."
+      },
+      "layersEmpty": {
+        "title": "Livelli",
+        "body": "Qui trovi i nodi della board corrente."
+      },
+      "nothingSelected": "Nessuna selezione",
+      "designEmpty": "Seleziona qualcosa sulla board per vederne le proprietà.",
+      "prototypeEmpty": "Seleziona un frame per vederne i link del prototipo.",
+      "codeEmpty": "Seleziona un frame per vederne il codice."
+    }
+  },
+  "preferences": {
+    "title": "Preferenze",
+    "language": {
+      "title": "Lingua",
+      "body": "Vale per tutta l'interfaccia e per le email che Virta ti invia."
+    },
+    "theme": {
+      "title": "Tema",
+      "body": "Sistema segue il sistema operativo e si aggiorna quando cambia.",
+      "light": "Chiaro",
+      "dark": "Scuro",
+      "system": "Sistema"
+    },
+    "mode": {
+      "title": "Modalità predefinita",
+      "body": "Classic tiene i pannelli fissi. Focus dà al canvas tutta la finestra e fa fluttuare gli strumenti."
+    },
+    "done": "Fatto",
+    "saveFailed": "Non siamo riusciti a salvare le preferenze nel tuo account. Valgono solo su questo dispositivo."
   }
 }

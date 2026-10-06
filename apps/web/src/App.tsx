@@ -1,11 +1,14 @@
 import { AppRoutes } from "./app/router";
 import { AuthProvider } from "./features/auth/AuthProvider";
+import { AccountUiPrefsProvider } from "./shell/UiPrefsProvider";
 
-/** Routes and session; the router itself is provided by the entry point (or by tests). */
+/** Routes, session and interface preferences; the router comes from the entry point (or tests). */
 export function App() {
   return (
     <AuthProvider>
-      <AppRoutes />
+      <AccountUiPrefsProvider>
+        <AppRoutes />
+      </AccountUiPrefsProvider>
     </AuthProvider>
   );
 }

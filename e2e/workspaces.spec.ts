@@ -34,12 +34,15 @@ test("sign in, create a workspace and a project, rename, archive and show archiv
   await expect(page.getByRole("heading", { level: 1, name: "Checkout" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Project editor" })).toBeVisible();
 
-  await page.getByRole("button", { name: "Rename" }).click();
+  // Rename and archive live in the editor's main menu.
+  await page.getByRole("button", { name: "Main menu" }).click();
+  await page.getByRole("menuitem", { name: "Rename" }).click();
   await page.getByRole("textbox", { name: "Project name" }).fill("Payments");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Payments" })).toBeVisible();
 
-  await page.getByRole("button", { name: "Archive" }).click();
+  await page.getByRole("button", { name: "Main menu" }).click();
+  await page.getByRole("menuitem", { name: "Archive" }).click();
   await expect(page.getByText("This project is archived")).toBeVisible();
 
   await page.getByRole("link", { name: /^Back to / }).click();

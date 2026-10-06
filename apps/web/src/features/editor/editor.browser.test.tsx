@@ -1,15 +1,16 @@
 import { addPage, CURRENT_SCHEMA_VERSION, DocId, newId, PageId, projectDoc } from "@virta/schema";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { CollabContext } from "../../collab/useProjectDoc";
+import { UiPrefsProvider } from "../../shell/UiPrefsProvider";
 import {
   fakeCollab,
   FIRST_BOARD_NAME,
   projectFixture,
   type FakeCollab,
 } from "../../test/fake-collab";
-import { ThemeProvider } from "../../ui";
+import { ThemeProvider, ToastProvider } from "../../ui";
 import { EditorRoute } from "./EditorRoute";
 import type { Project } from "../projects/project-schemas";
 import type * as Y from "yjs";
@@ -32,13 +33,22 @@ async function open(
 ) {
   const screen = await render(
     <ThemeProvider>
-      <CollabContext value={{ connect: collab.connect }}>
-        <EditorRoute project={PROJECT} onLeave={onLeave} connectTimeoutMs={connectTimeoutMs} />
-      </CollabContext>
+      <ToastProvider>
+        <UiPrefsProvider saved={null}>
+          <CollabContext value={{ connect: collab.connect }}>
+            <EditorRoute project={PROJECT} onLeave={onLeave} connectTimeoutMs={connectTimeoutMs} />
+          </CollabContext>
+        </UiPrefsProvider>
+      </ToastProvider>
     </ThemeProvider>,
   );
   return screen;
 }
+
+beforeEach(async () => {
+  // The editor shell is a desktop layout (16 · panels work from 1280 to 1920 px wide).
+  await page.viewport(1440, 900);
+});
 
 afterEach(() => {
   document.documentElement.removeAttribute("data-theme");

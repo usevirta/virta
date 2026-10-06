@@ -1,3 +1,4 @@
+import { readUiPrefs } from "@virta/schema/ui-prefs";
 import { z } from "zod";
 
 export const UserSchema = z.object({
@@ -6,6 +7,11 @@ export const UserSchema = z.object({
   name: z.string(),
   locale: z.string().nullable(),
   avatarAssetId: z.string().nullable(),
+  /** Interface preferences; a missing or unreadable value means "not saved yet". */
+  uiPrefs: z
+    .unknown()
+    .optional()
+    .transform((value) => readUiPrefs(value ?? null)),
 });
 export type User = z.infer<typeof UserSchema>;
 

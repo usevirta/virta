@@ -1,6 +1,7 @@
 import { SUPPORTED_LOCALES } from "@virta/schema/locales";
 import { useAuth, useUser } from "../../features/auth/auth-context";
 import { useLocale, useT } from "../../i18n/hooks";
+import { useUiPrefs } from "../../shell/ui-prefs";
 import { Avatar, Menu, useTheme, useToast, type MenuEntry } from "../../ui";
 import { useErrorMessage } from "../use-error-message";
 import { initialsOf } from "./initials";
@@ -10,7 +11,8 @@ export function UserMenu() {
   const t = useT("common");
   const user = useUser();
   const { signOut } = useAuth();
-  const { resolvedTheme, setTheme } = useTheme();
+  const { resolvedTheme } = useTheme();
+  const { update } = useUiPrefs();
   const { locale, setLocale } = useLocale();
   const toast = useToast();
   const errorMessage = useErrorMessage();
@@ -23,7 +25,7 @@ export function UserMenu() {
       icon: "moon",
       checked: resolvedTheme === "dark",
       onSelect: () => {
-        setTheme(resolvedTheme === "dark" ? "light" : "dark");
+        update({ theme: resolvedTheme === "dark" ? "light" : "dark" });
       },
     },
     {

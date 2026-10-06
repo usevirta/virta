@@ -49,8 +49,9 @@ export function AppRoutes() {
           <Route path={WORKSPACE_ROUTE} element={<WorkspaceHomePage />}>
             <Route path={MEMBERS_ROUTE} element={<MembersModal />} />
           </Route>
-          <Route path={PROJECT_ROUTE} element={<ProjectPage />} />
         </Route>
+        {/* The editor is full screen: its shell replaces the app layout. */}
+        <Route path={PROJECT_ROUTE} element={<ProjectPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
