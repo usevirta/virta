@@ -72,8 +72,9 @@ export function decodeCursor(raw: string): Cursor | null {
 export class AuditService {
   constructor(@Inject(DB) private readonly db: Db) {}
 
-  async record(input: AuditRecordInput): Promise<void> {
-    await this.db.insert(auditLog).values({
+  /** Pass a transaction as `executor` to make the row commit or roll back with the audited change. */
+  async record(input: AuditRecordInput, executor: Pick<Db, "insert"> = this.db): Promise<void> {
+    await executor.insert(auditLog).values({
       workspaceId: input.workspaceId,
       actorId: input.actorId,
       actorKind: input.actorKind,
