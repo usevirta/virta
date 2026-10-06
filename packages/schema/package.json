@@ -8,7 +8,8 @@
     ".": "./src/index.ts",
     "./db": "./src/db/index.ts",
     "./errors": "./src/errors/index.ts",
-    "./locales": "./src/locales/index.ts"
+    "./locales": "./src/locales/index.ts",
+    "./session": "./src/session/index.ts"
   },
   "scripts": {
     "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",

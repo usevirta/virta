@@ -1,18 +1,19 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { z } from "zod";
+import {
+  createSession,
+  destroySession,
+  resolveSession,
+  type SessionLifetime,
+} from "@virta/schema/session";
 import { CONFIG, type Config } from "../config/config";
 import { REDIS } from "../redis/redis.module";
 import { readCookie, sessionCookieName, sessionCookieOptions } from "./cookies";
-import { generateToken, hashToken } from "./tokens";
 import type { Request, Response } from "express";
 import type { Redis } from "ioredis";
 
-const SessionRecord = z.object({ userId: z.uuid(), createdAt: z.string() });
-
-const sessionKey = (sessionId: string) => `session:${hashToken(sessionId)}`;
-
 /**
- * Server-side sessions in Redis. The client only holds an opaque random id; Redis stores its hash.
+ * Server-side sessions in Redis, through the session store shared with the collab server.
+ * The client only holds an opaque random id; Redis stores its hash.
  * Lifetime is sliding: each successful lookup extends it by SESSION_TTL_SECONDS, but a session
  * never outlives SESSION_ABSOLUTE_TTL seconds from its creation.
  */
@@ -27,11 +28,15 @@ export class SessionService {
     return this.config.SESSION_TTL_SECONDS;
   }
 
-  async create(userId: string): Promise<string> {
-    const sessionId = generateToken();
-    const record = { userId, createdAt: new Date().toISOString() };
-    await this.redis.set(sessionKey(sessionId), JSON.stringify(record), "EX", this.ttlSeconds);
-    return sessionId;
+  private get lifetime(): SessionLifetime {
+    return {
+      ttlSeconds: this.config.SESSION_TTL_SECONDS,
+      absoluteTtlSeconds: this.config.SESSION_ABSOLUTE_TTL,
+    };
+  }
+
+  create(userId: string): Promise<string> {
+    return createSession(this.redis, userId, this.lifetime);
   }
 
   /**
@@ -48,26 +53,11 @@ export class SessionService {
   }
 
   /** Returns the session's user id and extends its lifetime, or null for an unknown session. */
-  async resolve(sessionId: string): Promise<string | null> {
-    const raw = await this.redis.getex(sessionKey(sessionId), "EX", this.ttlSeconds);
-    if (raw === null) return null;
-    let value: unknown;
-    try {
-      value = JSON.parse(raw);
-    } catch {
-      return null;
-    }
-    const parsed = SessionRecord.safeParse(value);
-    if (!parsed.success) return null;
-    const ageMs = Date.now() - Date.parse(parsed.data.createdAt);
-    if (!(ageMs < this.config.SESSION_ABSOLUTE_TTL * 1000)) {
-      await this.destroy(sessionId);
-      return null;
-    }
-    return parsed.data.userId;
+  resolve(sessionId: string): Promise<string | null> {
+    return resolveSession(this.redis, sessionId, this.lifetime);
   }
 
-  async destroy(sessionId: string): Promise<void> {
-    await this.redis.del(sessionKey(sessionId));
+  destroy(sessionId: string): Promise<void> {
+    return destroySession(this.redis, sessionId);
   }
 }
