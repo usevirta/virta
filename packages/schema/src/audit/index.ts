@@ -25,6 +25,7 @@ export const AUDIT_ACTIONS = [
   "agent.token_create",
   "agent.token_revoke",
   "agent.action",
+  "lock.force_release",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

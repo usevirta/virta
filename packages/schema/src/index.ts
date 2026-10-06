@@ -7,3 +7,4 @@ export * from "./permissions";
 export * from "./audit";
 export * from "./locales";
 export * from "./document-name";
+export * from "./locks";

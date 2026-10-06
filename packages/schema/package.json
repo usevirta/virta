@@ -8,7 +8,9 @@
     ".": "./src/index.ts",
     "./db": "./src/db/index.ts",
     "./errors": "./src/errors/index.ts",
+    "./lock-registry": "./src/lock-registry/index.ts",
     "./locales": "./src/locales/index.ts",
+    "./locks": "./src/locks.ts",
     "./queues": "./src/queues/index.ts",
     "./session": "./src/session/index.ts"
   },
