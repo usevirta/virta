@@ -1,0 +1,26 @@
+/**
+ * Audited actions, shared by api, collab, mcp and worker. Names are `<area>.<verb>`.
+ * Later milestones extend this list; the audit_log.action column stays free text so old
+ * rows survive removals.
+ */
+export const AUDIT_ACTIONS = [
+  "workspace.create",
+  "workspace.update",
+  "workspace.delete",
+  "member.invite",
+  "member.role_change",
+  "member.remove",
+  "permission.project_override_set",
+  "permission.project_override_clear",
+  "permission.guest_invite",
+  "permission.guest_revoke",
+  "export.create",
+  "git.connect",
+  "git.disconnect",
+  "git.sync",
+  "agent.token_create",
+  "agent.token_revoke",
+  "agent.action",
+] as const;
+
+export type AuditAction = (typeof AUDIT_ACTIONS)[number];
