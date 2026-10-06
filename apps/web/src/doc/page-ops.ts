@@ -16,6 +16,7 @@ import {
   type SnapshotId,
 } from "@virta/schema";
 import { z } from "zod";
+import { removeSubtreesBypassingLocks } from "./node-ops";
 import type { ApiClient } from "../app/api-client";
 
 /** Server side of page sources: the API creates the subdocument and returns its `docs.id`. */
@@ -134,7 +135,6 @@ const FrameFields = z.object({
   pageId: z.string(),
   name: z.string().optional(),
 });
-const FrameRef = z.object({ frameId: z.string() });
 
 export function pageDeletionImpact(
   project: ProjectDocAccessor,
@@ -161,12 +161,6 @@ export function pageDeletionImpact(
   return { frames, snapshots };
 }
 
-/** Whether a stored flow endpoint (`from` or `to`) points at one of `frames`. */
-function touches(value: unknown, frames: ReadonlySet<string>): boolean {
-  const ref = FrameRef.safeParse(value);
-  return ref.success && frames.has(ref.data.frameId);
-}
-
 /**
  * Deletes a page together with the frames that show it (and, as when deleting those frames, their
  * incoming and outgoing flows, starting points and votes) and its snapshots, in one user
@@ -180,38 +174,10 @@ export function deletePage(context: PageOpsContext, pageId: PageId): PageDeletio
   const impact = pageDeletionImpact(project, pageId);
   transact(project.doc, "user", () => {
     for (const boardId of new Set(impact.frames.map((frame) => frame.boardId))) {
-      const board = project.boards.at(boardId);
-      if (!board) continue;
-      const removed = new Set<string>();
-      const nodes = board.record("nodes");
-      const votes = board.object("voting")?.record("votes");
-      for (const frame of impact.frames) {
-        if (frame.boardId !== boardId) continue;
-        removed.add(frame.nodeId);
-        nodes?.delete(frame.nodeId, "user");
-        if (votes?.has(frame.nodeId)) votes.delete(frame.nodeId, "user");
-      }
-      const zOrder = board.list("zOrder");
-      if (zOrder) {
-        const items = zOrder.toArray();
-        for (let index = items.length - 1; index >= 0; index--) {
-          const item = items[index];
-          if (item !== undefined && removed.has(item)) zOrder.delete(index, 1, "user");
-        }
-      }
-      const flows = board.record("flows");
-      for (const flowId of flows?.ids() ?? []) {
-        const flow = flows?.at(flowId)?.y;
-        if (touches(flow?.get("from"), removed) || touches(flow?.get("to"), removed)) {
-          flows?.delete(flowId, "user");
-        }
-      }
-      const starts = board.record("startingPoints");
-      for (const startId of starts?.ids() ?? []) {
-        if (removed.has(String(starts?.at(startId)?.y.get("frameId")))) {
-          starts?.delete(startId, "user");
-        }
-      }
+      const frameIds = impact.frames
+        .filter((frame) => frame.boardId === boardId)
+        .map((frame) => frame.nodeId);
+      removeSubtreesBypassingLocks(project, boardId, frameIds);
     }
     for (const snapshotId of impact.snapshots) project.snapshots.delete(snapshotId, "user");
     project.pages.delete(pageId, "user");

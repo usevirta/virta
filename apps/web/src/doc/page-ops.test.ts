@@ -301,6 +301,38 @@ describe("deletePage", () => {
     expect(JSON.stringify(project.doc.toJSON())).toBe(before);
   });
 
+  it("removes locked frames and everything below them by parentId", async () => {
+    const { project, boardId, context } = setup();
+    const doomed = await createPage(context, { name: "Doomed" });
+    addNode(project, boardId, frame("framedoomed1", doomed.id), "system");
+    const board = project.boards.at(boardId);
+    board?.record("nodes")?.at(NodeId.parse("framedoomed1"))?.set("locked", true, "system");
+    for (const [id, parentId] of [
+      ["childnode001", "framedoomed1"],
+      ["childnode002", "childnode001"],
+    ] as const) {
+      addNode(
+        project,
+        boardId,
+        {
+          id: NodeId.parse(id),
+          type: "group",
+          x: 0,
+          y: 0,
+          w: 10,
+          h: 10,
+          rotation: 0,
+          locked: true,
+          parentId: NodeId.parse(parentId),
+        },
+        "system",
+      );
+    }
+    deletePage(context, doomed.id);
+    expect(board?.record("nodes")?.ids()).toEqual([]);
+    expect(board?.list("zOrder")?.toArray()).toEqual([]);
+  });
+
   it("returns null for a missing page", () => {
     const { context } = setup();
     expect(deletePage(context, MISSING)).toBeNull();
