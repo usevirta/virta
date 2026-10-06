@@ -33,6 +33,8 @@ export type ProjectDto = {
   workspaceId: string;
   name: string;
   slug: string;
+  /** `docs.id` of the project's root document: the collab document name is built from it. */
+  rootDocId: string;
   /** The caller's resolved role on the project. */
   role: ProjectRole;
   createdAt: string;
@@ -59,12 +61,13 @@ const PROJECT_FALLBACK_SLUG = "project";
 
 type ProjectRow = typeof projects.$inferSelect;
 
-function toDto(row: ProjectRow, role: ProjectRole): ProjectDto {
+function toDto(row: ProjectRow, role: ProjectRole, rootDocId: string): ProjectDto {
   return {
     id: row.id,
     workspaceId: row.workspaceId,
     name: row.name,
     slug: row.slug,
+    rootDocId,
     role,
     createdAt: row.createdAt.toISOString(),
     archivedAt: row.archivedAt?.toISOString() ?? null,
@@ -118,7 +121,7 @@ export class ProjectsService {
         },
         tx,
       );
-      return toDto(project, role);
+      return toDto(project, role, doc.id);
     });
   }
 
@@ -131,11 +134,13 @@ export class ProjectsService {
     const rows = await this.db
       .select({
         project: projects,
+        rootDocId: docs.id,
         workspaceRole: workspaceMembers.role,
         guest: projectGuests.permission,
         override: projectMembersOverride.role,
       })
       .from(projects)
+      .innerJoin(docs, and(eq(docs.ownerId, projects.id), eq(docs.kind, "project")))
       .leftJoin(
         workspaceMembers,
         and(
@@ -164,7 +169,7 @@ export class ProjectsService {
 
     const visible = rows.flatMap((row) => {
       const role = resolveProjectRole(row.workspaceRole, row.guest, row.override);
-      return role === null ? [] : [toDto(row.project, role)];
+      return role === null ? [] : [toDto(row.project, role, row.rootDocId)];
     });
     if (visible.length === 0 && (await memberRole(this.db, workspaceId, userId)) === null) {
       const [anyGuest] = await this.db
@@ -179,15 +184,15 @@ export class ProjectsService {
   }
 
   async get(projectId: string, userId: string): Promise<ProjectDto> {
-    const { project, role } = await this.resolve(this.db, projectId, userId);
-    return toDto(project, role);
+    const { project, role, rootDocId } = await this.resolve(this.db, projectId, userId);
+    return toDto(project, role, rootDocId);
   }
 
   async rename(projectId: string, userId: string, name: string): Promise<ProjectDto> {
     return this.db.transaction(async (tx) => {
-      const { project, role } = await this.resolve(tx, projectId, userId, true);
+      const { project, role, rootDocId } = await this.resolve(tx, projectId, userId, true);
       assertCanManage(role);
-      if (project.name === name) return toDto(project, role);
+      if (project.name === name) return toDto(project, role, rootDocId);
       const [updated] = await tx
         .update(projects)
         .set({ name })
@@ -205,16 +210,16 @@ export class ProjectsService {
         },
         tx,
       );
-      return toDto(updated, role);
+      return toDto(updated, role, rootDocId);
     });
   }
 
   /** Idempotent: archiving an archived project (or the reverse) changes and audits nothing. */
   async setArchived(projectId: string, userId: string, archived: boolean): Promise<ProjectDto> {
     return this.db.transaction(async (tx) => {
-      const { project, role } = await this.resolve(tx, projectId, userId, true);
+      const { project, role, rootDocId } = await this.resolve(tx, projectId, userId, true);
       assertCanManage(role);
-      if ((project.archivedAt !== null) === archived) return toDto(project, role);
+      if ((project.archivedAt !== null) === archived) return toDto(project, role, rootDocId);
       const [updated] = await tx
         .update(projects)
         .set({ archivedAt: archived ? new Date() : null })
@@ -232,7 +237,7 @@ export class ProjectsService {
         },
         tx,
       );
-      return toDto(updated, role);
+      return toDto(updated, role, rootDocId);
     });
   }
 
@@ -245,7 +250,7 @@ export class ProjectsService {
     projectId: string,
     userId: string,
     lock = false,
-  ): Promise<{ project: ProjectRow; role: ProjectRole }> {
+  ): Promise<{ project: ProjectRow; role: ProjectRole; rootDocId: string }> {
     const query = executor.select().from(projects).where(eq(projects.id, projectId));
     const [project] = await (lock ? query.for("update") : query);
     if (!project) throw new ForbiddenError("No access to this project");
@@ -271,7 +276,12 @@ export class ProjectsService {
       override?.role ?? null,
     );
     if (role === null) throw new ForbiddenError("No access to this project");
-    return { project, role };
+    const [root] = await executor
+      .select({ id: docs.id })
+      .from(docs)
+      .where(and(eq(docs.ownerId, projectId), eq(docs.kind, "project")));
+    if (!root) throw new Error(`Project ${projectId} has no root document`);
+    return { project, role, rootDocId: root.id };
   }
 
   private buildInitialDoc(): Y.Doc {

@@ -185,6 +185,7 @@ describe("projects", () => {
     workspaceId: string;
     name: string;
     slug: string;
+    rootDocId: string;
     role: string;
     archivedAt: string | null;
   };
@@ -259,6 +260,11 @@ describe("projects", () => {
       .from(docs)
       .where(and(eq(docs.ownerId, project.id), eq(docs.kind, "project")));
     expect(doc).toMatchObject({ schemaVersion: CURRENT_SCHEMA_VERSION, parentDocId: null });
+    const fetched = await call(editor.cookie, "GET", `/projects/${project.id}`);
+    expect(await fetched.json()).toMatchObject({ rootDocId: doc?.id });
+    expect(project.rootDocId).toBe(doc?.id);
+    const listed = await listProjects(editor.cookie, workspace.id);
+    expect(listed.map((p) => p.rootDocId)).toEqual([doc?.id]);
     const checkpoints = await db
       .select()
       .from(docCheckpoints)
