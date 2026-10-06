@@ -3,3 +3,4 @@ export * from "./doc";
 export * from "./ydoc";
 export * from "./migrations";
 export * from "./errors";
+export * from "./permissions";

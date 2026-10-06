@@ -8,10 +8,11 @@ import {
   unique,
   uuid,
 } from "drizzle-orm/pg-core";
+import { GUEST_PERMISSIONS, PROJECT_OVERRIDE_ROLES } from "../permissions";
 import { users, workspaces } from "./identity";
 
-export const guestPermission = pgEnum("guest_permission", ["view", "comment", "edit"]);
-export const projectOverrideRole = pgEnum("project_override_role", ["editor", "viewer"]);
+export const guestPermission = pgEnum("guest_permission", GUEST_PERMISSIONS);
+export const projectOverrideRole = pgEnum("project_override_role", PROJECT_OVERRIDE_ROLES);
 export const shareLinkPermission = pgEnum("share_link_permission", ["view", "comment"]);
 
 export const projects = pgTable(

@@ -9,6 +9,7 @@ import {
   timestamp,
   uuid,
 } from "drizzle-orm/pg-core";
+import { WORKSPACE_ROLES } from "../permissions";
 import { assets } from "./assets";
 
 const citext = customType<{ data: string }>({
@@ -17,7 +18,7 @@ const citext = customType<{ data: string }>({
   },
 });
 
-export const workspaceRole = pgEnum("workspace_role", ["admin", "editor", "viewer"]);
+export const workspaceRole = pgEnum("workspace_role", WORKSPACE_ROLES);
 
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
