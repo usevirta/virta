@@ -13,9 +13,10 @@ x-app-env: &app-env
   SMTP_HOST: mailpit
   SMTP_PORT: "1025"
   SMTP_FROM: ${SMTP_FROM:-Virta <no-reply@virta.localhost>}
-  WEB_URL: http://localhost:${WEB_HOST_PORT:-5180}
-  API_URL: http://localhost:${API_HOST_PORT:-3101}
-  COLLAB_URL: ws://localhost:${COLLAB_HOST_PORT:-3102}
+  # Web app, API and collab share one origin behind the proxy service (session cookie is host-bound)
+  WEB_URL: http://localhost:${PROXY_HOST_PORT:-8180}
+  API_URL: http://localhost:${PROXY_HOST_PORT:-8180}/api
+  COLLAB_URL: ws://localhost:${PROXY_HOST_PORT:-8180}/collab
   MCP_URL: http://localhost:${MCP_HOST_PORT:-3103}
   RENDER_ORIGIN_URL: http://localhost:${RENDER_ORIGIN_HOST_PORT:-3105}
 
@@ -86,6 +87,7 @@ services:
       <<: *app-env
       API_PORT: "3001"
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+      TRUST_PROXY: "1"
     ports:
       - "127.0.0.1:${API_HOST_PORT:-3101}:3001"
     depends_on:
@@ -116,6 +118,8 @@ services:
     environment:
       <<: *app-env
       COLLAB_PORT: "3002"
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+      COLLAB_SERVICE_TOKEN: ${COLLAB_SERVICE_TOKEN:-}
     ports:
       - "127.0.0.1:${COLLAB_HOST_PORT:-3102}:3002"
     depends_on:
@@ -226,6 +230,21 @@ services:
       interval: 10s
       timeout: 3s
       retries: 5
+
+  proxy:
+    profiles: [app]
+    image: caddy:2-alpine
+    volumes:
+      - ./docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+    ports:
+      - "127.0.0.1:${PROXY_HOST_PORT:-8180}:80"
+    depends_on:
+      web:
+        condition: service_started
+      api:
+        condition: service_started
+      collab:
+        condition: service_started
 
 volumes:
   postgres-data:

@@ -1,0 +1,24 @@
+# Single-origin entry point for the app profile. The session cookie is host-bound, so the web app,
+# the API and the collab WebSocket must share one origin.
+{
+	admin off
+}
+
+:80 {
+	# API, mounted under /api (API_URL ends in /api)
+	handle_path /api/* {
+		reverse_proxy api:3001
+	}
+
+	# Collab WebSocket (COLLAB_URL ends in /collab)
+	@collab path /collab /collab/*
+	handle @collab {
+		uri strip_prefix /collab
+		reverse_proxy collab:3002
+	}
+
+	# Web app
+	handle {
+		reverse_proxy web:80
+	}
+}
