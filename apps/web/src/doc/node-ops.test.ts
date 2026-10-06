@@ -3,6 +3,10 @@ import { describe, expect, it } from "vitest";
 import {
   createNode,
   deleteNodes,
+  DUPLICATE_OFFSET,
+  duplicateNodes,
+  groupNodes,
+  ungroupNodes,
   moveNode,
   moveNodes,
   reorderNode,
@@ -198,5 +202,127 @@ describe("reorderNode", () => {
     const project = projectWith([frame("frame0000001", { locked: true }), frame("frame0000002")]);
     expect(reorderNode(project, BOARD, id("frame0000001"), "front")).toBe(true);
     expect(zOrder(project)).toEqual(["frame0000002", "frame0000001"]);
+  });
+});
+
+describe("duplicateNodes", () => {
+  it("copies a node with an offset, keeping its name and fields, on top of the z-order", () => {
+    const project = projectWith([
+      frame("frame0000001", { x: 10, y: 20, name: "Checkout" }),
+      frame("frame0000002"),
+    ]);
+    const [copy] = duplicateNodes(project, BOARD, [id("frame0000001")]);
+    expect(copy).toBeDefined();
+    const made = node(project, copy ?? "");
+    expect(made).toMatchObject({
+      type: "frame",
+      name: "Checkout",
+      x: 10 + DUPLICATE_OFFSET.x,
+      y: 20 + DUPLICATE_OFFSET.y,
+      w: 400,
+      h: 300,
+    });
+    expect(copy).not.toBe("frame0000001");
+    expect(zOrder(project)).toEqual(["frame0000001", "frame0000002", copy]);
+    expect(node(project, "frame0000001")).toMatchObject({ x: 10, y: 20 });
+  });
+
+  it("is one undo step and does not record the original", () => {
+    const project = projectWith([frame("frame0000001"), frame("frame0000002")]);
+    const origins: unknown[] = [];
+    project.doc.on("afterTransaction", (tx: Y.Transaction) => origins.push(transactionOrigin(tx)));
+    expect(duplicateNodes(project, BOARD, [id("frame0000001"), id("frame0000002")])).toHaveLength(
+      2,
+    );
+    expect(origins).toEqual(["user"]);
+  });
+
+  it("copies descendants with the parent link remapped to the copy", () => {
+    const child = { ...group("group0000002", "group0000001"), x: 5, y: 5 };
+    const project = projectWith([group("group0000001"), child]);
+    const [copy] = duplicateNodes(project, BOARD, [id("group0000001")]);
+    const ids = zOrder(project) ?? [];
+    expect(ids).toHaveLength(4);
+    const copiedChild = ids.find((nodeId) => node(project, nodeId)?.parentId === copy);
+    expect(copiedChild).toBeDefined();
+    expect(node(project, copiedChild ?? "")).toMatchObject({ x: 15, y: 15 });
+    expect(node(project, "group0000002")?.parentId).toBe("group0000001");
+  });
+
+  it("does not copy a node twice when its ancestor is selected too", () => {
+    const project = projectWith([group("group0000001"), group("group0000002", "group0000001")]);
+    const copies = duplicateNodes(project, BOARD, [id("group0000001"), id("group0000002")]);
+    expect(copies).toHaveLength(1);
+    expect(zOrder(project)).toHaveLength(4);
+  });
+
+  it("ignores ids that are not on the board", () => {
+    const project = projectWith([frame("frame0000001")]);
+    expect(duplicateNodes(project, BOARD, [id("missing00001")])).toEqual([]);
+    expect(zOrder(project)).toEqual(["frame0000001"]);
+  });
+});
+
+describe("groupNodes", () => {
+  it("wraps the nodes in a group sized to their bounds, below the lowest member", () => {
+    const project = projectWith([
+      frame("frame0000001", { x: 0, y: 0, w: 100, h: 50 }),
+      frame("frame0000002", { x: 200, y: 100, w: 100, h: 50 }),
+      frame("frame0000003"),
+    ]);
+    const groupId = groupNodes(project, BOARD, [id("frame0000001"), id("frame0000002")]);
+    expect(groupId).not.toBeNull();
+    expect(node(project, groupId ?? "")).toMatchObject({
+      type: "group",
+      x: 0,
+      y: 0,
+      w: 300,
+      h: 150,
+    });
+    expect(node(project, "frame0000001")?.parentId).toBe(groupId);
+    expect(node(project, "frame0000002")?.parentId).toBe(groupId);
+    expect(node(project, "frame0000003")?.parentId).toBeUndefined();
+    expect(zOrder(project)).toEqual([groupId, "frame0000001", "frame0000002", "frame0000003"]);
+  });
+
+  it("leaves locked nodes out and returns null when nothing can be grouped", () => {
+    const project = projectWith([frame("frame0000001", { locked: true }), frame("frame0000002")]);
+    const groupId = groupNodes(project, BOARD, [id("frame0000001"), id("frame0000002")]);
+    expect(node(project, "frame0000001")?.parentId).toBeUndefined();
+    expect(node(project, "frame0000002")?.parentId).toBe(groupId);
+    expect(groupNodes(project, BOARD, [id("frame0000001")])).toBeNull();
+  });
+
+  it("nests the new group in the parent of the grouped nodes", () => {
+    const inner = { ...frame("frame0000002"), parentId: id("group0000001") };
+    const project = projectWith([group("group0000001"), inner]);
+    const groupId = groupNodes(project, BOARD, [id("frame0000002")]);
+    expect(node(project, groupId ?? "")?.parentId).toBe("group0000001");
+  });
+});
+
+describe("ungroupNodes", () => {
+  it("moves the children up and removes the group in one step", () => {
+    const project = projectWith([frame("frame0000001"), frame("frame0000002")]);
+    const groupId = groupNodes(project, BOARD, [id("frame0000001"), id("frame0000002")]);
+    const origins: unknown[] = [];
+    project.doc.on("afterTransaction", (tx: Y.Transaction) => origins.push(transactionOrigin(tx)));
+    const freed = ungroupNodes(project, BOARD, [id(groupId ?? "")]);
+    expect(freed.sort()).toEqual(["frame0000001", "frame0000002"]);
+    expect(node(project, groupId ?? "")).toBeUndefined();
+    expect(node(project, "frame0000001")?.parentId).toBeUndefined();
+    expect(zOrder(project)).toEqual(["frame0000001", "frame0000002"]);
+    expect(origins).toEqual(["user"]);
+  });
+
+  it("hands the children to the group's own parent and ignores non-groups", () => {
+    const project = projectWith([
+      group("group0000001"),
+      group("group0000002", "group0000001"),
+      { ...frame("frame0000003"), parentId: id("group0000002") },
+    ]);
+    expect(ungroupNodes(project, BOARD, [id("frame0000003")])).toEqual([]);
+    expect(ungroupNodes(project, BOARD, [id("group0000002")])).toEqual(["frame0000003"]);
+    expect(node(project, "frame0000003")?.parentId).toBe("group0000001");
   });
 });

@@ -1,5 +1,7 @@
 import {
   addNode,
+  newId,
+  Node as NodeSchema,
   transact,
   type BoardId,
   type Node,
@@ -249,4 +251,175 @@ export function reorderNode(
     zOrder.insert(to, [id], "user");
   });
   return true;
+}
+
+/** Where Cmd/Ctrl+D puts a copy relative to its original, in board units. */
+export const DUPLICATE_OFFSET = { x: 10, y: 10 } as const;
+
+/** `ids` without the ones that already sit inside the subtree of another id of the list. */
+function topmost(project: ProjectDocAccessor, boardId: BoardId, ids: readonly NodeId[]): NodeId[] {
+  const unique = [...new Set(ids)].filter((id) => nodesOf(project, boardId)?.has(id));
+  return unique.filter(
+    (id) => !unique.some((other) => other !== id && subtree(project, boardId, [other]).has(id)),
+  );
+}
+
+/**
+ * Copies nodes with their descendants, shifted by `offset`, in one transaction. Copies keep their
+ * names and every other field, get new ids, and stack on top of the board in the order of the
+ * originals; a copy of a nested node stays in the same parent. Connector ends that point at a
+ * copied node follow the copy. Returns the ids of the copies of the requested nodes.
+ */
+export function duplicateNodes(
+  project: ProjectDocAccessor,
+  boardId: BoardId,
+  ids: readonly NodeId[],
+  offset: { x: number; y: number } = DUPLICATE_OFFSET,
+): NodeId[] {
+  const nodes = nodesOf(project, boardId);
+  const zOrder = project.boards.at(boardId)?.list("zOrder");
+  if (!nodes || !zOrder) return [];
+  const roots = topmost(project, boardId, ids);
+  const members = subtree(project, boardId, roots);
+  const copies = new Map<NodeId, NodeId>();
+  for (const id of zOrder.toArray()) if (members.has(id)) copies.set(id, newId<"NodeId">());
+  const created: Node[] = [];
+  for (const [id, copyId] of copies) {
+    const parsed = NodeSchema.safeParse(nodes.get(id));
+    if (!parsed.success) continue;
+    const node = parsed.data;
+    const parentId = node.parentId === undefined ? undefined : copies.get(node.parentId);
+    const copy = {
+      ...node,
+      id: copyId,
+      x: node.x + offset.x,
+      y: node.y + offset.y,
+      ...(node.type === "connector"
+        ? {
+            start: shiftEnd(node.start, offset, copies),
+            end: shiftEnd(node.end, offset, copies),
+          }
+        : {}),
+    };
+    if (parentId !== undefined) copy.parentId = parentId;
+    created.push(copy);
+  }
+  if (created.length === 0) return [];
+  transact(project.doc, "user", () => {
+    for (const node of created) addNode(project, boardId, node, "user");
+  });
+  const made = new Set(created.map((node) => node.id));
+  return roots.flatMap((id) => copies.get(id) ?? []).filter((id) => made.has(id));
+}
+
+function shiftEnd<E extends { nodeId?: string | undefined; x: number; y: number }>(
+  end: E,
+  offset: { x: number; y: number },
+  copies: ReadonlyMap<NodeId, NodeId>,
+): E {
+  const target = end.nodeId === undefined ? undefined : copies.get(end.nodeId as NodeId);
+  return {
+    ...end,
+    x: end.x + offset.x,
+    y: end.y + offset.y,
+    ...(target ? { nodeId: target } : {}),
+  };
+}
+
+/** Smallest rectangle around the nodes' boxes, rotation included. */
+function boundsOfBoxes(boxes: readonly (NodeRect & { rotation: number })[]): NodeRect | null {
+  let left = Infinity;
+  let top = Infinity;
+  let right = -Infinity;
+  let bottom = -Infinity;
+  for (const box of boxes) {
+    const angle = (box.rotation * Math.PI) / 180;
+    const cos = Math.abs(Math.cos(angle));
+    const sin = Math.abs(Math.sin(angle));
+    const w = box.w * cos + box.h * sin;
+    const h = box.w * sin + box.h * cos;
+    const cx = box.x + box.w / 2;
+    const cy = box.y + box.h / 2;
+    left = Math.min(left, cx - w / 2);
+    top = Math.min(top, cy - h / 2);
+    right = Math.max(right, cx + w / 2);
+    bottom = Math.max(bottom, cy + h / 2);
+  }
+  return Number.isFinite(left) ? { x: left, y: top, w: right - left, h: bottom - top } : null;
+}
+
+/**
+ * Wraps the nodes in a new group sized to their bounds, in one transaction. The group goes where
+ * the lowest member sits in the z-order and takes the parent of the topmost member; members of
+ * another parent, locked nodes and nodes inside the selection's own subtrees are left out.
+ * Returns the group id, or null when nothing can be grouped.
+ */
+export function groupNodes(
+  project: ProjectDocAccessor,
+  boardId: BoardId,
+  ids: readonly NodeId[],
+): NodeId | null {
+  const nodes = nodesOf(project, boardId);
+  const zOrder = project.boards.at(boardId)?.list("zOrder");
+  if (!nodes || !zOrder) return null;
+  const candidates = topmost(project, boardId, ids)
+    .filter((id) => !isLocked(project, boardId, id))
+    .flatMap((id) => {
+      const parsed = NodeSchema.safeParse(nodes.get(id));
+      return parsed.success ? [parsed.data] : [];
+    });
+  const order = zOrder.toArray();
+  const top = [...candidates].sort((a, b) => order.indexOf(b.id) - order.indexOf(a.id))[0];
+  if (!top) return null;
+  const members = candidates.filter((node) => node.parentId === top.parentId);
+  const bounds = boundsOfBoxes(members);
+  if (!bounds) return null;
+  const groupId = newId<"NodeId">();
+  const group = NodeSchema.parse({
+    id: groupId,
+    type: "group",
+    ...bounds,
+    rotation: 0,
+    locked: false,
+    ...(top.parentId === undefined ? {} : { parentId: top.parentId }),
+  });
+  const at = Math.min(...members.map((node) => order.indexOf(node.id)));
+  transact(project.doc, "user", () => {
+    nodes.set(groupId, group, "user");
+    zOrder.insert(at, [groupId], "user");
+    for (const member of members) nodes.at(member.id)?.set("parentId", groupId, "user");
+  });
+  return groupId;
+}
+
+/**
+ * Dissolves groups: their children move up to the group's parent and the group node goes, in one
+ * transaction. Nodes that are not groups and locked groups are ignored. Returns the freed children.
+ */
+export function ungroupNodes(
+  project: ProjectDocAccessor,
+  boardId: BoardId,
+  ids: readonly NodeId[],
+): NodeId[] {
+  const nodes = nodesOf(project, boardId);
+  if (!nodes) return [];
+  const groups = [...new Set(ids)].filter(
+    (id) => nodes.at(id)?.get("type") === "group" && !isLocked(project, boardId, id),
+  );
+  const freed: NodeId[] = [];
+  transact(project.doc, "user", () => {
+    for (const groupId of groups) {
+      const parent = ParentId.safeParse(nodes.at(groupId)?.get("parentId"));
+      const parentId = parent.success ? parent.data : undefined;
+      for (const id of nodes.ids()) {
+        const child = nodes.at(id);
+        const link = ParentId.safeParse(child?.get("parentId"));
+        if (!child || !link.success || link.data !== groupId) continue;
+        child.update({ parentId } as Partial<Node>, "user");
+        freed.push(id);
+      }
+    }
+    removeNodesFromBoard(project, boardId, new Set(groups));
+  });
+  return freed;
 }
