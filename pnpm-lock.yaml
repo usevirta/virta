@@ -308,7 +308,14 @@ importers:
 
   packages/runtime: {}
 
-  packages/schema: {}
+  packages/schema:
+    dependencies:
+      nanoid:
+        specifier: ^6.0.1
+        version: 6.0.1
+      zod:
+        specifier: ^4.6.5
+        version: 4.6.5
 
   packages/snapshot: {}
 
@@ -2346,6 +2353,11 @@ packages:
   nanoid@3.3.19:
     resolution: {integrity: sha512-Y2tUNy4ouw6tq5oDSKeQYGOyhkUBhNOcGV/02KC+6kd9eDGqdZd++mjMiIDilrBYvjEnCYvVtsuHCuP+okSfug==}
     engines: {node: ^10 || ^12 || ^13.7 || ^14 || >=15.0.1}
+    hasBin: true
+
+  nanoid@6.0.1:
+    resolution: {integrity: sha512-3wVS3i51pE2pi1k5FFL/95BGfVS0kSsvDVuGXHOtxox/TywUmtgq+3qiTOTbs9J7KfHaXPiN171k/A6dBnaXFw==}
+    engines: {node: ^22 || ^24 || >=26}
     hasBin: true
 
   napi-postinstall@0.3.4:
@@ -5015,6 +5027,8 @@ snapshots:
       type-is: 1.6.18
 
   nanoid@3.3.19: {}
+
+  nanoid@6.0.1: {}
 
   napi-postinstall@0.3.4: {}
 
