@@ -53,28 +53,3 @@
 .ed-sync--offline .ic {
   color: var(--warning);
 }
-
-/* Board rename, floating over the canvas; Focus moves it to the bottom, clear of the floating pills. */
-.ed-rename {
-  position: absolute;
-  z-index: var(--z-canvas-ui);
-  top: var(--sp-3);
-  left: var(--sp-3);
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  width: 340px;
-  padding: var(--sp-2);
-  border-radius: var(--r-md);
-  background: var(--raised);
-  box-shadow: var(--shadow-dock);
-}
-
-.v-app[data-mode="focus"] .ed-rename {
-  top: auto;
-  bottom: var(--sp-3);
-}
-
-.ed-rename .v-field {
-  flex: 1;
-}

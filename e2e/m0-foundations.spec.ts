@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import postgres from "postgres";
 import { magicLinkFor } from "./helpers/mail";
 
@@ -50,24 +50,24 @@ test("foundations: magic link, project, persistence, live sync, locale and viewe
     const workspaceUrl = page.url().replace(/\/p\/[0-9a-f-]{36}$/, "");
 
     const editor = page.getByRole("region", { name: "Project editor" });
-    const nameField = editor.getByRole("textbox", { name: "Name of the first board" });
-    await expect(nameField).toHaveValue("Board 1");
+    const boardRow = (scope: Locator, name: string) =>
+      scope.getByRole("group", { name: "Boards" }).getByRole("button", { name, exact: true });
+    await expect(boardRow(editor, "Board 1")).toBeVisible();
     await expect(editor.getByRole("status")).toHaveText("Saved");
 
     const second = await browser.newContext({ storageState: await page.context().storageState() });
     try {
       const peer = await second.newPage();
       await peer.goto(page.url());
-      const peerName = peer
-        .getByRole("region", { name: "Project editor" })
-        .getByRole("textbox", { name: "Name of the first board" });
-      await expect(peerName).toHaveValue("Board 1");
+      const peerEditor = peer.getByRole("region", { name: "Project editor" });
+      await expect(boardRow(peerEditor, "Board 1")).toBeVisible();
 
       await test.step("rename the default board and see it live in a second context", async () => {
-        await nameField.fill(boardName);
-        await editor.getByRole("button", { name: "Save board name" }).click();
+        await boardRow(editor, "Board 1").dblclick();
+        await editor.getByRole("textbox", { name: "Board name" }).fill(boardName);
+        await page.keyboard.press("Enter");
         await expect(editor.getByRole("status")).toHaveText("Saved");
-        await expect(peerName).toHaveValue(boardName);
+        await expect(boardRow(peerEditor, boardName)).toBeVisible();
       });
     } finally {
       await second.close();
@@ -95,10 +95,8 @@ test("foundations: magic link, project, persistence, live sync, locale and viewe
     await test.step("the rename survives a reload", async () => {
       await page.reload();
       await expect(
-        page
-          .getByRole("region", { name: "Project editor" })
-          .getByRole("textbox", { name: "Name of the first board" }),
-      ).toHaveValue(boardName);
+        boardRow(page.getByRole("region", { name: "Project editor" }), boardName),
+      ).toBeVisible();
     });
 
     await test.step("switch the language to Italian and back", async () => {

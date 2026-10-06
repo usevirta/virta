@@ -240,9 +240,9 @@
       "body": "Questo progetto è stato salvato con una versione di Virta più recente di quella aperta in questa scheda. Ricarica la pagina per ottenere l'ultima versione.",
       "action": "Ricarica"
     },
-    "boardRename": {
-      "label": "Nome della prima board",
-      "save": "Salva nome della board"
+    "noBoards": {
+      "title": "Ancora nessuna board",
+      "body": "Questo progetto non ha board e puoi solo visualizzarlo."
     }
   },
   "shell": {
@@ -301,6 +301,57 @@
       "designEmpty": "Seleziona qualcosa sulla board per vederne le proprietà.",
       "prototypeEmpty": "Seleziona un frame per vederne i link del prototipo.",
       "codeEmpty": "Seleziona un frame per vederne il codice."
+    }
+  },
+  "left": {
+    "boards": {
+      "title": "Board",
+      "toggle": "Mostra o nascondi le board",
+      "add": "Nuova board",
+      "actions": "Azioni della board",
+      "rename": "Rinomina",
+      "renameLabel": "Nome della board",
+      "delete": "Elimina board",
+      "lastBoard": "Un progetto deve avere almeno una board.",
+      "deleteTitle": "Eliminare questa board?",
+      "deleteBody_one": "“{{name}}” e il suo {{count}} livello verranno eliminati. Puoi annullare.",
+      "deleteBody_many": "“{{name}}” e i suoi {{count}} livelli verranno eliminati. Puoi annullare.",
+      "deleteBody_other": "“{{name}}” e i suoi {{count}} livelli verranno eliminati. Puoi annullare.",
+      "deleteBodyEmpty": "“{{name}}” verrà eliminata. Puoi annullare.",
+      "deleteConfirm": "Elimina board"
+    },
+    "layers": {
+      "tree": "Livelli",
+      "empty": {
+        "title": "Board vuota",
+        "body": "I nodi che aggiungi a questa board compaiono qui."
+      },
+      "renameLabel": "Nome del livello",
+      "lock": "Blocca il layout",
+      "unlock": "Sblocca il layout",
+      "type": {
+        "frame": "Frame",
+        "section": "Sezione",
+        "group": "Gruppo",
+        "sticky": "Post-it",
+        "text": "Testo",
+        "shape": "Forma",
+        "connector": "Connettore",
+        "freehand": "Disegno",
+        "image": "Immagine"
+      }
+    },
+    "tabs": {
+      "components": "Componenti",
+      "assets": "Asset",
+      "componentsEmpty": {
+        "title": "Componenti",
+        "body": "Qui trovi i componenti delle tue librerie."
+      },
+      "assetsEmpty": {
+        "title": "Asset",
+        "body": "Qui trovi immagini, icone e font del progetto."
+      }
     }
   },
   "canvas": {

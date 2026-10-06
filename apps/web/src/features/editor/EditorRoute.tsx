@@ -11,13 +11,14 @@ import { SubdocPoolContext } from "../../collab/usePageSource";
 import { useProjectDoc } from "../../collab/useProjectDoc";
 import { useYValue } from "../../collab/useYValue";
 import { useDevHandle } from "../../dev/dev-handle";
+import { ensureBoard } from "../../doc/board-ops";
 import { useBoardUndo } from "../../doc/use-board-undo";
 import { useT } from "../../i18n/hooks";
+import { BoardsList } from "../../panels/left/BoardsList";
+import { LeftPanelProvider } from "../../panels/left/LeftPanel";
 import { Shell } from "../../shell/Shell";
 import { Badge, Button, EmptyState, Icon } from "../../ui";
-import { BoardRename } from "./BoardRename";
-import { readBoards, sameBoards } from "./boards";
-import { BoardsList } from "./BoardsList";
+import { readBoards, sameBoards, type BoardSummary } from "./boards";
 import { ReloadRequired } from "./ReloadRequired";
 import { SyncChip } from "./SyncChip";
 import type { ShellProps } from "../../shell/shell-context";
@@ -33,6 +34,8 @@ type Props = {
   /** How long the first sync may take before the editor offers a retry. */
   connectTimeoutMs?: number;
 };
+
+const NO_BOARDS: BoardSummary[] = [];
 
 /** The first sync normally takes well under a second; this is a slow link or a down server. */
 export const CONNECT_TIMEOUT_MS = 15_000;
@@ -60,7 +63,7 @@ export function EditorRoute({
       doc.project?.boards.y ?? null,
       () => (doc.project ? readBoards(doc.project) : []),
       sameBoards,
-    ) ?? [];
+    ) ?? NO_BOARDS;
   const currentBoard = boards.find((board) => board.id === activeBoardId) ?? boards[0];
   const activeId = currentBoard?.id;
   const bounds = useMemo(
@@ -102,101 +105,121 @@ export function EditorRoute({
   const ready = doc.project !== null && doc.openable === true;
   const showBoard = ready && !doc.denied && doc.failure === null;
 
+  // A synced project without boards (concurrent deletes of the last ones) gets a default board.
+  const empty = showBoard && boards.length === 0;
+  useEffect(() => {
+    if (empty && !doc.readOnly && doc.project) ensureBoard(doc.project);
+  }, [empty, doc.readOnly, doc.project]);
+
   // Page sources open on demand through the pool (frames, code editor); never here.
+  const leftPanel = useMemo(
+    () =>
+      doc.project
+        ? {
+            project: doc.project,
+            boards,
+            boardId: activeId ?? null,
+            onBoardChange: setActiveBoard,
+            selection,
+            readOnly: doc.readOnly,
+          }
+        : null,
+    [doc.project, boards, activeId, selection, doc.readOnly],
+  );
+
   return (
     <SubdocPoolContext value={doc.subdocs}>
-      <Shell
-        aria-label={t("editor.region")}
-        workspace={chrome?.workspace ?? null}
-        menu={chrome?.menu}
-        projectName={project.name}
-        boards={ready ? boards : []}
-        boardId={currentBoard?.id ?? null}
-        onBoardChange={setActiveBoard}
-        zoom={showBoard ? <ZoomPill camera={camera} /> : null}
-        saveStatus={
-          <>
-            <SyncChip status={doc.status} />
-            {doc.readOnly ? (
-              <Badge>
-                <Icon name="lock" size="sm" />
-                {t("editor.readOnly")}
-              </Badge>
-            ) : null}
-          </>
-        }
-        boardsList={
-          ready ? (
-            <BoardsList
-              boards={boards}
-              currentId={currentBoard?.id ?? null}
-              onSelect={setActiveBoard}
-            />
-          ) : null
-        }
-      >
-        {doc.project && showBoard ? (
-          <>
-            <Viewport
-              camera={camera}
-              bounds={bounds}
-              overlay={
-                currentBoard ? (
-                  <SelectionLayer
-                    project={doc.project}
-                    boardId={currentBoard.id}
-                    store={selection}
-                    readOnly={doc.readOnly}
-                  />
-                ) : null
-              }
-            >
-              {currentBoard ? <NodeLayer project={doc.project} boardId={currentBoard.id} /> : null}
-            </Viewport>
-            <BoardRename project={doc.project} readOnly={doc.readOnly} />
-          </>
-        ) : (
-          <div className="ed">
-            {doc.denied ? (
-              <EmptyState icon="lock" title={t("editor.denied.title")} role="alert">
-                {t("editor.denied.body")}
-              </EmptyState>
-            ) : doc.failure === "unsupported" || doc.openable === false ? (
-              // The version check waits for the first sync: before it the document is empty, not old.
-              <ReloadRequired onLeave={onLeave} />
-            ) : doc.failure === "failed" ? (
-              <EmptyState
-                icon="error"
-                title={t("editor.failed.title")}
-                role="alert"
-                action={
-                  <Button variant="primary" onClick={retry}>
-                    {t("editor.retry")}
-                  </Button>
+      <LeftPanelProvider value={leftPanel}>
+        <Shell
+          aria-label={t("editor.region")}
+          workspace={chrome?.workspace ?? null}
+          menu={chrome?.menu}
+          projectName={project.name}
+          boards={ready ? boards : []}
+          boardId={currentBoard?.id ?? null}
+          onBoardChange={setActiveBoard}
+          zoom={showBoard ? <ZoomPill camera={camera} /> : null}
+          saveStatus={
+            <>
+              <SyncChip status={doc.status} />
+              {doc.readOnly ? (
+                <Badge>
+                  <Icon name="lock" size="sm" />
+                  {t("editor.readOnly")}
+                </Badge>
+              ) : null}
+            </>
+          }
+          boardsList={ready ? <BoardsList /> : null}
+        >
+          {doc.project && showBoard && !(empty && doc.readOnly) ? (
+            <>
+              <Viewport
+                camera={camera}
+                bounds={bounds}
+                overlay={
+                  currentBoard ? (
+                    <SelectionLayer
+                      project={doc.project}
+                      boardId={currentBoard.id}
+                      store={selection}
+                      readOnly={doc.readOnly}
+                    />
+                  ) : null
                 }
               >
-                {t("editor.failed.body")}
-              </EmptyState>
-            ) : waiting && timedOut ? (
-              <EmptyState
-                icon="cloudOff"
-                title={t("editor.slow.title")}
-                action={
-                  <Button variant="primary" onClick={retry}>
-                    {t("editor.retry")}
-                  </Button>
-                }
-              >
-                {t("editor.slow.body")}
-              </EmptyState>
-            ) : (
-              <p role="status" className="v-muted ed__loading">
-                {t("editor.loading")}
-              </p>
-            )}
-          </div>
-        )}
-      </Shell>
+                {currentBoard ? (
+                  <NodeLayer project={doc.project} boardId={currentBoard.id} />
+                ) : null}
+              </Viewport>
+            </>
+          ) : (
+            <div className="ed">
+              {doc.denied ? (
+                <EmptyState icon="lock" title={t("editor.denied.title")} role="alert">
+                  {t("editor.denied.body")}
+                </EmptyState>
+              ) : empty ? (
+                <EmptyState icon="board" title={t("editor.noBoards.title")}>
+                  {t("editor.noBoards.body")}
+                </EmptyState>
+              ) : doc.failure === "unsupported" || doc.openable === false ? (
+                // The version check waits for the first sync: before it the document is empty, not old.
+                <ReloadRequired onLeave={onLeave} />
+              ) : doc.failure === "failed" ? (
+                <EmptyState
+                  icon="error"
+                  title={t("editor.failed.title")}
+                  role="alert"
+                  action={
+                    <Button variant="primary" onClick={retry}>
+                      {t("editor.retry")}
+                    </Button>
+                  }
+                >
+                  {t("editor.failed.body")}
+                </EmptyState>
+              ) : waiting && timedOut ? (
+                <EmptyState
+                  icon="cloudOff"
+                  title={t("editor.slow.title")}
+                  action={
+                    <Button variant="primary" onClick={retry}>
+                      {t("editor.retry")}
+                    </Button>
+                  }
+                >
+                  {t("editor.slow.body")}
+                </EmptyState>
+              ) : (
+                <p role="status" className="v-muted ed__loading">
+                  {t("editor.loading")}
+                </p>
+              )}
+            </div>
+          )}
+        </Shell>
+      </LeftPanelProvider>
     </SubdocPoolContext>
   );
 }

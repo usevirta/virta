@@ -1,0 +1,101 @@
+/* Left panel: boards list and layers tree. Rows come from the design system. */
+
+.sb-h {
+  justify-content: space-between;
+}
+
+.sb-h__toggle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  margin-left: -6px;
+  padding: 0 6px;
+  border-radius: var(--r-pill);
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.sb-h__toggle:hover {
+  color: var(--text);
+}
+
+/* The label of a board row is the button that opens it. */
+.lt-main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  align-self: stretch;
+  min-width: 0;
+  text-align: left;
+  color: inherit;
+}
+
+.lt-inline {
+  flex: 1;
+  min-width: 0;
+}
+
+.v-row.lt-drop::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  pointer-events: none;
+}
+
+.v-row.lt-drop--above::after {
+  top: -1px;
+}
+
+.v-row.lt-drop--below::after {
+  bottom: -1px;
+}
+
+/* Layers: its own scroller, so a long board can be windowed. */
+.lt {
+  height: 100%;
+  overflow: auto;
+  padding: 4px 0 12px;
+  outline: none;
+}
+
+.lt-spacer {
+  position: relative;
+}
+
+.lt-window {
+  display: flex;
+  flex-direction: column;
+}
+
+.lt-row {
+  height: 28px;
+  flex: none;
+  outline: none;
+}
+
+.lt-row:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.lt-caret {
+  margin-left: -4px;
+}
+
+.lt .lt-row .lt-lock {
+  opacity: 0;
+}
+
+.lt .lt-row:hover .lt-lock,
+.lt .lt-row:focus-within .lt-lock,
+.lt .lt-row .lt-lock.is-on {
+  opacity: 1;
+}
+
+.lt .lt-lock.is-on {
+  color: var(--accent);
+}

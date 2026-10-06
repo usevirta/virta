@@ -238,9 +238,9 @@
       "body": "This project was saved with a newer version of Virta than the one open in this tab. Reload the page to get the latest version.",
       "action": "Reload"
     },
-    "boardRename": {
-      "label": "Name of the first board",
-      "save": "Save board name"
+    "noBoards": {
+      "title": "No boards yet",
+      "body": "This project has no boards, and you can only view it."
     }
   },
   "shell": {
@@ -299,6 +299,56 @@
       "designEmpty": "Select something on the board to see its properties.",
       "prototypeEmpty": "Select a frame to see its prototype links.",
       "codeEmpty": "Select a frame to see its code."
+    }
+  },
+  "left": {
+    "boards": {
+      "title": "Boards",
+      "toggle": "Show or hide boards",
+      "add": "New board",
+      "actions": "Board actions",
+      "rename": "Rename",
+      "renameLabel": "Board name",
+      "delete": "Delete board",
+      "lastBoard": "A project needs at least one board.",
+      "deleteTitle": "Delete this board?",
+      "deleteBody_one": "“{{name}}” and its {{count}} layer will be deleted. You can undo this.",
+      "deleteBody_other": "“{{name}}” and its {{count}} layers will be deleted. You can undo this.",
+      "deleteBodyEmpty": "“{{name}}” will be deleted. You can undo this.",
+      "deleteConfirm": "Delete board"
+    },
+    "layers": {
+      "tree": "Layers",
+      "empty": {
+        "title": "Empty board",
+        "body": "Nodes you add to this board are listed here."
+      },
+      "renameLabel": "Layer name",
+      "lock": "Lock layout",
+      "unlock": "Unlock layout",
+      "type": {
+        "frame": "Frame",
+        "section": "Section",
+        "group": "Group",
+        "sticky": "Sticky note",
+        "text": "Text",
+        "shape": "Shape",
+        "connector": "Connector",
+        "freehand": "Drawing",
+        "image": "Image"
+      }
+    },
+    "tabs": {
+      "components": "Components",
+      "assets": "Assets",
+      "componentsEmpty": {
+        "title": "Components",
+        "body": "The components of your libraries are listed here."
+      },
+      "assetsEmpty": {
+        "title": "Assets",
+        "body": "Images, icons and fonts of this project are listed here."
+      }
     }
   },
   "canvas": {

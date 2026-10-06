@@ -30,9 +30,10 @@ test("the editor mode and theme are saved to the account and follow the user to 
   await page.getByRole("link", { name: "Checkout" }).click();
 
   const editor = page.getByRole("region", { name: "Project editor" });
-  await expect(editor.getByRole("textbox", { name: "Name of the first board" })).toHaveValue(
-    "Board 1",
-  );
+  const boardRow = editor
+    .getByRole("group", { name: "Boards" })
+    .getByRole("button", { name: "Board 1", exact: true });
+  await expect(boardRow).toBeVisible();
   await expect(editor.getByRole("status")).toHaveText("Saved");
   expect(await mode(page)).toBe("classic");
 
@@ -40,14 +41,14 @@ test("the editor mode and theme are saved to the account and follow the user to 
   const saved = page.waitForResponse(
     (response) => response.url().endsWith("/me/preferences") && response.ok(),
   );
-  await editor.getByRole("textbox", { name: "Name of the first board" }).focus();
+  await boardRow.dblclick();
+  await expect(editor.getByRole("textbox", { name: "Board name" })).toBeFocused();
+  const canvas = await page.locator("main").elementHandle();
   await page.keyboard.press("ControlOrMeta+Backslash");
   await expect(page.locator(".v-app")).toHaveAttribute("data-mode", "focus");
   await saved;
-  // The canvas content stays mounted: the board name field keeps its value.
-  await expect(editor.getByRole("textbox", { name: "Name of the first board" })).toHaveValue(
-    "Board 1",
-  );
+  // The canvas element is the same one, not remounted by the mode switch.
+  expect(await canvas.evaluate((node: { isConnected: boolean }) => node.isConnected)).toBe(true);
 
   const themeSaved = page.waitForResponse(
     (response) => response.url().endsWith("/me/preferences") && response.ok(),

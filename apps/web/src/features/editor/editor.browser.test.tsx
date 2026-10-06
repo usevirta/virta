@@ -45,6 +45,11 @@ async function open(
   return screen;
 }
 
+/** The row button of a board in the boards list (the breadcrumb shows the name too). */
+function boardButton(name: string) {
+  return page.getByRole("group", { name: "Boards" }).getByRole("button", { name, exact: true });
+}
+
 beforeEach(async () => {
   // The editor shell is a desktop layout (16 · panels work from 1280 to 1920 px wide).
   await page.viewport(1440, 900);
@@ -63,26 +68,55 @@ describe("editor route", () => {
 
     collab.set({ status: "synced" });
     await expect.element(page.getByText("Saved")).toBeVisible();
-    await expect
-      .element(page.getByRole("textbox", { name: "Name of the first board" }))
-      .toBeVisible();
-    await expect
-      .element(page.getByRole("textbox", { name: "Name of the first board" }))
-      .toHaveValue(FIRST_BOARD_NAME);
+    await expect.element(boardButton(FIRST_BOARD_NAME)).toBeVisible();
   });
 
-  it("renames the first board in the document and shows the new name", async () => {
+  it("renames a board from the boards list and shows the new name", async () => {
     const collab = fakeCollab(projectFixture(), { status: "synced" });
     await open(collab);
-    const input = page.getByRole("textbox", { name: "Name of the first board" });
-    await input.fill("Home");
-    await page.getByRole("button", { name: "Save board name" }).click();
-    expect(collab.doc.getMap("boards").toJSON()).toMatchObject({
-      [Object.keys(collab.doc.getMap("boards").toJSON())[0] ?? ""]: { name: "Home" },
-    });
+    await boardButton(FIRST_BOARD_NAME).dblClick();
+    await page.getByRole("textbox", { name: "Board name" }).fill("Home");
+    await userEvent.keyboard("{Enter}");
+    expect(Object.values(collab.doc.getMap("boards").toJSON())).toMatchObject([{ name: "Home" }]);
+    await expect.element(boardButton("Home")).toBeVisible();
+  });
+
+  it("creates and deletes boards, keeping the last one", async () => {
+    const collab = fakeCollab(projectFixture(), { status: "synced" });
+    await open(collab);
+    await page.getByRole("button", { name: "New board" }).click();
+    await expect.element(boardButton("Board 2")).toBeVisible();
+    await expect.element(boardButton("Board 2")).toHaveAttribute("aria-current", "true");
+    expect(collab.doc.getMap("boards").size).toBe(2);
+
+    await page.getByRole("button", { name: "Board actions: Board 2" }).click();
+    await page.getByRole("menuitem", { name: "Delete board" }).click();
+    await page.getByRole("button", { name: "Delete board" }).click();
+    await expect.poll(() => collab.doc.getMap("boards").size).toBe(1);
+    await expect.element(boardButton(FIRST_BOARD_NAME)).toHaveAttribute("aria-current", "true");
+
+    await page.getByRole("button", { name: "Board actions: Board 1" }).click();
     await expect
-      .element(page.getByRole("textbox", { name: "Name of the first board" }))
-      .toHaveValue("Home");
+      .element(page.getByRole("menuitem", { name: "A project needs at least one board." }))
+      .toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("creates a default board when the synced project has none", async () => {
+    const collab = fakeCollab(projectFixture(), { status: "synced" });
+    const boards = collab.doc.getMap("boards");
+    for (const key of [...boards.keys()]) boards.delete(key);
+    await open(collab);
+    await expect.element(boardButton("Board 1")).toBeVisible();
+    expect(boards.size).toBe(1);
+  });
+
+  it("shows an empty state instead of creating a board for read-only users", async () => {
+    const collab = fakeCollab(projectFixture(), { status: "synced", readOnly: true });
+    const boards = collab.doc.getMap("boards");
+    for (const key of [...boards.keys()]) boards.delete(key);
+    await open(collab);
+    await expect.element(page.getByText("No boards yet")).toBeVisible();
+    expect(boards.size).toBe(0);
   });
 
   it("shows the live name when a peer renames the board", async () => {
@@ -107,10 +141,7 @@ describe("editor route", () => {
     const collab = fakeCollab(projectFixture(), { status: "synced", readOnly: true });
     await open(collab);
     await expect.element(page.getByText("Read only")).toBeVisible();
-    await expect
-      .element(page.getByRole("textbox", { name: "Name of the first board" }))
-      .toBeDisabled();
-    await expect.element(page.getByRole("button", { name: "Save board name" })).toBeDisabled();
+    await expect.element(page.getByRole("button", { name: "New board" })).toBeDisabled();
   });
 
   it("blocks a document with a newer schema version behind the reload screen", async () => {
@@ -121,7 +152,7 @@ describe("editor route", () => {
       .element(page.getByRole("heading", { name: "Reload to keep working" }))
       .toBeVisible();
     await expect.element(page.getByRole("button", { name: "Reload" })).toBeVisible();
-    expect(page.getByRole("textbox", { name: "Name of the first board" }).query()).toBeNull();
+    expect(page.getByRole("group", { name: "Boards" }).query()).toBeNull();
 
     await userEvent.keyboard("{Escape}");
     expect(onLeave).toHaveBeenCalled();
@@ -212,9 +243,7 @@ describe("editor route", () => {
     }
     const collab = fakeCollab(doc, { status: "synced" });
     await open(collab);
-    await expect
-      .element(page.getByRole("textbox", { name: "Name of the first board" }))
-      .toBeVisible();
+    await expect.element(boardButton(FIRST_BOARD_NAME)).toBeVisible();
     expect(collab.opened()).toBe(1);
     expect(collab.subdocsOpened()).toEqual([]);
   });

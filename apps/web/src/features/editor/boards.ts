@@ -32,11 +32,3 @@ export function sameBoards(a: readonly BoardSummary[], b: readonly BoardSummary[
     })
   );
 }
-
-/** Renames a board in one transaction attributed to the user; false when the board is gone. */
-export function renameBoard(project: ProjectDocAccessor, id: BoardId, name: string): boolean {
-  const board = project.boards.at(id);
-  if (!board) return false;
-  board.set("name", name, "user");
-  return true;
-}

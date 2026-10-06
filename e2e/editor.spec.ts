@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { magicLinkFor } from "./helpers/mail";
 
 test.use({ locale: "en-US" });
@@ -11,6 +11,10 @@ async function signIn(page: Page, request: Parameters<typeof magicLinkFor>[0], e
   await page.goto(await magicLinkFor(request, email));
   await expect(page.getByRole("heading", { name: /^Welcome, / })).toBeVisible();
 }
+
+/** The row button of a board in the boards list of an editor page. */
+const boardRow = (editor: Locator, name: string) =>
+  editor.getByRole("group", { name: "Boards" }).getByRole("button", { name, exact: true });
 
 test("renaming the first board persists across reload and reaches a second tab live", async ({
   page,
@@ -28,29 +32,25 @@ test("renaming the first board persists across reload and reaches a second tab l
   await page.getByRole("link", { name: "Checkout" }).click();
 
   const editor = page.getByRole("region", { name: "Project editor" });
-  const boardName = editor.getByRole("textbox", { name: "Name of the first board" });
-  await expect(boardName).toHaveValue("Board 1");
+  await expect(boardRow(editor, "Board 1")).toBeVisible();
   await expect(editor.getByRole("status")).toHaveText("Saved");
 
   // A second browser context signed in as the same user watches the same document.
   const second = await browser.newContext({ storageState: await page.context().storageState() });
   const peer = await second.newPage();
   await peer.goto(page.url());
-  const peerName = peer
-    .getByRole("region", { name: "Project editor" })
-    .getByRole("textbox", { name: "Name of the first board" });
-  await expect(peerName).toHaveValue("Board 1");
+  const peerEditor = peer.getByRole("region", { name: "Project editor" });
+  await expect(boardRow(peerEditor, "Board 1")).toBeVisible();
 
-  await boardName.fill("Home");
-  await editor.getByRole("button", { name: "Save board name" }).click();
+  await boardRow(editor, "Board 1").dblclick();
+  await editor.getByRole("textbox", { name: "Board name" }).fill("Home");
+  await page.keyboard.press("Enter");
   await expect(editor.getByRole("status")).toHaveText("Saved");
-  await expect(peerName).toHaveValue("Home");
+  await expect(boardRow(peerEditor, "Home")).toBeVisible();
 
   await page.reload();
   await expect(
-    page
-      .getByRole("region", { name: "Project editor" })
-      .getByRole("textbox", { name: "Name of the first board" }),
-  ).toHaveValue("Home");
+    boardRow(page.getByRole("region", { name: "Project editor" }), "Home"),
+  ).toBeVisible();
   await second.close();
 });
