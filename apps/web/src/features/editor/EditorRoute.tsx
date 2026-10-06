@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { SubdocPoolContext } from "../../collab/usePageSource";
 import { useProjectDoc } from "../../collab/useProjectDoc";
 import { useT } from "../../i18n/hooks";
 import { Badge, Button, EmptyState, Icon } from "../../ui";
@@ -70,36 +71,39 @@ export function EditorRoute({ project, onLeave, connectTimeoutMs = CONNECT_TIMEO
   // The version check waits for the first sync: before it the document is empty, not old.
   if (doc.openable === false) return <ReloadRequired onLeave={onLeave} />;
 
+  // Page sources open on demand through the pool (frames, code editor); never here.
   return (
-    <div className="ed" role="region" aria-label={t("editor.region")}>
-      <div className="ed__bar">
-        <SyncChip status={doc.status} />
-        {doc.readOnly ? (
-          <Badge>
-            <Icon name="lock" size="sm" />
-            {t("editor.readOnly")}
-          </Badge>
-        ) : null}
+    <SubdocPoolContext value={doc.subdocs}>
+      <div className="ed" role="region" aria-label={t("editor.region")}>
+        <div className="ed__bar">
+          <SyncChip status={doc.status} />
+          {doc.readOnly ? (
+            <Badge>
+              <Icon name="lock" size="sm" />
+              {t("editor.readOnly")}
+            </Badge>
+          ) : null}
+        </div>
+        {doc.project && doc.openable ? (
+          <BoardsDebugView project={doc.project} readOnly={doc.readOnly} />
+        ) : waiting && timedOut ? (
+          <EmptyState
+            icon="cloudOff"
+            title={t("editor.slow.title")}
+            action={
+              <Button variant="primary" onClick={retry}>
+                {t("editor.retry")}
+              </Button>
+            }
+          >
+            {t("editor.slow.body")}
+          </EmptyState>
+        ) : (
+          <p role="status" className="v-muted ed__loading">
+            {t("editor.loading")}
+          </p>
+        )}
       </div>
-      {doc.project && doc.openable ? (
-        <BoardsDebugView project={doc.project} readOnly={doc.readOnly} />
-      ) : waiting && timedOut ? (
-        <EmptyState
-          icon="cloudOff"
-          title={t("editor.slow.title")}
-          action={
-            <Button variant="primary" onClick={retry}>
-              {t("editor.retry")}
-            </Button>
-          }
-        >
-          {t("editor.slow.body")}
-        </EmptyState>
-      ) : (
-        <p role="status" className="v-muted ed__loading">
-          {t("editor.loading")}
-        </p>
-      )}
-    </div>
+    </SubdocPoolContext>
   );
 }

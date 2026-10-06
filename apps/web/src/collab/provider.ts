@@ -1,4 +1,8 @@
-import { HocuspocusProvider, WebSocketStatus } from "@hocuspocus/provider";
+import {
+  HocuspocusProvider,
+  HocuspocusProviderWebsocket,
+  WebSocketStatus,
+} from "@hocuspocus/provider";
 import { canOpen, documentName } from "@virta/schema";
 import * as Y from "yjs";
 
@@ -21,12 +25,21 @@ export type CollabSnapshot = {
 };
 
 /** A live link to one collab document. Everything except `doc` is observable through the store pair. */
-export type CollabConnection = {
+export type DocConnection = {
   readonly doc: Y.Doc;
   getSnapshot: () => CollabSnapshot;
   subscribe: (listener: () => void) => () => void;
-  /** Closes the socket and frees the document; the connection cannot be reused. */
+  /** Stops syncing and frees the document; the connection cannot be reused. */
   destroy: () => void;
+};
+
+/**
+ * The project's root document plus the socket it travels on. Page and component sources are
+ * separate documents (02 §5) opened on demand over the same socket, never at project open.
+ */
+export type CollabConnection = DocConnection & {
+  /** Opens a subdocument (a `docs.id`) multiplexed over the root document's socket. */
+  openSubdoc: (docId: string) => DocConnection;
 };
 
 export type ConnectCollab = (rootDocId: string) => CollabConnection;
@@ -95,13 +108,21 @@ const PROVIDER_EVENTS = [
 ] as const;
 
 /**
- * Opens the project document over the collab WebSocket. The document starts empty and is filled
- * by the first sync: migrations run on the server only, the client just checks `canOpen`.
+ * Opens one document on a shared socket. `checkOpenable` judges the synced document (project
+ * documents check their schema version); without it a synced document is always openable.
  */
-export function createCollabConnection(url: string, rootDocId: string): CollabConnection {
+function openDocument(
+  socket: HocuspocusProviderWebsocket,
+  docId: string,
+  checkOpenable: ((doc: Y.Doc) => boolean) | null,
+): DocConnection {
   const doc = new Y.Doc();
-  const provider = new HocuspocusProvider({ url, name: documentName(rootDocId), document: doc });
-  const meta = doc.getMap("meta");
+  const provider = new HocuspocusProvider({
+    websocketProvider: socket,
+    name: documentName(docId),
+    document: doc,
+  });
+  const meta = checkOpenable === null ? null : doc.getMap("meta");
   const listeners = new Set<() => void>();
   let denied = false;
   let failure: CollabFailure | null = null;
@@ -112,14 +133,14 @@ export function createCollabConnection(url: string, rootDocId: string): CollabCo
     if (provider.synced) everSynced = true;
     const next: CollabSnapshot = {
       status: connectionStatus({
-        socket: provider.configuration.websocketProvider.status,
+        socket: socket.status,
         synced: provider.synced,
         unsyncedChanges: provider.unsyncedChanges,
       }),
       denied,
       failure,
       readOnly: provider.authorizedScope === "readonly",
-      openable: everSynced ? canOpen(doc) : null,
+      openable: everSynced ? (checkOpenable?.(doc) ?? true) : null,
     };
     if (sameSnapshot(snapshot, next)) return;
     snapshot = next;
@@ -135,7 +156,9 @@ export function createCollabConnection(url: string, rootDocId: string): CollabCo
     failure = null;
   });
   for (const event of PROVIDER_EVENTS) provider.on(event, refresh);
-  meta.observe(refresh);
+  meta?.observe(refresh);
+  // A provider on a shared socket is not attached automatically.
+  provider.attach();
   refresh();
 
   return {
@@ -148,10 +171,50 @@ export function createCollabConnection(url: string, rootDocId: string): CollabCo
       };
     },
     destroy: () => {
-      meta.unobserve(refresh);
+      meta?.unobserve(refresh);
       listeners.clear();
+      // Detaches from the socket (telling the server to close the document) but keeps it open.
       provider.destroy();
       doc.destroy();
+    },
+  };
+}
+
+/**
+ * Opens the project document over the collab WebSocket. The document starts empty and is filled
+ * by the first sync: migrations run on the server only, the client just checks `canOpen`.
+ * Subdocuments share the socket (Hocuspocus multiplexes documents per connection), so a project
+ * with many open frames still uses one WebSocket.
+ */
+export function createCollabConnection(url: string, rootDocId: string): CollabConnection {
+  const socket = new HocuspocusProviderWebsocket({ url });
+  const root = openDocument(socket, rootDocId, canOpen);
+  const subdocs = new Set<DocConnection>();
+  let destroyed = false;
+
+  return {
+    doc: root.doc,
+    getSnapshot: root.getSnapshot,
+    subscribe: root.subscribe,
+    openSubdoc: (docId) => {
+      if (destroyed) throw new Error("The collab connection is closed");
+      const connection = openDocument(socket, docId, null);
+      subdocs.add(connection);
+      return {
+        ...connection,
+        destroy: () => {
+          if (!subdocs.delete(connection)) return;
+          connection.destroy();
+        },
+      };
+    },
+    destroy: () => {
+      if (destroyed) return;
+      destroyed = true;
+      for (const connection of subdocs) connection.destroy();
+      subdocs.clear();
+      root.destroy();
+      socket.destroy();
     },
   };
 }

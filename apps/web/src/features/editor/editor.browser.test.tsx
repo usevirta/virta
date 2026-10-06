@@ -1,4 +1,4 @@
-import { CURRENT_SCHEMA_VERSION } from "@virta/schema";
+import { addPage, CURRENT_SCHEMA_VERSION, DocId, newId, PageId, projectDoc } from "@virta/schema";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
@@ -178,6 +178,31 @@ describe("editor route", () => {
     await expect.element(page.getByText("Saved")).toBeVisible();
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(page.getByRole("heading", { name: "Still connecting" }).query()).toBeNull();
+  });
+
+  it("opens no page source subdocument when the project opens", async () => {
+    const doc = projectFixture();
+    for (const name of ["Home", "Pricing"]) {
+      addPage(
+        projectDoc(doc),
+        {
+          id: PageId.parse(newId()),
+          name,
+          sourceDocId: DocId.parse(crypto.randomUUID()),
+          meta: { tags: [] },
+          attachments: [],
+          datasets: {},
+          kind: "screen",
+          deterministic: false,
+        },
+        "system",
+      );
+    }
+    const collab = fakeCollab(doc, { status: "synced" });
+    await open(collab);
+    await expect.element(page.getByRole("list", { name: "Boards in this project" })).toBeVisible();
+    expect(collab.opened()).toBe(1);
+    expect(collab.subdocsOpened()).toEqual([]);
   });
 
   it("closes the connection when the route unmounts", async () => {

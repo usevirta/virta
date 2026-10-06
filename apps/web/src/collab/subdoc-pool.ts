@@ -1,0 +1,93 @@
+import type { DocConnection } from "./provider";
+import type * as Y from "yjs";
+
+/**
+ * How long an unused subdocument stays open. Scrolling a frame out of view and back, or closing
+ * and reopening the code editor, reuses the synced document instead of syncing it again.
+ */
+export const SUBDOC_GRACE_MS = 10_000;
+
+/** Opens one subdocument connection; the pool calls it at most once per open document. */
+export type OpenSubdoc = (docId: string) => DocConnection;
+
+/** One consumer's claim on a subdocument. Hold it while the document is needed. */
+export type SubdocHandle = {
+  readonly docId: string;
+  readonly doc: Y.Doc;
+  /** Sync status of the shared connection (observable store pair). */
+  readonly connection: Pick<DocConnection, "getSnapshot" | "subscribe">;
+  /** Gives the claim back; calling it again does nothing. */
+  release: () => void;
+};
+
+export type SubdocPool = {
+  /** Claims a subdocument, opening it if no other consumer holds it. */
+  acquire: (docId: string) => SubdocHandle;
+  /** Ids of the subdocuments currently open, including those waiting out the grace period. */
+  openDocIds: () => string[];
+  /** Closes every subdocument now; the pool cannot be used afterwards. */
+  destroy: () => void;
+};
+
+type Entry = {
+  connection: DocConnection;
+  refs: number;
+  closeTimer: ReturnType<typeof setTimeout> | null;
+};
+
+/**
+ * Reference-counted subdocument connections (02 §5: page and component sources load on demand).
+ * Every consumer of the same document shares one connection; the last release starts the grace
+ * period, after which the connection is closed unless someone acquired it again.
+ */
+export function createSubdocPool(open: OpenSubdoc, options: { graceMs?: number } = {}): SubdocPool {
+  const graceMs = options.graceMs ?? SUBDOC_GRACE_MS;
+  const entries = new Map<string, Entry>();
+  let destroyed = false;
+
+  const close = (docId: string, entry: Entry) => {
+    if (entry.closeTimer !== null) clearTimeout(entry.closeTimer);
+    entries.delete(docId);
+    entry.connection.destroy();
+  };
+
+  return {
+    acquire: (docId) => {
+      if (destroyed) throw new Error("The subdocument pool is closed");
+      let entry = entries.get(docId);
+      if (entry === undefined) {
+        entry = { connection: open(docId), refs: 0, closeTimer: null };
+        entries.set(docId, entry);
+      }
+      if (entry.closeTimer !== null) {
+        clearTimeout(entry.closeTimer);
+        entry.closeTimer = null;
+      }
+      entry.refs += 1;
+
+      const claimed = entry;
+      let released = false;
+      return {
+        docId,
+        doc: claimed.connection.doc,
+        connection: claimed.connection,
+        release: () => {
+          if (released) return;
+          released = true;
+          // The pool was destroyed, or the entry already closed: nothing left to give back.
+          if (entries.get(docId) !== claimed) return;
+          claimed.refs -= 1;
+          if (claimed.refs > 0) return;
+          claimed.closeTimer = setTimeout(() => {
+            close(docId, claimed);
+          }, graceMs);
+        },
+      };
+    },
+    openDocIds: () => [...entries.keys()],
+    destroy: () => {
+      destroyed = true;
+      for (const [docId, entry] of [...entries]) close(docId, entry);
+    },
+  };
+}

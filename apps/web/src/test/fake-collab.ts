@@ -7,8 +7,13 @@ import {
   newId,
   projectDoc,
 } from "@virta/schema";
-import { INITIAL_SNAPSHOT, type CollabConnection, type CollabSnapshot } from "../collab/provider";
-import type * as Y from "yjs";
+import * as Y from "yjs";
+import {
+  INITIAL_SNAPSHOT,
+  type CollabConnection,
+  type CollabSnapshot,
+  type DocConnection,
+} from "../collab/provider";
 
 export const FIRST_BOARD_NAME = "Board 1";
 
@@ -52,6 +57,13 @@ export type FakeCollab = {
   /** How many connections were opened and how many of them were destroyed. */
   opened: () => number;
   destroyed: () => number;
+  /** Subdocuments opened over the connection, in order, and the ones still open. */
+  subdocsOpened: () => string[];
+  subdocsOpen: () => string[];
+  /** The document behind an open subdocument, to play the server's side of the sync. */
+  subdoc: (docId: string) => Y.Doc | undefined;
+  /** Changes what an open subdocument connection reports (offline, denied, read-only). */
+  setSubdoc: (docId: string, patch: Partial<Omit<CollabSnapshot, "openable">>) => void;
 };
 
 /** An in-memory stand-in for the collab connection, driven by the test. */
@@ -60,6 +72,9 @@ export function fakeCollab(
   initial: Partial<Omit<CollabSnapshot, "openable">> = {},
 ): FakeCollab {
   const listeners = new Set<() => void>();
+  const subdocsOpened: string[] = [];
+  const subdocs = new Map<string, Y.Doc>();
+  const subdocStates = new Map<string, { snapshot: CollabSnapshot; listeners: Set<() => void> }>();
   let opened = 0;
   let destroyed = 0;
   let patch = initial;
@@ -93,6 +108,30 @@ export function fakeCollab(
         destroy: () => {
           destroyed += 1;
         },
+        openSubdoc: (docId): DocConnection => {
+          subdocsOpened.push(docId);
+          const subdoc = new Y.Doc();
+          subdocs.set(docId, subdoc);
+          const state = {
+            snapshot: { ...INITIAL_SNAPSHOT, status: "synced", openable: true } as CollabSnapshot,
+            listeners: new Set<() => void>(),
+          };
+          subdocStates.set(docId, state);
+          return {
+            doc: subdoc,
+            getSnapshot: () => state.snapshot,
+            subscribe: (listener) => {
+              state.listeners.add(listener);
+              return () => {
+                state.listeners.delete(listener);
+              };
+            },
+            destroy: () => {
+              subdocs.delete(docId);
+              subdocStates.delete(docId);
+            },
+          };
+        },
       };
     },
     set: (next) => {
@@ -101,5 +140,14 @@ export function fakeCollab(
     },
     opened: () => opened,
     destroyed: () => destroyed,
+    subdocsOpened: () => [...subdocsOpened],
+    subdocsOpen: () => [...subdocs.keys()],
+    subdoc: (docId) => subdocs.get(docId),
+    setSubdoc: (docId, next) => {
+      const state = subdocStates.get(docId);
+      if (!state) throw new Error(`Subdocument ${docId} is not open`);
+      state.snapshot = { ...state.snapshot, ...next };
+      for (const listener of [...state.listeners]) listener();
+    },
   };
 }

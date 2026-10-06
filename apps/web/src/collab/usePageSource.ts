@@ -1,0 +1,76 @@
+import { pageSourceDoc, type PageSourceDocAccessor } from "@virta/schema";
+import { createContext, useContext, useMemo, useSyncExternalStore } from "react";
+import { INITIAL_SNAPSHOT, type CollabSnapshot } from "./provider";
+import type { SubdocPool } from "./subdoc-pool";
+
+/** The open project's subdocument pool; provided by the editor route, null outside a project. */
+export const SubdocPoolContext = createContext<SubdocPool | null>(null);
+
+export type PageSourceState = CollabSnapshot & {
+  /**
+   * Typed `Y.Text` accessors (html, css, js, managedCss) over the page source document; null
+   * while nothing is acquired. The texts are empty until the first sync (`openable` turns true).
+   */
+  source: PageSourceDocAccessor | null;
+};
+
+const IDLE: PageSourceState = { ...INITIAL_SNAPSHOT, source: null };
+
+type PageSourceStore = {
+  subscribe: (onChange: () => void) => () => void;
+  getSnapshot: () => PageSourceState;
+};
+
+/** Holds a pool claim exactly while subscribed, like the project document store. */
+function createPageSourceStore(pool: SubdocPool, docId: string): PageSourceStore {
+  let live: { handle: ReturnType<SubdocPool["acquire"]>; source: PageSourceDocAccessor } | null =
+    null;
+  let state = IDLE;
+  let seen: CollabSnapshot | null = null;
+
+  return {
+    subscribe: (onChange) => {
+      const handle = pool.acquire(docId);
+      live = { handle, source: pageSourceDoc(handle.doc) };
+      const unsubscribe = handle.connection.subscribe(onChange);
+      onChange();
+      return () => {
+        unsubscribe();
+        live = null;
+        state = IDLE;
+        seen = null;
+        handle.release();
+      };
+    },
+    getSnapshot: () => {
+      if (live === null) return IDLE;
+      const snapshot = live.handle.connection.getSnapshot();
+      if (state.source !== live.source || seen !== snapshot) {
+        state = { ...snapshot, source: live.source };
+        seen = snapshot;
+      }
+      return state;
+    },
+  };
+}
+
+const NO_SUBSCRIPTION = () => () => undefined;
+const IDLE_SNAPSHOT = () => IDLE;
+
+/**
+ * Opens a page's source subdocument while the component is mounted (a visible live frame, an
+ * open code editor). Consumers of the same page share one connection through the pool; it closes
+ * a grace period after the last one unmounts. A null `sourceDocId` opens nothing.
+ */
+export function usePageSource(sourceDocId: string | null): PageSourceState {
+  const pool = useContext(SubdocPoolContext);
+  const store = useMemo(
+    () => (pool === null || sourceDocId === null ? null : createPageSourceStore(pool, sourceDocId)),
+    [pool, sourceDocId],
+  );
+  return useSyncExternalStore(
+    store?.subscribe ?? NO_SUBSCRIPTION,
+    store?.getSnapshot ?? IDLE_SNAPSHOT,
+    store?.getSnapshot ?? IDLE_SNAPSHOT,
+  );
+}
