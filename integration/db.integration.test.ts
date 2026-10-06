@@ -1,12 +1,23 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { and, eq, gt, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   assetAliases,
+  agentSessions,
+  apiTokens,
   assets,
+  auditLog,
+  commentMentions,
+  commentReactions,
+  commentReads,
+  commentThreads,
+  comments,
   createDb,
+  exportJobs,
+  gitConnections,
+  notifications,
   docCheckpoints,
   docs,
   docUpdates,
@@ -316,5 +327,163 @@ describe("database schema", () => {
     await db.delete(projects).where(eq(projects.id, project.id));
     expect(await db.select().from(projectVersions)).toEqual([]);
     expect(await db.select().from(projectLibraryLinks)).toEqual([]);
+  });
+
+  it("creates every table listed in the data model spec", async () => {
+    const specTables = [
+      "users",
+      "workspaces",
+      "workspace_members",
+      "projects",
+      "project_guests",
+      "project_members_override",
+      "share_links",
+      "libraries",
+      "project_library_links",
+      "library_versions",
+      "docs",
+      "doc_updates",
+      "doc_checkpoints",
+      "project_versions",
+      "assets",
+      "asset_aliases",
+      "comment_threads",
+      "comments",
+      "comment_mentions",
+      "comment_reactions",
+      "comment_reads",
+      "git_connections",
+      "export_jobs",
+      "api_tokens",
+      "agent_sessions",
+      "notifications",
+      "audit_log",
+    ];
+    const rows = await db.$client.query<{ table_name: string }>(
+      "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' AND table_name NOT LIKE '\\_\\_%'",
+    );
+    expect(rows.rows.map((r) => r.table_name).sort()).toEqual([...specTables].sort());
+  });
+
+  it("stores comment threads with a JSONB anchor, comments, mentions, reactions and reads", async () => {
+    const { user, project } = await seedProject("comments");
+    const anchor = {
+      kind: "node" as const,
+      boardId: "board0000001",
+      nodeId: "node00000001",
+      rx: 0.25,
+      ry: 0.5,
+    };
+    const [thread] = await db
+      .insert(commentThreads)
+      .values({ projectId: project.id, boardId: "board0000001", anchor, createdBy: user.id })
+      .returning();
+    if (!thread) throw new Error("insert failed");
+    expect(thread.status).toBe("open");
+    expect(thread.anchor).toEqual(anchor);
+    const hit = await db.execute(
+      sql`SELECT id FROM comment_threads WHERE anchor->>'nodeId' = 'node00000001'`,
+    );
+    expect(hit.rows).toHaveLength(1);
+
+    const [comment] = await db
+      .insert(comments)
+      .values({
+        threadId: thread.id,
+        authorId: user.id,
+        authorKind: "user",
+        body: { type: "doc", content: [{ type: "text", text: "hi" }] },
+      })
+      .returning();
+    if (!comment) throw new Error("insert failed");
+    await db.insert(commentMentions).values({ commentId: comment.id, userId: user.id });
+    await db
+      .insert(commentReactions)
+      .values({ commentId: comment.id, userId: user.id, emoji: "+1" });
+    await expect(
+      db.insert(commentReactions).values({ commentId: comment.id, userId: user.id, emoji: "+1" }),
+    ).rejects.toThrow();
+    await db.insert(commentReads).values({ threadId: thread.id, userId: user.id });
+    expect(comment.deletedAt).toBeNull();
+
+    await db.delete(commentThreads).where(eq(commentThreads.id, thread.id));
+    expect(await db.select().from(comments).where(eq(comments.id, comment.id))).toEqual([]);
+    expect(await db.select().from(commentMentions)).toEqual([]);
+    expect(await db.select().from(commentReactions)).toEqual([]);
+  });
+
+  it("stores notifications, tokens, sessions, git connections, export jobs and audit rows", async () => {
+    const { user, workspace, project } = await seedProject("misc");
+    const [note] = await db
+      .insert(notifications)
+      .values({ userId: user.id, kind: "mention", payload: { threadId: "t1" } })
+      .returning();
+    if (!note) throw new Error("insert failed");
+    expect(note.readAt).toBeNull();
+    const unread = await db
+      .select()
+      .from(notifications)
+      .where(and(eq(notifications.userId, user.id), isNull(notifications.readAt)));
+    expect(unread).toHaveLength(1);
+
+    const [token] = await db
+      .insert(apiTokens)
+      .values({
+        userId: user.id,
+        workspaceId: workspace.id,
+        name: "ci",
+        scopes: ["read", "write"],
+        hash: "h".repeat(64),
+      })
+      .returning();
+    if (!token) throw new Error("insert failed");
+    expect(token.scopes).toEqual(["read", "write"]);
+    await expect(
+      db
+        .insert(apiTokens)
+        .values({ userId: user.id, workspaceId: workspace.id, name: "dup", hash: "h".repeat(64) }),
+    ).rejects.toThrow();
+    await db
+      .insert(agentSessions)
+      .values({ tokenId: token.id, projectId: project.id, clientName: "cli" });
+
+    const [git] = await db
+      .insert(gitConnections)
+      .values({
+        projectId: project.id,
+        provider: "github",
+        repo: "acme/site",
+        branch: "main",
+        exportProfile: "static",
+        credentialsEncrypted: new Uint8Array([1, 2, 3]),
+        createdBy: user.id,
+      })
+      .returning();
+    expect(git?.credentialsEncrypted).toEqual(new Uint8Array([1, 2, 3]));
+    const [job] = await db
+      .insert(exportJobs)
+      .values({ projectId: project.id, profile: "static", target: "download" })
+      .returning();
+    expect(job).toMatchObject({ status: "queued", versionId: null, log: "" });
+    await db.insert(auditLog).values({
+      workspaceId: workspace.id,
+      actorId: user.id,
+      actorKind: "user",
+      action: "export.created",
+      meta: { jobId: job?.id },
+    });
+
+    await db
+      .delete(users)
+      .where(eq(users.id, user.id))
+      .catch(() => undefined);
+    await db.delete(apiTokens).where(eq(apiTokens.id, token.id));
+    expect(await db.select().from(agentSessions)).toEqual([]);
+    await db.delete(projects).where(eq(projects.id, project.id));
+    expect(await db.select().from(gitConnections)).toEqual([]);
+    expect(await db.select().from(exportJobs)).toEqual([]);
+    expect(
+      await db.select().from(auditLog).where(eq(auditLog.workspaceId, workspace.id)),
+    ).toHaveLength(1);
   });
 });

@@ -4,3 +4,8 @@ export * from "./docs";
 export * from "./libraries";
 export * from "./versions";
 export * from "./assets";
+export * from "./comments";
+export * from "./integrations";
+export * from "./agents";
+export * from "./notifications";
+export * from "./audit";
