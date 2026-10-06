@@ -1,0 +1,111 @@
+.proj-grid {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 20px var(--sp-4);
+}
+
+.proj-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--r-lg);
+  transition:
+    transform var(--dur) var(--ease),
+    box-shadow var(--dur-fast);
+}
+
+.proj-card:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    inset 0 0 0 1px var(--line-strong),
+    var(--shadow-sm);
+}
+
+.proj-card:focus-within {
+  box-shadow:
+    0 0 0 3px var(--accent-soft),
+    inset 0 0 0 1px var(--accent);
+}
+
+.proj-card.is-archived .proj-card__media {
+  opacity: 0.6;
+}
+
+.proj-card__media {
+  display: grid;
+  place-items: center;
+  height: 132px;
+  background: var(--sunken);
+  color: var(--faint);
+  border-bottom: var(--bw) solid var(--line);
+}
+
+.proj-card__body {
+  padding: 10px var(--sp-3) var(--sp-3);
+}
+
+.proj-card__row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding-right: 32px;
+}
+
+.proj-card__name {
+  min-width: 0;
+  font-size: var(--fs-title);
+  font-weight: 600;
+}
+
+/* The link covers the whole card so a click anywhere opens the project. */
+.proj-card__link {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+  outline: none;
+}
+
+.proj-card__link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.proj-card__meta {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.proj-card__more {
+  position: absolute;
+  top: var(--sp-2);
+  right: var(--sp-2);
+  z-index: 1;
+  background: var(--raised);
+  box-shadow: var(--shadow-sm);
+}
+
+.proj-page {
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 0 var(--sp-4);
+}
+
+.proj-page__head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-8);
+}
+
+.proj-page__title {
+  min-width: 0;
+  font: 400 var(--fs-h2) / 1.15 var(--font-display);
+}
+
+.proj-status {
+  padding: var(--sp-8);
+  text-align: center;
+}

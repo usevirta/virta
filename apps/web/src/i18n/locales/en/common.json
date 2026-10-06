@@ -70,7 +70,134 @@
     "signOut": "Sign out"
   },
   "home": {
-    "title": "Welcome, {{name}}",
-    "body": "Your workspaces and projects will appear here."
+    "title": "Welcome, {{name}}"
+  },
+  "actions": {
+    "cancel": "Cancel",
+    "save": "Save",
+    "undo": "Undo",
+    "open": "Open"
+  },
+  "names": {
+    "required": "Enter a name to continue."
+  },
+  "workspaces": {
+    "loadFailed": "We couldn't load your workspaces",
+    "empty": {
+      "body": "Create a workspace to start designing with your team."
+    },
+    "role": {
+      "admin": "Admin",
+      "editor": "Editor",
+      "viewer": "Viewer"
+    },
+    "notFound": {
+      "title": "Workspace not found",
+      "body": "It doesn't exist, or you aren't a member of it.",
+      "action": "Go to my workspaces"
+    },
+    "switcher": {
+      "label": "Switch workspace",
+      "heading": "Workspaces"
+    },
+    "create": {
+      "action": "Create workspace",
+      "title": "Create a workspace",
+      "lead": "A workspace holds your projects and the people who work on them.",
+      "label": "Workspace name",
+      "placeholder": "Acme Studio",
+      "submit": "Create workspace"
+    },
+    "members": {
+      "open": "Members",
+      "title": "Workspace members",
+      "summary_one": "{{name}} · {{count}} person",
+      "summary_other": "{{name}} · {{count}} people",
+      "tableLabel": "Workspace members",
+      "column": {
+        "member": "Member",
+        "role": "Role",
+        "actions": "Actions"
+      },
+      "you": "You",
+      "roleOf": "Role of {{name}}",
+      "readOnly": "Only admins can invite people, change roles or remove members. You are viewing this list as {{role}}.",
+      "roleChanged": "{{name}} is now {{role}}",
+      "removed": "{{name}} was removed",
+      "invited": "{{email}} was added to the workspace",
+      "lastAdmin": "A workspace needs at least one admin. Make someone else an admin first.",
+      "lastAdminRemove": "The last admin can't be removed. Make someone else an admin first.",
+      "remove": "Remove {{name}}",
+      "removeTip": "Remove from workspace",
+      "removeTitle": "Remove {{name}}?",
+      "removeBody": "They lose access to every project in this workspace.",
+      "removeConfirm": "Remove",
+      "invite": {
+        "label": "Email address to invite",
+        "placeholder": "Invite by email",
+        "role": "Role for the new member",
+        "submit": "Send invite",
+        "required": "Enter an email address to invite.",
+        "invalid": "Enter a valid email address.",
+        "alreadyMember": "{{email}} is already a member of this workspace."
+      }
+    }
+  },
+  "projects": {
+    "title": "All projects",
+    "archivedTitle": "Archived",
+    "archivedNote": "Archived projects are read-only. Restore one to keep working on it.",
+    "new": "New project",
+    "search": "Search projects",
+    "loadFailed": "We couldn't load the projects",
+    "filter": {
+      "label": "Show",
+      "active": "Active",
+      "archived": "Archived"
+    },
+    "empty": {
+      "title": "No projects yet",
+      "body": "Create your first project to start designing."
+    },
+    "emptyArchived": {
+      "title": "Nothing archived",
+      "body": "Archive a project from its menu to keep it out of the way."
+    },
+    "noMatch": {
+      "title": "No projects match",
+      "body": "Try a different name, or clear the search."
+    },
+    "create": {
+      "title": "New project",
+      "label": "Project name",
+      "placeholder": "Untitled project",
+      "submit": "Create project"
+    },
+    "created": {
+      "toast": "Created “{{name}}”"
+    },
+    "createdOn": "Created {{date}}",
+    "rename": "Rename",
+    "renamed": "Project renamed",
+    "archive": "Archive",
+    "restore": "Restore",
+    "archived": "Archived “{{name}}”",
+    "restored": "Restored “{{name}}”",
+    "undoFailed": "We couldn't undo that. Restore the project from the archive.",
+    "archivedBadge": "Archived",
+    "actionsFor": "Actions for {{name}}",
+    "back": "Back to projects",
+    "backTo": "Back to {{name}}",
+    "unavailable": {
+      "title": "This project isn't available"
+    },
+    "placeholder": {
+      "title": "The editor is coming soon",
+      "body": "This is where the board and the pages of your project will open."
+    },
+    "archivedPage": {
+      "title": "This project is archived",
+      "body": "Restore it to keep working on it."
+    }
   }
 }

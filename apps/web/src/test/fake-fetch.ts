@@ -1,6 +1,13 @@
 import { createApiClient, type ApiClient } from "../app/api-client";
 
-export type FakeCall = { method: string; url: string; body: unknown; credentials?: string };
+export type FakeCall = {
+  method: string;
+  url: string;
+  /** Query string, only present when the URL has one. */
+  search?: string;
+  body: unknown;
+  credentials?: string;
+};
 export type FakeResponse = Response | ((call: FakeCall) => Response | Promise<Response>);
 
 export function jsonResponse(body: unknown, init: ResponseInit = {}): Response {
@@ -30,6 +37,7 @@ export function fakeApi(routes: Record<string, FakeResponse>): {
     const call: FakeCall = {
       method: init?.method ?? "GET",
       url: url.pathname,
+      ...(url.search ? { search: url.search } : {}),
       body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined,
       credentials: init?.credentials,
     };

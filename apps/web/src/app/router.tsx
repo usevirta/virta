@@ -1,17 +1,30 @@
 import { Navigate, Outlet, Route, Routes } from "react-router";
 import { AuthGate } from "../features/auth/AuthGate";
 import { LoginPage } from "../features/auth/LoginPage";
-import { HomePage } from "../features/home/HomePage";
+import { ProjectPage } from "../features/projects/ProjectPage";
+import { MembersModal } from "../features/workspaces/MembersModal";
+import { RootRedirect } from "../features/workspaces/RootRedirect";
+import { WorkspaceHomePage } from "../features/workspaces/WorkspaceHomePage";
+import { WorkspacesProvider } from "../features/workspaces/WorkspacesProvider";
 import { AppLayout } from "./layout/AppLayout";
 
 export const LOGIN_PATH = "/login";
+const WORKSPACE_ROUTE = "w/:slug";
+const MEMBERS_ROUTE = "members";
+const PROJECT_ROUTE = "p/:projectId";
 
 /** Renders its children for a signed-in user and sends everyone else to the login screen. */
 export function ProtectedRoute() {
   return (
     <AuthGate>
       {(state) =>
-        state.status === "authenticated" ? <Outlet /> : <Navigate to={LOGIN_PATH} replace />
+        state.status === "authenticated" ? (
+          <WorkspacesProvider>
+            <Outlet />
+          </WorkspacesProvider>
+        ) : (
+          <Navigate to={LOGIN_PATH} replace />
+        )
       }
     </AuthGate>
   );
@@ -32,7 +45,11 @@ export function AppRoutes() {
       <Route path={LOGIN_PATH} element={<PublicOnlyRoute />} />
       <Route element={<ProtectedRoute />}>
         <Route element={<AppLayout />}>
-          <Route index element={<HomePage />} />
+          <Route index element={<RootRedirect />} />
+          <Route path={WORKSPACE_ROUTE} element={<WorkspaceHomePage />}>
+            <Route path={MEMBERS_ROUTE} element={<MembersModal />} />
+          </Route>
+          <Route path={PROJECT_ROUTE} element={<ProjectPage />} />
         </Route>
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

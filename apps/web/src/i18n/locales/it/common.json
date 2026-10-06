@@ -71,7 +71,135 @@
     "signOut": "Esci"
   },
   "home": {
-    "title": "Benvenuto, {{name}}",
-    "body": "I tuoi workspace e i tuoi progetti appariranno qui."
+    "title": "Benvenuto, {{name}}"
+  },
+  "actions": {
+    "cancel": "Annulla",
+    "save": "Salva",
+    "undo": "Annulla",
+    "open": "Apri"
+  },
+  "names": {
+    "required": "Inserisci un nome per continuare."
+  },
+  "workspaces": {
+    "loadFailed": "Non siamo riusciti a caricare i tuoi workspace",
+    "empty": {
+      "body": "Crea un workspace per iniziare a progettare con il tuo team."
+    },
+    "role": {
+      "admin": "Admin",
+      "editor": "Editor",
+      "viewer": "Viewer"
+    },
+    "notFound": {
+      "title": "Workspace non trovato",
+      "body": "Non esiste, oppure non ne fai parte.",
+      "action": "Vai ai miei workspace"
+    },
+    "switcher": {
+      "label": "Cambia workspace",
+      "heading": "Workspace"
+    },
+    "create": {
+      "action": "Crea workspace",
+      "title": "Crea un workspace",
+      "lead": "Un workspace contiene i tuoi progetti e le persone che ci lavorano.",
+      "label": "Nome del workspace",
+      "placeholder": "Studio Rossi",
+      "submit": "Crea workspace"
+    },
+    "members": {
+      "open": "Membri",
+      "title": "Membri del workspace",
+      "summary_one": "{{name}} · {{count}} persona",
+      "summary_many": "{{name}} · {{count}} persone",
+      "summary_other": "{{name}} · {{count}} persone",
+      "tableLabel": "Membri del workspace",
+      "column": {
+        "member": "Membro",
+        "role": "Ruolo",
+        "actions": "Azioni"
+      },
+      "you": "Tu",
+      "roleOf": "Ruolo di {{name}}",
+      "readOnly": "Solo gli admin possono invitare persone, cambiare ruoli o rimuovere membri. Stai vedendo questo elenco come {{role}}.",
+      "roleChanged": "{{name}} ora è {{role}}",
+      "removed": "{{name}} è stato rimosso",
+      "invited": "{{email}} è stato aggiunto al workspace",
+      "lastAdmin": "Un workspace ha bisogno di almeno un admin. Nomina prima un altro admin.",
+      "lastAdminRemove": "L'ultimo admin non può essere rimosso. Nomina prima un altro admin.",
+      "remove": "Rimuovi {{name}}",
+      "removeTip": "Rimuovi dal workspace",
+      "removeTitle": "Rimuovere {{name}}?",
+      "removeBody": "Perde l'accesso a tutti i progetti di questo workspace.",
+      "removeConfirm": "Rimuovi",
+      "invite": {
+        "label": "Indirizzo email da invitare",
+        "placeholder": "Invita via email",
+        "role": "Ruolo del nuovo membro",
+        "submit": "Invia invito",
+        "required": "Inserisci un indirizzo email da invitare.",
+        "invalid": "Inserisci un indirizzo email valido.",
+        "alreadyMember": "{{email}} fa già parte di questo workspace."
+      }
+    }
+  },
+  "projects": {
+    "title": "Tutti i progetti",
+    "archivedTitle": "Archiviati",
+    "archivedNote": "I progetti archiviati sono in sola lettura. Ripristinane uno per continuare a lavorarci.",
+    "new": "Nuovo progetto",
+    "search": "Cerca progetti",
+    "loadFailed": "Non siamo riusciti a caricare i progetti",
+    "filter": {
+      "label": "Mostra",
+      "active": "Attivi",
+      "archived": "Archiviati"
+    },
+    "empty": {
+      "title": "Ancora nessun progetto",
+      "body": "Crea il tuo primo progetto per iniziare a progettare."
+    },
+    "emptyArchived": {
+      "title": "Niente di archiviato",
+      "body": "Archivia un progetto dal suo menu per toglierlo di mezzo."
+    },
+    "noMatch": {
+      "title": "Nessun progetto corrisponde",
+      "body": "Prova un altro nome, oppure cancella la ricerca."
+    },
+    "create": {
+      "title": "Nuovo progetto",
+      "label": "Nome del progetto",
+      "placeholder": "Progetto senza titolo",
+      "submit": "Crea progetto"
+    },
+    "created": {
+      "toast": "Creato “{{name}}”"
+    },
+    "createdOn": "Creato il {{date}}",
+    "rename": "Rinomina",
+    "renamed": "Progetto rinominato",
+    "archive": "Archivia",
+    "restore": "Ripristina",
+    "archived": "Archiviato “{{name}}”",
+    "restored": "Ripristinato “{{name}}”",
+    "undoFailed": "Non è stato possibile annullare. Ripristina il progetto dall'archivio.",
+    "archivedBadge": "Archiviato",
+    "actionsFor": "Azioni per {{name}}",
+    "back": "Torna ai progetti",
+    "backTo": "Torna a {{name}}",
+    "unavailable": {
+      "title": "Questo progetto non è disponibile"
+    },
+    "placeholder": {
+      "title": "L'editor arriva presto",
+      "body": "Qui si aprirà la board con le pagine del tuo progetto."
+    },
+    "archivedPage": {
+      "title": "Questo progetto è archiviato",
+      "body": "Ripristinalo per continuare a lavorarci."
+    }
   }
 }
