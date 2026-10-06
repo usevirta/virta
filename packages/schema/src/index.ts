@@ -8,3 +8,4 @@ export * from "./audit";
 export * from "./locales";
 export * from "./document-name";
 export * from "./locks";
+export * from "./vid";
