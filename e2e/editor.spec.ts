@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { magicLinkFor } from "./mail";
+import { magicLinkFor } from "./helpers/mail";
 
 test.use({ locale: "en-US" });
 
