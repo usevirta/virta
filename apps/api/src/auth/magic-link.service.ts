@@ -52,26 +52,35 @@ export class MagicLinkService {
       windowSeconds,
     });
 
-    const token = generateToken();
     const ttlSeconds = this.config.MAGIC_LINK_TTL_SECONDS;
-    await this.redis.set(
-      linkKey(token),
-      JSON.stringify({ email, locale: locale ?? null }),
-      "EX",
-      ttlSeconds,
-    );
+    const link = await this.issueLink(email, locale ?? null, ttlSeconds);
 
     const stored = (await this.users.findByEmail(email))?.locale;
-    const link = new URL("/auth/magic-link/verify", this.config.API_URL);
-    link.searchParams.set("token", token);
     await this.mailer.send(
       renderMagicLinkMail(this.i18n, {
         to: email,
         locale: locale ?? stored ?? "",
-        link: link.toString(),
+        link,
         ttlSeconds,
       }),
     );
+  }
+
+  /**
+   * Stores a single-use sign-in token for an email and returns its verify URL, without sending
+   * anything or rate limiting. For callers that deliver the link themselves (e.g. invitations).
+   */
+  async issueLink(rawEmail: string, locale: Locale | null, ttlSeconds: number): Promise<string> {
+    const token = generateToken();
+    await this.redis.set(
+      linkKey(token),
+      JSON.stringify({ email: normalizeEmail(rawEmail), locale }),
+      "EX",
+      ttlSeconds,
+    );
+    const link = new URL("/auth/magic-link/verify", this.config.API_URL);
+    link.searchParams.set("token", token);
+    return link.toString();
   }
 
   /** Consumes a link atomically (GETDEL) and returns its user, creating the account on first use. */

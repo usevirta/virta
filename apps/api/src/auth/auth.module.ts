@@ -29,7 +29,7 @@ import { SessionService } from "./session.service";
       useFactory: (config: Config, fetchFn: OAuthFetch) => createOAuthProviders(config, fetchFn),
     },
   ],
-  exports: [SessionService, AuthGuard],
+  exports: [SessionService, AuthGuard, MagicLinkService, RateLimiter],
 })
 export class AuthModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {
