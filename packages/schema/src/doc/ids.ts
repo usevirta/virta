@@ -34,6 +34,10 @@ export const StyleId = docId.brand<"StyleId">();
 export type StyleId = z.infer<typeof StyleId>;
 export const ComponentId = docId.brand<"ComponentId">();
 export type ComponentId = z.infer<typeof ComponentId>;
+export const VarId = docId.brand<"VarId">();
+export type VarId = z.infer<typeof VarId>;
+export const IconSetId = docId.brand<"IconSetId">();
+export type IconSetId = z.infer<typeof IconSetId>;
 
 /** Entities backed by a database row use UUIDs. */
 export const UserId = z.uuid().brand<"UserId">();

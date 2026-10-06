@@ -18,6 +18,24 @@ export const ids = {
   library: "7c9e6679-7425-40de-944b-e07fc1f90ae7",
 } as const;
 
+export const wireframeMetaFixture = {
+  target: { breakpointId: "desktop" },
+  pageKind: "screen",
+  brief: "Landing page",
+  tokenCollections: ["coll00000001"],
+  libraries: [ids.library],
+  dataset: { name: "Ada" },
+  proposals: [
+    {
+      id: "prop00000001",
+      label: "A",
+      pages: [{ screenKey: "home", pageId: ids.page }],
+      status: "active",
+      createdAt: "2026-01-01T00:00:00.000Z",
+    },
+  ],
+};
+
 const base = { x: 0, y: 0, w: 100, h: 50, rotation: 0, locked: false };
 
 /* Fixtures are plain input data: parsing brands them. */
@@ -37,7 +55,7 @@ export const nodeFixtures: Record<string, unknown> = {
     type: "section",
     fill: "#fff",
     role: "wireframe",
-    wireframe: {},
+    wireframe: wireframeMetaFixture,
   },
   group: { ...base, id: ids.group, type: "group" },
   sticky: {
@@ -118,7 +136,7 @@ export const snapshotFixture = {
   id: ids.snapshot,
   pageId: ids.page,
   name: "Open menu",
-  actions: [{ t: "click" }],
+  actions: [{ t: "click", target: { vid: "a8f2k1m4" } }],
 };
 
 export const boardFixture = {
@@ -133,6 +151,163 @@ export const boardFixture = {
   timer: { durationMs: 60000, endsAt: null, startedBy: ids.user },
 };
 
+const el = { vid: "a8f2k1m4" };
+const el2 = { vid: "b9g3l2n5", fallback: { css: "#x", text: "Go", role: "button", name: "Go" } };
+
+export const actionFixtures: Record<string, unknown> = {
+  click: { t: "click", target: el2, button: "right", modifiers: ["shift"], count: 2 },
+  hover: { t: "hover", target: el },
+  focus: { t: "focus", target: el },
+  blur: { t: "blur", target: el },
+  type: { t: "type", target: el, text: "hi", replace: true },
+  press: { t: "press", key: "Enter", modifiers: ["ctrl"], target: el },
+  check: { t: "check", target: el, checked: true },
+  select: { t: "select", target: el, values: ["a", "b"] },
+  setValue: { t: "setValue", target: el, value: "#fff" },
+  upload: { t: "upload", target: el, assetIds: [ids.asset] },
+  scroll: { t: "scroll", target: el, x: 0, y: 10, to: "element" },
+  drag: { t: "drag", from: el, to: { dx: 5, dy: 6 } },
+  submit: { t: "submit", target: el },
+  navigate: { t: "navigate", hash: "#a", query: "?b=1" },
+  wait: { t: "wait", ms: 100, for: { target: el, state: "visible" } },
+  setAttr: { t: "setAttr", target: el, name: "aria-expanded", value: null },
+  setClass: { t: "setClass", target: el, add: ["open"], remove: ["closed"] },
+  setStorage: { t: "setStorage", area: "local", key: "k", value: "v" },
+  eval: { t: "eval", code: "1+1" },
+  forceState: { t: "forceState", target: el, states: ["hover", "focus-visible"] },
+};
+
+export const anchorFixtures: Record<string, unknown> = {
+  board: { kind: "board", boardId: ids.board, x: 10, y: 20 },
+  node: { kind: "node", boardId: ids.board, nodeId: ids.shape, rx: 0.5, ry: 0.25 },
+  element: {
+    kind: "element",
+    boardId: ids.board,
+    frameId: ids.frame,
+    vid: "a8f2k1m4",
+    rx: 0.1,
+    ry: 0.9,
+    fallback: { x: 12, y: 34 },
+  },
+  area: {
+    kind: "area",
+    boardId: ids.board,
+    frameId: ids.frame,
+    rect: { x: 0, y: 0, w: 50, h: 40 },
+  },
+};
+
+export const importFixtures: Record<string, unknown> = {
+  css: { kind: "css", assetId: ids.asset },
+  tailwind: { kind: "tailwind", version: "4.1.0", css: "@theme { --color-x: red; }" },
+  esm: { kind: "esm", assetId: ids.asset, registers: ["sl-button"] },
+  git: {
+    kind: "git",
+    repo: "https://example.com/r.git",
+    ref: "main",
+    entry: "src/index.ts",
+    build: "vite",
+  },
+};
+
+export const tokenSetFixture = {
+  collections: {
+    coll00000001: {
+      id: "coll00000001",
+      name: "Theme",
+      modes: [
+        { id: "mode00000001", name: "Light" },
+        { id: "mode00000002", name: "Dark" },
+      ],
+      defaultModeId: "mode00000001",
+      variables: {
+        var000000001: {
+          id: "var000000001",
+          name: "color/brand/primary",
+          type: "color",
+          values: { mode00000001: "#2a5bd7", mode00000002: "#6d93ff" },
+          scopes: ["fill", "stroke"],
+          cssName: "--brand",
+          description: "Primary",
+          hiddenFromPublishing: false,
+        },
+        var000000002: {
+          id: "var000000002",
+          name: "color/action",
+          type: "color",
+          values: {
+            mode00000001: { alias: "var000000001" },
+            mode00000002: { alias: "var000000001" },
+          },
+        },
+        var000000003: {
+          id: "var000000003",
+          name: "space/md",
+          type: "number",
+          values: { mode00000001: 16, mode00000002: 16 },
+          scopes: ["spacing"],
+        },
+      },
+    },
+  },
+  textStyles: {
+    style0000001: {
+      id: "style0000001",
+      name: "Body",
+      fontFamily: "Inter",
+      fontWeight: { var: "var000000003" },
+      fontSize: 16,
+      lineHeight: "1.5",
+      letterSpacing: 0,
+      textTransform: "none",
+    },
+  },
+  effectStyles: {
+    style0000002: {
+      id: "style0000002",
+      name: "Card",
+      effects: [
+        { type: "drop-shadow", x: 0, y: 2, blur: 4, spread: 0, color: { var: "var000000001" } },
+        { type: "layer-blur", radius: 8 },
+      ],
+    },
+  },
+  gridStyles: {
+    style0000003: {
+      id: "style0000003",
+      name: "12 col",
+      columns: 12,
+      gutter: 16,
+      margin: { var: "var000000003" },
+      maxWidth: 1200,
+    },
+  },
+};
+
+export const componentFixture = {
+  id: "comp00000001",
+  tag: "v-button",
+  name: "Button",
+  description: "A button",
+  category: "Actions",
+  template: '<button><slot name="label"></slot></button>',
+  css: "v-button{display:inline-flex}",
+  js: "",
+  props: [{ name: "variant", type: "enum", default: "primary", options: ["primary", "ghost"] }],
+  slots: [{ name: "label", default: "Click" }],
+  variants: [{ name: "size", values: ["sm", "md", "lg"] }],
+  encapsulation: "light",
+  previewSnapshotIds: [ids.snapshot],
+};
+
+export const libraryFixture = {
+  prefix: "v",
+  components: { comp00000001: componentFixture },
+  iconSets: {
+    icons0000001: { id: "icons0000001", name: "Core", icons: { home: ids.asset } },
+  },
+};
+
 export const projectFixture = {
   meta: {
     schemaVersion: 1,
@@ -145,9 +320,9 @@ export const projectFixture = {
   boards: { [ids.board]: boardFixture },
   pages: { [ids.page]: pageFixture },
   snapshots: { [ids.snapshot]: snapshotFixture },
-  tokens: {},
-  library: {},
-  imports: {},
+  tokens: tokenSetFixture,
+  library: libraryFixture,
+  imports: { imp000000001: importFixtures.css },
 };
 
 export function omit(value: unknown, key: string): Record<string, unknown> {

@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { CollectionId, LibraryId, PageId } from "./ids";
+import { PageKind } from "./page";
 
 export const WireframeBlock = z.enum([
   "heading",
@@ -43,6 +45,22 @@ export const WireframeLayout = z.object({
 });
 export type WireframeLayout = z.infer<typeof WireframeLayout>;
 
-/** Minimal placeholder: the full WireframeMeta schema replaces this one. */
-export const WireframeMeta = z.looseObject({});
+export const WireframeProposal = z.object({
+  id: z.string(),
+  label: z.string(),
+  pages: z.array(z.object({ screenKey: z.string(), pageId: PageId })),
+  status: z.enum(["active", "adopted", "archived"]),
+  createdAt: z.iso.datetime(),
+});
+export type WireframeProposal = z.infer<typeof WireframeProposal>;
+
+export const WireframeMeta = z.object({
+  target: z.object({ breakpointId: z.string() }),
+  pageKind: PageKind,
+  brief: z.string(),
+  tokenCollections: z.array(CollectionId).optional(),
+  libraries: z.array(LibraryId).optional(),
+  dataset: z.record(z.string(), z.unknown()).optional(),
+  proposals: z.array(WireframeProposal),
+});
 export type WireframeMeta = z.infer<typeof WireframeMeta>;

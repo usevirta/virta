@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { FlowId, NodeId } from "./ids";
+import { FlowId, NodeId, Vid } from "./ids";
 
 export const FlowTrigger = z.enum(["click", "hover", "press", "submit", "keydown", "after-delay"]);
 export type FlowTrigger = z.infer<typeof FlowTrigger>;
@@ -12,7 +12,7 @@ export type FlowTarget = z.infer<typeof FlowTarget>;
 
 export const Flow = z.object({
   id: FlowId,
-  from: z.object({ frameId: NodeId, vid: z.string() }),
+  from: z.object({ frameId: NodeId, vid: Vid }),
   trigger: FlowTrigger,
   triggerParams: z
     .object({ key: z.string().optional(), delayMs: z.number().nonnegative().optional() })

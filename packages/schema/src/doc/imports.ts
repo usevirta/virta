@@ -1,6 +1,17 @@
 import { z } from "zod";
-import { ImportId } from "./ids";
+import { AssetId } from "./ids";
 
-/** Minimal placeholder: the full ExternalImport schema replaces this file. */
-export const ExternalImport = z.looseObject({ id: ImportId });
+/** Stored in `ProjectDoc.imports`, keyed by `ImportId`. */
+export const ExternalImport = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("css"), assetId: AssetId }),
+  z.object({ kind: z.literal("tailwind"), version: z.string(), css: z.string() }),
+  z.object({ kind: z.literal("esm"), assetId: AssetId, registers: z.array(z.string()) }),
+  z.object({
+    kind: z.literal("git"),
+    repo: z.string(),
+    ref: z.string(),
+    entry: z.string(),
+    build: z.enum(["none", "vite"]),
+  }),
+]);
 export type ExternalImport = z.infer<typeof ExternalImport>;
