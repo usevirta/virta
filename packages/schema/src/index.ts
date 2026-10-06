@@ -2,3 +2,4 @@ export const name = "@virta/schema";
 export * from "./doc";
 export * from "./ydoc";
 export * from "./migrations";
+export * from "./errors";
