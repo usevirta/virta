@@ -456,7 +456,7 @@
       },
       "view": {
         "mode": "Classic / Focus",
-        "navigation": "Layers and pages",
+        "navigation": "Layers and pages (Focus)",
         "zoomFit": "Zoom to fit",
         "zoomSelection": "Zoom to selection",
         "zoom100": "Zoom to 100%",
