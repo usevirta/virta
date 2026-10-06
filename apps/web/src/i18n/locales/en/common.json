@@ -305,6 +305,17 @@
       "codeEmpty": "Select a frame to see its code."
     }
   },
+  "canvas": {
+    "zoom": {
+      "controls": "Zoom controls",
+      "menu": "Zoom menu",
+      "in": "Zoom in",
+      "out": "Zoom out",
+      "fit": "Zoom to fit",
+      "selection": "Zoom to selection",
+      "value": "{{value}}%"
+    }
+  },
   "preferences": {
     "title": "Preferences",
     "language": {

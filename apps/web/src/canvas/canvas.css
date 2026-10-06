@@ -1,0 +1,97 @@
+/* ==========================================================================
+   Board viewport: dot grid, transformed layer and the zoom controls. Look from the mock
+   (board.css canvas and world layer, shell.css .bd-zoom, focus.css .v-zoompill).
+   ========================================================================== */
+
+.cv {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  background-color: var(--canvas);
+  background-image: radial-gradient(var(--dot) 1.2px, transparent 1.6px);
+  background-size: var(--cv-step, 28px) var(--cv-step, 28px);
+  background-position: var(--cv-x, 0) var(--cv-y, 0);
+}
+
+.cv.is-hand {
+  cursor: grab;
+}
+
+.cv.is-panning {
+  cursor: grabbing;
+}
+
+.cv__layer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+/* Classic: zoom controls bottom right of the canvas. Focus shows the zoom in the people pill. */
+.bd-zoom {
+  position: absolute;
+  z-index: var(--z-canvas-ui);
+  right: 14px;
+  bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  padding: 3px;
+  background: var(--raised);
+  border-radius: var(--r-pill);
+  box-shadow: var(--shadow-dock);
+  cursor: default;
+}
+
+.bd-zoom .v-tool {
+  width: 28px;
+  height: 28px;
+}
+
+.bd-zoom .v-tool .ic {
+  width: 15px;
+  height: 15px;
+}
+
+.bd-zoom__val {
+  min-width: 48px;
+  height: 28px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+
+.bd-zoom__val:hover {
+  background: var(--hover);
+}
+
+.v-zoompill {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 30px;
+  padding: 0 8px 0 10px;
+  border-radius: var(--r-pill);
+  color: var(--muted);
+}
+
+.v-zoompill:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.v-zoompill .v-num {
+  color: var(--text);
+  min-width: 34px;
+  text-align: right;
+}
+
+.bd-zoom__val:focus-visible,
+.v-zoompill:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}

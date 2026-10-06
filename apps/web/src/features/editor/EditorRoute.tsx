@@ -1,4 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createCameraStore } from "../../canvas/camera";
+import { Viewport } from "../../canvas/Viewport";
+import { ZoomPill } from "../../canvas/ZoomControls";
 import { SubdocPoolContext } from "../../collab/usePageSource";
 import { useProjectDoc } from "../../collab/useProjectDoc";
 import { useYValue } from "../../collab/useYValue";
@@ -38,6 +41,18 @@ export function EditorRoute({
   const [attempt, setAttempt] = useState(0);
   const [timedOut, setTimedOut] = useState(false);
   const [boardId, setBoardId] = useState<string | null>(null);
+  // Local view state, never in the document. The origin sits clear of the Focus pills.
+  const [camera] = useState(() => createCameraStore({ x: 96, y: 96, zoom: 1 }));
+  const debugNode = useRef<HTMLDivElement>(null);
+  const bounds = useMemo(
+    () => ({
+      content: () => {
+        const node = debugNode.current;
+        return node ? { x: 0, y: 0, w: node.offsetWidth, h: node.offsetHeight } : null;
+      },
+    }),
+    [],
+  );
   const doc = useProjectDoc(project.rootDocId, attempt);
   const waiting = doc.openable === null && !doc.denied && doc.failure === null;
   const boards =
@@ -65,6 +80,7 @@ export function EditorRoute({
   };
 
   const ready = doc.project !== null && doc.openable === true;
+  const showBoard = ready && !doc.denied && doc.failure === null;
 
   // Page sources open on demand through the pool (frames, code editor); never here.
   return (
@@ -77,6 +93,7 @@ export function EditorRoute({
         boards={ready ? boards : []}
         boardId={currentBoard?.id ?? null}
         onBoardChange={setBoardId}
+        zoom={showBoard ? <ZoomPill camera={camera} /> : null}
         saveStatus={
           <>
             <SyncChip status={doc.status} />
@@ -98,47 +115,54 @@ export function EditorRoute({
           ) : null
         }
       >
-        <div className="ed">
-          {doc.denied ? (
-            <EmptyState icon="lock" title={t("editor.denied.title")} role="alert">
-              {t("editor.denied.body")}
-            </EmptyState>
-          ) : doc.failure === "unsupported" || doc.openable === false ? (
-            // The version check waits for the first sync: before it the document is empty, not old.
-            <ReloadRequired onLeave={onLeave} />
-          ) : doc.failure === "failed" ? (
-            <EmptyState
-              icon="error"
-              title={t("editor.failed.title")}
-              role="alert"
-              action={
-                <Button variant="primary" onClick={retry}>
-                  {t("editor.retry")}
-                </Button>
-              }
-            >
-              {t("editor.failed.body")}
-            </EmptyState>
-          ) : doc.project && ready ? (
-            <BoardsDebugView project={doc.project} readOnly={doc.readOnly} />
-          ) : waiting && timedOut ? (
-            <EmptyState
-              icon="cloudOff"
-              title={t("editor.slow.title")}
-              action={
-                <Button variant="primary" onClick={retry}>
-                  {t("editor.retry")}
-                </Button>
-              }
-            >
-              {t("editor.slow.body")}
-            </EmptyState>
-          ) : (
-            <p role="status" className="v-muted ed__loading">
-              {t("editor.loading")}
-            </p>
-          )}
-        </div>
+        {doc.project && showBoard ? (
+          // Temporary node in board coordinates until the board node layer replaces it.
+          <Viewport camera={camera} bounds={bounds}>
+            <div ref={debugNode} className="ed-node">
+              <BoardsDebugView project={doc.project} readOnly={doc.readOnly} />
+            </div>
+          </Viewport>
+        ) : (
+          <div className="ed">
+            {doc.denied ? (
+              <EmptyState icon="lock" title={t("editor.denied.title")} role="alert">
+                {t("editor.denied.body")}
+              </EmptyState>
+            ) : doc.failure === "unsupported" || doc.openable === false ? (
+              // The version check waits for the first sync: before it the document is empty, not old.
+              <ReloadRequired onLeave={onLeave} />
+            ) : doc.failure === "failed" ? (
+              <EmptyState
+                icon="error"
+                title={t("editor.failed.title")}
+                role="alert"
+                action={
+                  <Button variant="primary" onClick={retry}>
+                    {t("editor.retry")}
+                  </Button>
+                }
+              >
+                {t("editor.failed.body")}
+              </EmptyState>
+            ) : waiting && timedOut ? (
+              <EmptyState
+                icon="cloudOff"
+                title={t("editor.slow.title")}
+                action={
+                  <Button variant="primary" onClick={retry}>
+                    {t("editor.retry")}
+                  </Button>
+                }
+              >
+                {t("editor.slow.body")}
+              </EmptyState>
+            ) : (
+              <p role="status" className="v-muted ed__loading">
+                {t("editor.loading")}
+              </p>
+            )}
+          </div>
+        )}
       </Shell>
     </SubdocPoolContext>
   );

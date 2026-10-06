@@ -307,6 +307,17 @@
       "codeEmpty": "Seleziona un frame per vederne il codice."
     }
   },
+  "canvas": {
+    "zoom": {
+      "controls": "Controlli di zoom",
+      "menu": "Menu dello zoom",
+      "in": "Ingrandisci",
+      "out": "Riduci",
+      "fit": "Adatta tutto",
+      "selection": "Adatta alla selezione",
+      "value": "{{value}}%"
+    }
+  },
   "preferences": {
     "title": "Preferenze",
     "language": {

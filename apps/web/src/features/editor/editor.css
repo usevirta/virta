@@ -70,3 +70,14 @@
 .ed-debug__form .v-field {
   flex: 1;
 }
+
+/* Temporary board node: sits at the board origin, in board units, inside the viewport layer. */
+.ed-node {
+  width: 600px;
+  padding: var(--sp-6);
+  border-radius: var(--r-lg);
+  background: var(--raised);
+  box-shadow: var(--shadow-lift);
+  cursor: default;
+  user-select: text;
+}
