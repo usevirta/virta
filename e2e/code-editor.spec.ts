@@ -25,6 +25,14 @@ async function openCode(page: Page) {
   return editor;
 }
 
+/** Puts the keyboard focus in Monaco and waits until it has it, so typed keys are not lost. */
+async function focusEditor(editor: ReturnType<Page["getByTestId"]>) {
+  await expect(async () => {
+    await editor.click();
+    await expect(editor.locator(".monaco-editor")).toHaveClass(/\bfocused\b/, { timeout: 1000 });
+  }).toPass({ timeout: 15_000 });
+}
+
 /** The text Monaco shows (visible lines; Monaco renders spaces as no-break spaces). */
 async function shownCode(page: Page): Promise<string> {
   return (await page.getByTestId("code-editor").locator(".view-lines").innerText()).replace(
@@ -86,7 +94,7 @@ test("the code editor edits page HTML through Yjs, adds vids, persists and forma
 
   const editor = await openCode(page);
   await test.step("typing in the HTML tab writes the page source; vids follow a pause", async () => {
-    await editor.click();
+    await focusEditor(editor);
     await page.keyboard.press("ControlOrMeta+a");
     await page.keyboard.type('<main   class="hero"><h1>Hello</h1></main>');
     await expect
@@ -109,7 +117,7 @@ test("the code editor edits page HTML through Yjs, adds vids, persists and forma
       await openCode(other);
       await expect.poll(() => shownCode(other), { timeout: 15_000 }).toContain("Hello");
       // Move the holder's cursor so its position is shared.
-      await editor.click();
+      await focusEditor(editor);
       await page.keyboard.press("End");
       await expect(other.locator(".cv-rlabel")).toHaveText(holderName, { timeout: 15_000 });
       await expect(other.getByText("Read only", { exact: true })).toBeVisible();
@@ -129,6 +137,7 @@ test("the code editor edits page HTML through Yjs, adds vids, persists and forma
   });
 
   await test.step("Format document runs Prettier and keeps the vids", async () => {
+    await expect.poll(() => shownCode(page), { timeout: 15_000 }).toMatch(/<\/main>$/);
     const before = await shownCode(page);
     const vids = [...before.matchAll(/data-vid="([0-9a-z]{8})"/g)].map((match) => match[1]);
     await page.getByRole("button", { name: "Format document" }).click();

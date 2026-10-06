@@ -202,7 +202,7 @@ describe("editor route", () => {
 
   it("offers a retry when the first sync takes too long", async () => {
     const collab = fakeCollab(projectFixture(), { status: "connecting" });
-    await open(collab, undefined, 50);
+    await open(collab, undefined, 1000);
     await expect.element(page.getByText("Opening the project…")).toBeVisible();
     await expect.element(page.getByRole("heading", { name: "Still connecting" })).toBeVisible();
     expect(page.getByText("Opening the project…").query()).toBeNull();
