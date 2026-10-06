@@ -53,7 +53,7 @@ export function Segmented<V extends string>({
             className={cx(option.value === value && "is-active")}
           >
             {option.icon ? <Icon name={option.icon} /> : null}
-            {option.iconOnly ? null : option.label}
+            {option.iconOnly ? null : <span>{option.label}</span>}
           </ToggleGroup.Item>
         );
         return option.iconOnly ? (

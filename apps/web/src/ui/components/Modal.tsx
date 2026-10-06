@@ -21,6 +21,8 @@ export type ModalProps = {
   /** Action row; usually buttons. */
   footer?: ReactNode;
   className?: string;
+  /** The content draws its own heading; the title stays as the accessible name only. */
+  chromeless?: boolean;
   /** Element that takes focus when the modal opens, instead of the first focusable one (the close button). */
   initialFocus?: RefObject<HTMLElement | null>;
   /** Element that takes focus when the modal closes, for modals without a trigger (route-driven ones). */
@@ -44,6 +46,7 @@ export function Modal({
   className,
   initialFocus,
   finalFocus,
+  chromeless,
   children,
 }: ModalProps) {
   return (
@@ -67,15 +70,19 @@ export function Modal({
               }
             }}
           >
-            <div className="v-modal__head">
-              <div>
-                <Dialog.Title className="v-modal__title">{title}</Dialog.Title>
-                {description ? (
-                  <Dialog.Description className="v-modal__sub">{description}</Dialog.Description>
-                ) : null}
+            {chromeless ? (
+              <Dialog.Title className="v-visually-hidden">{title}</Dialog.Title>
+            ) : (
+              <div className="v-modal__head">
+                <div>
+                  <Dialog.Title className="v-modal__title">{title}</Dialog.Title>
+                  {description ? (
+                    <Dialog.Description className="v-modal__sub">{description}</Dialog.Description>
+                  ) : null}
+                </div>
+                <CloseButton />
               </div>
-              <CloseButton />
-            </div>
+            )}
             <div className="v-modal__body">{children}</div>
             {footer ? <div className="v-modal__foot">{footer}</div> : null}
           </Dialog.Content>

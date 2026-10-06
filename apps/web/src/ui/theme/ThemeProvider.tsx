@@ -34,8 +34,8 @@ export type ThemeProviderProps = {
 
 /**
  * Owns the interface theme. `system` follows prefers-color-scheme live; the resolved value is
- * written to `data-theme` on <html>. The choice is cached in localStorage; saving it for the
- * signed-in user comes with the preferences endpoint.
+ * written to `data-theme` on <html>. The choice is cached in localStorage for the first paint; the
+ * signed-in user's saved choice (`users.ui_prefs`) is applied and saved by the UiPrefsProvider.
  */
 export function ThemeProvider({ defaultTheme = "system", children }: ThemeProviderProps) {
   const [theme, setThemeState] = useState<ThemePreference>(() => readStoredTheme() ?? defaultTheme);

@@ -20,6 +20,8 @@ export type DrawerProps = {
   /** Portal target, `document.body` by default. */
   container?: HTMLElement | null;
   className?: string;
+  /** The content draws its own heading; the title stays as the accessible name only. */
+  chromeless?: boolean;
   children: ReactNode;
 };
 
@@ -37,6 +39,7 @@ export function Drawer({
   dismissOnOutside = false,
   container,
   className,
+  chromeless,
   children,
 }: DrawerProps) {
   return (
@@ -50,10 +53,14 @@ export function Drawer({
             if (!dismissOnOutside) event.preventDefault();
           }}
         >
-          <div className="v-drawer__head">
-            <Dialog.Title className="v-drawer__title">{title}</Dialog.Title>
-            <CloseButton />
-          </div>
+          {chromeless ? (
+            <Dialog.Title className="v-visually-hidden">{title}</Dialog.Title>
+          ) : (
+            <div className="v-drawer__head">
+              <Dialog.Title className="v-drawer__title">{title}</Dialog.Title>
+              <CloseButton />
+            </div>
+          )}
           <div className="v-drawer__body">{children}</div>
         </Dialog.Content>
       </Dialog.Portal>
