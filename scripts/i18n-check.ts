@@ -7,7 +7,8 @@
  * - Variables: {{vars}} used by a logical key are the same in every locale.
  * - Unused keys (web only): every key must be referenced by t("ns:key"), t("key", { ns }) or t("key")
  *   under useT("ns") in apps/web/src. A template key such as t(`locale.name.${code}`) marks the whole
- *   prefix `locale.name.` as used.
+ *   prefix `locale.name.` as used. Panel definitions (`titleKey: "..."`) count as usage of a key
+ *   in the common namespace, where the shell translates panel titles.
  * - Dynamic families: the `errors` namespace is keyed by error code, so it is validated against the
  *   shared error code list instead of source usage. Codes outside that list must be allowlisted in
  *   EXTRA_ERROR_KEYS. Other keys that are only exercised by tests are allowlisted in ALLOW_UNUSED
@@ -27,6 +28,8 @@ export type SourceFile = { path: string; text: string };
 
 const PLURAL_SUFFIX = /_(zero|one|two|few|many|other)$/;
 const ERRORS_NAMESPACE = "errors";
+/** The shell translates panel titles (`definePanel({ titleKey })`) in this namespace. */
+const PANEL_TITLE_NAMESPACE = "common";
 
 /** Error codes that are translated but not part of the shared API error code list. */
 export const EXTRA_ERROR_KEYS = [
@@ -164,6 +167,9 @@ export function findUsage(sources: SourceFile[], namespaces: string[]): Usage {
         if (dynamic >= 0) usage.prefixes.add(`${namespace}:${key.slice(0, dynamic)}`);
         else usage.exact.add(`${namespace}:${key}`);
       }
+    }
+    for (const match of text.matchAll(/\btitleKey:\s*(["'`])([\w.-]+)\1/g)) {
+      usage.exact.add(`${PANEL_TITLE_NAMESPACE}:${match[2] ?? ""}`);
     }
   }
   return usage;

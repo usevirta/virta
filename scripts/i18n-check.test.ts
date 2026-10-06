@@ -120,6 +120,14 @@ describe("checkUnused", () => {
     expect(issues).toEqual([]);
   });
 
+  it("counts panel title keys of definePanel as used in the common namespace", () => {
+    const issues = checkUnused({
+      catalogs: { common: { panels: { export: "Export" } } },
+      sources: [{ path: "c.tsx", text: `definePanel({ id: "x", titleKey: "panels.export" });` }],
+    });
+    expect(issues).toEqual([]);
+  });
+
   it("validates the errors namespace against the shared codes", () => {
     const issues = checkUnused({
       catalogs: { errors: { locked: "L", stray: "S" } },
