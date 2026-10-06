@@ -3,11 +3,42 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ConfigError, loadConfig } from "./config";
 
-const valid = { DATABASE_URL: "postgres://x", REDIS_URL: "redis://x" };
+const valid = {
+  DATABASE_URL: "postgres://x",
+  REDIS_URL: "redis://x",
+  WEB_URL: "http://localhost:5180",
+  API_URL: "http://localhost:3101",
+  SMTP_HOST: "localhost",
+  SMTP_FROM: "Virta <no-reply@virta.localhost>",
+};
 
 describe("loadConfig", () => {
   it("applies defaults", () => {
-    expect(loadConfig(valid)).toMatchObject({ API_PORT: 3101, LOG_LEVEL: "info" });
+    expect(loadConfig(valid)).toMatchObject({
+      API_PORT: 3101,
+      LOG_LEVEL: "info",
+      TRUST_PROXY: false,
+      SMTP_PORT: 587,
+      SMTP_SECURE: false,
+      SESSION_COOKIE_SECURE: true,
+      SESSION_TTL_SECONDS: 2_592_000,
+      SESSION_ABSOLUTE_TTL: 7_776_000,
+      MAGIC_LINK_TTL_SECONDS: 900,
+    });
+  });
+
+  it("parses booleans and the trust proxy setting", () => {
+    const config = loadConfig({ ...valid, SESSION_COOKIE_SECURE: "false", TRUST_PROXY: "1" });
+    expect(config.SESSION_COOKIE_SECURE).toBe(false);
+    expect(config.TRUST_PROXY).toBe(1);
+    expect(loadConfig({ ...valid, TRUST_PROXY: "loopback" }).TRUST_PROXY).toBe("loopback");
+    expect(() => loadConfig({ ...valid, SESSION_COOKIE_SECURE: "maybe" })).toThrow(
+      /SESSION_COOKIE_SECURE/,
+    );
+  });
+
+  it("rejects non-http application URLs", () => {
+    expect(() => loadConfig({ ...valid, WEB_URL: "javascript:alert(1)" })).toThrow(/WEB_URL/);
   });
 
   it("coerces the port", () => {

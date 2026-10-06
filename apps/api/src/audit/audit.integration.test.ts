@@ -16,12 +16,13 @@ import { Test } from "@nestjs/testing";
 import { createDb, users, workspaceMembers, workspaces, type Db } from "@virta/schema/db";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { AuthGuard, type AuthenticatedRequest } from "../auth/current-user";
+import { AuthGuard } from "../auth/auth.guard";
 import { DomainExceptionFilter } from "../common/errors";
 import { CONFIG } from "../config/config";
 import { DB } from "../db/db.module";
 import { AuditModule } from "./audit.module";
 import { AuditService } from "./audit.service";
+import type { AuthenticatedRequest } from "../auth/current-user";
 
 const root = resolve(import.meta.dirname, "../../../..");
 process.loadEnvFile(resolve(root, existsSync(resolve(root, ".env")) ? ".env" : ".env.example"));

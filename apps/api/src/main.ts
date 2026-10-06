@@ -1,12 +1,17 @@
 import "reflect-metadata";
 import { NestFactory } from "@nestjs/core";
 import { AppModule } from "./app.module";
+import { configureHttp } from "./common/http";
 import { JsonLogger } from "./common/json-logger";
 import { ConfigError, loadConfig } from "./config/config";
+import type { NestExpressApplication } from "@nestjs/platform-express";
 
 async function bootstrap() {
   const config = loadConfig();
-  const app = await NestFactory.create(AppModule, { logger: new JsonLogger(config.LOG_LEVEL) });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    logger: new JsonLogger(config.LOG_LEVEL),
+  });
+  configureHttp(app, config);
   app.enableShutdownHooks();
   await app.listen(config.API_PORT, "0.0.0.0");
 }

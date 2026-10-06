@@ -1,7 +1,8 @@
 import { Body, Controller, Inject, Patch, UseGuards } from "@nestjs/common";
 import { SUPPORTED_LOCALES } from "@virta/schema";
 import { z } from "zod";
-import { AuthGuard, CurrentUser } from "../auth/current-user";
+import { AuthGuard } from "../auth/auth.guard";
+import { CurrentUser } from "../auth/current-user";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import { UsersService } from "./users.service";
 

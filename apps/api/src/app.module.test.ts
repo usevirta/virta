@@ -45,6 +45,8 @@ beforeAll(async () => {
       REDIS_URL: "x",
       LOG_LEVEL: "error",
       NODE_ENV: "test",
+      WEB_URL: "http://localhost:5180",
+      API_URL: "http://localhost:3101",
     })
     .overrideProvider(DB)
     .useValue({})

@@ -9,5 +9,13 @@
   "mention": {
     "subject_one": "You have {{count}} new mention in {{project}}",
     "subject_other": "You have {{count}} new mentions in {{project}}"
+  },
+  "magicLink": {
+    "subject": "Your sign-in link for Virta",
+    "intro": "Use the button below to sign in to Virta.",
+    "action": "Sign in to Virta",
+    "expiry_one": "This link expires in {{count}} minute and can be used only once.",
+    "expiry_other": "This link expires in {{count}} minutes and can be used only once.",
+    "ignore": "If you didn't ask to sign in, you can ignore this email."
   }
 }

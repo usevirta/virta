@@ -1,12 +1,14 @@
 import { Module, type MiddlewareConsumer, type NestModule } from "@nestjs/common";
 import { APP_FILTER } from "@nestjs/core";
 import { AuditModule } from "./audit/audit.module";
+import { AuthModule } from "./auth/auth.module";
 import { DomainExceptionFilter } from "./common/errors";
 import { RequestContextMiddleware } from "./common/request-context";
 import { ConfigModule } from "./config/config.module";
 import { DbModule } from "./db/db.module";
 import { HealthModule } from "./health/health.module";
 import { I18nModule } from "./i18n/i18n.module";
+import { MailModule } from "./mail/mail.module";
 import { RedisModule } from "./redis/redis.module";
 import { UsersModule } from "./users/users.module";
 
@@ -18,7 +20,9 @@ import { UsersModule } from "./users/users.module";
     HealthModule,
     AuditModule,
     I18nModule,
+    MailModule,
     UsersModule,
+    AuthModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: DomainExceptionFilter }],
 })

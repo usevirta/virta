@@ -17,10 +17,11 @@ import { createDb, users, type Db } from "@virta/schema/db";
 import { eq } from "drizzle-orm";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { AuthGuard, type AuthenticatedRequest } from "../auth/current-user";
+import { AuthGuard } from "../auth/auth.guard";
 import { DomainExceptionFilter } from "../common/errors";
 import { DB } from "../db/db.module";
 import { UsersModule } from "./users.module";
+import type { AuthenticatedRequest } from "../auth/current-user";
 
 const root = resolve(import.meta.dirname, "../../../..");
 process.loadEnvFile(resolve(root, existsSync(resolve(root, ".env")) ? ".env" : ".env.example"));

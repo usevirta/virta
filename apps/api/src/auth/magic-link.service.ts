@@ -1,0 +1,92 @@
+import { Inject, Injectable } from "@nestjs/common";
+import { isLocale, type Locale } from "@virta/schema";
+import { UnauthenticatedError } from "@virta/schema/errors";
+import { z } from "zod";
+import { CONFIG, type Config } from "../config/config";
+import { I18nService } from "../i18n/i18n.service";
+import { MailerService } from "../mail/mailer.service";
+import { renderMagicLinkMail } from "../mail/templates/magic-link";
+import { REDIS } from "../redis/redis.module";
+import { UsersService, type UserProfile } from "../users/users.service";
+import { RateLimiter } from "./rate-limiter";
+import { generateToken, hashToken } from "./tokens";
+import type { Redis } from "ioredis";
+
+const PendingLink = z.object({ email: z.string(), locale: z.string().nullable() });
+
+const linkKey = (token: string) => `magic-link:${hashToken(token)}`;
+
+/** Lowercased and trimmed, so rate limits and accounts do not split on letter case. */
+export function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
+export type MagicLinkRequest = { email: string; locale?: Locale | undefined; ip: string };
+
+@Injectable()
+export class MagicLinkService {
+  constructor(
+    @Inject(REDIS) private readonly redis: Redis,
+    @Inject(CONFIG) private readonly config: Config,
+    @Inject(RateLimiter) private readonly rateLimiter: RateLimiter,
+    @Inject(UsersService) private readonly users: UsersService,
+    @Inject(I18nService) private readonly i18n: I18nService,
+    @Inject(MailerService) private readonly mailer: MailerService,
+  ) {}
+
+  /**
+   * Emails a single-use sign-in link. The outcome is the same whether or not an account exists
+   * (accounts are created on verification), so the endpoint reveals nothing about registered emails.
+   */
+  async request({ email: rawEmail, locale, ip }: MagicLinkRequest): Promise<void> {
+    const email = normalizeEmail(rawEmail);
+    const windowSeconds = this.config.MAGIC_LINK_RATE_WINDOW_SECONDS;
+    await this.rateLimiter.hit({
+      key: `magic-link:ip:${ip}`,
+      limit: this.config.MAGIC_LINK_IP_LIMIT,
+      windowSeconds,
+    });
+    await this.rateLimiter.hit({
+      key: `magic-link:email:${hashToken(email)}`,
+      limit: this.config.MAGIC_LINK_EMAIL_LIMIT,
+      windowSeconds,
+    });
+
+    const token = generateToken();
+    const ttlSeconds = this.config.MAGIC_LINK_TTL_SECONDS;
+    await this.redis.set(
+      linkKey(token),
+      JSON.stringify({ email, locale: locale ?? null }),
+      "EX",
+      ttlSeconds,
+    );
+
+    const stored = (await this.users.findByEmail(email))?.locale;
+    const link = new URL("/auth/magic-link/verify", this.config.API_URL);
+    link.searchParams.set("token", token);
+    await this.mailer.send(
+      renderMagicLinkMail(this.i18n, {
+        to: email,
+        locale: locale ?? stored ?? "",
+        link: link.toString(),
+        ttlSeconds,
+      }),
+    );
+  }
+
+  /** Consumes a link atomically (GETDEL) and returns its user, creating the account on first use. */
+  async verify(token: string): Promise<UserProfile> {
+    const raw = await this.redis.getdel(linkKey(token));
+    if (raw === null) throw new UnauthenticatedError("Invalid or expired sign-in link");
+    let value: unknown;
+    try {
+      value = JSON.parse(raw);
+    } catch {
+      throw new UnauthenticatedError("Invalid or expired sign-in link");
+    }
+    const pending = PendingLink.safeParse(value);
+    if (!pending.success) throw new UnauthenticatedError("Invalid or expired sign-in link");
+    const { email, locale } = pending.data;
+    return this.users.findOrCreateByEmail(email, isLocale(locale) ? locale : null);
+  }
+}

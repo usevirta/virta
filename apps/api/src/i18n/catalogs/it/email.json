@@ -10,5 +10,14 @@
     "subject_one": "Hai {{count}} nuova menzione in {{project}}",
     "subject_many": "Hai {{count}} di nuove menzioni in {{project}}",
     "subject_other": "Hai {{count}} nuove menzioni in {{project}}"
+  },
+  "magicLink": {
+    "subject": "Il tuo link di accesso a Virta",
+    "intro": "Usa il pulsante qui sotto per accedere a Virta.",
+    "action": "Accedi a Virta",
+    "expiry_one": "Questo link scade tra {{count}} minuto e può essere usato una sola volta.",
+    "expiry_many": "Questo link scade tra {{count}} di minuti e può essere usato una sola volta.",
+    "expiry_other": "Questo link scade tra {{count}} minuti e può essere usato una sola volta.",
+    "ignore": "Se non hai chiesto di accedere, puoi ignorare questa email."
   }
 }

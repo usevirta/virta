@@ -1,6 +1,7 @@
 import { Controller, Get, Inject, Param, Query, UseGuards } from "@nestjs/common";
 import { z } from "zod";
-import { AuthGuard, CurrentUser } from "../auth/current-user";
+import { AuthGuard } from "../auth/auth.guard";
+import { CurrentUser } from "../auth/current-user";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import {
   AUDIT_DEFAULT_LIMIT,
