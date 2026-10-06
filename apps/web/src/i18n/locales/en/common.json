@@ -519,5 +519,10 @@
         "shortcuts": "Keyboard shortcuts"
       }
     }
+  },
+  "locks": {
+    "badge": "{{name}} holds the lock",
+    "banner": "{{name}} is editing · view only",
+    "discarded": "Your latest changes to this page were discarded because someone else is editing it."
   }
 }

@@ -71,6 +71,23 @@
   display: contents;
 }
 
+.nd-flabel__badges {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+  flex: none;
+}
+
+@container (max-width: 300px) {
+  .nd-flabel__badges .lk-badge__t {
+    display: none;
+  }
+
+  .nd-flabel__badges .lk-badge {
+    padding: 0 5px;
+  }
+}
+
 @container (max-width: 200px) {
   .nd-flabel__meta {
     display: none;

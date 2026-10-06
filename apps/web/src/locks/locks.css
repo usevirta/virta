@@ -1,0 +1,86 @@
+/* Lock indicators. Look from the mock: frame label badge (board.css .bd-lbadge--lock) and the
+   canvas banner (shell.css .bd-banner). */
+
+.lk-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-micro);
+  font-weight: 600;
+  background: var(--lk, var(--muted));
+  color: var(--on-solid);
+  box-shadow: var(--shadow-sm);
+  white-space: nowrap;
+}
+
+.lk-badge .ic {
+  width: 11px;
+  height: 11px;
+}
+
+.lk-badge--agent {
+  padding-left: 2px;
+  background: var(--raised);
+  color: var(--text);
+}
+
+.lk-badge--agent .v-avatar {
+  width: 16px;
+  height: 16px;
+}
+
+/* Centered at the top of the canvas, clear of the Focus top pills. */
+.lk-banner-wrap {
+  position: absolute;
+  top: 14px;
+  left: 16px;
+  right: 16px;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.v-app[data-mode="focus"] .lk-banner-wrap {
+  top: 70px;
+}
+
+.lk-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 36px;
+  padding: 5px 14px 5px 8px;
+  background: var(--raised);
+  color: var(--text);
+  border-radius: var(--r-pill);
+  box-shadow: var(--shadow-dock);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  pointer-events: auto;
+  animation: v-pop-in var(--dur-pop) var(--ease-pop) both;
+}
+
+.lk-banner:has(> button) {
+  padding-right: 6px;
+}
+
+.lk-banner > * {
+  flex: none;
+}
+
+.lk-banner__text {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lk-banner b {
+  font-weight: 600;
+}

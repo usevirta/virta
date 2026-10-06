@@ -523,5 +523,10 @@
         "shortcuts": "Scorciatoie da tastiera"
       }
     }
+  },
+  "locks": {
+    "badge": "{{name}} detiene il lock",
+    "banner": "{{name}} sta modificando · sola lettura",
+    "discarded": "Le tue ultime modifiche alla pagina sono state scartate perché ora la sta modificando un'altra persona."
   }
 }

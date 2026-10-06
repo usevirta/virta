@@ -1,4 +1,4 @@
-import { NodeType } from "@virta/schema";
+import { NodeType, PageId } from "@virta/schema";
 import { z } from "zod";
 import { unionRects, type Rect } from "../coords";
 import type * as Y from "yjs";
@@ -12,6 +12,8 @@ export const NodeBox = z.object({
   h: z.number().nonnegative(),
   rotation: z.number().catch(0),
   name: z.string().optional().catch(undefined),
+  /** Frames: the page they show. */
+  pageId: PageId.optional().catch(undefined),
 });
 export type NodeBox = z.infer<typeof NodeBox>;
 
@@ -35,6 +37,7 @@ export function readNodeBox(node: Y.Map<unknown>): NodeBox | null {
     h: node.get("h"),
     rotation: node.get("rotation"),
     name: node.get("name"),
+    pageId: node.get("pageId"),
   });
   if (!parsed.success) return null;
   const { x, y, w, h, rotation } = parsed.data;
@@ -57,7 +60,8 @@ export function sameBox(a: NodeBox | null, b: NodeBox | null): boolean {
     a.w === b.w &&
     a.h === b.h &&
     a.rotation === b.rotation &&
-    a.name === b.name
+    a.name === b.name &&
+    a.pageId === b.pageId
   );
 }
 
