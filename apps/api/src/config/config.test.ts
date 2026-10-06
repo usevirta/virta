@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { ConfigError, loadConfig } from "./config";
+import { apiUrl, ConfigError, loadConfig } from "./config";
 
 const valid = {
   DATABASE_URL: "postgres://x",
@@ -79,5 +79,22 @@ describe("startup", () => {
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("DATABASE_URL: is required but not set");
     expect(result.stderr).not.toContain("    at ");
+  });
+});
+
+describe("apiUrl", () => {
+  it("resolves routes from the host root", () => {
+    expect(apiUrl({ API_URL: "http://localhost:3101" }, "/auth/x").toString()).toBe(
+      "http://localhost:3101/auth/x",
+    );
+  });
+
+  it("keeps a path prefix with or without a trailing slash", () => {
+    expect(apiUrl({ API_URL: "https://virta.example/api" }, "/auth/x").toString()).toBe(
+      "https://virta.example/api/auth/x",
+    );
+    expect(apiUrl({ API_URL: "https://virta.example/api/" }, "auth/x").toString()).toBe(
+      "https://virta.example/api/auth/x",
+    );
   });
 });

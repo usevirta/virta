@@ -1,3 +1,7 @@
+import {
+  DEFAULT_SESSION_ABSOLUTE_TTL_SECONDS,
+  DEFAULT_SESSION_TTL_SECONDS,
+} from "@virta/schema/session";
 import { z } from "zod";
 
 export const CONFIG = Symbol("CONFIG");
@@ -44,17 +48,13 @@ const EnvSchema = z.object({
   /** Secure cookie flag; only disable for plain-http local development. */
   SESSION_COOKIE_SECURE: z.stringbool().default(true),
   /** Sliding session lifetime: every authenticated request extends it by this amount. */
-  SESSION_TTL_SECONDS: z.coerce
-    .number()
-    .int()
-    .min(60)
-    .default(30 * 24 * 60 * 60),
+  SESSION_TTL_SECONDS: z.coerce.number().int().min(60).default(DEFAULT_SESSION_TTL_SECONDS),
   /** Hard maximum session age in seconds, regardless of activity. */
   SESSION_ABSOLUTE_TTL: z.coerce
     .number()
     .int()
     .min(60)
-    .default(90 * 24 * 60 * 60),
+    .default(DEFAULT_SESSION_ABSOLUTE_TTL_SECONDS),
   MAGIC_LINK_TTL_SECONDS: z.coerce
     .number()
     .int()
@@ -126,4 +126,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     return `  ${name}: ${missing ? "is required but not set" : issue.message}`;
   });
   throw new ConfigError(`Invalid environment configuration:\n${lines.join("\n")}`);
+}
+
+/**
+ * Absolute URL of an API route. API_URL may carry a path prefix (e.g. `https://host/api` behind
+ * the single-origin reverse proxy), so routes are resolved below it rather than from the host root.
+ */
+export function apiUrl(config: Pick<Config, "API_URL">, path: string): URL {
+  const base = config.API_URL.endsWith("/") ? config.API_URL : `${config.API_URL}/`;
+  return new URL(path.replace(/^\/+/, ""), base);
 }

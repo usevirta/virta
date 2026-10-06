@@ -2,7 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { NotFoundError } from "@virta/schema/errors";
 import { z } from "zod";
-import { CONFIG, type Config } from "../../config/config";
+import { apiUrl, CONFIG, type Config } from "../../config/config";
 import { REDIS } from "../../redis/redis.module";
 import { UsersService, type UserProfile } from "../../users/users.service";
 import { normalizeEmail } from "../magic-link.service";
@@ -94,7 +94,7 @@ export class OAuthService {
 
   /** Callback URL registered with the provider, always derived from API_URL. */
   redirectUri(id: OAuthProviderId): string {
-    return new URL(`/auth/oauth/${id}/callback`, this.config.API_URL).toString();
+    return apiUrl(this.config, `/auth/oauth/${id}/callback`).toString();
   }
 
   /** Starts a sign-in: stores state and verifier, returns the state and the provider URL. */

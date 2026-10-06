@@ -2,7 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import { isLocale, type Locale } from "@virta/schema";
 import { UnauthenticatedError } from "@virta/schema/errors";
 import { z } from "zod";
-import { CONFIG, type Config } from "../config/config";
+import { apiUrl, CONFIG, type Config } from "../config/config";
 import { I18nService } from "../i18n/i18n.service";
 import { MailerService } from "../mail/mailer.service";
 import { renderMagicLinkMail } from "../mail/templates/magic-link";
@@ -78,7 +78,7 @@ export class MagicLinkService {
       "EX",
       ttlSeconds,
     );
-    const link = new URL("/auth/magic-link/verify", this.config.API_URL);
+    const link = apiUrl(this.config, "/auth/magic-link/verify");
     link.searchParams.set("token", token);
     return link.toString();
   }
