@@ -13,7 +13,8 @@
     "./locks": "./src/locks.ts",
     "./queues": "./src/queues/index.ts",
     "./session": "./src/session/index.ts",
-    "./signing": "./src/signing/index.ts"
+    "./signing": "./src/signing/index.ts",
+    "./ui-prefs": "./src/ui-prefs/index.ts"
   },
   "scripts": {
     "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",

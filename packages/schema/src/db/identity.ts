@@ -2,6 +2,7 @@ import {
   type AnyPgColumn,
   customType,
   index,
+  jsonb,
   pgEnum,
   pgTable,
   primaryKey,
@@ -28,6 +29,8 @@ export const users = pgTable("users", {
     onDelete: "set null",
   }),
   locale: text("locale"),
+  /** Interface preferences (`UiPrefs`); null until the user changes one. Read with readUiPrefs. */
+  uiPrefs: jsonb("ui_prefs").$type<unknown>(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

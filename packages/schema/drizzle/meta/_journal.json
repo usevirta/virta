@@ -29,6 +29,13 @@
       "when": 1791249855493,
       "tag": "0003_cheerful_mister_fear",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1791308148075,
+      "tag": "0004_users_ui_prefs",
+      "breakpoints": true
     }
   ]
 }
