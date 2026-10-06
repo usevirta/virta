@@ -1,4 +1,5 @@
 import { getSchemaVersion, migrateDoc } from "@virta/schema";
+import { applyStoredDoc } from "@virta/schema/db";
 import * as Y from "yjs";
 import type { ActorRef, DocStore, StoredDoc } from "./store";
 
@@ -25,8 +26,7 @@ export type Hydration = {
  * Migrations run here and only here: server-side, once, on load (M0-08).
  */
 export function hydrate(doc: Y.Doc, stored: StoredDoc): Hydration {
-  const parts = stored.checkpoint ? [stored.checkpoint, ...stored.updates] : stored.updates;
-  if (parts.length > 0) Y.applyUpdate(doc, Y.mergeUpdates(parts), "system");
+  applyStoredDoc(doc, stored);
 
   if (stored.kind !== "project") return { migration: null, schemaVersion: null };
 
