@@ -235,22 +235,25 @@ describe("collab persistence", () => {
     await admin.end();
   });
 
-  it("persists 250 quick updates in batches of 100 plus one time-based flush", async () => {
-    const interval = 1500;
+  it("persists 250 quick updates in batches of 100 and flushes the remainder on disconnect", async () => {
+    // The interval is far away, so only the size trigger can fire while the updates arrive: a
+    // short interval could fire mid-burst on a slow machine and split the batches. The
+    // time-based flush itself is covered by the batcher unit tests.
     const docId = await seedProject();
-    const { server, url } = await startServer(interval);
-    const { doc } = await connect(url, docId, { cookie: editorCookie });
+    const { server, url } = await startServer(LONG_INTERVAL_MS);
+    const { doc, provider } = await connect(url, docId, { cookie: editorCookie });
 
-    const startedAt = Date.now();
     for (let i = 0; i < 250; i++) doc.getMap("probe").set(`k${i}`, i);
     const serverDoc = () => server.hocuspocus.documents.get(documentName(docId));
     await waitFor(() => serverDoc()?.getMap("probe").size === 250, "server to apply all updates");
 
-    // Before the interval only the size-triggered batches have been written.
+    // Only the size-triggered batches have been written; the last 50 stay buffered.
     await waitFor(async () => (await rowsOf(docId)).length === 200, "size-triggered batches");
-    expect(Date.now() - startedAt).toBeLessThan(interval);
-    await waitFor(async () => (await rowsOf(docId)).length === 250, "time-based flush");
+    expect(appended.get(docId)).toEqual([100, 100]);
 
+    disconnect(provider);
+    providers = [];
+    await waitFor(async () => (await rowsOf(docId)).length === 250, "flush on last disconnect");
     expect(appended.get(docId)).toEqual([100, 100, 50]);
   });
 
