@@ -12,7 +12,8 @@
     "./locales": "./src/locales/index.ts",
     "./locks": "./src/locks.ts",
     "./queues": "./src/queues/index.ts",
-    "./session": "./src/session/index.ts"
+    "./session": "./src/session/index.ts",
+    "./signing": "./src/signing/index.ts"
   },
   "scripts": {
     "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
