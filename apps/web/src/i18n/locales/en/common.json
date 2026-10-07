@@ -268,7 +268,8 @@
       "focusMode": "Focus mode",
       "allProjects": "All projects",
       "members": "Workspace members",
-      "shortcuts": "Keyboard shortcuts"
+      "shortcuts": "Keyboard shortcuts",
+      "projectSettings": "Project settings"
     },
     "theme": {
       "dark": "Dark theme",
@@ -425,6 +426,20 @@
       "image": "Image",
       "comment": "Comment",
       "shapes": "Shapes"
+    },
+    "frameTool": {
+      "creating": "Creating page"
+    },
+    "frameMenu": {
+      "duplicateAsBreakpoint": "Duplicate as breakpoint",
+      "duplicateAsBreakpointShort": "Devices",
+      "duplicatePage": "Duplicate page",
+      "duplicatePageShort": "Duplicate",
+      "delete": "Delete",
+      "addedBreakpoints_one": "Added {{count}} breakpoint frame",
+      "addedBreakpoints_other": "Added {{count}} breakpoint frames",
+      "allBreakpointsShown": "This frame already has a copy at every breakpoint",
+      "duplicatedPage": "Duplicated page as “{{name}}”"
     }
   },
   "preferences": {
@@ -574,6 +589,51 @@
       "syntax": "HTML syntax error ({{code}})",
       "more_one": "+{{count}} more",
       "more_other": "+{{count}} more"
+    }
+  },
+  "frameProps": {
+    "title": "Frame",
+    "page": "Page",
+    "missingPage": "Page not found",
+    "viewport": "Viewport",
+    "custom": "Custom",
+    "width": "Width",
+    "height": "Height",
+    "heightMode": "Height mode",
+    "heightFixed": "Fixed",
+    "heightAuto": "Auto",
+    "x": "X position",
+    "y": "Y position",
+    "clip": "Clip content",
+    "manageBreakpoints": "Manage breakpoints"
+  },
+  "settings": {
+    "title": "Project settings",
+    "sections": "Sections",
+    "readOnly": "Viewers can read these settings but not change them.",
+    "breakpoints": {
+      "title": "Breakpoints",
+      "body": "Widths used when you create frames from a page. Height is optional: leave it empty to let the page grow.",
+      "name": "Name",
+      "width": "Width",
+      "height": "Height",
+      "default": "Default",
+      "auto": "auto",
+      "newName": "Breakpoint",
+      "add": "Add breakpoint",
+      "remove": "Remove breakpoint",
+      "makeDefault": "Make default",
+      "isDefault": "Default breakpoint",
+      "removed": "Removed {{name}}. Frames that used it keep their width.",
+      "errors": {
+        "name_empty": "Name can’t be empty.",
+        "name_taken": "Another breakpoint already uses this name.",
+        "width_range": "Width must be a whole number between 200 and 3840 px.",
+        "height_range": "Height must be a whole number of at least 100 px, or empty.",
+        "not_found": "This breakpoint no longer exists.",
+        "is_default": "The default breakpoint can’t be removed.",
+        "last": "A project needs at least one breakpoint."
+      }
     }
   }
 }

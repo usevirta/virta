@@ -1,12 +1,15 @@
 import { useContext, useEffect, useMemo, useState } from "react";
 import { useApi } from "../../app/api-context";
 import { createCameraStore } from "../../canvas/camera";
+import { FrameDropLayer } from "../../canvas/frame/FrameDropLayer";
+import { useFrameMenu } from "../../canvas/frame/use-frame-menu";
 import { NodeLayer } from "../../canvas/NodeLayer";
 import { contentBounds } from "../../canvas/nodes/node-box";
 import { boundsOfNodes, readBoardNodes } from "../../canvas/selection/board-nodes";
 import { createSelectionStore } from "../../canvas/selection/selection-store";
 import { SelectionLayer } from "../../canvas/selection/SelectionLayer";
 import { EditShortcuts } from "../../canvas/tools/EditShortcuts";
+import { FrameToolLayer } from "../../canvas/tools/FrameToolLayer";
 import { useActiveTool, useToolShortcuts } from "../../canvas/tools/tool-hooks";
 import { createToolStore } from "../../canvas/tools/tool-store";
 import { Toolbar } from "../../canvas/tools/Toolbar";
@@ -27,6 +30,12 @@ import { createPageLocks } from "../../locks/page-locks";
 import { PageLocksContext } from "../../locks/usePageLock";
 import { BoardsList } from "../../panels/left/BoardsList";
 import { LeftPanelProvider } from "../../panels/left/LeftPanel";
+// Defines the Design tab; frames show their properties there.
+import "../../panels/right/DesignPanel";
+// Defines the project settings dialog (breakpoints).
+import "../../settings/ProjectSettings";
+import { PROJECT_SETTINGS_PANEL } from "../../settings/settings-panel";
+import { openPanel } from "../../shell/panels/registry";
 import { Shell } from "../../shell/Shell";
 import { Badge, Button, EmptyState, Icon, useToast } from "../../ui";
 import { AuthContext } from "../auth/auth-context";
@@ -156,9 +165,21 @@ export function EditorRoute({
   }, [empty, doc.readOnly, doc.project]);
 
   // Page sources open on demand through the pool (frames, code editor); never here.
-  const leftPanel = useMemo(
+  const pageOps = useMemo(
     () =>
       doc.project
+        ? {
+            projectId: project.id,
+            role: project.role,
+            project: doc.project,
+            api: pageSourcesApi(api),
+          }
+        : null,
+    [doc.project, project.id, project.role, api],
+  );
+  const leftPanel = useMemo(
+    () =>
+      doc.project && pageOps
         ? {
             project: doc.project,
             boards,
@@ -166,16 +187,39 @@ export function EditorRoute({
             onBoardChange: setActiveBoard,
             selection,
             readOnly: doc.readOnly,
-            pageOps: {
-              projectId: project.id,
-              role: project.role,
-              project: doc.project,
-              api: pageSourcesApi(api),
-            },
+            pageOps,
           }
         : null,
-    [doc.project, boards, activeId, selection, doc.readOnly, project.id, project.role, api],
+    [doc.project, boards, activeId, selection, doc.readOnly, pageOps],
   );
+  const onFrameMenu = useFrameMenu({
+    project: doc.project,
+    boardId: activeId ?? null,
+    selection,
+    pageOps,
+    readOnly: doc.readOnly,
+  });
+  // The main menu opens the project settings after the entries the app provides.
+  const menu = useMemo(
+    () => ({
+      ...chrome?.menu,
+      project: [
+        {
+          label: t("shell.menu.projectSettings"),
+          icon: "settings" as const,
+          onSelect: () => {
+            openPanel(PROJECT_SETTINGS_PANEL);
+          },
+        },
+        ...(chrome?.menu?.project ?? []),
+      ],
+    }),
+    [chrome?.menu, t],
+  );
+  // Viewers cannot create frames: the tool goes back to select.
+  useEffect(() => {
+    if (doc.readOnly && tool === "frame") tools.reset();
+  }, [doc.readOnly, tool, tools]);
 
   return (
     <SubdocPoolContext value={doc.subdocs}>
@@ -184,7 +228,7 @@ export function EditorRoute({
           <Shell
             aria-label={t("editor.region")}
             workspace={chrome?.workspace ?? null}
-            menu={chrome?.menu}
+            menu={menu}
             projectName={project.name}
             boards={ready ? boards : []}
             boardId={currentBoard?.id ?? null}
@@ -228,7 +272,27 @@ export function EditorRoute({
                           store={selection}
                           readOnly={doc.readOnly}
                           enabled={tool === "select"}
+                          onContextMenu={onFrameMenu}
                         />
+                        {pageOps ? (
+                          <>
+                            <FrameDropLayer
+                              project={doc.project}
+                              boardId={currentBoard.id}
+                              selection={selection}
+                              pageOps={pageOps}
+                              readOnly={doc.readOnly}
+                            />
+                            <FrameToolLayer
+                              project={doc.project}
+                              boardId={currentBoard.id}
+                              selection={selection}
+                              tools={tools}
+                              pageOps={pageOps}
+                              active={tool === "frame" && !doc.readOnly}
+                            />
+                          </>
+                        ) : null}
                         <FocusedPageLock
                           project={doc.project}
                           boardId={currentBoard.id}

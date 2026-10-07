@@ -270,7 +270,8 @@
       "focusMode": "Modalità Focus",
       "allProjects": "Tutti i progetti",
       "members": "Membri del workspace",
-      "shortcuts": "Scorciatoie da tastiera"
+      "shortcuts": "Scorciatoie da tastiera",
+      "projectSettings": "Impostazioni del progetto"
     },
     "theme": {
       "dark": "Tema scuro",
@@ -431,6 +432,21 @@
       "image": "Immagine",
       "comment": "Commento",
       "shapes": "Forme"
+    },
+    "frameTool": {
+      "creating": "Creazione pagina"
+    },
+    "frameMenu": {
+      "duplicateAsBreakpoint": "Duplica come breakpoint",
+      "duplicateAsBreakpointShort": "Device",
+      "duplicatePage": "Duplica pagina",
+      "duplicatePageShort": "Duplica",
+      "delete": "Elimina",
+      "addedBreakpoints_one": "Aggiunto {{count}} frame breakpoint",
+      "addedBreakpoints_many": "Aggiunti {{count}} frame breakpoint",
+      "addedBreakpoints_other": "Aggiunti {{count}} frame breakpoint",
+      "allBreakpointsShown": "Questo frame ha già una copia per ogni breakpoint",
+      "duplicatedPage": "Pagina duplicata come “{{name}}”"
     }
   },
   "preferences": {
@@ -582,6 +598,51 @@
       "more_one": "+{{count}} altro",
       "more_many": "+{{count}} altri",
       "more_other": "+{{count}} altri"
+    }
+  },
+  "frameProps": {
+    "title": "Frame",
+    "page": "Pagina",
+    "missingPage": "Pagina non trovata",
+    "viewport": "Viewport",
+    "custom": "Personalizzato",
+    "width": "Larghezza",
+    "height": "Altezza",
+    "heightMode": "Modalità altezza",
+    "heightFixed": "Fissa",
+    "heightAuto": "Auto",
+    "x": "Posizione X",
+    "y": "Posizione Y",
+    "clip": "Ritaglia contenuto",
+    "manageBreakpoints": "Gestisci breakpoint"
+  },
+  "settings": {
+    "title": "Impostazioni del progetto",
+    "sections": "Sezioni",
+    "readOnly": "I viewer possono leggere queste impostazioni ma non modificarle.",
+    "breakpoints": {
+      "title": "Breakpoint",
+      "body": "Larghezze usate quando crei frame da una pagina. L’altezza è facoltativa: lasciala vuota per far crescere la pagina.",
+      "name": "Nome",
+      "width": "Larghezza",
+      "height": "Altezza",
+      "default": "Predefinito",
+      "auto": "auto",
+      "newName": "Breakpoint",
+      "add": "Aggiungi breakpoint",
+      "remove": "Rimuovi breakpoint",
+      "makeDefault": "Imposta come predefinito",
+      "isDefault": "Breakpoint predefinito",
+      "removed": "{{name}} rimosso. I frame che lo usavano mantengono la larghezza.",
+      "errors": {
+        "name_empty": "Il nome non può essere vuoto.",
+        "name_taken": "Un altro breakpoint usa già questo nome.",
+        "width_range": "La larghezza deve essere un numero intero tra 200 e 3840 px.",
+        "height_range": "L’altezza deve essere un numero intero di almeno 100 px, oppure vuota.",
+        "not_found": "Questo breakpoint non esiste più.",
+        "is_default": "Il breakpoint predefinito non può essere rimosso.",
+        "last": "Un progetto ha bisogno di almeno un breakpoint."
+      }
     }
   }
 }
