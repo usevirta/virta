@@ -47,7 +47,7 @@ import {
 import { SelectionOutline, TransformHandles, type ScreenBox } from "./TransformHandles";
 import type { SelectionStore } from "./selection-store";
 import type { BoardId, NodeId, ProjectDocAccessor } from "@virta/schema";
-import type { PointerEvent as ReactPointerEvent } from "react";
+import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
 import "./selection.css";
 
 /** Cmd or Ctrl held: snapping is off for the move. */
@@ -89,6 +89,11 @@ type Props = {
   readOnly?: boolean;
   /** Off while another tool owns the pointer (hand, creation tools). */
   enabled?: boolean;
+  /**
+   * Right-click on a node: it is selected first when it was not. Return true when a menu was
+   * opened, so the browser's own menu stays closed (`point` is in window coordinates).
+   */
+  onContextMenu?: (target: NodeId, point: Point) => boolean;
 };
 
 type Gesture =
@@ -183,6 +188,7 @@ export function SelectionLayer({
   store,
   readOnly = false,
   enabled = true,
+  onContextMenu,
 }: Props) {
   const camera = useCameraStore();
   const cam = useCamera(camera);
@@ -370,6 +376,19 @@ export function SelectionLayer({
       targets: [],
     };
     capture(surface, event);
+  };
+
+  const onSurfaceContextMenu = (event: ReactMouseEvent<HTMLDivElement>) => {
+    if (!enabled || !onContextMenu) return;
+    const hit = nodeAt(event.clientX, event.clientY);
+    const target = hit === null ? null : selectableAt(indexRef.current, hit);
+    if (target === null) return;
+    // Ctrl+click on macOS presses first: drop the press that has not become a drag.
+    const current = gesture.current;
+    if (current?.kind === "move" && !current.moved) finish(null);
+    if (!store.has(target)) store.set([target]);
+    setHover(null);
+    if (onContextMenu(target, { x: event.clientX, y: event.clientY })) event.preventDefault();
   };
 
   const onResizeStart = (handle: HandleId, event: ReactPointerEvent<HTMLElement>) => {
@@ -649,6 +668,7 @@ export function SelectionLayer({
       ref={surfaceRef}
       className={through ? "sel sel--through" : "sel"}
       onPointerDown={onSurfacePointerDown}
+      onContextMenu={onSurfaceContextMenu}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={cancel}
