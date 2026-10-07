@@ -141,10 +141,11 @@ describe("toolbar", () => {
 
   it("keeps the tools without a behaviour yet disabled", async () => {
     await setup();
-    for (const name of ["Frame (new page)", "Section", "Text", "Sticky note", "Comment"]) {
+    for (const name of ["Section", "Text", "Sticky note", "Comment"]) {
       await expect.element(toolButton(name)).toBeDisabled();
     }
     await expect.element(toolButton("Hand")).toBeEnabled();
+    await expect.element(toolButton("Frame (new page)")).toBeEnabled();
   });
 
   it("switches tools with V and H, and a click on the button", async () => {
@@ -162,8 +163,12 @@ describe("toolbar", () => {
 
   it("goes back to the select tool on Esc, and ignores keys of tools that are not ready", async () => {
     const { tools } = await setup();
-    key("KeyF");
+    key("KeyS");
     key("KeyT");
+    expect(tools.getSnapshot()).toBe("select");
+    key("KeyF");
+    expect(tools.getSnapshot()).toBe("frame");
+    key("Escape");
     expect(tools.getSnapshot()).toBe("select");
     key("KeyH");
     key("Escape");

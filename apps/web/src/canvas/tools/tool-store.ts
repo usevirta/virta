@@ -33,7 +33,7 @@ export type ToolDef = {
 export const TOOLS: readonly ToolDef[] = [
   { id: "select", icon: "select", key: "v", enabled: true },
   { id: "hand", icon: "hand", key: "h", enabled: true },
-  { id: "frame", icon: "frame", key: "f", enabled: false },
+  { id: "frame", icon: "frame", key: "f", enabled: true },
   { id: "section", icon: "section", key: "s", enabled: false },
   { id: "rect", icon: "rect", key: "r", group: "shape", enabled: false },
   { id: "ellipse", icon: "ellipse", key: "o", group: "shape", enabled: false },

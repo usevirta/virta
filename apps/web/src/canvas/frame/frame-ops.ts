@@ -1,0 +1,124 @@
+import {
+  FrameNode,
+  transact,
+  type BoardId,
+  type NodeId,
+  type PageId,
+  type ProjectDocAccessor,
+} from "@virta/schema";
+import { readBreakpointSettings } from "../../doc/breakpoint-ops";
+import { MAX_SIZE } from "../nodes/node-box";
+
+/** A frame as stored on the board, validated (nodes come from peers); null when missing or not a frame. */
+export function readFrameNode(
+  project: ProjectDocAccessor,
+  boardId: BoardId,
+  id: NodeId,
+): FrameNode | null {
+  const parsed = FrameNode.safeParse(project.boards.at(boardId)?.record("nodes")?.get(id));
+  return parsed.success ? parsed.data : null;
+}
+
+function frameAccessor(project: ProjectDocAccessor, boardId: BoardId, id: NodeId) {
+  const node = project.boards.at(boardId)?.record("nodes")?.at(id);
+  return node?.get("type") === "frame" ? node : undefined;
+}
+
+const validSize = (value: number) => Number.isFinite(value) && value >= 1 && value <= MAX_SIZE;
+
+/** Writes frame fields in one user transaction, so a property change is one undo step. */
+function write(
+  project: ProjectDocAccessor,
+  boardId: BoardId,
+  id: NodeId,
+  patch: Partial<FrameNode>,
+): void {
+  const node = frameAccessor(project, boardId, id);
+  if (!node) return;
+  transact(project.doc, "user", () => {
+    node.update(patch, "user");
+  });
+}
+
+/** Shows another page in the frame; the snapshot belongs to the old page, so it resets to default. */
+export function setFramePage(
+  project: ProjectDocAccessor,
+  boardId: BoardId,
+  id: NodeId,
+  pageId: PageId,
+): boolean {
+  if (!readFrameNode(project, boardId, id) || !project.pages.has(pageId)) return false;
+  write(project, boardId, id, { pageId, snapshotId: null });
+  return true;
+}
+
+/**
+ * Binds the frame to a project breakpoint: it takes the breakpoint width (and its height when the
+ * breakpoint has one). Locked frames keep their size.
+ */
+export function setFrameBreakpoint(
+  project: ProjectDocAccessor,
+  boardId: BoardId,
+  id: NodeId,
+  breakpointId: string,
+): boolean {
+  const frame = readFrameNode(project, boardId, id);
+  const breakpoint = readBreakpointSettings(project).breakpoints.find(
+    (entry) => entry.id === breakpointId,
+  );
+  if (!frame || !breakpoint || frame.locked) return false;
+  const height = breakpoint.height ?? frame.viewport.height;
+  write(project, boardId, id, {
+    viewport: { breakpointId, width: breakpoint.width, height },
+    w: breakpoint.width,
+    ...(breakpoint.height === undefined ? {} : { h: breakpoint.height }),
+  });
+  return true;
+}
+
+/** A custom width: the frame leaves its breakpoint. */
+export function setFrameWidth(
+  project: ProjectDocAccessor,
+  boardId: BoardId,
+  id: NodeId,
+  width: number,
+): boolean {
+  const frame = readFrameNode(project, boardId, id);
+  if (!frame || frame.locked || !validSize(width)) return false;
+  const next = Math.round(width);
+  write(project, boardId, id, {
+    viewport: { width: next, height: frame.viewport.height },
+    w: next,
+  });
+  return true;
+}
+
+/** A fixed height (px) or `auto`, which follows the rendered document (03 · Frame). */
+export function setFrameHeight(
+  project: ProjectDocAccessor,
+  boardId: BoardId,
+  id: NodeId,
+  height: number | "auto",
+): boolean {
+  const frame = readFrameNode(project, boardId, id);
+  if (!frame || frame.locked) return false;
+  if (height === "auto") {
+    write(project, boardId, id, { viewport: { ...frame.viewport, height: "auto" } });
+    return true;
+  }
+  if (!validSize(height)) return false;
+  const next = Math.round(height);
+  write(project, boardId, id, { viewport: { ...frame.viewport, height: next }, h: next });
+  return true;
+}
+
+export function setFrameClip(
+  project: ProjectDocAccessor,
+  boardId: BoardId,
+  id: NodeId,
+  clip: boolean,
+): boolean {
+  if (!readFrameNode(project, boardId, id)) return false;
+  write(project, boardId, id, { clip });
+  return true;
+}

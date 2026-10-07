@@ -1,0 +1,71 @@
+/* Frame creation chrome in screen space: the frame tool's rubber band and the page drop ghost. */
+
+.ftl {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* Only the frame tool takes the pointer; the selection layer below keeps it otherwise. */
+.ftl--active {
+  pointer-events: auto;
+  cursor: crosshair;
+}
+
+.ftl-box {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1.5px solid var(--accent);
+  background: var(--accent-soft);
+  pointer-events: none;
+}
+
+.ftl-box--ghost {
+  border-style: dashed;
+  background: transparent;
+}
+
+.ftl-box--pending {
+  display: grid;
+  place-items: center;
+  border-style: dashed;
+}
+
+.ftl-pending {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: var(--r-pill);
+  background: var(--raised);
+  color: var(--muted);
+  font-size: var(--fs-label);
+  box-shadow: var(--shadow-sm);
+}
+
+.ftl-size {
+  position: absolute;
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+  color: var(--on-accent);
+  font: 500 var(--fs-micro) / 1.5 var(--font-num);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ftl-pending .ic {
+    animation: ftl-spin 0.9s linear infinite;
+  }
+}
+
+@keyframes ftl-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
