@@ -20,16 +20,16 @@ export type BoardUndo = {
 };
 
 /**
- * Undo/redo for the current user over the project's boards (nodes, flows, z-order), pages and
- * snapshots. Page deletion (page-ops) runs as one `user` transaction in the same scope, so it is
+ * Undo/redo for the current user over the project's boards (nodes, flows, z-order), pages,
+ * snapshots and settings (breakpoint edits revert together with the frames they resized). Page deletion (page-ops) runs as one `user` transaction in the same scope, so it is
  * one step of this manager too. Normalizer, agent, restore, migration and system changes are not
  * tracked, and neither is anything another client wrote.
  */
 export function createBoardUndo(project: ProjectDocAccessor): BoardUndo {
-  const manager = new Y.UndoManager([project.boards.y, project.pages.y, project.snapshots.y], {
-    trackedOrigins: new Set([TRACKED]),
-    captureTimeout: UNDO_CAPTURE_MS,
-  });
+  const manager = new Y.UndoManager(
+    [project.boards.y, project.pages.y, project.snapshots.y, project.meta.y],
+    { trackedOrigins: new Set([TRACKED]), captureTimeout: UNDO_CAPTURE_MS },
+  );
   return {
     undo: () => manager.undo() !== null,
     redo: () => manager.redo() !== null,

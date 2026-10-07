@@ -8,6 +8,7 @@ import {
   PageId,
   projectDoc,
   Vid,
+  type Breakpoint,
   type Flow,
   type FrameNode,
   type Node,
@@ -16,13 +17,17 @@ import {
 
 export const BOARD = BoardId.parse("board0000001");
 
-export function emptyProject(): ProjectDocAccessor {
+export const DESKTOP: Breakpoint = { id: "desktop", name: "Desktop", width: 1440 };
+export const TABLET: Breakpoint = { id: "tablet", name: "Tablet", width: 768 };
+export const MOBILE: Breakpoint = { id: "mobile", name: "Mobile", width: 390 };
+
+export function emptyProject(breakpoints: Breakpoint[] = [DESKTOP]): ProjectDocAccessor {
   const project = projectDoc(
     createProjectDoc(
       {
         settings: {
-          breakpoints: [{ id: "desktop", name: "Desktop", width: 1440 }],
-          defaultBreakpointId: "desktop",
+          breakpoints,
+          defaultBreakpointId: breakpoints[0]?.id ?? "desktop",
           visualEditor: { writeTailwind: false },
         },
         libraryPrefix: "app",
@@ -84,8 +89,8 @@ export function flow(id: string, from: string, to: string): Flow {
 }
 
 /** A project with the given nodes added in order (origin `system`, so undo never records them). */
-export function projectWith(nodes: Node[]): ProjectDocAccessor {
-  const project = emptyProject();
+export function projectWith(nodes: Node[], breakpoints?: Breakpoint[]): ProjectDocAccessor {
+  const project = emptyProject(breakpoints);
   for (const node of nodes) addNode(project, BOARD, node, "system");
   return project;
 }

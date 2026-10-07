@@ -64,14 +64,37 @@ function readPage(project: ProjectDocAccessor, pageId: PageId): Page | null {
 export type NewPage = { name: string; kind?: PageKind };
 
 /**
+ * Runs in the same user transaction that adds the page entry, so what it writes (a frame showing
+ * the new page) and the entry are one undo step.
+ */
+export type WithinPageTransaction = (page: Page) => void;
+
+function addInTransaction(
+  context: PageOpsContext,
+  page: Page,
+  within: WithinPageTransaction | undefined,
+): Page {
+  const added = Page.parse(page);
+  transact(context.project.doc, "user", () => {
+    addPage(context.project, added, "user");
+    within?.(added);
+  });
+  return added;
+}
+
+/**
  * Creates a page: the API creates its source subdocument first, then the entry is added to the
  * project document. If the entry cannot be written, the unreferenced subdocument is harmless.
  */
-export async function createPage(context: PageOpsContext, input: NewPage): Promise<Page> {
+export async function createPage(
+  context: PageOpsContext,
+  input: NewPage,
+  within?: WithinPageTransaction,
+): Promise<Page> {
   assertCanEdit(context.role);
   const sourceDocId = await context.api.create(context.projectId);
-  return addPage(
-    context.project,
+  return addInTransaction(
+    context,
     {
       id: newId<"PageId">(),
       name: input.name,
@@ -82,7 +105,7 @@ export async function createPage(context: PageOpsContext, input: NewPage): Promi
       kind: input.kind ?? "screen",
       deterministic: true,
     },
-    "user",
+    within,
   );
 }
 
@@ -95,6 +118,7 @@ export async function duplicatePage(
   context: PageOpsContext,
   pageId: PageId,
   name: string,
+  within?: WithinPageTransaction,
 ): Promise<Page> {
   assertCanEdit(context.role);
   const source = readPage(context.project, pageId);
@@ -110,7 +134,7 @@ export async function duplicatePage(
     kind: source.kind,
     deterministic: source.deterministic,
   };
-  return addPage(context.project, copy, "user");
+  return addInTransaction(context, copy, within);
 }
 
 /** Renames a page; false when the page is gone. */
