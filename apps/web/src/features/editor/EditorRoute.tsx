@@ -19,6 +19,7 @@ import { createToolStore } from "../../canvas/tools/tool-store";
 import { Toolbar } from "../../canvas/tools/Toolbar";
 import { Viewport } from "../../canvas/Viewport";
 import { ZoomPill } from "../../canvas/ZoomControls";
+import { useFollow } from "../../collab/follow";
 import {
   nodeSelectionSource,
   useLocalPresence,
@@ -27,6 +28,7 @@ import {
 } from "../../collab/presence";
 import { AvatarBar } from "../../collab/ui/AvatarBar";
 import { BoardPresence } from "../../collab/ui/BoardPresence";
+import { SpotlightBanner } from "../../collab/ui/SpotlightBanner";
 import { SubdocPoolContext } from "../../collab/usePageSource";
 import { useProjectDoc } from "../../collab/useProjectDoc";
 import { useYValue } from "../../collab/useYValue";
@@ -119,6 +121,8 @@ export function EditorRoute({
   const presence = useLocalPresence(doc.awareness, actor);
   const peers = usePresencePeers(doc.awareness);
   const presenceSelection = useMemo(() => nodeSelectionSource(selection), [selection]);
+  // Follow an actor's view, or present this one (spotlight); following switches boards too.
+  const follow = useFollow(doc.awareness, camera, presence, setActiveBoard);
   // Page locks of this project (10 · Multiplayer); held only while the editor is mounted.
   const locks = useMemo(
     () => createPageLocks({ api: createLockApi(api, project.id), selfId }),
@@ -284,7 +288,7 @@ export function EditorRoute({
             onBoardChange={setActiveBoard}
             tools={showBoard ? <Toolbar store={tools} /> : null}
             zoom={showBoard ? <ZoomPill camera={camera} /> : null}
-            presence={ready ? <AvatarBar peers={peers} self={actor} /> : null}
+            presence={ready ? <AvatarBar peers={peers} self={actor} follow={follow} /> : null}
             saveStatus={
               <>
                 <SyncChip status={doc.status} />
@@ -365,6 +369,7 @@ export function EditorRoute({
                             publisher={presence}
                             selection={presenceSelection}
                           />
+                          <SpotlightBanner follow={follow} />
                         </>
                       ) : null
                     }

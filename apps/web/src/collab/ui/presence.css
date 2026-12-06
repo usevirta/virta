@@ -5,12 +5,47 @@
   padding: 0 2px;
 }
 
-.pr-avatars .v-avatar--agent {
+.pr-avatars > .v-avatar--agent,
+.pr-avatars > .pr-avatars__btn:has(> .v-avatar--agent) {
   margin-left: 2px;
 }
 
-.pr-avatars > .pr-avatars__me {
+.pr-avatars > .pr-avatars__me,
+.pr-avatars > .pr-avatars__btn:has(> .pr-avatars__me) {
   margin-left: 6px;
+}
+
+/* With follow, each avatar is a button that opens its card (mock shell.js presencePopover). */
+.pr-avatars__btn {
+  display: grid;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.pr-avatars__btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.pr-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 220px;
+}
+
+.pr-card__who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.pr-card__name {
+  font-weight: 600;
 }
 
 .pr-avatars__more {
@@ -107,4 +142,86 @@
 .pr-cursor__hex .ic {
   width: 10px;
   height: 10px;
+}
+
+/* Follow and spotlight. Look from the mock: shell.css .bd-follow and .v-canvas-wrap.is-following,
+   agents-whiteboard.css .aw-live__chip.is-spot. */
+
+.pr-follow-wrap {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-canvas-ui);
+  pointer-events: none;
+}
+
+.pr-follow-frame {
+  position: absolute;
+  inset: 0;
+  border: 3px solid var(--c);
+  border-radius: 4px;
+}
+
+.pr-follow {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 28px);
+  padding: 4px 4px 4px 6px;
+  background: var(--raised);
+  color: var(--text);
+  border-radius: var(--r-pill);
+  box-shadow: var(--shadow-dock);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  pointer-events: auto;
+  animation: v-pop-in var(--dur-pop) var(--ease-pop) both;
+}
+
+.pr-follow > * {
+  flex: none;
+}
+
+.pr-follow__text {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pr-follow b {
+  font-weight: 600;
+}
+
+.pr-spot {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  z-index: var(--z-canvas-ui);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 6px 0 14px;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: var(--shadow-pop);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  animation: v-pop-in var(--dur-pop) var(--ease-pop) both;
+}
+
+.pr-spot .v-btn {
+  height: 26px;
+}
+
+.v-app[data-mode="focus"] .pr-follow {
+  top: 70px;
+}
+
+.v-app[data-mode="focus"] .pr-spot {
+  bottom: 22px;
 }

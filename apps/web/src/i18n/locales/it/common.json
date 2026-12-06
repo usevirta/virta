@@ -588,6 +588,16 @@
     "more_many": "{{count}} di altre persone",
     "more_other": "{{count}} altre persone"
   },
+  "follow": {
+    "following": "Stai seguendo {{name}}",
+    "presenting": "{{name}} sta presentando",
+    "stop": "Interrompi",
+    "follow": "Segui {{name}}",
+    "stopFollowing": "Smetti di seguire",
+    "spotlightMe": "Avvia lo spotlight",
+    "stopSpotlight": "Interrompi lo spotlight",
+    "spotlightOn": "Spotlight attivo: tutti vedono la tua vista"
+  },
   "code": {
     "tabsLabel": "Sorgente della pagina",
     "tabs": {

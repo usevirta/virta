@@ -580,6 +580,16 @@
     "more_one": "{{count}} more person",
     "more_other": "{{count}} more people"
   },
+  "follow": {
+    "following": "Following {{name}}",
+    "presenting": "{{name}} is presenting",
+    "stop": "Stop",
+    "follow": "Follow {{name}}",
+    "stopFollowing": "Stop following",
+    "spotlightMe": "Spotlight me",
+    "stopSpotlight": "Stop spotlight",
+    "spotlightOn": "Spotlight on: everyone sees your view"
+  },
   "code": {
     "tabsLabel": "Page source",
     "tabs": {
