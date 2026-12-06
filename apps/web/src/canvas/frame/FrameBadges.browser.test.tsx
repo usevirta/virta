@@ -20,7 +20,13 @@ vi.mock("./FrameHost", async (importOriginal) => {
   return {
     ...actual,
     createFrameHost: (): FrameHost => {
-      let state: FrameHostState = { height: null, capped: false, errors: [], suppressed: 0 };
+      let state: FrameHostState = {
+        height: null,
+        capped: false,
+        errors: [],
+        suppressed: 0,
+        navigated: false,
+      };
       const listeners = new Set<() => void>();
       hosts.emit = (patch) => {
         state = { ...state, ...patch };
@@ -78,5 +84,18 @@ describe("FrameBadges", () => {
     await expect.poll(() => hosts.emit).not.toBeNull();
     hosts.emit?.({ height: 20_000, capped: true });
     await expect.element(screen.getByText("Height capped")).toBeVisible();
+  });
+
+  it("flags a page that navigated away from its document until the host clears it", async () => {
+    const { screen } = await renderFrame();
+    await expect.poll(() => hosts.emit).not.toBeNull();
+    hosts.emit?.({ navigated: true });
+    const badge = screen.getByRole("img", {
+      name: "The page tried to leave its document and was loaded again",
+    });
+    await expect.element(badge).toBeVisible();
+    await expect.element(badge).toHaveTextContent("Navigation blocked");
+    hosts.emit?.({ navigated: false });
+    await expect.poll(() => document.querySelector("[data-testid=frame-navigated]")).toBeNull();
   });
 });

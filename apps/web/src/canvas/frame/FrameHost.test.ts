@@ -8,6 +8,7 @@ import {
   MAX_FRAME_ERRORS,
   CAPTURE_MIN_INTERVAL_MS,
   HANDSHAKE_MIN_INTERVAL_MS,
+  NAVIGATION_CHECK_MS,
   RELOAD_DEBOUNCE_MS,
   type FrameDocumentInput,
   type FrameHostOptions,
@@ -26,8 +27,15 @@ function fakeFrame() {
   };
   const attributes = new Map<string, string>();
   const loads: string[] = [];
+  let onLoad: (() => void) | null = null;
   const iframe = {
     contentWindow,
+    addEventListener: (_type: string, fn: () => void) => {
+      onLoad = fn;
+    },
+    removeEventListener: () => {
+      onLoad = null;
+    },
     setAttribute: (name: string, value: string) => attributes.set(name, value),
     getAttribute: (name: string) => attributes.get(name) ?? null,
     set srcdoc(value: string) {
@@ -57,7 +65,10 @@ function fakeFrame() {
     posted,
     messages,
     fromFrame,
+    /** The iframe finished loading a document (ours or one the page navigated to). */
+    fireLoad: () => onLoad?.(),
     hasListener: () => listener !== null,
+    hasLoadListener: () => onLoad !== null,
   };
 }
 
@@ -292,6 +303,187 @@ describe("FrameHost", () => {
     vi.advanceTimersByTime(RELOAD_DEBOUNCE_MS);
     expect(frame.loads).toHaveLength(1);
     expect(frame.hasListener()).toBe(false);
+    expect(frame.hasLoadListener()).toBe(false);
+  });
+
+  describe("navigation away from the document", () => {
+    const ready = (frame: ReturnType<typeof fakeFrame>) => {
+      frame.fromFrame({ type: "ready", frameId: null });
+    };
+    /** Our document loads: its runtime says ready (delivered before or after `load`). */
+    const loadOurs = (frame: ReturnType<typeof fakeFrame>, readyFirst = false) => {
+      if (readyFirst) ready(frame);
+      frame.fireLoad();
+      if (!readyFirst) ready(frame);
+    };
+
+    it("never checks the load of the srcdoc itself, however busy the page is", () => {
+      const { frame, host } = setup();
+      host.update(source());
+      // A page busy for 3 s answers nothing, but its runtime said ready before page code ran.
+      loadOurs(frame);
+      vi.advanceTimersByTime(3000 + NAVIGATION_CHECK_MS * 5);
+      expect(frame.loads).toHaveLength(1);
+      expect(host.getState().navigated).toBe(false);
+      expect(frame.posted.filter((message) => message.type === "ping")).toEqual([]);
+    });
+
+    it("accepts a page reloading itself: the extra load brings its own ready", () => {
+      const { frame, host } = setup();
+      host.update(source());
+      loadOurs(frame, true);
+      frame.fireLoad();
+      vi.advanceTimersByTime(NAVIGATION_CHECK_MS - 1);
+      ready(frame);
+      vi.advanceTimersByTime(NAVIGATION_CHECK_MS * 5);
+      expect(frame.loads).toHaveLength(1);
+      expect(host.getState().navigated).toBe(false);
+    });
+
+    it("reloads the document and flags the frame when an extra load brings no ready", () => {
+      const { frame, host } = setup();
+      host.update(source());
+      loadOurs(frame);
+      // The page navigates: the browser shows another document (or its error page).
+      frame.fireLoad();
+      vi.advanceTimersByTime(NAVIGATION_CHECK_MS - 1);
+      expect(frame.loads).toHaveLength(1);
+      vi.advanceTimersByTime(1);
+      expect(frame.loads).toHaveLength(2);
+      expect(frame.loads[1]).toBe(frame.loads[0]);
+      expect(host.getState().navigated).toBe(true);
+
+      // The restored document runs; the flag stays until an edit reloads the page.
+      loadOurs(frame);
+      vi.advanceTimersByTime(NAVIGATION_CHECK_MS * 2);
+      expect(frame.loads).toHaveLength(2);
+      expect(host.getState().navigated).toBe(true);
+      host.update(source({ html: "<p>edited</p>" }));
+      vi.advanceTimersByTime(RELOAD_DEBOUNCE_MS);
+      expect(frame.loads).toHaveLength(3);
+      expect(host.getState().navigated).toBe(false);
+    });
+
+    it("restores once until the next edit, even when the restored page runs before leaving", () => {
+      const { frame, host } = setup();
+      host.update(source());
+      loadOurs(frame);
+      frame.fireLoad();
+      vi.advanceTimersByTime(NAVIGATION_CHECK_MS);
+      expect(frame.loads).toHaveLength(2);
+      // The restored page starts normally, then navigates again after a delay.
+      loadOurs(frame);
+      vi.advanceTimersByTime(5000);
+      frame.fireLoad();
+      vi.advanceTimersByTime(NAVIGATION_CHECK_MS * 5);
+      expect(frame.loads).toHaveLength(2);
+      expect(host.getState().navigated).toBe(true);
+
+      // An edit is new content: the next navigation is restored again.
+      host.update(source({ html: "<p>edited</p>" }));
+      vi.advanceTimersByTime(RELOAD_DEBOUNCE_MS);
+      expect(frame.loads).toHaveLength(3);
+      loadOurs(frame);
+      frame.fireLoad();
+      vi.advanceTimersByTime(NAVIGATION_CHECK_MS);
+      expect(frame.loads).toHaveLength(4);
+    });
+
+    it("restores once on a switch to another document with other content", () => {
+      const { frame, host } = setup();
+      host.update(source(), "doc-a");
+      loadOurs(frame);
+      frame.fireLoad();
+      vi.advanceTimersByTime(NAVIGATION_CHECK_MS);
+      expect(frame.loads).toHaveLength(2);
+      host.update(source({ html: "<p>b</p>" }), "doc-b");
+      vi.advanceTimersByTime(RELOAD_DEBOUNCE_MS);
+      expect(frame.loads).toHaveLength(3);
+      loadOurs(frame);
+      frame.fireLoad();
+      vi.advanceTimersByTime(NAVIGATION_CHECK_MS);
+      expect(frame.loads).toHaveLength(4);
+    });
+
+    it("flags a navigation of a page whose runtime never started, without a reload loop", () => {
+      const { frame, host } = setup();
+      host.update(source());
+      // The runtime script failed: the srcdoc load comes without ready, which is no navigation.
+      frame.fireLoad();
+      vi.advanceTimersByTime(NAVIGATION_CHECK_MS * 5);
+      expect(host.getState().navigated).toBe(false);
+      // The page navigates: a second load for the same srcdoc, still without ready.
+      frame.fireLoad();
+      vi.advanceTimersByTime(NAVIGATION_CHECK_MS);
+      expect(host.getState().navigated).toBe(true);
+      expect(frame.loads).toHaveLength(2);
+      // The restored document navigates again: flagged only.
+      frame.fireLoad();
+      frame.fireLoad();
+      vi.advanceTimersByTime(NAVIGATION_CHECK_MS * 5);
+      expect(frame.loads).toHaveLength(2);
+      expect(host.getState().navigated).toBe(true);
+    });
+
+    it("loads an edit made during a pending check as new content, not as a restore", () => {
+      const { frame, host } = setup();
+      host.update(source());
+      loadOurs(frame);
+      frame.fireLoad();
+      vi.advanceTimersByTime(NAVIGATION_CHECK_MS - 100);
+      host.update(source({ html: "<p>edited</p>" }));
+      vi.advanceTimersByTime(100);
+      expect(frame.loads).toHaveLength(2);
+      expect(frame.loads[1]).toContain("<p>edited</p>");
+      expect(host.getState().navigated).toBe(false);
+      vi.advanceTimersByTime(RELOAD_DEBOUNCE_MS);
+      expect(frame.loads).toHaveLength(2);
+
+      // Its one restore is still available.
+      loadOurs(frame);
+      frame.fireLoad();
+      vi.advanceTimersByTime(NAVIGATION_CHECK_MS);
+      expect(frame.loads).toHaveLength(3);
+      expect(host.getState().navigated).toBe(true);
+    });
+
+    it("does not let a duplicate ready of an earlier load hide a later navigation", () => {
+      const { frame, host } = setup();
+      host.update(source());
+      loadOurs(frame);
+      // A late or repeated ready of the same document.
+      ready(frame);
+      vi.advanceTimersByTime(NAVIGATION_CHECK_MS + 1);
+      frame.fireLoad();
+      vi.advanceTimersByTime(NAVIGATION_CHECK_MS);
+      expect(frame.loads).toHaveLength(2);
+      expect(host.getState().navigated).toBe(true);
+    });
+
+    it("accepts a self-reload that runs after a first load whose runtime failed", () => {
+      const { frame, host } = setup();
+      host.update(source());
+      frame.fireLoad();
+      vi.advanceTimersByTime(1000);
+      // The page reloads itself and its runtime starts this time (ready before or after load).
+      loadOurs(frame, true);
+      vi.advanceTimersByTime(1000);
+      loadOurs(frame);
+      vi.advanceTimersByTime(NAVIGATION_CHECK_MS * 5);
+      expect(frame.loads).toHaveLength(1);
+      expect(host.getState().navigated).toBe(false);
+    });
+
+    it("drops the pending check on dispose", () => {
+      const { frame, host } = setup();
+      host.update(source());
+      loadOurs(frame);
+      frame.fireLoad();
+      host.dispose();
+      vi.advanceTimersByTime(NAVIGATION_CHECK_MS * 2);
+      expect(frame.loads).toHaveLength(1);
+      expect(host.getState().navigated).toBe(false);
+    });
   });
 
   describe("thumbnails", () => {

@@ -28,7 +28,13 @@ vi.mock("./FrameHost", async (importOriginal) => {
   return {
     ...actual,
     createFrameHost: (): FrameHost => {
-      let state: FrameHostState = { height: null, capped: false, errors: [], suppressed: 0 };
+      let state: FrameHostState = {
+        height: null,
+        capped: false,
+        errors: [],
+        suppressed: 0,
+        navigated: false,
+      };
       const listeners = new Set<() => void>();
       hosts.emit = (patch) => {
         state = { ...state, ...patch };

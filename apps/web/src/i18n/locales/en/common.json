@@ -394,7 +394,9 @@
       "errorsMore_one": "and {{count}} more",
       "errorsMore_other": "and {{count}} more",
       "capped": "Height capped",
-      "cappedTip": "The page is taller than {{max}} px: the frame shows the first {{max}} px"
+      "cappedTip": "The page is taller than {{max}} px: the frame shows the first {{max}} px",
+      "navigated": "Navigation blocked",
+      "navigatedTip": "The page tried to leave its document and was loaded again"
     },
     "zoom": {
       "controls": "Zoom controls",

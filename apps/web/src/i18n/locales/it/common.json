@@ -400,7 +400,9 @@
       "errorsMore_other": "e altri {{count}}",
       "errorsMore_many": "e altri {{count}}",
       "capped": "Altezza limitata",
-      "cappedTip": "La pagina è più alta di {{max}} px: il frame mostra i primi {{max}} px"
+      "cappedTip": "La pagina è più alta di {{max}} px: il frame mostra i primi {{max}} px",
+      "navigated": "Navigazione bloccata",
+      "navigatedTip": "La pagina ha provato a lasciare il proprio documento ed è stata ricaricata"
     },
     "zoom": {
       "controls": "Controlli di zoom",

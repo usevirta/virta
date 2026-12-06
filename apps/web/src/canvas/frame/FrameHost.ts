@@ -36,6 +36,18 @@ export const HANDSHAKE_MIN_INTERVAL_MS = 1000;
 /** Errors kept per document; later ones only increase the suppressed count. */
 export const MAX_FRAME_ERRORS = 50;
 
+/**
+ * After an extra `load` event of the iframe (see `createFrameHost`), the `ready` of the document
+ * it brought must arrive within this time; otherwise the page navigated away from its `srcdoc`.
+ */
+export const NAVIGATION_CHECK_MS = 2000;
+
+/**
+ * A `ready` delivered this long after the first `load` of a `srcdoc` still belongs to it (the
+ * runtime posts it while the document parses, but delivery may trail the `load` event).
+ */
+const LATE_READY_MS = 250;
+
 /** Everything a frame document is composed from. */
 export type FrameDocumentInput = {
   source: PageSource;
@@ -58,6 +70,11 @@ export type FrameHostState = {
   errors: readonly FrameError[];
   /** Errors the runtime or the host dropped (rate limit, `MAX_FRAME_ERRORS`). */
   suppressed: number;
+  /**
+   * The page navigated away from its document (blocked by the editor's CSP or not) and the host
+   * loaded the document again; cleared by the next edit that reloads it.
+   */
+  navigated: boolean;
 };
 
 /** The part of `window` that delivers frame messages. */
@@ -85,6 +102,7 @@ export type FrameHostOptions<Target extends CaptureTarget = CaptureTarget> = {
    */
   onThumbnail?: (image: string, input: FrameDocumentInput, target: Target) => void;
   reloadDelayMs?: number;
+  navigationCheckMs?: number;
   createFrameId?: () => string;
   /** Schedules a callback for the next animation frame; returns a canceller. */
   requestFrame?: (callback: () => void) => () => void;
@@ -108,7 +126,13 @@ export type FrameHost<Target extends CaptureTarget = CaptureTarget> = {
   dispose: () => void;
 };
 
-const INITIAL_STATE: FrameHostState = { height: null, capped: false, errors: [], suppressed: 0 };
+const INITIAL_STATE: FrameHostState = {
+  height: null,
+  capped: false,
+  errors: [],
+  suppressed: 0,
+  navigated: false,
+};
 
 type Sheets = Record<string, string>;
 
@@ -155,6 +179,22 @@ const defaultRequestFrame = (callback: () => void): (() => void) => {
  *   iframe shows another document than the target's (e.g. a page switch whose source has not
  *   synced yet).
  * - A `ready` the host did not cause is handled at most once per `HANDSHAKE_MIN_INTERVAL_MS`.
+ * - Navigation away from the `srcdoc` is detected by counting documents, not by asking the page:
+ *   a `srcdoc` load fires one `load` event, and every later one means the frame navigated (a
+ *   navigation blocked by the editor CSP still fires one in Chromium, for its error page, and in
+ *   WebKit). Each document of ours posts one `ready`, from the runtime script before any page
+ *   code runs, so a busy page cannot delay it. Each `load` is matched with one `ready` on its own:
+ *   one delivered before it (since the previous `load`, at most `navigationCheckMs` earlier) or
+ *   within its window after it (`LATE_READY_MS` for the first, `navigationCheckMs` for later
+ *   ones). An extra `load` left unmatched means the frame shows a foreign document: it is flagged
+ *   `navigated` and its document loaded again, once until new content (an edit or a document
+ *   switch) is loaded; a page that keeps navigating is only flagged. New content pending when a
+ *   check fails is loaded normally instead. The frame window is cross-origin either way (sandbox
+ *   without `allow-same-origin`), so its location cannot tell our document from another one.
+ * - Known limitations: a navigation started while the `srcdoc` is still loading replaces its only
+ *   `load` event and is not detected; a `ready` forged by page code just before it navigates
+ *   hides that navigation; Firefox fires no `load` for a blocked navigation (the document stays).
+ *   In every case the editor CSP still blocks the request; only the restore is missed.
  */
 export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
   iframe,
@@ -162,6 +202,7 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
   messages = window,
   onThumbnail,
   reloadDelayMs = RELOAD_DEBOUNCE_MS,
+  navigationCheckMs = NAVIGATION_CHECK_MS,
   createFrameId = randomFrameId,
   requestFrame = defaultRequestFrame,
 }: FrameHostOptions<Target>): FrameHost<Target> {
@@ -212,12 +253,32 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
   let awaitingReady = false;
   let lastUnaskedReadyAt = -Infinity;
   let readyTimer: ReturnType<typeof setTimeout> | null = null;
+  /** `load` events since the last `srcdoc` was set. */
+  let loadEvents = 0;
+  /** The latest `load` still waiting for its `ready`, and until when a late one counts. */
+  let unmatchedLoad: { until: number } | null = null;
+  /** When a `ready` arrived that no `load` has claimed yet (it precedes its own `load`). */
+  let earlyReadyAt: number | null = null;
+  let checkTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The frame was restored once since the last edit or document switch: it is not again. */
+  let restored = false;
 
-  const load = (input: FrameDocumentInput) => {
+  const cancelCheck = () => {
+    if (checkTimer !== null) clearTimeout(checkTimer);
+    checkTimer = null;
+  };
+
+  const load = (input: FrameDocumentInput, restore = false) => {
     dropPendingSize();
+    cancelCheck();
     frameId = null;
     pendingCapture = null;
     awaitingReady = true;
+    loadEvents = 0;
+    unmatchedLoad = null;
+    earlyReadyAt = null;
+    if (!restore) restored = false;
+    if (!restore && state.navigated) setState({ ...state, navigated: false });
     loadedKey = documentKey(input);
     shownDocumentId = latestDocumentId;
     composedSheets = sheetsOf(input.source);
@@ -276,8 +337,55 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
     onThumbnail?.(image, request.input, request.target);
   };
 
+  /**
+   * The first `load` after setting `srcdoc` is that document's. Any later one is a navigation: to
+   * our document again (`location.reload()`, its runtime says `ready` again) or to another one.
+   */
+  const onLoad = () => {
+    if (disposed) return;
+    loadEvents += 1;
+    cancelCheck();
+    const now = Date.now();
+    const early = earlyReadyAt !== null && now - earlyReadyAt <= navigationCheckMs;
+    earlyReadyAt = null;
+    if (early) {
+      unmatchedLoad = null;
+      return;
+    }
+    const first = loadEvents === 1;
+    unmatchedLoad = { until: now + (first ? LATE_READY_MS : navigationCheckMs) };
+    if (!first) checkTimer = setTimeout(onCheckTimeout, navigationCheckMs);
+  };
+
+  /** Pairs a `ready` with the `load` waiting for it, or keeps it for the next `load`. */
+  const matchReady = () => {
+    if (unmatchedLoad !== null && Date.now() <= unmatchedLoad.until) {
+      unmatchedLoad = null;
+      cancelCheck();
+      return;
+    }
+    earlyReadyAt = Date.now();
+  };
+
+  const onCheckTimeout = () => {
+    checkTimer = null;
+    if (disposed || !latest || unmatchedLoad === null) return;
+    if (reloadTimer !== null) {
+      // New content is waiting: it replaces the foreign document as a normal load.
+      clearTimeout(reloadTimer);
+      reloadTimer = null;
+      load(latest);
+      return;
+    }
+    if (!state.navigated) setState({ ...state, navigated: true });
+    if (restored) return;
+    restored = true;
+    load(latest, true);
+  };
+
   /** Handles `ready` now, or later when the page keeps reloading itself. */
   const onReadyMessage = () => {
+    matchReady();
     if (awaitingReady) {
       awaitingReady = false;
       onReady();
@@ -353,6 +461,7 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
     if (message) onFrameMessage(message);
   };
   messages.addEventListener("message", onMessage);
+  iframe.addEventListener("load", onLoad);
 
   return {
     update(input, documentId = "") {
@@ -410,9 +519,11 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
       captureTimer = null;
       if (readyTimer !== null) clearTimeout(readyTimer);
       readyTimer = null;
+      cancelCheck();
       pendingCapture = null;
       listeners.clear();
       messages.removeEventListener("message", onMessage);
+      iframe.removeEventListener("load", onLoad);
     },
   };
 }

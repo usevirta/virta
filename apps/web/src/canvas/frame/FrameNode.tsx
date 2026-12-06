@@ -33,7 +33,13 @@ const storeThumbnail = (slot: ThumbnailSlot, image: string, input: FrameDocument
   void thumbnailCache.put(slot, input, image);
 };
 
-const INITIAL_STATE: FrameHostState = { height: null, capped: false, errors: [], suppressed: 0 };
+const INITIAL_STATE: FrameHostState = {
+  height: null,
+  capped: false,
+  errors: [],
+  suppressed: 0,
+  navigated: false,
+};
 
 /** Below this width the label shows a phone icon, otherwise a desktop one. */
 const MOBILE_WIDTH = 768;
@@ -141,6 +147,7 @@ export function FrameNode({ id, box, node, project }: NodeRendererProps) {
           suppressed={state.suppressed}
           capped={auto && state.capped}
           unavailable={env === "failed"}
+          navigated={state.navigated}
         />
       </FrameLabel>
       <div className={cx("nd-frame__body", !clip && "nd-frame__body--overflow")}>

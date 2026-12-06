@@ -12,6 +12,8 @@ type Props = {
   suppressed: number;
   /** Auto height hit `MAX_AUTO_HEIGHT`. */
   capped: boolean;
+  /** The page navigated away from its document and was loaded again. */
+  navigated?: boolean;
   /** The render origin could not be reached: frames cannot render. */
   unavailable?: boolean;
 };
@@ -24,11 +26,21 @@ const MESSAGE_CHARS = 90;
 const shorten = (text: string) =>
   text.length > MESSAGE_CHARS ? `${text.slice(0, MESSAGE_CHARS - 1)}…` : text;
 
-/** Badges of a frame label (03 · Frame): lock holder, page JS errors, capped auto height. */
-export function FrameBadges({ lockedBy, errors, suppressed, capped, unavailable }: Props) {
+/**
+ * Badges of a frame label (03 · Frame): lock holder, page JS errors, blocked navigation, capped
+ * auto height.
+ */
+export function FrameBadges({
+  lockedBy,
+  errors,
+  suppressed,
+  capped,
+  unavailable,
+  navigated,
+}: Props) {
   const t = useT("common");
   const total = errors.length + suppressed;
-  if (!lockedBy && total === 0 && !capped && !unavailable) return null;
+  if (!lockedBy && total === 0 && !capped && !unavailable && !navigated) return null;
   const listed = errors.slice(-LISTED_ERRORS);
   const more = total - listed.length;
   return (
@@ -66,6 +78,20 @@ export function FrameBadges({ lockedBy, errors, suppressed, capped, unavailable 
           >
             <Icon name="error" />
             <span className="fr-badge__t">{t("canvas.frame.jsError")}</span>
+          </span>
+        </Tooltip>
+      ) : null}
+      {navigated ? (
+        <Tooltip placement="top" content={t("canvas.frame.navigatedTip")}>
+          <span
+            className="fr-badge fr-badge--error"
+            tabIndex={0}
+            role="img"
+            aria-label={t("canvas.frame.navigatedTip")}
+            data-testid="frame-navigated"
+          >
+            <Icon name="error" />
+            <span className="fr-badge__t">{t("canvas.frame.navigated")}</span>
           </span>
         </Tooltip>
       ) : null}
