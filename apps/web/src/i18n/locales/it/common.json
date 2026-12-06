@@ -579,7 +579,56 @@
   "locks": {
     "badge": "{{name}} detiene il lock",
     "banner": "{{name}} sta modificando · sola lettura",
-    "discarded": "Le tue ultime modifiche alla pagina sono state scartate perché ora la sta modificando un'altra persona."
+    "discarded": "Le tue ultime modifiche alla pagina sono state scartate perché ora la sta modificando un'altra persona.",
+    "handedOver": "Controllo di {{page}} passato a {{name}}",
+    "requestDeclinedByYou": "Richiesta rifiutata"
+  },
+  "notifications": {
+    "title": "Notifiche",
+    "bell": "Notifiche",
+    "bellUnread_one": "Notifiche, {{count}} da leggere",
+    "bellUnread_other": "Notifiche, {{count}} da leggere",
+    "bellUnread_many": "Notifiche, {{count}} da leggere",
+    "unreadCount_one": "{{count}} da leggere",
+    "unreadCount_other": "{{count}} da leggere",
+    "unreadCount_many": "{{count}} da leggere",
+    "allCaught": "Hai letto tutto",
+    "markAllRead": "Segna tutte come lette",
+    "markRead": "Segna come letta",
+    "close": "Chiudi",
+    "today": "Oggi",
+    "earlier": "Prima",
+    "loadMore": "Carica notifiche meno recenti",
+    "loadError": "Impossibile caricare le notifiche",
+    "retry": "Riprova",
+    "grant": "Concedi il controllo",
+    "decline": "Rifiuta",
+    "answerFailed": "Non è più possibile rispondere a questa richiesta.",
+    "filters": {
+      "label": "Filtro",
+      "all": "Tutte",
+      "unread": "Da leggere",
+      "locks": "Lock"
+    },
+    "empty": {
+      "unreadTitle": "Hai letto tutto",
+      "unreadBody": "Nuove menzioni, risposte e richieste arriveranno qui.",
+      "allTitle": "Niente qui",
+      "allBody": "Nessuna notifica in questa categoria."
+    },
+    "resolution": {
+      "accepted": "Controllo concesso",
+      "declined": "Rifiutata",
+      "cancelled": "Ritirata"
+    },
+    "kinds": {
+      "generic": "Hai una nuova notifica",
+      "pageIn": "una pagina di {{project}}",
+      "lockRequest": "{{who}} chiede il controllo di {{ref}}",
+      "lockAccepted": "{{who}} ti ha passato il controllo di {{ref}}",
+      "lockDeclined": "{{who}} ha rifiutato la tua richiesta per {{ref}}",
+      "lockForceReleased": "{{who}} ha forzato il rilascio del tuo lock su {{ref}}"
+    }
   },
   "presence": {
     "people": "Persone in questo progetto",

@@ -11,6 +11,7 @@ import { HealthModule } from "./health/health.module";
 import { I18nModule } from "./i18n/i18n.module";
 import { LocksModule } from "./locks/locks.module";
 import { MailModule } from "./mail/mail.module";
+import { NotificationsModule } from "./notifications/notifications.module";
 import { PagesModule } from "./pages/pages.module";
 import { ProjectsModule } from "./projects/projects.module";
 import { RedisModule } from "./redis/redis.module";
@@ -33,6 +34,7 @@ import { WorkspacesModule } from "./workspaces/workspaces.module";
     ProjectsModule,
     PagesModule,
     LocksModule,
+    NotificationsModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: DomainExceptionFilter }],
 })

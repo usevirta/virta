@@ -572,7 +572,54 @@
   "locks": {
     "badge": "{{name}} holds the lock",
     "banner": "{{name}} is editing · view only",
-    "discarded": "Your latest changes to this page were discarded because someone else is editing it."
+    "discarded": "Your latest changes to this page were discarded because someone else is editing it.",
+    "handedOver": "Control of {{page}} handed to {{name}}",
+    "requestDeclinedByYou": "Request declined"
+  },
+  "notifications": {
+    "title": "Notifications",
+    "bell": "Notifications",
+    "bellUnread_one": "Notifications, {{count}} unread",
+    "bellUnread_other": "Notifications, {{count}} unread",
+    "unreadCount_one": "{{count}} unread",
+    "unreadCount_other": "{{count}} unread",
+    "allCaught": "All caught up",
+    "markAllRead": "Mark all read",
+    "markRead": "Mark as read",
+    "close": "Close",
+    "today": "Today",
+    "earlier": "Earlier",
+    "loadMore": "Load older notifications",
+    "loadError": "Notifications could not be loaded",
+    "retry": "Retry",
+    "grant": "Grant control",
+    "decline": "Decline",
+    "answerFailed": "This request can no longer be answered.",
+    "filters": {
+      "label": "Filter",
+      "all": "All",
+      "unread": "Unread",
+      "locks": "Locks"
+    },
+    "empty": {
+      "unreadTitle": "You are all caught up",
+      "unreadBody": "New mentions, replies and requests will land here.",
+      "allTitle": "Nothing here",
+      "allBody": "No notifications in this category."
+    },
+    "resolution": {
+      "accepted": "Control granted",
+      "declined": "Declined",
+      "cancelled": "Withdrawn"
+    },
+    "kinds": {
+      "generic": "You have a new notification",
+      "pageIn": "a page in {{project}}",
+      "lockRequest": "{{who}} is asking for control of {{ref}}",
+      "lockAccepted": "{{who}} handed you control of {{ref}}",
+      "lockDeclined": "{{who}} declined your request for {{ref}}",
+      "lockForceReleased": "{{who}} force released your lock on {{ref}}"
+    }
   },
   "presence": {
     "people": "People in this project",

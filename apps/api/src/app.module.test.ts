@@ -1,5 +1,6 @@
 import "reflect-metadata";
 import { Body, Controller, Get, Post, type INestApplication } from "@nestjs/common";
+import { WsAdapter } from "@nestjs/platform-ws";
 import { Test } from "@nestjs/testing";
 import { LockedError } from "@virta/schema/errors";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -56,6 +57,7 @@ beforeAll(async () => {
     .useValue({})
     .compile();
   app = moduleRef.createNestApplication({ logger: false });
+  app.useWebSocketAdapter(new WsAdapter(app));
   await app.listen(0, "127.0.0.1");
   base = await app.getUrl();
 });

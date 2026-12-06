@@ -1,0 +1,250 @@
+/* Notifications: bell and drawer. Look from the mock: shell.css (.v-bell) and
+   groups/workspace.css (notifications drawer). */
+
+.nt-bell {
+  position: relative;
+  display: inline-flex;
+}
+
+.nt-bell__dot {
+  position: absolute;
+  top: 3px;
+  right: 2px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--danger);
+  color: var(--on-solid);
+  font-size: 9.5px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 0 0 2px var(--chrome);
+  pointer-events: none;
+}
+
+.v-drawer__body:has(> .nt-root) {
+  padding: 0;
+}
+
+.nt-root {
+  min-width: 0;
+}
+
+.nt-head {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  background: var(--raised);
+  border-bottom: 1px solid var(--line);
+}
+
+.nt-head__bar {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 18px 20px 10px;
+}
+
+.nt-head__t {
+  flex: 1;
+  min-width: 0;
+}
+
+.nt-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px 20px 12px;
+}
+
+.nt-fchip {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  color: var(--muted);
+  box-shadow: inset 0 0 0 1px var(--line);
+  transition:
+    background var(--dur-fast),
+    color var(--dur-fast);
+}
+
+.nt-fchip:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+
+.nt-fchip.is-active {
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: none;
+  font-weight: 600;
+}
+
+.nt-fchip span {
+  font-size: var(--fs-micro);
+  opacity: 0.7;
+}
+
+.nt-day {
+  padding: 14px 20px 6px;
+  font-size: var(--fs-micro);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--faint);
+}
+
+.nt-note {
+  display: flex;
+  gap: 12px;
+  padding: 12px 12px 12px 20px;
+  border-bottom: 1px solid var(--line);
+  transition: background var(--dur-fast);
+}
+
+.nt-note:hover {
+  background: var(--hover);
+}
+
+.nt-note.is-unread {
+  background: color-mix(in srgb, var(--accent-soft) 55%, transparent);
+}
+
+.nt-note.is-unread:hover {
+  background: var(--accent-soft);
+}
+
+.nt-note__lead {
+  position: relative;
+  flex: none;
+  width: 34px;
+  height: 34px;
+}
+
+.nt-note__lead .v-avatar {
+  width: 34px;
+  height: 34px;
+  box-shadow: none;
+  font-size: 12px;
+}
+
+.nt-note__sys {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--hover);
+  color: var(--muted);
+}
+
+.nt-note__k {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--on-solid);
+  box-shadow: 0 0 0 2px var(--raised);
+  background: var(--muted);
+}
+
+.nt-note__k .ic {
+  width: 10px;
+  height: 10px;
+  stroke-width: 2.2;
+}
+
+.nt-note__k.is-lock {
+  background: var(--warning);
+}
+
+.nt-note__main {
+  flex: 1;
+  min-width: 0;
+}
+
+.nt-note__txt {
+  margin: 0;
+  line-height: 1.4;
+}
+
+.nt-note__txt b {
+  font-weight: 600;
+}
+
+.nt-ref {
+  font-weight: 600;
+  background: var(--hover);
+  padding: 0 6px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
+.nt-note__q {
+  margin: 6px 0 0;
+  padding: 4px 0 4px 10px;
+  border-left: 2px solid var(--line-strong);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+}
+
+.nt-note__meta {
+  margin-top: 4px;
+  color: var(--faint);
+  font-size: var(--fs-micro);
+}
+
+.nt-note__acts {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+
+.nt-note__side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: none;
+}
+
+.nt-dot {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+}
+
+button.nt-dot:hover {
+  background: var(--press);
+}
+
+.nt-dot i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid var(--line-strong);
+}
+
+.nt-dot.is-on i {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.nt-more {
+  display: flex;
+  justify-content: center;
+  padding: 12px;
+}

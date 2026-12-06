@@ -57,7 +57,11 @@ const COLORS: readonly AvatarColor[] = ["c1", "c2", "c3"];
 /** A stable collaborator color per person, the same in every client. */
 export function holderColor(holder: LockHolderInfo): AvatarColor {
   // By name: a `locked` error names the holder before its id is known.
-  const key = holder.name;
+  return nameColor(holder.name);
+}
+
+/** The collaborator color of a person known only by name (lock holders, notifications). */
+export function nameColor(key: string): AvatarColor {
   let hash = 0;
   for (let i = 0; i < key.length; i++) hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
   return COLORS[hash % COLORS.length] ?? "c1";
