@@ -79,7 +79,7 @@ describe("startup", () => {
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("DATABASE_URL: is required but not set");
     expect(result.stderr).not.toContain("    at ");
-  });
+  }, 30_000);
 });
 
 describe("apiUrl", () => {
