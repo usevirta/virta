@@ -574,7 +574,47 @@
     "banner": "{{name}} is editing · view only",
     "discarded": "Your latest changes to this page were discarded because someone else is editing it.",
     "handedOver": "Control of {{page}} handed to {{name}}",
-    "requestDeclinedByYou": "Request declined"
+    "requestDeclinedByYou": "Request declined",
+    "thisPage": "this page",
+    "forceReleasedToast": "{{name}} force released your lock. Your unsynced edits to that page were discarded.",
+    "request": {
+      "title": "Request control",
+      "heldBy": "Held by",
+      "notLocked": "Not locked",
+      "free": "Nobody holds this page. You can take control right away.",
+      "take": "Take control",
+      "editingUser": "{{name}} is editing this page. You can ask for control and they will get a notification.",
+      "editingAgent": "{{name}} is editing this page through MCP. Agents usually release at the next safe point.",
+      "message": "Message (optional)",
+      "messagePlaceholder": "e.g. I need to fix the pay button label",
+      "autoRelease": "If the holder is inactive for 60 seconds, the lock is released automatically.",
+      "cancel": "Cancel",
+      "send": "Send request",
+      "forceTitle": "Admin: force release.",
+      "forceBody": "Takes the lock away from {{name}} immediately. Edits they have not synced yet are discarded.",
+      "force": "Force release…",
+      "forceConfirm": "Release now",
+      "stepSent": "Request sent to {{name}}",
+      "stepWaiting": "Waiting for an answer.",
+      "stepWaitingHint": "The lock is released automatically after 60 s of holder inactivity.",
+      "stepDone": "You get control and the frame unlocks",
+      "withdraw": "Cancel request",
+      "declined": "{{name}} declined. They are still working on this page.",
+      "close": "Close",
+      "again": "Ask again",
+      "done": "You now hold the lock on {{page}}. Others see it as read-only until you finish or go idle for 60 seconds.",
+      "start": "Start editing",
+      "failed": "The request could not be completed. Try again.",
+      "acceptedToast": "{{name}} handed you control of {{page}}",
+      "declinedToast": "{{name}} declined your request for {{page}}"
+    },
+    "prompt": {
+      "title": "Control request",
+      "text": "{{name}} asks for control of {{page}}",
+      "quote": "“{{message}}”",
+      "grant": "Grant",
+      "decline": "Decline"
+    }
   },
   "notifications": {
     "title": "Notifications",
@@ -595,6 +635,7 @@
     "grant": "Grant control",
     "decline": "Decline",
     "answerFailed": "This request can no longer be answered.",
+    "requestExpired": "This request expired or the lock has moved on.",
     "filters": {
       "label": "Filter",
       "all": "All",
@@ -610,7 +651,8 @@
     "resolution": {
       "accepted": "Control granted",
       "declined": "Declined",
-      "cancelled": "Withdrawn"
+      "cancelled": "Withdrawn",
+      "expired": "Expired"
     },
     "kinds": {
       "generic": "You have a new notification",

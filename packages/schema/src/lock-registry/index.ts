@@ -126,6 +126,23 @@ emit(ARGV[3], 'force_released', ARGV[4], ARGV[5], public_holder(v), ARGV[1], now
 return { 'released', cur }
 `;
 
+// KEYS: lock key, expiry index, project index. ARGV: fromActorId, ttlMs, member, channel, project,
+// object, new value json.
+const TRANSFER = `${PRELUDE}
+local cur = redis.call('GET', KEYS[1])
+if not cur then return { 'none' } end
+local v = cjson.decode(cur)
+if v.actorId ~= ARGV[1] then return { 'not_holder', cur } end
+local ttl = tonumber(ARGV[2])
+local at = now_ms()
+redis.call('SET', KEYS[1], ARGV[7], 'PX', ttl)
+redis.call('ZADD', KEYS[2], at + ttl, ARGV[3])
+redis.call('SADD', KEYS[3], ARGV[6])
+emit(ARGV[4], 'released', ARGV[5], ARGV[6], public_holder(v), nil, at)
+emit(ARGV[4], 'acquired', ARGV[5], ARGV[6], public_holder(cjson.decode(ARGV[7])), nil, at)
+return { 'transferred', ARGV[7] }
+`;
+
 // KEYS: expiry index. ARGV: channel, batch size.
 const SWEEP = `${PRELUDE}
 local at = now_ms()
@@ -339,6 +356,50 @@ export class LockRegistry {
       ),
     );
     return status === "none" || stored === null ? null : toHolder(stored);
+  }
+
+  /**
+   * Hands a lock held by `fromActorId` straight to `to` (an accepted control request), with a
+   * fresh token and TTL, in one step so nobody else can take it in between. Publishes `released`
+   * for the previous holder and `acquired` for the new one, like a release followed by an
+   * acquire. `to` gets its token by acquiring again (same actor: the same grant). Fails with
+   * `conflict` when the lock is free and `LockedError` when someone else holds it.
+   * Authorization is the caller's job.
+   */
+  async transfer(
+    projectId: string,
+    objectId: string,
+    fromActorId: string,
+    to: LockActor,
+  ): Promise<LockHolder> {
+    assertIds(projectId, objectId);
+    const value: LockGrant = {
+      actorId: to.actorId,
+      actorKind: to.actorKind,
+      actorName: to.actorName,
+      since: new Date().toISOString(),
+      token: randomBytes(24).toString("base64url"),
+    };
+    const { status, stored } = parseReply(
+      await this.redis.eval(
+        TRANSFER,
+        3,
+        lockKey(projectId, objectId),
+        LOCK_EXPIRY_INDEX,
+        lockProjectIndexKey(projectId),
+        fromActorId,
+        this.ttlMs,
+        `${projectId}:${objectId}`,
+        this.channel,
+        projectId,
+        objectId,
+        JSON.stringify(value),
+      ),
+    );
+    if (status === "none") throw new ConflictError("Lock expired or released");
+    if (stored === null) throw new Error("Lock transfer returned no value");
+    if (status === "not_holder") throw toLocked(stored);
+    return toHolder(stored);
   }
 
   /** Current holder without the token, or null when free. */

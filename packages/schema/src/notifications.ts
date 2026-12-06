@@ -69,6 +69,9 @@ const LockTarget = z.object({
   pageName: z.string().nullable(),
 });
 
+/** How long a control request waits for the holder's answer before it expires. */
+export const LOCK_REQUEST_TTL_SECONDS = 300;
+
 export const LockRequestResolution = z.enum(["accepted", "declined", "cancelled"]);
 export type LockRequestResolution = z.infer<typeof LockRequestResolution>;
 

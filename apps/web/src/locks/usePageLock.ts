@@ -1,8 +1,9 @@
-import { Page, type PageId, type ProjectDocAccessor } from "@virta/schema";
+import { Page, type PageId, type ProjectDocAccessor, type ProjectRole } from "@virta/schema";
 import { createContext, useContext, useMemo, useSyncExternalStore } from "react";
 import { usePageSource } from "../collab/usePageSource";
 import { useYValue } from "../collab/useYValue";
 import type { LockHolderInfo } from "./holder";
+import type { LockRequestApi } from "./lock-requests-api";
 import type { PageLock, PageLockSnapshot } from "./page-lock";
 import type { PageLocks } from "./page-locks";
 
@@ -10,6 +11,10 @@ export type PageLocksContextValue = {
   locks: PageLocks;
   /** Resolves pages to their source documents, for indicators that start from a page id. */
   project: ProjectDocAccessor;
+  /** Request control and force release; absent where the banner offers no actions. */
+  requests?: LockRequestApi;
+  /** The user's role on the project: who may ask for control or force release. */
+  role?: ProjectRole;
 };
 
 /** The open project's page locks; provided by the editor route, null outside a project. */

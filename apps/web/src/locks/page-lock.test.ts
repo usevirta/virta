@@ -272,4 +272,39 @@ describe("createPageLock", () => {
     await vi.advanceTimersByTimeAsync(LOCK_HEARTBEAT_MS * 3);
     expect(fake.calls).toHaveLength(count);
   });
+  it("rechecks after a hand-over: drops the grant without releasing and shows the new holder", async () => {
+    const fake = fakeLockApi();
+    const lock = createPageLock({ api: fake.api, objectId: OBJECT, selfId: ME });
+    lock.retain();
+    await flush();
+    expect(lock.getSnapshot().status).toBe("held");
+
+    // Accepted a control request: the server already gave the lock to Maya.
+    fake.setHolder(maya);
+    lock.recheck();
+    await flush();
+    expect(lock.getSnapshot()).toMatchObject({ status: "locked", holder: { name: "Maya" } });
+    expect(fake.calls.some((call) => call.startsWith("release"))).toBe(false);
+    // No heartbeat with the old token any more; it keeps checking whether the page is free.
+    await vi.advanceTimersByTimeAsync(LOCK_HEARTBEAT_MS);
+    expect(fake.calls.filter((call) => call.startsWith("heartbeat"))).toEqual([]);
+  });
+
+  it("rechecks after being handed the lock: acquires at once instead of at the next retry", async () => {
+    const fake = fakeLockApi();
+    fake.acquire.push(() => Promise.reject(locked()));
+    fake.setHolder(maya);
+    const lock = createPageLock({ api: fake.api, objectId: OBJECT, selfId: ME });
+    lock.retain();
+    await flush();
+    expect(lock.getSnapshot().status).toBe("locked");
+
+    // Maya accepted: the lock is this user's on the server, the token comes from acquiring.
+    fake.setHolder({ ...maya, actorId: ME, actorName: "Gabry" });
+    lock.recheck();
+    await flush();
+    expect(lock.getSnapshot()).toMatchObject({ status: "held", holder: { mine: true } });
+    expect(fake.calls.filter((call) => call.startsWith("acquire"))).toHaveLength(2);
+    expect(LOCK_RETRY_MS).toBeGreaterThan(0);
+  });
 });

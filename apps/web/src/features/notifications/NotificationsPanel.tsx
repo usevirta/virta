@@ -3,7 +3,11 @@ import { useApi } from "../../app/api-context";
 import { initialsOf } from "../../app/layout/initials";
 import { useLocale, useT } from "../../i18n/hooks";
 import { nameColor } from "../../locks/holder";
-import { createLockRequestApi } from "../../locks/lock-requests-api";
+import {
+  createLockRequestApi,
+  isStaleRequest,
+  requestExpired,
+} from "../../locks/lock-requests-api";
 import { definePanel, type PanelProps } from "../../shell/panels/registry";
 import { Avatar, Badge, Button, cx, EmptyState, Icon, useToast } from "../../ui";
 import {
@@ -64,9 +68,12 @@ function Sentence({ view }: { view: NotificationView }) {
 
 function Item({
   notification,
+  now,
   onRead,
 }: {
   notification: Notification;
+  /** When the drawer opened: requests older than their TTL show as expired. */
+  now: number;
   onRead: (id: string) => void;
 }) {
   const t = useT("common");
@@ -74,9 +81,12 @@ function Item({
   const api = useApi();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
+  const [stale, setStale] = useState(false);
   const view = describeNotification(notification, t);
   const unread = notification.readAt === null;
-  const request = view.request;
+  const expired = view.request !== null && (stale || requestExpired(notification.createdAt, now));
+  const request = expired ? null : view.request;
+  const resolution = expired ? "expired" : view.resolution;
 
   const answer = (choice: "accept" | "decline") => {
     if (!request) return;
@@ -97,8 +107,13 @@ function Item({
               : { message: t("locks.requestDeclinedByYou"), icon: "close" },
           );
         },
-        () => {
-          toast({ message: t("notifications.answerFailed"), icon: "warning" });
+        (error: unknown) => {
+          if (isStaleRequest(error)) {
+            setStale(true);
+            toast({ message: t("notifications.requestExpired"), icon: "clock" });
+          } else {
+            toast({ message: t("notifications.answerFailed"), icon: "warning" });
+          }
         },
       )
       .finally(() => {
@@ -155,11 +170,15 @@ function Item({
               {t("notifications.decline")}
             </Button>
           </div>
-        ) : view.resolution ? (
+        ) : resolution ? (
           <div className="nt-note__acts">
-            <Badge tone={view.resolution === "accepted" ? "success" : undefined}>
-              <Icon name={view.resolution === "accepted" ? "check" : "close"} />
-              {t(`notifications.resolution.${view.resolution}`)}
+            <Badge tone={resolution === "accepted" ? "success" : undefined}>
+              <Icon
+                name={
+                  resolution === "accepted" ? "check" : resolution === "expired" ? "clock" : "close"
+                }
+              />
+              {t(`notifications.resolution.${resolution}`)}
             </Badge>
           </div>
         ) : null}
@@ -241,7 +260,7 @@ export function NotificationsPanel({ close }: Pick<PanelProps, "close">) {
         <section key={group.key} aria-label={t(`notifications.${group.key}`)}>
           <h3 className="nt-day">{t(`notifications.${group.key}`)}</h3>
           {group.items.map((n) => (
-            <Item key={n.id} notification={n} onRead={onRead} />
+            <Item key={n.id} notification={n} now={now} onRead={onRead} />
           ))}
         </section>
       ) : null,

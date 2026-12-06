@@ -17,6 +17,8 @@ export type PageLocks = {
   retain: (objectId: string) => PageLockLease;
   /** An indicator wants to know who holds `objectId`. */
   watch: (objectId: string) => PageLockLease;
+  /** The lock of `objectId` may have moved meanwhile: read it again (see `PageLock.recheck`). */
+  recheck: (objectId: string) => void;
   /** Starts following the tab's visibility and unload; locks are held only while started. */
   start: () => void;
   /** Gives every lock up (consumers are kept and get it back on `start`). */
@@ -160,6 +162,9 @@ export function createPageLocks({
           syncPoll();
         },
       };
+    },
+    recheck: (objectId) => {
+      locks.get(objectId)?.recheck();
     },
     start: () => {
       if (started) return;

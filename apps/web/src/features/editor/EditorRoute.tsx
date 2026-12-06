@@ -41,7 +41,9 @@ import { pageSourcesApi } from "../../doc/page-sources-api";
 import { useBoardUndo } from "../../doc/use-board-undo";
 import { useT } from "../../i18n/hooks";
 import { createLockApi } from "../../locks/lock-api";
+import { createLockRequestApi } from "../../locks/lock-requests-api";
 import { createPageLocks } from "../../locks/page-locks";
+import { LockRequestPrompts } from "../../locks/RequestControl";
 import { PageLocksContext } from "../../locks/usePageLock";
 import { BoardsList } from "../../panels/left/BoardsList";
 import { LeftPanelProvider } from "../../panels/left/LeftPanel";
@@ -175,8 +177,16 @@ export function EditorRoute({
     };
   }, [notifications]);
   const locksContext = useMemo(
-    () => (doc.project ? { locks, project: doc.project } : null),
-    [locks, doc.project],
+    () =>
+      doc.project
+        ? {
+            locks,
+            project: doc.project,
+            requests: createLockRequestApi(api, project.id),
+            role: project.role,
+          }
+        : null,
+    [locks, doc.project, api, project.id, project.role],
   );
   // Local page edits the server refused (the lock moved meanwhile) are dropped: say so.
   useEffect(
@@ -404,6 +414,7 @@ export function EditorRoute({
                               selection={presenceSelection}
                             />
                             <SpotlightBanner follow={follow} />
+                            <LockRequestPrompts projectId={project.id} />
                           </>
                         ) : null
                       }

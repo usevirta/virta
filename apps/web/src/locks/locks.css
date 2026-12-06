@@ -84,3 +84,180 @@
 .lk-banner b {
   font-weight: 600;
 }
+
+/* Request control dialog. Look from the mock: groups/agents-whiteboard.css (lock.request). */
+
+.lk-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.lk-stack--tight {
+  gap: 8px;
+}
+
+.lk-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.lk-grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.lk-sub {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.lk-who {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+  color: var(--text);
+  vertical-align: middle;
+}
+
+.lk-item__ic {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: var(--hover);
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--muted);
+}
+
+.lk-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lk-field > label {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.lk-box {
+  background: var(--sunken);
+  border-radius: var(--r-md);
+  padding: 12px 14px;
+}
+
+.lk-box--line {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.lk-box--ok {
+  background: var(--success-soft);
+}
+
+.lk-box--danger {
+  background: var(--danger-soft);
+}
+
+.lk-note {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+}
+
+.lk-note .ic {
+  flex: none;
+  margin-top: 2px;
+}
+
+.lk-sep {
+  height: 1px;
+  margin: 2px 0;
+  border: 0;
+  background: var(--line);
+}
+
+.lk-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lk-step {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.lk-step__n {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--hover);
+  display: grid;
+  place-items: center;
+  font: 600 11px var(--font-num);
+  flex: none;
+  color: var(--muted);
+}
+
+.lk-step.is-done .lk-step__n {
+  background: var(--success);
+  color: var(--on-solid);
+}
+
+.lk-step.is-now {
+  color: var(--text);
+}
+
+.lk-step.is-now .lk-step__n {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.lk-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: var(--fs-sm);
+}
+
+/* Holder side: control requests arriving while editing (mock .aw-notice). */
+.lk-prompts {
+  position: absolute;
+  top: 60px;
+  right: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(340px, calc(100% - 32px));
+  z-index: 6;
+}
+
+.v-app[data-mode="focus"] .lk-prompts {
+  top: 116px;
+}
+
+.lk-prompt {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: var(--r-lg);
+  background: var(--raised);
+  box-shadow:
+    var(--shadow-pop),
+    inset 0 0 0 1px var(--line);
+  animation: v-pop-in var(--dur-pop) var(--ease-pop) both;
+}

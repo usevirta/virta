@@ -68,13 +68,18 @@ class FakeSocket {
   close() {}
 }
 
-async function renderPanel(items: Notification[]) {
+const gone = () =>
+  jsonResponse({ error: { code: "not_found", message: "No pending request" } }, { status: 404 });
+
+async function renderPanel(items: Notification[], accept?: Response) {
   const unread = items.filter((n) => n.readAt === null).length;
   const { client, calls } = fakeApi({
     "GET /notifications": jsonResponse({ items, nextCursor: null, unread }),
-    [`POST /projects/${PROJECT}/locks/${PAGE}/requests/${NOA}/accept`]: jsonResponse({
-      holder: { actorId: NOA, actorKind: "user", actorName: "Noa Park", since: now },
-    }),
+    [`POST /projects/${PROJECT}/locks/${PAGE}/requests/${NOA}/accept`]:
+      accept ??
+      jsonResponse({
+        holder: { actorId: NOA, actorKind: "user", actorName: "Noa Park", since: now },
+      }),
     [`POST /notifications/${ID(1)}/read`]: jsonResponse({ ...request, readAt: now }),
     "POST /notifications/read-all": jsonResponse({ updated: unread }),
   });
@@ -136,6 +141,29 @@ describe("notifications", () => {
       .poll(() => calls.map((c) => `${c.method} ${c.url}`))
       .toContain(`POST /notifications/${ID(1)}/read`);
     await expect.element(screen.getByText("Control of Checkout handed to Noa Park")).toBeVisible();
+  });
+
+  it("shows a request that can no longer be answered as expired, not as an error", async () => {
+    const old: Notification = {
+      ...request,
+      id: ID(4),
+      createdAt: new Date(Date.now() - 10 * 60_000).toISOString(),
+    };
+    const { screen } = await renderPanel([request, old], gone());
+    // Past its TTL: no answer offered.
+    await expect.element(screen.getByText("Expired")).toBeVisible();
+    await expect.element(screen.getByRole("button", { name: "Grant control" })).toBeVisible();
+    await screen.getByRole("button", { name: "Grant control" }).click();
+    await expect
+      .element(screen.getByText("This request expired or the lock has moved on."))
+      .toBeVisible();
+    await expect
+      .element(screen.getByRole("button", { name: "Grant control" }))
+      .not.toBeInTheDocument();
+    await expect.element(screen.getByText("Expired").nth(1)).toBeVisible();
+    await expect
+      .element(screen.getByText("This request can no longer be answered."))
+      .not.toBeInTheDocument();
   });
 
   it("filters unread and marks everything read", async () => {

@@ -581,7 +581,47 @@
     "banner": "{{name}} sta modificando · sola lettura",
     "discarded": "Le tue ultime modifiche alla pagina sono state scartate perché ora la sta modificando un'altra persona.",
     "handedOver": "Controllo di {{page}} passato a {{name}}",
-    "requestDeclinedByYou": "Richiesta rifiutata"
+    "requestDeclinedByYou": "Richiesta rifiutata",
+    "thisPage": "questa pagina",
+    "forceReleasedToast": "{{name}} ha forzato il rilascio del tuo lock. Le modifiche non sincronizzate a quella pagina sono state scartate.",
+    "request": {
+      "title": "Chiedi il controllo",
+      "heldBy": "Bloccata da",
+      "notLocked": "Non bloccata",
+      "free": "Nessuno sta modificando questa pagina. Puoi prendere il controllo subito.",
+      "take": "Prendi il controllo",
+      "editingUser": "{{name}} sta modificando questa pagina. Puoi chiedere il controllo e riceverà una notifica.",
+      "editingAgent": "{{name}} sta modificando questa pagina tramite MCP. Gli agenti di solito rilasciano al prossimo punto sicuro.",
+      "message": "Messaggio (facoltativo)",
+      "messagePlaceholder": "es. Devo correggere l'etichetta del pulsante di pagamento",
+      "autoRelease": "Se chi detiene il lock resta inattivo per 60 secondi, il lock viene rilasciato automaticamente.",
+      "cancel": "Annulla",
+      "send": "Invia richiesta",
+      "forceTitle": "Admin: rilascio forzato.",
+      "forceBody": "Toglie subito il lock a {{name}}. Le modifiche non ancora sincronizzate vengono scartate.",
+      "force": "Forza il rilascio…",
+      "forceConfirm": "Rilascia ora",
+      "stepSent": "Richiesta inviata a {{name}}",
+      "stepWaiting": "In attesa di una risposta.",
+      "stepWaitingHint": "Il lock si rilascia automaticamente dopo 60 s di inattività di chi lo detiene.",
+      "stepDone": "Ottieni il controllo e il frame si sblocca",
+      "withdraw": "Annulla richiesta",
+      "declined": "{{name}} ha rifiutato. Sta ancora lavorando a questa pagina.",
+      "close": "Chiudi",
+      "again": "Chiedi di nuovo",
+      "done": "Ora detieni il lock su {{page}}. Gli altri la vedono in sola lettura finché non hai finito o resti inattivo per 60 secondi.",
+      "start": "Inizia a modificare",
+      "failed": "Non è stato possibile completare la richiesta. Riprova.",
+      "acceptedToast": "{{name}} ti ha passato il controllo di {{page}}",
+      "declinedToast": "{{name}} ha rifiutato la tua richiesta per {{page}}"
+    },
+    "prompt": {
+      "title": "Richiesta di controllo",
+      "text": "{{name}} chiede il controllo di {{page}}",
+      "quote": "«{{message}}»",
+      "grant": "Concedi",
+      "decline": "Rifiuta"
+    }
   },
   "notifications": {
     "title": "Notifiche",
@@ -604,6 +644,7 @@
     "grant": "Concedi il controllo",
     "decline": "Rifiuta",
     "answerFailed": "Non è più possibile rispondere a questa richiesta.",
+    "requestExpired": "La richiesta è scaduta o il lock è passato a qualcun altro.",
     "filters": {
       "label": "Filtro",
       "all": "Tutte",
@@ -619,7 +660,8 @@
     "resolution": {
       "accepted": "Controllo concesso",
       "declined": "Rifiutata",
-      "cancelled": "Ritirata"
+      "cancelled": "Ritirata",
+      "expired": "Scaduta"
     },
     "kinds": {
       "generic": "Hai una nuova notifica",

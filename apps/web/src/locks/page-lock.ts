@@ -50,6 +50,12 @@ export type PageLock = {
    * (`idle`), because a consumer reads the holder itself.
    */
   observe: (holder: LockHolder | null) => void;
+  /**
+   * The lock may have moved without this client releasing it (handed over to a requester, force
+   * released, handed to this user): drop the grant without releasing it and read the holder now,
+   * acquiring when it is free or already this user's.
+   */
+  recheck: () => void;
   /** Gives the lock up while `suspended`, keeping consumers; takes it again afterwards. */
   setSuspended: (reason: SuspendReason, suspended: boolean) => void;
   /** No consumer and no watcher: the owner may drop it. */
@@ -278,6 +284,14 @@ export function createPageLock({ api, objectId, selfId, timings }: PageLockOptio
         return;
       }
       set({ status: "idle", holder: holder === null ? null : holderInfo(holder, selfId) });
+    },
+    recheck: () => {
+      if (disposed) return;
+      grant = null;
+      stopHeartbeat();
+      stopRetry();
+      if (wanted()) void checkAndAcquire();
+      else void refreshHolder();
     },
     setSuspended: (reason, value) => {
       if (value === suspended.has(reason)) return;

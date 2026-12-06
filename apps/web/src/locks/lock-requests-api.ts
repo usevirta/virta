@@ -1,6 +1,7 @@
 import { LockHolder } from "@virta/schema/locks";
+import { LOCK_REQUEST_TTL_SECONDS } from "@virta/schema/notifications";
 import { z } from "zod";
-import type { ApiClient } from "../app/api-client";
+import { ApiError, type ApiClient } from "../app/api-client";
 
 /** "Request control" and admin force release of page locks (10 · Multiplayer, M8-05). */
 export type LockRequestApi = {
@@ -38,4 +39,17 @@ export function createLockRequestApi(api: ApiClient, projectId: string): LockReq
       await api.json("POST", `${path(objectId)}/force-release`, ForceReleased);
     },
   };
+}
+
+/**
+ * The answer came too late: the request expired, was withdrawn or answered elsewhere (404), or the
+ * lock moved on since it was sent (409).
+ */
+export function isStaleRequest(error: unknown): boolean {
+  return error instanceof ApiError && (error.status === 404 || error.status === 409);
+}
+
+/** A request older than its TTL can no longer be answered. */
+export function requestExpired(createdAt: string, now: number): boolean {
+  return now - Date.parse(createdAt) > LOCK_REQUEST_TTL_SECONDS * 1000;
 }

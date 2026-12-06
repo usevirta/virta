@@ -2,7 +2,7 @@ import { readFrameNode } from "@virta/schema/ops";
 import { useEffect } from "react";
 import { useYValue } from "../../collab/useYValue";
 import { useT } from "../../i18n/hooks";
-import { LockIndicator } from "../../locks/LockIndicator";
+import { LockBanner } from "../../locks/LockBanner";
 import { usePageLock, usePageSourceDocId } from "../../locks/usePageLock";
 import { useShortcutFormat, useShortcuts } from "../../shortcuts/useShortcut";
 import { Button, Icon, Kbd } from "../../ui";
@@ -92,7 +92,8 @@ export function FrameModeBar({ project, boardId, selection, modes, enabled }: Pr
   const pageName =
     useYValue(project.pages.y, () => readPageLabel(project, pageId)?.name) ??
     t("canvas.frame.untitled");
-  const lock = usePageLock(usePageSourceDocId(pageId), mode === "edit");
+  const sourceDocId = usePageSourceDocId(pageId);
+  const lock = usePageLock(sourceDocId, mode === "edit");
 
   if (frameId === null || mode === "board") return null;
   const exit = () => {
@@ -108,11 +109,11 @@ export function FrameModeBar({ project, boardId, selection, modes, enabled }: Pr
 
   if (mode === "edit" && lock.lockedBy) {
     return (
-      <LockIndicator holder={lock.lockedBy} variant="banner">
+      <LockBanner holder={lock.lockedBy} objectId={sourceDocId} pageName={pageName}>
         <Button size="sm" variant="ghost" onClick={exit}>
           {t("canvas.frameMode.close")}
         </Button>
-      </LockIndicator>
+      </LockBanner>
     );
   }
 
