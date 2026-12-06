@@ -10,13 +10,13 @@
     "test": "vitest run"
   },
   "devDependencies": {
-    "@hocuspocus/provider": "^4.7.0",
+    "@hocuspocus/provider": "4.7.0",
     "@types/pg": "^8.23.1",
     "@types/ws": "^8.18.2",
     "tsx": "^4.23.15"
   },
   "dependencies": {
-    "@hocuspocus/server": "^4.7.0",
+    "@hocuspocus/server": "4.7.0",
     "@virta/schema": "workspace:*",
     "bullmq": "^6.3.11",
     "drizzle-orm": "^0.45.3",
