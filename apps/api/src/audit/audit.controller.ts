@@ -1,6 +1,5 @@
-import { Controller, Get, Inject, Param, Query, UseGuards } from "@nestjs/common";
+import { Controller, Get, Inject, Param, Query } from "@nestjs/common";
 import { z } from "zod";
-import { AuthGuard } from "../auth/auth.guard";
 import { CurrentUser } from "../auth/current-user";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import {
@@ -18,7 +17,6 @@ export const AuditListQuery = z.object({
 });
 
 @Controller("workspaces/:id/audit")
-@UseGuards(AuthGuard)
 export class AuditController {
   constructor(@Inject(AuditService) private readonly audit: AuditService) {}
 

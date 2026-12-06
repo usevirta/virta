@@ -1,16 +1,5 @@
-import {
-  Body,
-  Controller,
-  Get,
-  HttpCode,
-  Inject,
-  Param,
-  Patch,
-  Post,
-  UseGuards,
-} from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, Inject, Param, Patch, Post } from "@nestjs/common";
 import { z } from "zod";
-import { AuthGuard } from "../auth/auth.guard";
 import { CurrentUser } from "../auth/current-user";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import { SlugSchema } from "./slug";
@@ -25,7 +14,6 @@ export const CreateWorkspaceBody = z
 export const RenameWorkspaceBody = z.object({ name: WorkspaceName }).strict();
 
 @Controller("workspaces")
-@UseGuards(AuthGuard)
 export class WorkspacesController {
   constructor(@Inject(WorkspacesService) private readonly workspaces: WorkspacesService) {}
 

@@ -1,6 +1,5 @@
-import { Controller, HttpCode, Inject, Param, Post, UseGuards } from "@nestjs/common";
+import { Controller, HttpCode, Inject, Param, Post } from "@nestjs/common";
 import { z } from "zod";
-import { AuthGuard } from "../auth/auth.guard";
 import { CurrentUser } from "../auth/current-user";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import { PagesService, type PageSourceDto } from "./pages.service";
@@ -8,7 +7,6 @@ import { PagesService, type PageSourceDto } from "./pages.service";
 const IdParam = z.uuid();
 
 @Controller("projects/:id/pages")
-@UseGuards(AuthGuard)
 export class PagesController {
   constructor(@Inject(PagesService) private readonly pages: PagesService) {}
 

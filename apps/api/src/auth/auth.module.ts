@@ -1,4 +1,5 @@
 import { Global, Module, type MiddlewareConsumer, type NestModule } from "@nestjs/common";
+import { APP_GUARD } from "@nestjs/core";
 import { CONFIG, type Config } from "../config/config";
 import { UsersModule } from "../users/users.module";
 import { AuthController } from "./auth.controller";
@@ -11,7 +12,10 @@ import { OriginCheckMiddleware } from "./origin-check.middleware";
 import { RateLimiter } from "./rate-limiter";
 import { SessionService } from "./session.service";
 
-/** Global so `AuthGuard` can resolve sessions in any module that uses it. */
+/**
+ * Global so `AuthGuard` can resolve sessions in any module. The guard is also the application-wide
+ * `APP_GUARD`: every route requires a session unless it is marked `@Public()`.
+ */
 @Global()
 @Module({
   imports: [UsersModule],
@@ -21,6 +25,7 @@ import { SessionService } from "./session.service";
     MagicLinkService,
     RateLimiter,
     AuthGuard,
+    { provide: APP_GUARD, useExisting: AuthGuard },
     OAuthService,
     { provide: OAUTH_FETCH, useValue: ((input, init) => fetch(input, init)) satisfies OAuthFetch },
     {

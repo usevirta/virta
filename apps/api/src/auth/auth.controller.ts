@@ -9,7 +9,6 @@ import {
   Query,
   Req,
   Res,
-  UseGuards,
 } from "@nestjs/common";
 import { SUPPORTED_LOCALES } from "@virta/schema";
 import { UnauthenticatedError } from "@virta/schema/errors";
@@ -17,10 +16,10 @@ import { z } from "zod";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import { CONFIG, type Config } from "../config/config";
 import { UsersService, type UserProfile } from "../users/users.service";
-import { AuthGuard } from "./auth.guard";
 import { readCookie, sessionCookieName, sessionCookieOptions } from "./cookies";
 import { CurrentUser } from "./current-user";
 import { MagicLinkService } from "./magic-link.service";
+import { Public } from "./public.decorator";
 import { SessionService } from "./session.service";
 import type { Request, Response } from "express";
 
@@ -40,6 +39,7 @@ export class AuthController {
   ) {}
 
   /** Always 202 for a well-formed request, whether or not the email has an account. */
+  @Public()
   @Post("magic-link")
   @HttpCode(HttpStatus.ACCEPTED)
   async requestMagicLink(
@@ -53,6 +53,7 @@ export class AuthController {
    * Consumes the link, rotates the session (any session already on the cookie is destroyed) and
    * redirects to the web app. The redirect target is fixed to WEB_URL, never taken from input.
    */
+  @Public()
   @Get("magic-link/verify")
   async verifyMagicLink(
     @Query(new ZodValidationPipe(VerifyQuery)) query: z.infer<typeof VerifyQuery>,
@@ -67,14 +68,14 @@ export class AuthController {
   }
 
   @Get("me")
-  @UseGuards(AuthGuard)
   async me(@CurrentUser() userId: string): Promise<UserProfile> {
     const user = await this.users.findById(userId);
     if (!user) throw new UnauthenticatedError();
     return user;
   }
 
-  /** Destroys the server-side session and clears the cookie; idempotent. */
+  /** Destroys the server-side session and clears the cookie; idempotent, so public. */
+  @Public()
   @Post("logout")
   @HttpCode(HttpStatus.NO_CONTENT)
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<void> {

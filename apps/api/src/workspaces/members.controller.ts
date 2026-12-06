@@ -8,11 +8,9 @@ import {
   Param,
   Patch,
   Post,
-  UseGuards,
 } from "@nestjs/common";
 import { WORKSPACE_ROLES } from "@virta/schema";
 import { z } from "zod";
-import { AuthGuard } from "../auth/auth.guard";
 import { CurrentUser } from "../auth/current-user";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import { MembersService, type MemberDto } from "./members.service";
@@ -25,7 +23,6 @@ export const AddMemberBody = z.object({ email: z.email().max(254), role: Role })
 export const ChangeRoleBody = z.object({ role: Role }).strict();
 
 @Controller("workspaces/:id/members")
-@UseGuards(AuthGuard)
 export class MembersController {
   constructor(@Inject(MembersService) private readonly members: MembersService) {}
 

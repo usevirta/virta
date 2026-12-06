@@ -11,12 +11,11 @@ import {
   type ExecutionContext,
   type INestApplication,
 } from "@nestjs/common";
-import { APP_FILTER } from "@nestjs/core";
+import { APP_FILTER, APP_GUARD } from "@nestjs/core";
 import { Test } from "@nestjs/testing";
 import { createDb, users, workspaceMembers, workspaces, type Db } from "@virta/schema/db";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { AuthGuard } from "../auth/auth.guard";
 import { DomainExceptionFilter } from "../common/errors";
 import { CONFIG } from "../config/config";
 import { DB } from "../db/db.module";
@@ -60,7 +59,10 @@ class TestDbModule {}
 
 @Module({
   imports: [TestDbModule, AuditModule],
-  providers: [{ provide: APP_FILTER, useClass: DomainExceptionFilter }],
+  providers: [
+    { provide: APP_FILTER, useClass: DomainExceptionFilter },
+    { provide: APP_GUARD, useClass: TestAuthGuard },
+  ],
 })
 class TestAppModule {}
 
@@ -116,10 +118,7 @@ describe("audit log listing", () => {
       action: "workspace.create",
     });
 
-    const moduleRef = await Test.createTestingModule({ imports: [TestAppModule] })
-      .overrideGuard(AuthGuard)
-      .useClass(TestAuthGuard)
-      .compile();
+    const moduleRef = await Test.createTestingModule({ imports: [TestAppModule] }).compile();
     app = moduleRef.createNestApplication({ logger: false });
     await app.listen(0, "127.0.0.1");
     base = await app.getUrl();

@@ -1,5 +1,6 @@
 import { Controller, Get, HttpStatus, Inject, Res } from "@nestjs/common";
 import { sql } from "drizzle-orm";
+import { Public } from "../auth/public.decorator";
 import { DB } from "../db/db.module";
 import { REDIS } from "../redis/redis.module";
 import type { Db } from "@virta/schema/db";
@@ -28,6 +29,7 @@ async function probe(check: () => Promise<unknown>): Promise<DependencyStatus> {
   }
 }
 
+@Public()
 @Controller("health")
 export class HealthController {
   constructor(

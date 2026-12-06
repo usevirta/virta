@@ -5,6 +5,7 @@ import { LockedError } from "@virta/schema/errors";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { AppModule } from "./app.module";
+import { Public } from "./auth/public.decorator";
 import { ZodValidationPipe } from "./common/zod-validation.pipe";
 import { CONFIG } from "./config/config";
 import { DB } from "./db/db.module";
@@ -12,6 +13,7 @@ import { REDIS } from "./redis/redis.module";
 
 const CreateThing = z.object({ name: z.string().min(1), tags: z.array(z.string()).default([]) });
 
+@Public()
 @Controller("things")
 class ThingsController {
   @Post()

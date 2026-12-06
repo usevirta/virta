@@ -3,6 +3,7 @@ import { z } from "zod";
 import { ZodValidationPipe } from "../../common/zod-validation.pipe";
 import { CONFIG, type Config } from "../../config/config";
 import { readCookie } from "../cookies";
+import { Public } from "../public.decorator";
 import { SessionService } from "../session.service";
 import { OAUTH_PROVIDER_IDS, type OAuthProviderId } from "./oauth-provider";
 import { OAuthService, type OAuthErrorCode } from "./oauth.service";
@@ -35,6 +36,8 @@ function oauthStateCookieOptions(secure: boolean, maxAgeSeconds?: number): Cooki
   };
 }
 
+/** The OAuth sign-in flow runs before there is a session: every route is public. */
+@Public()
 @Controller("auth")
 export class OAuthController {
   constructor(

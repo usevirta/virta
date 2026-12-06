@@ -1,17 +1,6 @@
-import {
-  Body,
-  Controller,
-  Delete,
-  Get,
-  HttpCode,
-  Inject,
-  Param,
-  Post,
-  UseGuards,
-} from "@nestjs/common";
+import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post } from "@nestjs/common";
 import { LockObjectId, type LockGrant, type LockHolder } from "@virta/schema/locks";
 import { z } from "zod";
-import { AuthGuard } from "../auth/auth.guard";
 import { CurrentUser } from "../auth/current-user";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import { LockService } from "./lock.service";
@@ -21,7 +10,6 @@ const TokenBody = z.object({ token: z.string().min(1) });
 type TokenBody = z.infer<typeof TokenBody>;
 
 @Controller("projects/:id/locks")
-@UseGuards(AuthGuard)
 export class LocksController {
   constructor(@Inject(LockService) private readonly locks: LockService) {}
 
