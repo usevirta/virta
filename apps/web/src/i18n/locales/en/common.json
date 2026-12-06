@@ -491,6 +491,7 @@
       "creating": "Creating page"
     },
     "frameMenu": {
+      "snapshot": "Snapshot",
       "duplicateAsBreakpoint": "Duplicate as breakpoint",
       "duplicateAsBreakpointShort": "Devices",
       "duplicatePage": "Duplicate page",
@@ -780,6 +781,37 @@
     "y": "Y position",
     "clip": "Clip content",
     "manageBreakpoints": "Manage breakpoints"
+  },
+  "snapshots": {
+    "section": "Snapshots",
+    "snapshot": "Snapshot",
+    "default": "Default",
+    "option": "{{name}} · {{steps}}",
+    "steps_one": "{{count}} step",
+    "steps_other": "{{count}} steps",
+    "empty": "empty",
+    "new": "New snapshot",
+    "newName": "State {{n}}",
+    "list": "Snapshots of this page",
+    "name": "Snapshot name",
+    "rename": "Rename {{name}}",
+    "moveUp": "Move {{name}} up",
+    "moveDown": "Move {{name}} down",
+    "delete": "Delete {{name}}",
+    "deleteDialog": {
+      "title": "Delete snapshot “{{name}}”?",
+      "unused": "No frame shows this snapshot.",
+      "body_one": "{{count}} frame shows this snapshot. What should happen to it?",
+      "body_other": "{{count}} frames show this snapshot. What should happen to them?",
+      "choice": "Frames showing the snapshot",
+      "toDefault": "Show default state",
+      "deleteFrames_one": "Delete the frame",
+      "deleteFrames_other": "Delete the frames",
+      "frames_one": "{{count}} frame",
+      "frames_other": "{{count}} frames",
+      "framesLabel": "Frames showing the snapshot",
+      "confirm": "Delete snapshot"
+    }
   },
   "datasets": {
     "section": "Template data",

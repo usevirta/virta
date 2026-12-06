@@ -1,0 +1,48 @@
+/*
+ * Snapshot row of the Frame section (mock editor.js, select and button in a `v-hstack`) and the
+ * Snapshots section of a frame (Design tab). Rows from the mock sidebar (shell.css .sb-snap).
+ */
+
+.fs-prop {
+  min-width: 0;
+}
+
+.fs-prop .v-btn {
+  flex: none;
+}
+
+.fs-list {
+  margin: 0 -6px;
+}
+
+.fs-row {
+  height: 28px;
+  font-size: var(--fs-sm);
+}
+
+.fs-row .v-row__hover {
+  display: flex;
+  gap: 0;
+}
+
+.fs-row .v-row__hover .v-btn {
+  width: 22px;
+  height: 22px;
+}
+
+.fs-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 50%;
+}
+
+.fs-dot--steps {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.fs-rename {
+  margin: 0 6px;
+}

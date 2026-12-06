@@ -16,6 +16,8 @@ export type OrphanedRef = {
   vid: string;
   /** The board the entry lives in, for references kept in a board. */
   boardId?: string;
+  /** The action of the entry holding the reference, for snapshot actions. */
+  actionIndex?: number;
 };
 
 export type OrphanQuery = {

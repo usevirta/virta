@@ -5,6 +5,8 @@ import {
   duplicateFrameAsBreakpoints,
   duplicateFramePage,
   readFrameNode,
+  readPageSnapshots,
+  setFramesSnapshot,
 } from "@virta/schema/ops";
 import { type PageOpsContext } from "@virta/schema/ops";
 import { useCallback } from "react";
@@ -29,9 +31,9 @@ type Props = {
 };
 
 /**
- * The right-click menu of frames (03 · Frame, mock `frameItems`): Duplicate as breakpoint,
- * Duplicate page and Delete, shown as a context menu in Classic and as the radial menu in Focus.
- * It acts on every selected frame; the selection layer selects the clicked frame first when it
+ * The right-click menu of frames (03 · Frame, mock `frameItems`): Snapshot, Duplicate as
+ * breakpoint, Duplicate page and Delete, shown as a context menu in Classic and as the radial menu
+ * in Focus. It acts on every selected frame (Snapshot only when they all show the same page); the selection layer selects the clicked frame first when it
  * was not selected. Returns the handler for `SelectionLayer`'s `onContextMenu`.
  */
 export function useFrameMenu({
@@ -51,7 +53,8 @@ export function useFrameMenu({
   return useCallback(
     (target: NodeId, point: { x: number; y: number }): boolean => {
       if (!project || !boardId || !pageOps) return false;
-      if (!readFrameNode(project, boardId, target)) return false;
+      const clicked = readFrameNode(project, boardId, target);
+      if (!clicked) return false;
       const frames = () =>
         selection.getSnapshot().filter((id) => readFrameNode(project, boardId, id) !== null);
 
@@ -101,7 +104,39 @@ export function useFrameMenu({
         else done(deleteNodes(project, boardId, ids));
       };
 
+      // The states of the selected frames' page (M6-07), checked when every frame shows it; a
+      // snapshot that is gone reads as the default state. Frames of several pages share none.
+      const selected = frames();
+      const targets = selected.includes(target) ? selected : [target];
+      const targetFrames = targets.flatMap((id) => readFrameNode(project, boardId, id) ?? []);
+      const onePage = targetFrames.every((frame) => frame.pageId === clicked.pageId);
+      const snapshots = onePage ? readPageSnapshots(project, clicked.pageId) : [];
+      const shows = (snapshotId: string | null) =>
+        targetFrames.every(
+          (frame) =>
+            (snapshots.some((snapshot) => snapshot.id === frame.snapshotId)
+              ? frame.snapshotId
+              : null) === snapshotId,
+        );
       const entries: BoardMenuEntry[] = [
+        {
+          label: t("canvas.frameMenu.snapshot"),
+          icon: "layers",
+          disabled: !editable || !onePage,
+          items: [
+            {
+              label: t("snapshots.default"),
+              checked: shows(null),
+              onSelect: () => setFramesSnapshot(project, boardId, targets, null),
+            },
+            ...snapshots.map((snapshot) => ({
+              label: snapshot.name,
+              checked: shows(snapshot.id),
+              onSelect: () => setFramesSnapshot(project, boardId, targets, snapshot.id),
+            })),
+          ],
+        },
+        { separator: true },
         {
           label: t("canvas.frameMenu.duplicateAsBreakpoint"),
           radialLabel: t("canvas.frameMenu.duplicateAsBreakpointShort"),

@@ -1,6 +1,6 @@
 import { addPage, DocId, NodeId, PageId, type ProjectDocAccessor } from "@virta/schema";
 import { type PageOpsContext } from "@virta/schema/ops";
-import { readFrameNode } from "@virta/schema/ops";
+import { createSnapshot, readFrameNode } from "@virta/schema/ops";
 import { BOARD, DESKTOP, frame, MOBILE, projectWith, TABLET } from "@virta/schema/ops/test-utils";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
@@ -17,6 +17,7 @@ import { useFrameMenu } from "./use-frame-menu";
 
 const PAGE = PageId.parse("page00000001");
 const FIRST = NodeId.parse("frame0000001");
+const SECOND = NodeId.parse("frame0000002");
 
 function Editor({
   project,
@@ -183,6 +184,44 @@ describe("frame context menu", () => {
     rightClick({ x: 200, y: 200 });
     await page.getByRole("menuitem", { name: /Delete/ }).click();
     await expect.poll(() => frames(project).map((f) => f.id)).not.toContain(FIRST);
+  });
+
+  it("shows the page's snapshots in a submenu and selects one for the frame", async () => {
+    const { project } = await setup();
+    const snapshot = createSnapshot(project, { pageId: PAGE, name: "Promo applied" });
+    rightClick({ x: 200, y: 200 });
+    await page.getByRole("menuitem", { name: "Snapshot" }).click();
+    await expect
+      .element(page.getByRole("menuitemcheckbox", { name: "Default" }))
+      .toHaveAttribute("aria-checked", "true");
+    await page.getByRole("menuitemcheckbox", { name: "Promo applied" }).click();
+    await expect.poll(() => readFrameNode(project, BOARD, FIRST)?.snapshotId).toBe(snapshot?.id);
+  });
+
+  it("shows a snapshot in every selected frame of the page", async () => {
+    const { project, selection } = await setup();
+    const snapshot = createSnapshot(project, { pageId: PAGE, name: "Promo applied" });
+    selection.set([FIRST, SECOND]);
+    rightClick({ x: 200, y: 200 });
+    await page.getByRole("menuitem", { name: "Snapshot" }).click();
+    await page.getByRole("menuitemcheckbox", { name: "Promo applied" }).click();
+    await expect
+      .poll(() => [FIRST, SECOND].map((id) => readFrameNode(project, BOARD, id)?.snapshotId))
+      .toEqual([snapshot?.id, snapshot?.id]);
+  });
+
+  it("disables the snapshot submenu when the selected frames show different pages", async () => {
+    const { project, selection } = await setup();
+    project.boards
+      .at(BOARD)
+      ?.record("nodes")
+      ?.at(SECOND)
+      ?.update({ pageId: PageId.parse("page00000002") }, "system");
+    selection.set([FIRST, SECOND]);
+    rightClick({ x: 200, y: 200 });
+    await expect
+      .element(page.getByRole("menuitem", { name: "Snapshot" }))
+      .toHaveAttribute("aria-disabled", "true");
   });
 
   it("shows the same actions as the radial menu in Focus", async () => {

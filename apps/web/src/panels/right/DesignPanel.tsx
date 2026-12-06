@@ -8,6 +8,7 @@ import { definePanel } from "../../shell/panels/registry";
 import { EmptyState } from "../../ui";
 import { useLeftPanel } from "../left/left-context";
 import { FrameProperties } from "./FrameProperties";
+import { FrameSnapshot } from "./FrameSnapshot";
 import { FrameTemplateData } from "./PageDatasets";
 import { ShapeProperties, StickyProperties, TextProperties } from "./WhiteboardProperties";
 import "./right.css";
@@ -37,6 +38,12 @@ function DesignPanel() {
     return (
       <>
         <FrameProperties
+          project={panel.project}
+          boardId={boardId.data}
+          frameId={only}
+          readOnly={panel.readOnly}
+        />
+        <FrameSnapshot
           project={panel.project}
           boardId={boardId.data}
           frameId={only}

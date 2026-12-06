@@ -498,6 +498,7 @@
       "creating": "Creazione pagina"
     },
     "frameMenu": {
+      "snapshot": "Snapshot",
       "duplicateAsBreakpoint": "Duplica come breakpoint",
       "duplicateAsBreakpointShort": "Device",
       "duplicatePage": "Duplica pagina",
@@ -793,6 +794,41 @@
     "y": "Posizione Y",
     "clip": "Ritaglia contenuto",
     "manageBreakpoints": "Gestisci breakpoint"
+  },
+  "snapshots": {
+    "section": "Snapshot",
+    "snapshot": "Snapshot",
+    "default": "Predefinito",
+    "option": "{{name}} · {{steps}}",
+    "steps_one": "{{count}} passo",
+    "steps_other": "{{count}} passi",
+    "steps_many": "{{count}} passi",
+    "empty": "vuoto",
+    "new": "Nuovo snapshot",
+    "newName": "Stato {{n}}",
+    "list": "Snapshot di questa pagina",
+    "name": "Nome dello snapshot",
+    "rename": "Rinomina {{name}}",
+    "moveUp": "Sposta su {{name}}",
+    "moveDown": "Sposta giù {{name}}",
+    "delete": "Elimina {{name}}",
+    "deleteDialog": {
+      "title": "Eliminare lo snapshot “{{name}}”?",
+      "unused": "Nessun frame mostra questo snapshot.",
+      "body_one": "{{count}} frame mostra questo snapshot. Cosa deve succedere?",
+      "body_other": "{{count}} frame mostrano questo snapshot. Cosa deve succedere?",
+      "body_many": "{{count}} frame mostrano questo snapshot. Cosa deve succedere?",
+      "choice": "Frame che mostrano lo snapshot",
+      "toDefault": "Mostra lo stato predefinito",
+      "deleteFrames_one": "Elimina il frame",
+      "deleteFrames_other": "Elimina i frame",
+      "deleteFrames_many": "Elimina i frame",
+      "frames_one": "{{count}} frame",
+      "frames_other": "{{count}} frame",
+      "frames_many": "{{count}} frame",
+      "framesLabel": "Frame che mostrano lo snapshot",
+      "confirm": "Elimina snapshot"
+    }
   },
   "datasets": {
     "section": "Dati del template",

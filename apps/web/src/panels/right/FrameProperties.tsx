@@ -20,6 +20,7 @@ import { PROJECT_SETTINGS_PANEL } from "../../settings/settings-panel";
 import { openPanel } from "../../shell/panels/registry";
 import { Button, Icon, Prop, Section, Segmented, Select, Toggle, type IconName } from "../../ui";
 import { readPages, samePages } from "../left/pages-model";
+import { FrameSnapshotProp } from "./FrameSnapshot";
 import { NumberField } from "./NumberField";
 import type * as Y from "yjs";
 import "./right.css";
@@ -115,6 +116,12 @@ export function FrameProperties({ project, boardId, frameId, readOnly = false }:
           ))}
         </Select>
       </Prop>
+      <FrameSnapshotProp
+        project={project}
+        boardId={boardId}
+        frameId={frameId}
+        readOnly={readOnly}
+      />
       <Prop label={t("frameProps.viewport")} htmlFor="frame-viewport">
         {options.length <= MAX_SEGMENTS ? (
           <Segmented

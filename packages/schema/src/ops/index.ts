@@ -12,3 +12,4 @@ export * from "./geometry";
 export * from "./flow-ops";
 export * from "./z-order";
 export * from "./whiteboard-ops";
+export * from "./snapshot-ops";
