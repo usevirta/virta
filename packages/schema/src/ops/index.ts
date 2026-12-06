@@ -8,4 +8,5 @@ export * from "./create-frame";
 export * from "./duplicate";
 export * from "./frame-ops";
 export * from "./geometry";
+export * from "./flow-ops";
 export * from "./z-order";

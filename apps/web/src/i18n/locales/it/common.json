@@ -822,5 +822,31 @@
   },
   "tokensEditor": {
     "title": "Variabili e stili"
+  },
+  "prototype": {
+    "untitledFrame": "Frame senza nome",
+    "flowRoute": "{{from}} → {{to}}",
+    "action": {
+      "back": "Indietro",
+      "close-overlay": "Chiudi overlay",
+      "url": "Apri URL"
+    },
+    "deleteWarning": {
+      "title_one": "Eliminare il frame e i suoi collegamenti?",
+      "title_other": "Eliminare i frame e i loro collegamenti?",
+      "title_many": "Eliminare i frame e i loro collegamenti?",
+      "body_one": "Il frame è usato dal prototipo. Questi collegamenti e punti di partenza verranno eliminati insieme a lui. Puoi annullare.",
+      "body_other": "I frame sono usati dal prototipo. Questi collegamenti e punti di partenza verranno eliminati insieme a loro. Puoi annullare.",
+      "body_many": "I frame sono usati dal prototipo. Questi collegamenti e punti di partenza verranno eliminati insieme a loro. Puoi annullare.",
+      "flows_one": "{{count}} flusso",
+      "flows_other": "{{count}} flussi",
+      "flows_many": "{{count}} flussi",
+      "flowsLabel": "Flussi che verranno eliminati",
+      "starts_one": "{{count}} punto di partenza",
+      "starts_other": "{{count}} punti di partenza",
+      "starts_many": "{{count}} punti di partenza",
+      "startsLabel": "Punti di partenza che verranno eliminati",
+      "confirm": "Elimina"
+    }
   }
 }

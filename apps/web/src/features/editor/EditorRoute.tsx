@@ -37,6 +37,8 @@ import { useYValue } from "../../collab/useYValue";
 import { useDevHandle } from "../../dev/dev-handle";
 // Defines the Code tab and the large code editor; Monaco itself loads only when one opens.
 import "../../editor/code/CodePanel";
+import { FrameDeleteDialog } from "../../doc/FrameDeleteDialog";
+import { createDeleteRequests } from "../../doc/node-ops";
 import { pageSourcesApi } from "../../doc/page-sources-api";
 import { useBoardUndo } from "../../doc/use-board-undo";
 import { useT } from "../../i18n/hooks";
@@ -113,6 +115,8 @@ export function EditorRoute({
   // The active tool is local view state too.
   const [tools] = useState(() => createToolStore());
   const tool = useActiveTool(tools);
+  // Deletes that take flows or starting points along wait for the user's confirmation.
+  const [deletes] = useState(() => createDeleteRequests());
   const doc = useProjectDoc(project.rootDocId, attempt);
   const toast = useToast();
   const formatShortcut = useShortcutFormat();
@@ -221,7 +225,8 @@ export function EditorRoute({
   );
   useEffect(() => {
     selection.clear();
-  }, [selection, activeId]);
+    deletes.cancel();
+  }, [selection, deletes, activeId]);
   useBoardUndo(doc.project, doc.readOnly);
   useToolShortcuts(tools);
   useDevHandle(doc.project);
@@ -285,6 +290,7 @@ export function EditorRoute({
     selection,
     pageOps,
     readOnly: doc.readOnly,
+    deletes,
   });
   // The main menu opens the project settings after the entries the app provides.
   const menu = useMemo(
@@ -356,8 +362,10 @@ export function EditorRoute({
                       selection={selection}
                       readOnly={doc.readOnly}
                       active={tool === "select"}
+                      deletes={deletes}
                     />
                   ) : null}
+                  <FrameDeleteDialog requests={deletes} />
                   <FrameModeContext value={frameModes}>
                     <Viewport
                       camera={camera}

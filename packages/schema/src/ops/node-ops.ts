@@ -420,3 +420,18 @@ export function ungroupNodes(
   });
   return freed;
 }
+
+/** The node ids `deleteNodes` would remove for `ids` (unlocked ones with their subtree). */
+export function nodesDeletedBy(
+  project: ProjectDocAccessor,
+  boardId: BoardId,
+  ids: readonly NodeId[],
+): NodeId[] {
+  return [
+    ...subtree(
+      project,
+      boardId,
+      ids.filter((id) => !isLocked(project, boardId, id)),
+    ),
+  ];
+}

@@ -809,5 +809,27 @@
   },
   "tokensEditor": {
     "title": "Variables & styles"
+  },
+  "prototype": {
+    "untitledFrame": "Untitled frame",
+    "flowRoute": "{{from}} → {{to}}",
+    "action": {
+      "back": "Back",
+      "close-overlay": "Close overlay",
+      "url": "Open URL"
+    },
+    "deleteWarning": {
+      "title_one": "Delete this frame and its links?",
+      "title_other": "Delete these frames and their links?",
+      "body_one": "The frame is used by the prototype. These links and starting points will be deleted with it. You can undo this.",
+      "body_other": "The frames are used by the prototype. These links and starting points will be deleted with them. You can undo this.",
+      "flows_one": "{{count}} flow",
+      "flows_other": "{{count}} flows",
+      "flowsLabel": "Flows that will be deleted",
+      "starts_one": "{{count}} starting point",
+      "starts_other": "{{count}} starting points",
+      "startsLabel": "Starting points that will be deleted",
+      "confirm": "Delete"
+    }
   }
 }

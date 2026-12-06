@@ -14,6 +14,7 @@ import { openBoardMenu, type BoardMenuEntry } from "../../shell/context-menu";
 import { useShortcutFormat } from "../../shortcuts/useShortcut";
 import { useToast } from "../../ui";
 import { readPageLabel } from "./frame-props";
+import type { DeleteRequests } from "../../doc/node-ops";
 import type { SelectionStore } from "../selection/selection-store";
 
 type Props = {
@@ -23,6 +24,8 @@ type Props = {
   selection: SelectionStore;
   pageOps: PageOpsContext | null;
   readOnly: boolean;
+  /** Asks before a delete that takes flows or starting points along; without it deletes run at once. */
+  deletes?: DeleteRequests | null;
 };
 
 /**
@@ -31,7 +34,14 @@ type Props = {
  * It acts on every selected frame; the selection layer selects the clicked frame first when it
  * was not selected. Returns the handler for `SelectionLayer`'s `onContextMenu`.
  */
-export function useFrameMenu({ project, boardId, selection, pageOps, readOnly }: Props) {
+export function useFrameMenu({
+  project,
+  boardId,
+  selection,
+  pageOps,
+  readOnly,
+  deletes = null,
+}: Props) {
   const t = useT("common");
   const toast = useToast();
   const errorMessage = useErrorMessage();
@@ -82,9 +92,13 @@ export function useFrameMenu({ project, boardId, selection, pageOps, readOnly }:
       };
 
       const remove = () => {
+        const done = (ids: readonly NodeId[]) => {
+          const removed = new Set<string>(ids);
+          selection.set(selection.getSnapshot().filter((id) => !removed.has(id)));
+        };
         const ids = frames();
-        const removed = new Set(deleteNodes(project, boardId, ids));
-        selection.set(selection.getSnapshot().filter((id) => !removed.has(id)));
+        if (deletes) deletes.request({ project, boardId, ids, onDeleted: done });
+        else done(deleteNodes(project, boardId, ids));
       };
 
       const entries: BoardMenuEntry[] = [
@@ -115,6 +129,6 @@ export function useFrameMenu({ project, boardId, selection, pageOps, readOnly }:
       openBoardMenu(entries, point);
       return true;
     },
-    [project, boardId, selection, pageOps, editable, toast, errorMessage, format, t],
+    [project, boardId, selection, pageOps, editable, toast, errorMessage, format, t, deletes],
   );
 }

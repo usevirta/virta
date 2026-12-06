@@ -8,6 +8,8 @@ export const StartingPoint = z.object({
   name: z.string(),
   frameId: NodeId,
   description: z.string().optional(),
+  /** Fractional position in the board's list; entries without one sort first, then by id. */
+  order: z.number().optional(),
 });
 export type StartingPoint = z.infer<typeof StartingPoint>;
 

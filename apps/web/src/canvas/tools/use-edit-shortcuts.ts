@@ -1,5 +1,6 @@
 import { deleteNodes, duplicateNodes, groupNodes, ungroupNodes } from "@virta/schema/ops";
 import { useShortcuts } from "../../shortcuts/useShortcut";
+import type { DeleteRequests } from "../../doc/node-ops";
 import type { Shortcut } from "../../shortcuts/registry";
 import type { SelectionStore } from "../selection/selection-store";
 import type { BoardId, ProjectDocAccessor } from "@virta/schema";
@@ -13,6 +14,8 @@ type Props = {
   readOnly: boolean;
   /** The select tool owns the board; other tools leave these keys alone. */
   active: boolean;
+  /** Asks before a delete that takes flows or starting points along; without it deletes run at once. */
+  deletes?: DeleteRequests | null;
 };
 
 /**
@@ -20,7 +23,14 @@ type Props = {
  * them go through the node operations, so layout locks are respected and each command is one
  * undo step. Viewers get none of them.
  */
-export function useEditShortcuts({ project, boardId, selection, readOnly, active }: Props): void {
+export function useEditShortcuts({
+  project,
+  boardId,
+  selection,
+  readOnly,
+  active,
+  deletes = null,
+}: Props): void {
   const ready = () => active && !readOnly && selection.getSnapshot().length > 0;
   const command = (
     id: string,
@@ -39,9 +49,13 @@ export function useEditShortcuts({ project, boardId, selection, readOnly, active
     },
   });
   // Locked nodes survive a delete, so they stay selected.
+  const removed = (ids: readonly string[]) => {
+    const gone = new Set(ids);
+    selection.set(selection.getSnapshot().filter((id) => !gone.has(id)));
+  };
   const remove = (ids: Ids) => {
-    const removed = new Set(deleteNodes(project, boardId, ids));
-    selection.set(ids.filter((id) => !removed.has(id)));
+    if (deletes) deletes.request({ project, boardId, ids, onDeleted: removed });
+    else removed(deleteNodes(project, boardId, ids));
   };
   useShortcuts([
     command("edit.duplicate", "mod+d", 10, (ids) => {

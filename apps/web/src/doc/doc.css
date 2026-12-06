@@ -1,0 +1,13 @@
+/* Warning before a delete that takes prototype links along (FrameDeleteDialog). */
+
+.dd-head {
+  margin: var(--sp-3) 0 var(--sp-1);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.dd-list {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--muted);
+}
