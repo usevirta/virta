@@ -42,6 +42,11 @@ export interface VidElement {
   start: number;
   /** Offset just after the start tag's `>`. */
   end: number;
+  /**
+   * Offset where the element ends in the source: after its end tag, where the parser closed it
+   * implicitly, or the start tag's end for void elements.
+   */
+  elementEnd: number;
   /** Offset just after the tag name: where a new attribute is inserted. */
   nameEnd: number;
   attribute: VidAttributeSpan | null;
@@ -243,6 +248,10 @@ export function collectVidElements(html: string): VidElement[] {
         tagName: child.tagName,
         start: startTag.startOffset,
         end: startTag.endOffset,
+        elementEnd: Math.max(
+          startTag.endOffset,
+          child.sourceCodeLocation?.endOffset ?? startTag.endOffset,
+        ),
         nameEnd,
         ...vidAttribute(html, child, nameEnd, startTag.endOffset),
         parent: frame.parent,

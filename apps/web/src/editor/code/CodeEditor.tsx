@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTheme } from "../../ui";
 import { applyCodeTheme, monaco, MonacoBinding, setupMonaco } from "./monaco-setup";
 import { bindRemoteCursors, type Presence } from "./remote-cursors";
+import { bindSelectionSync, type SelectionSync, type VidTag } from "./selection-sync";
 import { sourceUndo } from "./source-undo";
 import { useVidNormalizer } from "./useVidNormalizer";
 import type { CodeTab } from "./tabs";
@@ -57,6 +58,13 @@ export type CodeEditorProps = {
   large?: boolean;
   onFocusChange?: (focused: boolean) => void;
   onReady?: (handle: CodeEditorHandle | null) => void;
+  /**
+   * The page `html` only: the element selected in the frame (its line is highlighted and the
+   * cursor goes to its opening tag); undefined turns the selection sync off.
+   */
+  selectedVid?: string | null;
+  /** The cursor was moved (click or keys) inside the element `tag` (selection sync). */
+  onCursorElement?: (tag: VidTag) => void;
 };
 
 const LINE_HEIGHT = 1.6;
@@ -84,6 +92,8 @@ export function CodeEditor({
   large = false,
   onFocusChange,
   onReady,
+  selectedVid,
+  onCursorElement,
 }: CodeEditorProps) {
   const host = useRef<HTMLDivElement>(null);
   const normalizer = useVidNormalizer(normalizeVids ? text : null, !readOnly);
@@ -97,6 +107,8 @@ export function CodeEditor({
     readOnly,
     resolvedTheme,
     normalizer,
+    onCursorElement,
+    selectedVid,
   });
   useLayoutEffect(() => {
     latest.current = {
@@ -107,6 +119,8 @@ export function CodeEditor({
       readOnly,
       resolvedTheme,
       normalizer,
+      onCursorElement,
+      selectedVid,
     };
   });
 
@@ -235,6 +249,25 @@ export function CodeEditor({
       })),
     );
   }, [editor, problems]);
+
+  // Selection sync with the frame (04 · Code editor), on the page `html` only.
+  const syncing = selectedVid !== undefined;
+  const sync = useRef<SelectionSync | null>(null);
+  useEffect(() => {
+    if (!editor || !syncing) return;
+    const bound = bindSelectionSync(monaco, editor, (tag) => {
+      latest.current.onCursorElement?.(tag);
+    });
+    bound.show(latest.current.selectedVid ?? null);
+    sync.current = bound;
+    return () => {
+      sync.current = null;
+      bound.dispose();
+    };
+  }, [editor, syncing]);
+  useEffect(() => {
+    sync.current?.show(selectedVid ?? null);
+  }, [selectedVid]);
 
   // The active editor's cursor travels through awareness; the others render it.
   const cursors = useRef<ReturnType<typeof bindRemoteCursors> | null>(null);

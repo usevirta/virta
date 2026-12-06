@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { FrameModeContext, useFrameModeState } from "../../canvas/frame/frame-mode";
 import { usePageSource } from "../../collab/usePageSource";
 import { useYValue } from "../../collab/useYValue";
 import { AuthContext } from "../../features/auth/auth-context";
@@ -38,6 +39,7 @@ import { useHtmlProblems } from "./useHtmlProblems";
 import type { CodeEditorHandle, CodeEditorLabels, EditorProblem } from "./CodeEditor";
 import type { HtmlProblem } from "./diagnostics";
 import type { Presence } from "./remote-cursors";
+import type { VidTag } from "./selection-sync";
 import type { PageSourceField } from "@virta/schema";
 import type * as Y from "yjs";
 import "./code.css";
@@ -61,6 +63,9 @@ const lineCount = (text: Y.Text) => {
 };
 
 type ViewProps = { page: CodePage; expanded: boolean; initialTab: PageSourceField };
+
+/** An element picked from the code has no rect until the frame's rect map places it. */
+const NO_RECT = { x: 0, y: 0, width: 0, height: 0 };
 
 /** The code of one page: the tabs, the editor and the read-only state (04 · Code editor). */
 function CodeView({ page, expanded, initialTab }: ViewProps) {
@@ -116,6 +121,25 @@ function CodeView({ page, expanded, initialTab }: ViewProps) {
     return problems.map((problem) => ({ ...problem, message: describe(problem) }));
   }, [problems, t]);
   const firstProblem = markers[0];
+
+  // Selection sync (04 · Code editor): the element selected in the frame (edit mode) is the one
+  // shown in the HTML, and moving the cursor inside an element selects it in the frame.
+  const modes = useContext(FrameModeContext);
+  const modeState = useFrameModeState(modes);
+  const selectedVid =
+    modeState.mode === "edit" && modeState.frameId === page.frameId
+      ? (modeState.element?.vid ?? null)
+      : null;
+  const selectFromCode = useCallback(
+    (tag: VidTag) => {
+      if (!modes) return;
+      const state = modes.getSnapshot();
+      if (state.mode !== "edit" || state.frameId !== page.frameId)
+        modes.enter(page.frameId, "edit");
+      modes.selectElement(page.frameId, { vid: tag.vid, tag: tag.tag, rect: NO_RECT });
+    },
+    [modes, page.frameId],
+  );
   const editorHandle = useRef<CodeEditorHandle | null>(null);
   const host = useRef<HTMLDivElement>(null);
 
@@ -179,7 +203,13 @@ function CodeView({ page, expanded, initialTab }: ViewProps) {
         <div className="cv-meta__info">
           <Icon name={page.kind === "email" ? "mail" : "page"} size="sm" />
           <b className="v-ellipsis">{page.name}</b>
-          <span>{tab.id === "managedCss" ? t("code.managedHint") : tabLabel}</span>
+          {selectedVid !== null && tab.id === "html" ? (
+            <Badge tone="accent" data-testid="code-selected-vid">
+              {selectedVid}
+            </Badge>
+          ) : (
+            <span>{tab.id === "managedCss" ? t("code.managedHint") : tabLabel}</span>
+          )}
           {blocked ? (
             <Tooltip content={readOnlyMessage}>
               <Badge tone="warning" tabIndex={0}>
@@ -245,6 +275,9 @@ function CodeView({ page, expanded, initialTab }: ViewProps) {
               onFocusChange={(focused) => {
                 if (focused) setEngaged(page.sourceDocId);
               }}
+              {...(tab.id === "html" && modes
+                ? { selectedVid, onCursorElement: selectFromCode }
+                : {})}
             />
           </Suspense>
         )}

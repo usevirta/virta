@@ -6,6 +6,7 @@ import { userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate } from "y-protocols/awareness";
 import * as Y from "yjs";
+import { createFrameModeStore, FrameModeContext } from "../../canvas/frame/frame-mode";
 import { createSelectionStore } from "../../canvas/selection/selection-store";
 import { createSubdocPool } from "../../collab/subdoc-pool";
 import { SubdocPoolContext } from "../../collab/usePageSource";
@@ -110,6 +111,7 @@ async function setup(lockRoutes: Record<string, FakeResponse>) {
   });
   const selection = createSelectionStore();
   selection.set([FRAME]);
+  const modes = createFrameModeStore();
   const wrap = (children: ReactNode) => (
     <ThemeProvider defaultTheme="light">
       <ToastProvider>
@@ -139,7 +141,9 @@ async function setup(lockRoutes: Record<string, FakeResponse>) {
                 }}
               >
                 <ThemeSwitch />
-                <div style={{ width: 360, height: 600, display: "flex" }}>{children}</div>
+                <FrameModeContext value={modes}>
+                  <div style={{ width: 360, height: 600, display: "flex" }}>{children}</div>
+                </FrameModeContext>
               </LeftPanelContext>
             </PageLocksContext>
           </SubdocPoolContext>
@@ -162,7 +166,7 @@ async function setup(lockRoutes: Record<string, FakeResponse>) {
     if (!doc) throw new Error("source not open");
     return doc;
   };
-  return { screen, calls, collab, locks, source };
+  return { screen, calls, collab, locks, source, modes };
 }
 
 const editors = () => monaco.editor.getEditors();
@@ -331,6 +335,149 @@ describe("CodePanel", () => {
     await expect.element(screen.getByText("Maya Lin")).toBeVisible();
     expect(document.querySelector(".cv-rcaret--c2")).not.toBeNull();
     holder.destroy();
+  });
+
+  it("follows the frame's selected element and selects the element under the cursor", async () => {
+    const { screen, locks, source, modes } = await setup({ [`POST ${PATH}`]: jsonResponse(GRANT) });
+    cleanup = () => locks.stop();
+    const rows = Array.from(
+      { length: 60 },
+      (_, index) => `  <p data-vid="row${String(index).padStart(5, "0")}">Row ${index}</p>`,
+    );
+    source()
+      .getText("html")
+      .insert(0, `<main data-vid="mainmain">\n${rows.join("\n")}\n</main>`);
+    await expect.poll(() => editors().length, { timeout: 15_000 }).toBe(1);
+    const editor = () => editors()[0]!;
+
+    // Frame → code: the cursor goes to the opening tag, out of view lines scroll in, the line is
+    // highlighted and the meta shows the vid. The editor does not take the focus.
+    modes.enter(FRAME, "edit");
+    modes.selectElement(FRAME, {
+      vid: "row00050",
+      tag: "p",
+      rect: { x: 0, y: 900, width: 200, height: 20 },
+    });
+    await expect.poll(() => editor().getPosition()).toMatchObject({ lineNumber: 52, column: 3 });
+    await expect
+      .poll(() =>
+        editor()
+          .getVisibleRanges()
+          .some((range) => range.containsPosition({ lineNumber: 52, column: 1 })),
+      )
+      .toBe(true);
+    await expect.poll(() => document.querySelectorAll(".cv-sel-line").length).toBe(1);
+    await expect.element(screen.getByTestId("code-selected-vid")).toHaveTextContent("row00050");
+    expect(editor().hasTextFocus()).toBe(false);
+
+    // Code → frame: moving the cursor with the keys selects the element it lands in.
+    await screen.getByTestId("code-editor").click();
+    editor().setPosition({ lineNumber: 3, column: 8 });
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.poll(() => modes.getSnapshot().element?.vid).toBe("row00002");
+    expect(modes.getSnapshot()).toMatchObject({ frameId: FRAME, mode: "edit" });
+    await expect.element(screen.getByTestId("code-selected-vid")).toHaveTextContent("row00002");
+
+    // Leaving edit mode clears the highlight.
+    modes.exit();
+    await expect.poll(() => document.querySelectorAll(".cv-sel-line").length).toBe(0);
+  });
+
+  it("keeps the highlight on the element through remote edits without moving the cursor", async () => {
+    const { locks, source, modes } = await setup({ [`POST ${PATH}`]: jsonResponse(GRANT) });
+    cleanup = () => locks.stop();
+    const text = () => source().getText("html");
+    text().insert(
+      0,
+      [
+        '<main data-vid="mainmain">',
+        '  <h1 data-vid="titl0001">Plans</h1>',
+        '  <p data-vid="para0001">Pick one</p>',
+        "</main>",
+      ].join("\n"),
+    );
+    await expect.poll(() => editors().length, { timeout: 15_000 }).toBe(1);
+    const editor = () => editors()[0]!;
+    const highlighted = () =>
+      editor()
+        .getModel()!
+        .getAllDecorations()
+        .filter((decoration) => decoration.options.className === "cv-sel-line")
+        .map((decoration) => decoration.range.startLineNumber);
+
+    modes.enter(FRAME, "edit");
+    modes.selectElement(FRAME, {
+      vid: "para0001",
+      tag: "p",
+      rect: { x: 0, y: 0, width: 1, height: 1 },
+    });
+    await expect.poll(highlighted).toEqual([3]);
+    editor().setPosition({ lineNumber: 1, column: 1 });
+
+    // A peer moves the paragraph above the title: the highlight follows it, the cursor stays.
+    const line = '\n  <p data-vid="para0001">Pick one</p>';
+    const move = (to: (html: string) => number) => {
+      const html = text().toJSON();
+      text().delete(html.indexOf(line), line.length);
+      text().insert(to(text().toJSON()), line);
+    };
+    move((html) => html.indexOf("\n"));
+    await expect.poll(highlighted).toEqual([2]);
+    expect(editor().getPosition()).toMatchObject({ lineNumber: 1, column: 1 });
+
+    // The peer removes it, then writes it back: the highlight comes back, the cursor stays.
+    const html = text().toJSON();
+    text().delete(html.indexOf(line), line.length);
+    await expect.poll(highlighted).toEqual([]);
+    text().insert(text().toJSON().lastIndexOf("\n"), line);
+    await expect.poll(highlighted).toEqual([3]);
+    expect(editor().getPosition()).toMatchObject({ lineNumber: 1, column: 1 });
+    expect(modes.getSnapshot().element?.vid).toBe("para0001");
+  });
+
+  it("drops a pending frame selection once the user types", async () => {
+    const { locks, source, modes } = await setup({ [`POST ${PATH}`]: jsonResponse(GRANT) });
+    cleanup = () => locks.stop();
+    const text = () => source().getText("html");
+    text().insert(
+      0,
+      '<main data-vid="mainmain">\n  <h1 data-vid="titl0001">Plans</h1>\n</main>\n\n',
+    );
+    await expect.poll(() => editors().length, { timeout: 15_000 }).toBe(1);
+    const editor = () => editors()[0]!;
+    const late = (vid: string) => `\n<p data-vid="${vid}">Late</p>`;
+    const rect = { x: 0, y: 0, width: 1, height: 1 };
+    modes.enter(FRAME, "edit");
+
+    // Selected before its element exists: the cursor goes there when it appears.
+    modes.selectElement(FRAME, { vid: "late0001", tag: "p", rect });
+    text().insert(text().length, late("late0001"));
+    await expect.poll(() => editor().getPosition()?.lineNumber).toBe(6);
+
+    // Typed meanwhile: the highlight comes when it appears, the cursor stays where the user is.
+    modes.selectElement(FRAME, { vid: "late0002", tag: "p", rect });
+    editor().focus();
+    editor().setPosition({ lineNumber: 4, column: 1 });
+    await userEvent.keyboard("x");
+    await expect.poll(() => text().toJSON()).toContain("</main>\nx");
+    text().insert(text().length, late("late0002"));
+    await expect.poll(() => document.querySelectorAll(".cv-sel-line").length).toBe(1);
+    expect(editor().getPosition()).toMatchObject({ lineNumber: 4, column: 2 });
+    expect(modes.getSnapshot().element?.vid).toBe("late0002");
+  });
+
+  it("enters edit mode on the frame when the cursor picks an element from board mode", async () => {
+    const { screen, locks, source, modes } = await setup({ [`POST ${PATH}`]: jsonResponse(GRANT) });
+    cleanup = () => locks.stop();
+    source()
+      .getText("html")
+      .insert(0, '<main data-vid="mainmain">\n  <h1 data-vid="titl0001">Plans</h1>\n</main>');
+    await focusEditor(screen);
+    editors()[0]!.setPosition({ lineNumber: 1, column: 3 });
+    await userEvent.keyboard("{ArrowDown}");
+    await expect
+      .poll(() => modes.getSnapshot())
+      .toMatchObject({ frameId: FRAME, mode: "edit", element: { vid: "titl0001", tag: "h1" } });
   });
 
   it("generates the Monaco theme from the code tokens and follows the UI theme", async () => {

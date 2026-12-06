@@ -96,6 +96,12 @@
   overflow: hidden;
 }
 
+/* Line of the element selected in the frame (mock .cv-line.is-hl). */
+.cv-monaco .cv-sel-line {
+  background: var(--code-hl);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
 /* First HTML parse problem; the editor marks all of them. */
 .cv-problem {
   display: flex;

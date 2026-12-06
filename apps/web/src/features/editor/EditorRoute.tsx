@@ -335,46 +335,47 @@ export function EditorRoute({
       <NotificationsContext value={notifications}>
         <PageLocksContext value={locksContext}>
           <LeftPanelProvider value={leftPanel}>
-            <Shell
-              aria-label={t("editor.region")}
-              workspace={chrome?.workspace ?? null}
-              menu={menu}
-              {...(chrome?.onShare ? { onShare: chrome.onShare } : {})}
-              projectName={project.name}
-              boards={ready ? boards : []}
-              boardId={currentBoard?.id ?? null}
-              onBoardChange={setActiveBoard}
-              tools={showBoard ? <Toolbar store={tools} /> : null}
-              zoom={showBoard ? <ZoomPill camera={camera} /> : null}
-              notifications={notifications ? <NotificationsBell /> : null}
-              presence={ready ? <AvatarBar peers={peers} self={actor} follow={follow} /> : null}
-              saveStatus={
-                <>
-                  <SyncChip status={doc.status} />
-                  {doc.readOnly ? (
-                    <Badge>
-                      <Icon name="lock" size="sm" />
-                      {t("editor.readOnly")}
-                    </Badge>
-                  ) : null}
-                </>
-              }
-              boardsList={ready ? <BoardsList /> : null}
-            >
-              {doc.project && showBoard && !(empty && doc.readOnly) ? (
-                <>
-                  {currentBoard ? (
-                    <EditShortcuts
-                      project={doc.project}
-                      boardId={currentBoard.id}
-                      selection={selection}
-                      readOnly={doc.readOnly}
-                      active={tool === "select"}
-                      deletes={deletes}
-                    />
-                  ) : null}
-                  <FrameDeleteDialog requests={deletes} />
-                  <FrameModeContext value={frameModes}>
+            {/* Frame modes reach the canvas and the panels (code selection sync). */}
+            <FrameModeContext value={frameModes}>
+              <Shell
+                aria-label={t("editor.region")}
+                workspace={chrome?.workspace ?? null}
+                menu={menu}
+                {...(chrome?.onShare ? { onShare: chrome.onShare } : {})}
+                projectName={project.name}
+                boards={ready ? boards : []}
+                boardId={currentBoard?.id ?? null}
+                onBoardChange={setActiveBoard}
+                tools={showBoard ? <Toolbar store={tools} /> : null}
+                zoom={showBoard ? <ZoomPill camera={camera} /> : null}
+                notifications={notifications ? <NotificationsBell /> : null}
+                presence={ready ? <AvatarBar peers={peers} self={actor} follow={follow} /> : null}
+                saveStatus={
+                  <>
+                    <SyncChip status={doc.status} />
+                    {doc.readOnly ? (
+                      <Badge>
+                        <Icon name="lock" size="sm" />
+                        {t("editor.readOnly")}
+                      </Badge>
+                    ) : null}
+                  </>
+                }
+                boardsList={ready ? <BoardsList /> : null}
+              >
+                {doc.project && showBoard && !(empty && doc.readOnly) ? (
+                  <>
+                    {currentBoard ? (
+                      <EditShortcuts
+                        project={doc.project}
+                        boardId={currentBoard.id}
+                        selection={selection}
+                        readOnly={doc.readOnly}
+                        active={tool === "select"}
+                        deletes={deletes}
+                      />
+                    ) : null}
+                    <FrameDeleteDialog requests={deletes} />
                     <Viewport
                       camera={camera}
                       handTool={tool === "hand"}
@@ -454,54 +455,54 @@ export function EditorRoute({
                         </ThumbnailScopeContext>
                       ) : null}
                     </Viewport>
-                  </FrameModeContext>
-                </>
-              ) : (
-                <div className="ed">
-                  {doc.denied ? (
-                    <EmptyState icon="lock" title={t("editor.denied.title")} role="alert">
-                      {t("editor.denied.body")}
-                    </EmptyState>
-                  ) : empty ? (
-                    <EmptyState icon="board" title={t("editor.noBoards.title")}>
-                      {t("editor.noBoards.body")}
-                    </EmptyState>
-                  ) : doc.failure === "unsupported" || doc.openable === false ? (
-                    // The version check waits for the first sync: before it the document is empty, not old.
-                    <ReloadRequired onLeave={onLeave} />
-                  ) : doc.failure === "failed" ? (
-                    <EmptyState
-                      icon="error"
-                      title={t("editor.failed.title")}
-                      role="alert"
-                      action={
-                        <Button variant="primary" onClick={retry}>
-                          {t("editor.retry")}
-                        </Button>
-                      }
-                    >
-                      {t("editor.failed.body")}
-                    </EmptyState>
-                  ) : waiting && timedOut ? (
-                    <EmptyState
-                      icon="cloudOff"
-                      title={t("editor.slow.title")}
-                      action={
-                        <Button variant="primary" onClick={retry}>
-                          {t("editor.retry")}
-                        </Button>
-                      }
-                    >
-                      {t("editor.slow.body")}
-                    </EmptyState>
-                  ) : (
-                    <p role="status" className="v-muted ed__loading">
-                      {t("editor.loading")}
-                    </p>
-                  )}
-                </div>
-              )}
-            </Shell>
+                  </>
+                ) : (
+                  <div className="ed">
+                    {doc.denied ? (
+                      <EmptyState icon="lock" title={t("editor.denied.title")} role="alert">
+                        {t("editor.denied.body")}
+                      </EmptyState>
+                    ) : empty ? (
+                      <EmptyState icon="board" title={t("editor.noBoards.title")}>
+                        {t("editor.noBoards.body")}
+                      </EmptyState>
+                    ) : doc.failure === "unsupported" || doc.openable === false ? (
+                      // The version check waits for the first sync: before it the document is empty, not old.
+                      <ReloadRequired onLeave={onLeave} />
+                    ) : doc.failure === "failed" ? (
+                      <EmptyState
+                        icon="error"
+                        title={t("editor.failed.title")}
+                        role="alert"
+                        action={
+                          <Button variant="primary" onClick={retry}>
+                            {t("editor.retry")}
+                          </Button>
+                        }
+                      >
+                        {t("editor.failed.body")}
+                      </EmptyState>
+                    ) : waiting && timedOut ? (
+                      <EmptyState
+                        icon="cloudOff"
+                        title={t("editor.slow.title")}
+                        action={
+                          <Button variant="primary" onClick={retry}>
+                            {t("editor.retry")}
+                          </Button>
+                        }
+                      >
+                        {t("editor.slow.body")}
+                      </EmptyState>
+                    ) : (
+                      <p role="status" className="v-muted ed__loading">
+                        {t("editor.loading")}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </Shell>
+            </FrameModeContext>
           </LeftPanelProvider>
         </PageLocksContext>
       </NotificationsContext>

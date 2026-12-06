@@ -23,7 +23,10 @@ const distance = (a: VidRect, b: VidRect) => Math.abs(a.x - b.x) + Math.abs(a.y 
  * the element left the document.
  */
 export function selectedRect(element: SelectedElement, rects: VidRectMap | null): VidRect | null {
-  if (element.vid === null || rects === null) return element.rect;
+  if (element.vid === null) return element.rect;
+  // An element picked from the code has no rect of its own: it waits for the rect map.
+  if (rects === null)
+    return element.rect.width > 0 || element.rect.height > 0 ? element.rect : null;
   const candidates = rects[element.vid] ?? [];
   let best: VidRect | null = null;
   for (const rect of candidates) {

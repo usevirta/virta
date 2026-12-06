@@ -4,7 +4,14 @@ import { readNodeBox, sameBox } from "../../canvas/nodes/node-box";
 import { useYValue } from "../../collab/useYValue";
 import type { SelectionStore } from "../../canvas/selection/selection-store";
 
-export type CodePage = { id: PageId; name: string; kind: Page["kind"]; sourceDocId: string };
+export type CodePage = {
+  id: PageId;
+  name: string;
+  kind: Page["kind"];
+  sourceDocId: string;
+  /** The selected frame showing the page. */
+  frameId: NodeId;
+};
 
 const NO_SELECTION = () => () => undefined;
 const EMPTY: readonly NodeId[] = [];
@@ -15,6 +22,7 @@ const samePage = (a: CodePage | null, b: CodePage | null) =>
   (a !== null &&
     b !== null &&
     a.id === b.id &&
+    a.frameId === b.frameId &&
     a.name === b.name &&
     a.kind === b.kind &&
     a.sourceDocId === b.sourceDocId);
@@ -44,11 +52,11 @@ export function useCodePage(
     useYValue(
       project?.pages.y ?? null,
       () => {
-        if (project === null || pageId === null) return null;
+        if (project === null || pageId === null || only === undefined) return null;
         const parsed = Page.safeParse(project.pages.get(pageId));
         if (!parsed.success) return null;
         const { id, name, kind, sourceDocId } = parsed.data;
-        return { id, name, kind, sourceDocId };
+        return { id, name, kind, sourceDocId, frameId: only };
       },
       samePage,
     ) ?? null
