@@ -53,6 +53,28 @@ function subtree(project: ProjectDocAccessor, boardId: BoardId, rootIds: Iterabl
   return found;
 }
 
+/**
+ * Z-order keys that stack `members` (each with its subtree, in their current order) right above
+ * `containerId`, the container taking the place of the lowest member: the container and its
+ * members form one contiguous block, so they move and reorder together. `containerId` may name a
+ * node that does not exist yet (a new group or section). Only the keys of the block are written.
+ */
+export function blockKeys(
+  project: ProjectDocAccessor,
+  boardId: BoardId,
+  containerId: NodeId,
+  members: readonly NodeId[],
+): Map<NodeId, string> {
+  const order = readZOrder(project, boardId).filter((id) => id !== containerId);
+  const inBlock = subtree(project, boardId, members);
+  const block = order.filter((id) => inBlock.has(id));
+  const first = order.findIndex((id) => inBlock.has(id));
+  const rest = order.filter((id) => !inBlock.has(id));
+  const at = first === -1 ? rest.length : order.slice(0, first).length;
+  const next = [...rest.slice(0, at), containerId, ...block, ...rest.slice(at)];
+  return zKeysFor(project, boardId, next, new Set([containerId, ...block]));
+}
+
 /** Adds a node on top of the board's z-order; the node is validated against the schema. */
 export function createNode(project: ProjectDocAccessor, boardId: BoardId, node: Node): Node {
   return addNode(project, boardId, node, "user");
@@ -200,8 +222,7 @@ export function deleteNodes(
   boardId: BoardId,
   ids: readonly NodeId[],
 ): NodeId[] {
-  const deletable = ids.filter((id) => !isLocked(project, boardId, id));
-  const removed = subtree(project, boardId, deletable);
+  const removed = new Set(nodesDeletedBy(project, boardId, ids));
   if (removed.size === 0) return [];
   removeNodesFromBoard(project, boardId, removed);
   return [...removed];
@@ -350,9 +371,10 @@ function boundsOfBoxes(boxes: readonly (NodeRect & { rotation: number })[]): Nod
 
 /**
  * Wraps the nodes in a new group sized to their bounds, in one transaction. The group goes where
- * the lowest member sits in the z-order and takes the parent of the topmost member; members of
- * another parent, locked nodes and nodes inside the selection's own subtrees are left out.
- * Returns the group id, or null when nothing can be grouped.
+ * the lowest member sits in the z-order, with its members (and their subtrees) stacked right above
+ * it as one block; it takes the parent of the topmost member. Members of another parent, locked
+ * nodes and nodes inside the selection's own subtrees are left out. Returns the group id, or null
+ * when nothing can be grouped.
  */
 export function groupNodes(
   project: ProjectDocAccessor,
@@ -382,10 +404,12 @@ export function groupNodes(
     locked: false,
     ...(top.parentId === undefined ? {} : { parentId: top.parentId }),
   });
-  // The group goes right below its lowest member.
-  const at = Math.min(...members.map((node) => order.indexOf(node.id)));
-  const next = [...order.slice(0, at), groupId, ...order.slice(at)];
-  const keys = zKeysFor(project, boardId, next, new Set([groupId]));
+  const keys = blockKeys(
+    project,
+    boardId,
+    groupId,
+    members.map((node) => node.id),
+  );
   transact(project.doc, "user", () => {
     writeZKeys(project, boardId, keys, "user");
     nodes.set(groupId, { ...group, z: keys.get(groupId) }, "user");
@@ -426,17 +450,45 @@ export function ungroupNodes(
   return freed;
 }
 
-/** The node ids `deleteNodes` would remove for `ids` (unlocked ones with their subtree). */
+/**
+ * The node ids `deleteNodes` would remove for `ids`: unlocked ones with their subtree, and the
+ * unlocked groups left without any member (a group has nothing to show on its own).
+ */
 export function nodesDeletedBy(
   project: ProjectDocAccessor,
   boardId: BoardId,
   ids: readonly NodeId[],
 ): NodeId[] {
-  return [
-    ...subtree(
-      project,
-      boardId,
-      ids.filter((id) => !isLocked(project, boardId, id)),
-    ),
-  ];
+  const removed = subtree(
+    project,
+    boardId,
+    ids.filter((id) => !isLocked(project, boardId, id)),
+  );
+  const nodes = nodesOf(project, boardId);
+  const parentOf = (id: NodeId) => {
+    const parent = ParentId.safeParse(nodes?.at(id)?.get("parentId"));
+    return parent.success && parent.data !== undefined ? (parent.data as NodeId) : undefined;
+  };
+  // Members of each group, indexed once.
+  const membersOf = new Map<NodeId, NodeId[]>();
+  for (const member of nodes?.ids() ?? []) {
+    const parent = parentOf(member);
+    if (parent === undefined) continue;
+    const list = membersOf.get(parent);
+    if (list) list.push(member);
+    else membersOf.set(parent, [member]);
+  }
+  // Walk up from each removed node: its group goes too once every member is removed.
+  const queue = [...removed];
+  for (let id = queue.pop(); id !== undefined; id = queue.pop()) {
+    const group = parentOf(id);
+    if (group === undefined || removed.has(group)) continue;
+    const node = nodes?.at(group);
+    if (node?.get("type") !== "group" || isLocked(project, boardId, group)) continue;
+    if ((membersOf.get(group) ?? []).every((member) => removed.has(member))) {
+      removed.add(group);
+      queue.push(group);
+    }
+  }
+  return [...removed];
 }

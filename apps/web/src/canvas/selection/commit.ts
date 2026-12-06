@@ -1,5 +1,5 @@
 import { transact, type BoardId, type NodeId, type ProjectDocAccessor } from "@virta/schema";
-import { moveNodes, resizeNode, rotateNode } from "@virta/schema/ops";
+import { adoptIntoSections, moveNodes, resizeNode, rotateNode } from "@virta/schema/ops";
 import type { Geometry, GeometryMap } from "./transform";
 
 const round = (value: number) => Math.round(value * 100) / 100;
@@ -44,7 +44,10 @@ export function commitGeometry(
   });
 }
 
-/** Writes a move gesture (also the arrow keys): one transaction, descendants follow. */
+/**
+ * Writes a move gesture (also the arrow keys): one transaction, descendants follow. The moved
+ * nodes then join the section they land in, or leave the one they left (section-ops).
+ */
 export function commitMove(
   project: ProjectDocAccessor,
   boardId: BoardId,
@@ -53,5 +56,8 @@ export function commitMove(
   dy: number,
 ): void {
   if (ids.length === 0 || (dx === 0 && dy === 0)) return;
-  moveNodes(project, boardId, ids, dx, dy);
+  transact(project.doc, "user", () => {
+    moveNodes(project, boardId, ids, dx, dy);
+    adoptIntoSections(project, boardId, ids);
+  });
 }

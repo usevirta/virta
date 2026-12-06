@@ -293,9 +293,10 @@ export function EditorRoute({
             readOnly: doc.readOnly,
             pageOps,
             prototype,
+            deletes,
           }
         : null,
-    [doc.project, boards, activeId, selection, doc.readOnly, pageOps, prototype],
+    [doc.project, boards, activeId, selection, doc.readOnly, pageOps, prototype, deletes],
   );
   const onFrameMenu = useFrameMenu({
     project: doc.project,

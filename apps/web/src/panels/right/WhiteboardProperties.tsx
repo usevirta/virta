@@ -2,6 +2,9 @@ import {
   CONNECTOR_CAPS,
   CONNECTOR_STYLES,
   readConnectorView,
+  renameNode,
+  SECTION_COLORS,
+  sectionColorOf,
   SHAPE_KINDS,
   setWhiteboardFields,
   STICKY_COLORS,
@@ -9,17 +12,20 @@ import {
   type ConnectorCap,
   type ConnectorStyle,
   type ConnectorView,
+  type SectionColor,
   type ShapeKind,
   type StickyColor,
 } from "@virta/schema/ops";
+import { useState } from "react";
 import { initialsOf } from "../../app/layout/initials";
+import { sectionFill } from "../../canvas/containers/Section";
 import { useAuthor } from "../../canvas/whiteboard/author";
 import { readShapeView, type ShapeView } from "../../canvas/whiteboard/nodes/Shape";
 import { stickyFill } from "../../canvas/whiteboard/nodes/Sticky";
 import { readTextView } from "../../canvas/whiteboard/nodes/Text";
 import { useYValue } from "../../collab/useYValue";
 import { useT } from "../../i18n/hooks";
-import { Avatar, Icon, Prop, Section, Segmented, SwatchPicker, Toggle } from "../../ui";
+import { Avatar, Icon, Input, Prop, Section, Segmented, SwatchPicker, Toggle } from "../../ui";
 import { NodeTextField } from "./NodeTextField";
 import { NumberField } from "./NumberField";
 import type { BoardId, NodeId, ProjectDocAccessor } from "@virta/schema";
@@ -383,6 +389,69 @@ export function ConnectorProperties({ project, boardId, nodeId, readOnly = false
         />
       </Prop>
       <p className="wb-meta">{t("whiteboard.connector.inert")}</p>
+    </Section>
+  );
+}
+
+/**
+ * Section section (mock: inspector "Section"): the name and the color. The name is committed on
+ * Enter or blur, Esc puts the stored one back; each change is one undoable user transaction.
+ */
+export function SectionProperties({ project, boardId, nodeId, readOnly = false }: Props) {
+  const t = useT("common");
+  const node = nodeOf(project, boardId, nodeId);
+  const name = useYValue(node, () => {
+    const value = field(node, "name");
+    return typeof value === "string" ? value : "";
+  });
+  const color = useYValue(node, () => sectionColorOf(field(node, "fill"))) ?? null;
+  const [draft, setDraft] = useState<string | null>(null);
+  const commit = () => {
+    if (draft === null) return;
+    setDraft(null);
+    const next = draft.trim();
+    if (!readOnly && next !== "" && next !== name) renameNode(project, boardId, nodeId, next);
+  };
+  return (
+    <Section
+      title={
+        <span className="fp-title">
+          <Icon name="section" size="sm" />
+          {t("whiteboard.section.title")}
+        </span>
+      }
+      aria-label={t("whiteboard.section.title")}
+    >
+      <Prop label={t("whiteboard.section.name")}>
+        <Input
+          size="sm"
+          aria-label={t("whiteboard.section.name")}
+          value={draft ?? name ?? ""}
+          disabled={readOnly}
+          onChange={(event) => {
+            setDraft(event.target.value);
+          }}
+          onBlur={commit}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") commit();
+            if (event.key === "Escape") setDraft(null);
+          }}
+        />
+      </Prop>
+      <p className="wb-label">{t("whiteboard.section.color")}</p>
+      <SwatchPicker<SectionColor>
+        aria-label={t("whiteboard.section.color")}
+        value={color}
+        disabled={readOnly}
+        options={SECTION_COLORS.map((value) => ({
+          value,
+          color: sectionFill(value),
+          label: t(`whiteboard.section.colors.${value}`),
+        }))}
+        onValueChange={(value) => {
+          setWhiteboardFields(project, boardId, nodeId, { fill: value });
+        }}
+      />
     </Section>
   );
 }

@@ -9,9 +9,11 @@ import { EmptyState } from "../../ui";
 import { useLeftPanel } from "../left/left-context";
 import { FrameProperties } from "./FrameProperties";
 import { FrameSnapshot } from "./FrameSnapshot";
+import { GroupProperties } from "./GroupProperties";
 import { FrameTemplateData } from "./PageDatasets";
 import {
   ConnectorProperties,
+  SectionProperties,
   ShapeProperties,
   StickyProperties,
   TextProperties,
@@ -72,7 +74,11 @@ function DesignPanel() {
           ? ShapeProperties
           : type === "connector"
             ? ConnectorProperties
-            : null;
+            : type === "section"
+              ? SectionProperties
+              : type === "group"
+                ? GroupProperties
+                : null;
   if (panel && boardId.success && only !== undefined && Whiteboard) {
     return (
       <Whiteboard

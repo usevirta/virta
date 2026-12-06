@@ -18,6 +18,7 @@ import {
   type ConnectorStyle,
 } from "./connector-geometry";
 import { createNode } from "./node-ops";
+import { SectionColor } from "./section-ops";
 
 /*
  * Whiteboard nodes (03 · Node types): sticky notes, free text and shapes. Their `text` is a
@@ -157,11 +158,13 @@ const STYLE_FIELDS = {
     stroke: z.string().min(1).max(200),
     dashed: z.boolean(),
   },
+  section: { fill: SectionColor },
 } as const;
 
 const fieldsOf = (type: unknown): Record<string, z.ZodType> | null => {
   if (isWhiteboardType(type)) return FIELDS[type];
   if (type === "connector") return STYLE_FIELDS.connector;
+  if (type === "section") return STYLE_FIELDS.section;
   return null;
 };
 
@@ -185,7 +188,8 @@ function nodeMap(project: ProjectDocAccessor, boardId: BoardId, id: NodeId) {
 }
 
 /**
- * Sets fields of a sticky, text, shape or connector node in one user transaction (one undo step).
+ * Sets fields of a sticky, text, shape, connector or section node in one user transaction (one
+ * undo step).
  * Only the fields its type has are written, and only with valid values; each one merges on its
  * own. Returns whether anything was written.
  */

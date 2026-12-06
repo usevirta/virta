@@ -1,4 +1,5 @@
 import { createElement, type ComponentType } from "react";
+import { GroupNode, Section } from "../containers/Section";
 import { FrameNode } from "../frame/FrameNode";
 import { PlaceholderNode } from "./PlaceholderNode";
 import type { NodeBox } from "./node-box";
@@ -14,7 +15,11 @@ export type NodeRendererProps = {
 };
 export type NodeRenderer = ComponentType<NodeRendererProps>;
 
-const renderers: Partial<Record<NodeType, NodeRenderer>> = { frame: FrameNode };
+const renderers: Partial<Record<NodeType, NodeRenderer>> = {
+  frame: FrameNode,
+  section: Section,
+  group: GroupNode,
+};
 
 /** Sets the renderer of a node type; returns the function that restores the previous one. */
 export function registerNodeRenderer(type: NodeType, renderer: NodeRenderer): () => void {

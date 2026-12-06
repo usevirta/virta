@@ -1,11 +1,14 @@
 import { createConnector, readBoardNodes, type BoardNode, type ShapeKind } from "@virta/schema/ops";
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useT } from "../../i18n/hooks";
 import { cx } from "../../ui";
 import { useCamera, useCameraStore } from "../camera-hooks";
+import { placeInSection } from "../containers/group-ops";
 import { boardToScreen, clientToScreen, screenToBoard, type Point, type Rect } from "../coords";
 import { useSelfUserId } from "../whiteboard/author";
 import { attachableAt } from "../whiteboard/connector-routing";
 import { ConnectorPreview, CONNECTOR_DRAG_THRESHOLD } from "./connector-tool";
+import { nextSectionName, placeSection, sectionToolRect } from "./section-tool";
 import { placeShape, shapeToolRect } from "./shape-tool";
 import { placeSticky } from "./sticky-tool";
 import { placeText } from "./text-tool";
@@ -35,6 +38,7 @@ export const WHITEBOARD_TOOLS: ReadonlySet<ToolId> = new Set([
   "sticky",
   "text",
   "connector",
+  "section",
   ...SHAPE_TOOLS,
 ]);
 
@@ -54,8 +58,10 @@ type Press = {
  * Creation tools of whiteboard nodes (10 · Whiteboard). A click with the sticky or text tool adds
  * the node under the pointer and opens its text editor; a shape tool draws the shape dragged
  * (a click makes one of the default size); the connector tool draws a connector from the press to
- * the release, each end attached to the node it starts or ends on. The new node is selected and
- * the tool goes back to select, as in the mock.
+ * the release, each end attached to the node it starts or ends on; the section tool draws a section
+ * like a shape (a click makes one of 1200 x 800), which takes in the nodes it covers. A node
+ * placed inside a section becomes its child. The new node is selected and the tool goes back to
+ * select, as in the mock.
  */
 export function WhiteboardToolLayer({ project, boardId, selection, tools, edits, tool }: Props) {
   const camera = useCameraStore();
@@ -67,6 +73,7 @@ export function WhiteboardToolLayer({ project, boardId, selection, tools, edits,
   const [preview, setPreview] = useState<Rect | null>(null);
   const [wire, setWire] = useState<Press | null>(null);
   const author = useSelfUserId();
+  const t = useT("common");
 
   // Leaving the tool (Esc, another tool) abandons a gesture in progress.
   const [wasTool, setWasTool] = useState(tool);
@@ -91,7 +98,11 @@ export function WhiteboardToolLayer({ project, boardId, selection, tools, edits,
     if (editText) edits.open(id);
   };
 
-  const rectOf = (gesture: Press) => shapeToolRect({ ...gesture, zoom: camera.getSnapshot().zoom });
+  const rectOf = (gesture: Press) => {
+    const input = { ...gesture, zoom: camera.getSnapshot().zoom };
+    return gesture.tool === "section" ? sectionToolRect(input) : shapeToolRect(input);
+  };
+  const drawsBox = (value: ToolId | null) => isShapeTool(value) || value === "section";
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (tool === null || event.button !== 0 || press.current) return;
@@ -120,7 +131,7 @@ export function WhiteboardToolLayer({ project, boardId, selection, tools, edits,
       setWire(press.current);
       return;
     }
-    if (current?.id !== event.pointerId || !isShapeTool(tool)) return;
+    if (current?.id !== event.pointerId || !drawsBox(tool)) return;
     press.current = { ...current, end: toBoard(event), square: event.shiftKey };
     setPreview(rectOf(press.current));
   };
@@ -132,12 +143,21 @@ export function WhiteboardToolLayer({ project, boardId, selection, tools, edits,
     const gesture = { ...current, end: toBoard(event), square: event.shiftKey };
     setPreview(null);
     setWire(null);
+    const zoom = camera.getSnapshot().zoom;
     if (tool === "sticky") {
-      finish(placeSticky(project, boardId, gesture.start, author).id, true);
+      const place = () => placeSticky(project, boardId, gesture.start, author);
+      finish(placeInSection(project, boardId, place).id, true);
     } else if (tool === "text") {
-      finish(placeText(project, boardId, gesture.start, camera.getSnapshot().zoom).id, true);
+      const place = () => placeText(project, boardId, gesture.start, zoom);
+      finish(placeInSection(project, boardId, place).id, true);
     } else if (isShapeTool(tool)) {
-      finish(placeShape(project, boardId, tool, rectOf(gesture)).id, false);
+      const place = () => placeShape(project, boardId, tool, rectOf(gesture));
+      finish(placeInSection(project, boardId, place).id, false);
+    } else if (tool === "section") {
+      const name = nextSectionName(project, boardId, (n) =>
+        t("whiteboard.section.defaultName", { n }),
+      );
+      finish(placeSection(project, boardId, rectOf(gesture), name).id, false);
     } else if (tool === "connector") {
       const { start, end } = gesture;
       // A click draws nothing: the tool stays for the next drag.

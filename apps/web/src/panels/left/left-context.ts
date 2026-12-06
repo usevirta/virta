@@ -1,6 +1,7 @@
 import { createContext, useContext } from "react";
 import type { PrototypeStore } from "../../canvas/prototype/prototype-store";
 import type { SelectionStore } from "../../canvas/selection/selection-store";
+import type { DeleteRequests } from "../../doc/node-ops";
 import type { ProjectDocAccessor } from "@virta/schema";
 import type { PageOpsContext, BoardSummary } from "@virta/schema/ops";
 
@@ -17,6 +18,8 @@ export type LeftPanelValue = {
   pageOps: PageOpsContext;
   /** Prototype view state of the open board (selected flow, Present); absent outside an editor. */
   prototype?: PrototypeStore;
+  /** Asks before a delete that takes flows or starting points along (inspector actions). */
+  deletes?: DeleteRequests;
 };
 
 export const LeftPanelContext = createContext<LeftPanelValue | null>(null);

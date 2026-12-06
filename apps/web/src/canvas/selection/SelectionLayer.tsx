@@ -5,6 +5,8 @@ import { isEditableTarget, type Shortcut } from "../../shortcuts/registry";
 import { useShortcuts } from "../../shortcuts/useShortcut";
 import { ALIGN_COMMANDS, alignKey, runAlignCommand } from "../align";
 import { useCameraStore, useCamera } from "../camera-hooks";
+import { pickTarget, selectInside, transformSetOf } from "../containers/group-ops";
+import { SECTION_RENAME_EVENT } from "../containers/Section";
 import {
   boardToScreen,
   clientToScreen,
@@ -19,7 +21,12 @@ import { useFrameModeState, type FrameModeStore } from "../frame/frame-mode";
 import { gesturePreview, NODE_PREVIEW_EVENT } from "../nodes/node-preview";
 import { Guides } from "../snap/Guides";
 import { snapMove, snapResize, snapTargets, snapThreshold, type SnapGuides } from "../snap/snap";
-import { connectorRouteIn, connectorSlop, distanceToRoute } from "../whiteboard/connector-routing";
+import {
+  connectorRouteIn,
+  connectorSlop,
+  distanceToRoute,
+  type Route,
+} from "../whiteboard/connector-routing";
 import { ConnectorHandles } from "../whiteboard/ConnectorHandles";
 import {
   indexNodes,
@@ -30,9 +37,10 @@ import {
   selectableIds,
   subtreeOf,
   type BoardIndex,
+  type BoardNode,
 } from "./board-nodes";
 import { commitGeometry, commitMove } from "./commit";
-import { hitTest, marqueeHits, type HitItem } from "./hit-test";
+import { containsPoint, hitTest, marqueeHits, type HitItem } from "./hit-test";
 import { Marquee } from "./Marquee";
 import {
   angleAround,
@@ -205,8 +213,9 @@ function geometriesOf(index: BoardIndex, ids: Iterable<NodeId>): Map<string, Geo
   return result;
 }
 
-/** Frame label parts that take pointer events above the surface. */
-const LABEL_SELECTOR = ".nd-flabel__main, .fr-badge";
+/** Frame and section label parts that take pointer events above the surface. */
+const LABEL_SELECTOR = ".nd-flabel__main, .fr-badge, .nd-section__chip";
+const SECTION_CHIP_SELECTOR = ".nd-section__chip";
 const BADGE_SELECTOR = ".fr-badge";
 
 function onBadge(clientX: number, clientY: number): boolean {
@@ -254,6 +263,21 @@ export function SelectionLayer({
   const [canvasRevision, setCanvasRevision] = useState(0);
 
   const board = project.boards.at(boardId);
+  // Connector routes for hit testing, computed on demand and dropped on any change to the board's
+  // nodes (a style, cap or attached node change reroutes without changing any box).
+  const routes = useRef(new Map<string, Route | null>());
+  const nodesMap = board?.record("nodes")?.y ?? null;
+  useEffect(() => {
+    routes.current.clear();
+    if (!nodesMap) return;
+    const drop = () => {
+      routes.current.clear();
+    };
+    nodesMap.observeDeep(drop);
+    return () => {
+      nodesMap.unobserveDeep(drop);
+    };
+  }, [nodesMap]);
   const nodes = useYValue(board?.y ?? null, () => readBoardNodes(project, boardId), sameBoardNodes);
   const index = useMemo(() => indexNodes(nodes ?? []), [nodes]);
   const indexRef = useRef(index);
@@ -329,16 +353,39 @@ export function SelectionLayer({
     return hit ?? labelAt(clientX, clientY);
   };
 
-  /** Hit boxes of the nodes; a connector is hit near its line, not anywhere in its box. */
+  /**
+   * Hit boxes of the nodes. A connector is hit near its line, not anywhere in its box: its route is
+   * computed only when the point is near its box, and kept until the board changes. A group has no
+   * area of its own: it is hit only on its members, so the gaps between them reach what is below.
+   */
   const hitItems = (): HitItem<NodeId>[] => {
     const source = project.boards.at(boardId)?.record("nodes");
     const slop = connectorSlop(camera.getSnapshot().zoom);
-    return indexRef.current.nodes.map((node) => {
+    const current = indexRef.current;
+    const cache = routes.current;
+    const leaves = (id: NodeId): BoardNode[] =>
+      (current.children.get(id) ?? []).flatMap((child) => {
+        const node = current.byId.get(child);
+        if (!node) return [];
+        return node.box.type === "group" ? leaves(child) : [node];
+      });
+    return current.nodes.map((node) => {
+      if (node.box.type === "group") {
+        const members = leaves(node.id);
+        const hit = (point: Point) => members.some((member) => containsPoint(member.box, point));
+        return { id: node.id, ...node.box, hit };
+      }
       if (node.box.type !== "connector" || !source) return { id: node.id, ...node.box };
+      // Curves and elbow stubs leave the box of the ends: keep a margin before routing.
+      const margin = slop + Math.max(node.box.w, node.box.h) / 2 + 40;
       const hit = (point: Point) => {
-        const connector = source.at(node.id)?.y;
-        const route = connector ? connectorRouteIn(source.y, connector) : null;
-        return route !== null && distanceToRoute(route, point) <= slop;
+        if (!containsPoint(node.box, point, margin)) return false;
+        if (!cache.has(node.id)) {
+          const connector = source.at(node.id)?.y;
+          cache.set(node.id, connector ? connectorRouteIn(source.y, connector) : null);
+        }
+        const route = cache.get(node.id);
+        return route !== null && route !== undefined && distanceToRoute(route, point) <= slop;
       };
       return { id: node.id, ...node.box, hit };
     });
@@ -406,7 +453,7 @@ export function SelectionLayer({
     if (active instanceof HTMLElement && isEditableTarget(active)) active.blur();
     const point = toBoard(event.clientX, event.clientY);
     const hit = nodeAt(event.clientX, event.clientY);
-    const target = hit === null ? null : selectableAt(indexRef.current, hit);
+    const target = hit === null ? null : pickTarget(indexRef.current, hit, store.getSnapshot());
     const surface = event.currentTarget;
 
     if (target === null) {
@@ -450,7 +497,7 @@ export function SelectionLayer({
   const onSurfaceContextMenu = (event: ReactMouseEvent<HTMLDivElement>) => {
     if (!enabled || !onContextMenu) return;
     const hit = nodeAt(event.clientX, event.clientY);
-    const target = hit === null ? null : selectableAt(indexRef.current, hit);
+    const target = hit === null ? null : pickTarget(indexRef.current, hit, store.getSnapshot());
     if (target === null) return;
     // Ctrl+click on macOS presses first: drop the press that has not become a drag.
     const current = gesture.current;
@@ -462,7 +509,24 @@ export function SelectionLayer({
 
   const onSurfaceDoubleClick = (event: ReactMouseEvent<HTMLDivElement>) => {
     if (!enabled || event.button !== 0) return;
+    // A section title: rename the section in place.
+    const chip = document
+      .elementsFromPoint(event.clientX, event.clientY)
+      .find((element) => element.matches(SECTION_CHIP_SELECTOR));
+    const owner = chip?.closest<HTMLElement>("[data-node-id]");
+    const section = owner ? indexRef.current.byId.get(owner.dataset.nodeId ?? "") : undefined;
+    if (owner && section) {
+      store.set([section.id]);
+      if (!readOnly) owner.dispatchEvent(new CustomEvent(SECTION_RENAME_EVENT));
+      return;
+    }
     const hit = hitTest(hitItems(), toBoard(event.clientX, event.clientY));
+    // Inside a selected group: select the member under the pointer, one level deeper (Figma).
+    const inside = hit === null ? null : selectInside(indexRef.current, store.getSnapshot(), hit);
+    if (inside !== null) {
+      store.set([inside]);
+      return;
+    }
     const node = hit === null ? undefined : indexRef.current.byId.get(hit);
     if (node && !readOnly && onEditText?.(node.id)) {
       store.set([node.id]);
@@ -479,7 +543,11 @@ export function SelectionLayer({
     const frame = startFrame();
     if (!surface || !frame || readOnly || event.button !== 0) return;
     event.stopPropagation();
-    const set = geometriesOf(indexRef.current, subtreeOf(indexRef.current, movableRef.current));
+    // Resizing a section changes its area only; its children stay as they are.
+    const set = geometriesOf(
+      indexRef.current,
+      transformSetOf(indexRef.current, movableRef.current),
+    );
     gesture.current = {
       kind: "resize",
       start: toBoard(event.clientX, event.clientY),
@@ -518,7 +586,7 @@ export function SelectionLayer({
       if (!enabled) return;
       setThrough(onBadge(event.clientX, event.clientY));
       const hit = nodeAt(event.clientX, event.clientY);
-      const next = hit === null ? null : selectableAt(indexRef.current, hit);
+      const next = hit === null ? null : pickTarget(indexRef.current, hit, selectedRef.current);
       setHover((previous) => (previous === next ? previous : next));
       return;
     }
@@ -798,6 +866,14 @@ export function SelectionLayer({
           box={screenBox(frameBoard, cam)}
           onResizeStart={onResizeStart}
           onRotateStart={onRotateStart}
+          // Sections are axis aligned areas and a group has no rotation of its own (mock: no
+          // rotate handle).
+          rotatable={
+            !movable.some((id) => {
+              const type = index.byId.get(id)?.box.type;
+              return type === "section" || type === "group";
+            })
+          }
         />
       ) : null}
       {connector !== undefined && connectorMap && marquee === null ? (

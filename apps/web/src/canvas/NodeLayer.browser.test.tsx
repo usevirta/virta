@@ -58,17 +58,20 @@ describe("NodeLayer", () => {
   it("falls back to a placeholder for node types without a renderer", async () => {
     const project = projectWith([
       {
-        id: id("group0000001"),
-        type: "group",
+        id: id("freehand0001"),
+        type: "freehand",
         x: 0,
         y: 0,
         w: 50,
         h: 50,
         rotation: 0,
         locked: false,
+        points: [0, 0, 50, 50],
+        stroke: "#16191E",
+        width: 3,
       },
     ]);
     await render(<NodeLayer project={project} boardId={BOARD} />);
-    expect(document.querySelector("[data-placeholder-type=group]")).not.toBeNull();
+    expect(document.querySelector("[data-placeholder-type=freehand]")).not.toBeNull();
   });
 });

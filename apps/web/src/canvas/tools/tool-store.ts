@@ -34,7 +34,7 @@ export const TOOLS: readonly ToolDef[] = [
   { id: "select", icon: "select", key: "v", enabled: true },
   { id: "hand", icon: "hand", key: "h", enabled: true },
   { id: "frame", icon: "frame", key: "f", enabled: true },
-  { id: "section", icon: "section", key: "s", enabled: false },
+  { id: "section", icon: "section", key: "s", enabled: true },
   { id: "rect", icon: "rect", key: "r", group: "shape", enabled: true },
   { id: "ellipse", icon: "ellipse", key: "o", group: "shape", enabled: true },
   { id: "diamond", icon: "diamond", key: "d", group: "shape", enabled: true },

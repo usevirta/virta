@@ -85,6 +85,14 @@
   --sticky-blue: #c9ddf6;
   --sticky-violet: #dcd3fb;
   --sticky-ink: #2e2a16;
+
+  /* Fixed section palette (board content, same in both themes) */
+  --section-violet: #5b3df5;
+  --section-blue: #2470eb;
+  --section-yellow: #c99a06;
+  --section-gray: #646c78;
+  --section-green: #0f9d6e;
+  --section-ink: #fff;
 }
 
 @media (width < 1360px) {

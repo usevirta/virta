@@ -1048,6 +1048,25 @@
       "dashed": "Dashed",
       "label": "Label",
       "inert": "Connectors are drawing only; they are inert in prototypes."
+    },
+    "section": {
+      "title": "Section",
+      "name": "Name",
+      "untitled": "Untitled section",
+      "defaultName": "Section {{n}}",
+      "color": "Color",
+      "colors": {
+        "violet": "Violet",
+        "blue": "Blue",
+        "yellow": "Yellow",
+        "gray": "Gray",
+        "green": "Green"
+      }
+    },
+    "group": {
+      "title": "Group",
+      "count_one": "{{count}} item inside",
+      "count_other": "{{count}} items inside"
     }
   }
 }

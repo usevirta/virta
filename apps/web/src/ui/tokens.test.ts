@@ -64,6 +64,12 @@ const SHARED: Record<string, string> = {
   "--sticky-blue": "#C9DDF6",
   "--sticky-violet": "#DCD3FB",
   "--sticky-ink": "#2E2A16",
+  "--section-violet": "#5B3DF5",
+  "--section-blue": "#2470EB",
+  "--section-yellow": "#C99A06",
+  "--section-gray": "#646C78",
+  "--section-green": "#0F9D6E",
+  "--section-ink": "#FFF",
 };
 
 const COLORS: Record<string, [light: string, dark: string]> = {

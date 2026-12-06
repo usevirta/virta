@@ -68,13 +68,15 @@ type Props = {
   box: ScreenBox;
   onResizeStart: (handle: HandleId, event: PointerEvent<HTMLElement>) => void;
   onRotateStart: (event: PointerEvent<HTMLElement>) => void;
+  /** Off for what never rotates (a section): no rotate handle. */
+  rotatable?: boolean;
 };
 
 /**
  * The eight resize handles and the rotate handle around the transform frame. Drawn in screen
  * space above the nodes, so they keep their size whatever the zoom.
  */
-export function TransformHandles({ box, onResizeStart, onRotateStart }: Props) {
+export function TransformHandles({ box, onResizeStart, onRotateStart, rotatable = true }: Props) {
   const small = box.w < SMALL_FRAME || box.h < SMALL_FRAME;
   return (
     <div className="sel-handles" style={boxStyle(box)} data-testid="transform-handles">
@@ -96,11 +98,13 @@ export function TransformHandles({ box, onResizeStart, onRotateStart }: Props) {
           />
         );
       })}
-      <i
-        className="sel-handle sel-handle--rotate"
-        data-handle="rotate"
-        onPointerDown={onRotateStart}
-      />
+      {rotatable ? (
+        <i
+          className="sel-handle sel-handle--rotate"
+          data-handle="rotate"
+          onPointerDown={onRotateStart}
+        />
+      ) : null}
     </div>
   );
 }

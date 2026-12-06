@@ -1072,6 +1072,26 @@
       "dashed": "Tratteggiato",
       "label": "Etichetta",
       "inert": "I connettori sono solo disegno: nei prototipi non fanno nulla."
+    },
+    "section": {
+      "title": "Sezione",
+      "name": "Nome",
+      "untitled": "Sezione senza nome",
+      "defaultName": "Sezione {{n}}",
+      "color": "Colore",
+      "colors": {
+        "violet": "Viola",
+        "blue": "Blu",
+        "yellow": "Giallo",
+        "gray": "Grigio",
+        "green": "Verde"
+      }
+    },
+    "group": {
+      "title": "Gruppo",
+      "count_one": "{{count}} elemento all'interno",
+      "count_many": "{{count}} di elementi all'interno",
+      "count_other": "{{count}} elementi all'interno"
     }
   }
 }

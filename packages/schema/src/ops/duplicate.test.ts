@@ -177,8 +177,17 @@ describe("duplicateFrameAsBreakpoints", () => {
   });
 
   it("moves past nodes that are in the way", () => {
+    // A group spans its members: the blocker is a group around one tall node.
     const blocker = { ...group("group0000001"), x: 1700, y: 0, w: 300, h: 2000 };
-    const project = projectWith([desktopFrame(), blocker], [DESKTOP, TABLET, MOBILE]);
+    const member = {
+      ...blocker,
+      id: NodeId.parse("sticky000001"),
+      type: "sticky" as const,
+      text: "",
+      color: "yellow",
+      parentId: blocker.id,
+    };
+    const project = projectWith([desktopFrame(), blocker, member], [DESKTOP, TABLET, MOBILE]);
     const created = duplicateFrameAsBreakpoints(project, BOARD, SOURCE);
     expect(created.every((f) => f.x >= 2000 + FRAME_GAP)).toBe(true);
     expectNoOverlaps(frames(project));

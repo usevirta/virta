@@ -13,5 +13,6 @@ export * from "./flow-ops";
 export * from "./z-order";
 export * from "./connector-geometry";
 export * from "./connector-ops";
+export * from "./section-ops";
 export * from "./whiteboard-ops";
 export * from "./snapshot-ops";
