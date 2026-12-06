@@ -24,6 +24,7 @@ import { WebSocket } from "ws";
 import * as Y from "yjs";
 import { loadConfig, type Config } from "../config";
 import { createCollabServer, type CollabServer } from "../server";
+import { startTestAccess } from "../testing/test-access";
 import { startTestLocks } from "../testing/test-locks";
 import { createDocStore, createPersistence, type LogEntry } from ".";
 
@@ -71,7 +72,7 @@ describe("collab persistence", () => {
   /** Size of every batch written, per document: one entry per INSERT. */
   let appended = new Map<string, number[]>();
   let servers: CollabServer[] = [];
-  let lockHandles: Awaited<ReturnType<typeof startTestLocks>>[] = [];
+  let lockHandles: { stop(): Promise<void> }[] = [];
   let providers: HocuspocusProvider[] = [];
 
   const ids = {
@@ -100,11 +101,14 @@ describe("collab persistence", () => {
     });
     const testLocks = await startTestLocks(redis);
     lockHandles.push(testLocks);
+    const testAccess = await startTestAccess(redis, { config, db, locks: testLocks.locks });
+    lockHandles.push(testAccess);
     const server = createCollabServer({
       config,
       db,
       redis,
       locks: testLocks.locks,
+      access: testAccess.access,
       extensions: [persistence],
     });
     servers.push(server);

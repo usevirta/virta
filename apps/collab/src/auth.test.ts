@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { ConnectionDenied, createAuthenticator, isAllowedOrigin, isServiceToken } from "./auth";
+import {
+  ConnectionDenied,
+  createAuthenticator,
+  isAllowedOrigin,
+  isServiceToken,
+  type AuthRedis,
+} from "./auth";
 import type { Db } from "@virta/schema/db";
-import type { SessionRedis } from "@virta/schema/session";
 
 const serviceToken = "s".repeat(40);
 const name = "doc:0b0f0f0e-4a52-4a8e-9a3b-8f1c2d3e4f50";
@@ -9,7 +14,7 @@ const name = "doc:0b0f0f0e-4a52-4a8e-9a3b-8f1c2d3e4f50";
 /** Neither store is reachable: every case below must be decided before any lookup. */
 const authenticate = createAuthenticator({
   db: {} as Db,
-  redis: {} as SessionRedis,
+  redis: {} as AuthRedis,
   sessionCookieSecure: true,
   sessionLifetime: { ttlSeconds: 60, absoluteTtlSeconds: 120 },
   serviceToken,

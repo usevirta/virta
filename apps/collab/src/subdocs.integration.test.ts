@@ -36,6 +36,7 @@ import * as Y from "yjs";
 import { loadConfig, type Config } from "./config";
 import { createPersistence, type LogEntry } from "./persistence";
 import { createCollabServer, type CollabServer } from "./server";
+import { startTestAccess } from "./testing/test-access";
 import { startTestLocks } from "./testing/test-locks";
 import type { ConnectionContext } from "./auth";
 
@@ -75,7 +76,7 @@ describe("page subdocuments", () => {
   let viewerCookie = "";
   let foreignPageDocId = "";
   let servers: CollabServer[] = [];
-  let lockHandles: Awaited<ReturnType<typeof startTestLocks>>[] = [];
+  let lockHandles: { stop(): Promise<void> }[] = [];
   let sockets: HocuspocusProviderWebsocket[] = [];
   let projectDocId = "";
   let pageDocId = "";
@@ -100,6 +101,8 @@ describe("page subdocuments", () => {
     // The editor holds the page lock, so the page is writable for them and only for them.
     const testLocks = await startTestLocks(redis);
     lockHandles.push(testLocks);
+    const testAccess = await startTestAccess(redis, { config, db, locks: testLocks.locks });
+    lockHandles.push(testAccess);
     await testLocks.registry.acquire(ids.project, pageDocId, {
       actorId: ids.editor,
       actorKind: "user",
@@ -110,6 +113,7 @@ describe("page subdocuments", () => {
       db,
       redis,
       locks: testLocks.locks,
+      access: testAccess.access,
       extensions: [
         persistence,
         {

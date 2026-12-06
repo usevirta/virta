@@ -1,11 +1,17 @@
 import { EventEmitter } from "node:events";
 import { afterEach, describe, expect, it } from "vitest";
+import { AccessRevalidation, type AccessRevalidationSubscriber } from "./access-revalidation";
 import { LockEnforcement, type LockEventSubscriber } from "./lock-enforcement";
 import { createCollabServer } from "./server";
+import type { AuthRedis } from "./auth";
 import type { Db } from "@virta/schema/db";
-import type { SessionRedis } from "@virta/schema/session";
 
 describe("health endpoint", () => {
+  // The health endpoint never opens a document: lock enforcement and access re-checks stay unstarted.
+  const locks = new LockEnforcement({
+    registry: { get: () => Promise.resolve(null) },
+    subscriber: new EventEmitter() as unknown as LockEventSubscriber,
+  });
   const server = createCollabServer({
     config: {
       WEB_URL: "http://localhost:5180",
@@ -15,11 +21,15 @@ describe("health endpoint", () => {
       COLLAB_SERVICE_TOKEN: undefined,
     },
     db: {} as Db,
-    redis: {} as SessionRedis,
-    // The health endpoint never opens a document: the lock enforcement stays unstarted.
-    locks: new LockEnforcement({
-      registry: { get: () => Promise.resolve(null) },
-      subscriber: new EventEmitter() as unknown as LockEventSubscriber,
+    redis: {} as AuthRedis,
+    locks,
+    access: new AccessRevalidation({
+      check: () => Promise.resolve({ ok: true, role: null, canWrite: true }),
+      subscriber: new EventEmitter() as unknown as AccessRevalidationSubscriber,
+      locks,
+      intervalMs: 60_000,
+      deadlineMs: 120_000,
+      maxFailures: 3,
     }),
   });
 

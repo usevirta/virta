@@ -22,6 +22,7 @@ import { WebSocket } from "ws";
 import * as Y from "yjs";
 import { loadConfig, type Config } from "./config";
 import { createCollabServer, type CollabServer } from "./server";
+import { startTestAccess } from "./testing/test-access";
 import { startTestLocks } from "./testing/test-locks";
 
 const root = resolve(import.meta.dirname, "../../..");
@@ -60,6 +61,7 @@ describe("collab server authentication", () => {
   let config: Config;
   let server: CollabServer;
   let testLocks: Awaited<ReturnType<typeof startTestLocks>>;
+  let testAccess: Awaited<ReturnType<typeof startTestAccess>>;
   let url: string;
 
   const ids = {
@@ -178,7 +180,14 @@ describe("collab server authentication", () => {
     }
 
     testLocks = await startTestLocks(redis);
-    server = createCollabServer({ config, db, redis, locks: testLocks.locks });
+    testAccess = await startTestAccess(redis, { config, db, locks: testLocks.locks });
+    server = createCollabServer({
+      config,
+      db,
+      redis,
+      locks: testLocks.locks,
+      access: testAccess.access,
+    });
     const { port } = await server.listen(0, "127.0.0.1");
     url = `ws://127.0.0.1:${port}`;
   });
@@ -189,6 +198,7 @@ describe("collab server authentication", () => {
       provider.configuration.websocketProvider.destroy();
     }
     await server.close();
+    await testAccess.stop();
     await testLocks.stop();
     await db.$client.end();
     await redis.flushdb();

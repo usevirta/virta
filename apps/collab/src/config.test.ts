@@ -17,6 +17,9 @@ describe("loadConfig", () => {
       COLLAB_PERSIST_BACKLOG_WARN_THRESHOLD: 10_000,
       COLLAB_SHUTDOWN_TIMEOUT_MS: 10_000,
       LOCK_SWEEP_INTERVAL_MS: 1000,
+      COLLAB_ACCESS_RECHECK_INTERVAL_MS: 60_000,
+      COLLAB_ACCESS_RECHECK_MAX_FAILURES: 3,
+      COLLAB_ACCESS_DEADLINE_MS: 120_000,
     });
     expect(loadConfig(valid).COLLAB_SERVICE_TOKEN).toBeUndefined();
   });
@@ -28,6 +31,16 @@ describe("loadConfig", () => {
     );
     const token = "t".repeat(32);
     expect(loadConfig({ ...valid, COLLAB_SERVICE_TOKEN: token }).COLLAB_SERVICE_TOKEN).toBe(token);
+  });
+
+  it("requires the access deadline to exceed the re-check interval", () => {
+    expect(() =>
+      loadConfig({
+        ...valid,
+        COLLAB_ACCESS_RECHECK_INTERVAL_MS: "60000",
+        COLLAB_ACCESS_DEADLINE_MS: "60000",
+      }),
+    ).toThrow(/COLLAB_ACCESS_DEADLINE_MS: must exceed COLLAB_ACCESS_RECHECK_INTERVAL_MS/);
   });
 
   it("names every missing variable", () => {

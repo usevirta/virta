@@ -30,6 +30,7 @@ const context = (overrides: Partial<ConnectionContext> = {}): ConnectionContext 
   owner: { kind: "project", projectId },
   role: "editor",
   canWrite: true,
+  sessionId: null,
   ...overrides,
 });
 

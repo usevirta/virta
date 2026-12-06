@@ -4,7 +4,7 @@ import {
 } from "@virta/schema/session";
 import { z } from "zod";
 
-const EnvSchema = z.object({
+const EnvFields = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   COLLAB_PORT: z.coerce.number().int().min(0).max(65535).default(3102),
   DATABASE_URL: z.string().min(1),
@@ -33,6 +33,18 @@ const EnvSchema = z.object({
   COLLAB_COMPACT_ACTIVITY_MS: z.coerce.number().int().min(1).default(600_000),
   /** How often expired locks are swept (exactly-once `expired` events, shared with the API). */
   LOCK_SWEEP_INTERVAL_MS: z.coerce.number().int().min(50).default(1000),
+  /**
+   * Open connections re-check their session and role this often, so a missed access event never
+   * keeps access for longer (access-revalidation.ts).
+   */
+  COLLAB_ACCESS_RECHECK_INTERVAL_MS: z.coerce.number().int().min(50).default(60_000),
+  /**
+   * A connection whose access has not been verified successfully for this long is closed (fail
+   * closed), whatever the events or the check latency; must exceed the re-check interval.
+   */
+  COLLAB_ACCESS_DEADLINE_MS: z.coerce.number().int().min(100).default(120_000),
+  /** Consecutive failed re-checks after which a connection is closed (fail closed). */
+  COLLAB_ACCESS_RECHECK_MAX_FAILURES: z.coerce.number().int().min(1).default(3),
   /** Graceful shutdown (closing connections, flushing updates) is abandoned after this long. */
   COLLAB_SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().min(1).default(10_000),
   /**
@@ -44,6 +56,11 @@ const EnvSchema = z.object({
     z.string().min(32, "must be at least 32 characters").optional(),
   ),
 });
+
+const EnvSchema = EnvFields.refine(
+  (env) => env.COLLAB_ACCESS_DEADLINE_MS > env.COLLAB_ACCESS_RECHECK_INTERVAL_MS,
+  { message: "must exceed COLLAB_ACCESS_RECHECK_INTERVAL_MS", path: ["COLLAB_ACCESS_DEADLINE_MS"] },
+);
 
 export type Config = z.infer<typeof EnvSchema>;
 

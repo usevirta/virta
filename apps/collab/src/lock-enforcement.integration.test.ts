@@ -35,6 +35,7 @@ import * as Y from "yjs";
 import { loadConfig, type Config } from "./config";
 import { LockEnforcement } from "./lock-enforcement";
 import { createCollabServer, type CollabServer } from "./server";
+import { startTestAccess } from "./testing/test-access";
 import type { ConnectionContext } from "./auth";
 
 const root = resolve(import.meta.dirname, "../../..");
@@ -79,6 +80,7 @@ describe("lock enforcement on page sources", () => {
   let db: Db;
   let config: Config;
   let locks: LockEnforcement;
+  let testAccess: Awaited<ReturnType<typeof startTestAccess>>;
   let server: CollabServer;
   let url = "";
   let stopSweeper: () => void = () => undefined;
@@ -227,6 +229,7 @@ describe("lock enforcement on page sources", () => {
     for (const socket of sockets) socket.destroy();
     sockets = [];
     await server.close();
+    await testAccess.stop();
     await locks.stop();
     connects.clear();
     handled.clear();
@@ -236,11 +239,13 @@ describe("lock enforcement on page sources", () => {
   async function startServer() {
     locks = new LockEnforcement({ registry, subscriber, channel, log: () => undefined });
     await locks.start();
+    testAccess = await startTestAccess(redis, { config, db, locks });
     server = createCollabServer({
       config,
       db,
       redis,
       locks,
+      access: testAccess.access,
       extensions: [
         {
           connected: ({ context }) => {

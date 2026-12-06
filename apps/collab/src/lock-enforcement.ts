@@ -91,6 +91,22 @@ export function holderAfter(event: LockEvent): LockHolder | null {
   return event.type === "acquired" ? event.holder : null;
 }
 
+/**
+ * Switches a live connection's write access in place and tells the client with a stateless
+ * `CollabAccessMessage`; nothing is sent when the mode does not change.
+ */
+export function setAccessMode(connection: Connection<ConnectionContext>, readOnly: boolean): void {
+  if (connection.readOnly === readOnly) return;
+  connection.readOnly = readOnly;
+  announceAccessMode(connection);
+}
+
+/** Tells the client the connection's current write access, changed or not. */
+export function announceAccessMode(connection: Connection<ConnectionContext>): void {
+  const message: CollabAccessMessage = { type: "access", readOnly: connection.readOnly };
+  connection.sendStateless(JSON.stringify(message));
+}
+
 type Tracked = { connection: Connection<ConnectionContext>; context: ConnectionContext };
 
 /** Connections of one locked object; `version` counts events, to discard stale reads. */
@@ -167,6 +183,17 @@ export class LockEnforcement {
     },
   };
 
+  /**
+   * Re-applies the lock rule to the connections of a source subdocument after a role change
+   * (access-revalidation.ts updates `canWrite` in place): reads the holder again, so a promoted
+   * lock holder regains write access and a downgraded one keeps none.
+   */
+  async reapply(context: ConnectionContext): Promise<void> {
+    if (!isSourceDoc(context.docKind)) return;
+    const group = this.groups.get(lockKey(lockScopeOf(context.owner), context.docId));
+    if (group) await this.refresh(group);
+  }
+
   /** Number of tracked connections; for tests and diagnostics. */
   trackedCount(): number {
     let count = 0;
@@ -227,11 +254,7 @@ export class LockEnforcement {
   /** `denyAll` forces read-only whatever the holder, when the lock state is unknown. */
   private apply(group: Group, holder: LockHolder | null, denyAll = false): void {
     for (const { connection, context } of group.members) {
-      const readOnly = denyAll || !isWritable(context, holder);
-      if (connection.readOnly === readOnly) continue;
-      connection.readOnly = readOnly;
-      const message: CollabAccessMessage = { type: "access", readOnly };
-      connection.sendStateless(JSON.stringify(message));
+      setAccessMode(connection, denyAll || !isWritable(context, holder));
     }
   }
 }

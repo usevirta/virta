@@ -2,11 +2,19 @@ import { createServer, type IncomingMessage, type Server } from "node:http";
 import { Hocuspocus, type Extension } from "@hocuspocus/server";
 import { WebSocketServer, type RawData, type WebSocket } from "ws";
 import {
+  authDepsFrom,
   createAuthenticator,
   isAllowedOrigin,
   type AuthDeps,
   type ConnectionContext,
 } from "./auth";
+import {
+  assertHocuspocusInternals,
+  pendingAddress,
+  type ClientConnection,
+} from "./hocuspocus-internals";
+import { SocketGate } from "./socket-gate";
+import type { AccessRevalidation } from "./access-revalidation";
 import type { Config } from "./config";
 import type { LockEnforcement } from "./lock-enforcement";
 import type { AddressInfo } from "node:net";
@@ -29,6 +37,8 @@ export type CollabServerOptions = {
   extensions?: Extension<ConnectionContext>[];
   /** Lock enforcement on page and component sources (lock-enforcement.ts); always required. */
   locks: LockEnforcement;
+  /** Re-authorization of open connections (access-revalidation.ts); always required. */
+  access: AccessRevalidation;
 };
 
 export type CollabServer = {
@@ -66,26 +76,32 @@ function toBytes(data: RawData): Uint8Array {
  * Hocuspocus. Every document connection is authorized by `onAuthenticate` (see auth.ts).
  */
 export function createCollabServer(options: CollabServerOptions): CollabServer {
-  const { config, locks } = options;
-  const authenticate = createAuthenticator({
-    db: options.db,
-    redis: options.redis,
-    sessionCookieSecure: config.SESSION_COOKIE_SECURE,
-    sessionLifetime: {
-      ttlSeconds: config.SESSION_TTL_SECONDS,
-      absoluteTtlSeconds: config.SESSION_ABSOLUTE_TTL,
-    },
-    serviceToken: config.COLLAB_SERVICE_TOKEN,
-  });
+  const { config, locks, access } = options;
+  const authenticate = createAuthenticator(authDepsFrom(config, options.db, options.redis));
+  const clients = new WeakMap<SocketGate, ClientConnection>();
   const hocuspocus = new Hocuspocus<ConnectionContext>({
     quiet: true,
-    extensions: [...(options.extensions ?? []), locks.extension],
+    extensions: [...(options.extensions ?? []), locks.extension, access.extension],
     onAuthenticate: async (payload) => {
+      const { gate } = payload.context;
+      const client = gate && clients.get(gate);
+      if (!gate || !client) throw new Error("Connection without an output gate");
+      // Taken before authorizing: an access event arriving meanwhile holds the document until a
+      // new check decides (access-revalidation.ts).
+      const opening = access.opening();
       const context = await authenticate(payload);
       await locks.authorize(context, payload.connectionConfig);
-      return context;
+      return access.register(context, {
+        ...opening,
+        config: payload.connectionConfig,
+        gate,
+        address: pendingAddress(client, payload.connectionConfig),
+      });
     },
   });
+  // Access revocation relies on Hocuspocus internals (hocuspocus-internals.ts): refuse to start
+  // when they are not what it expects.
+  assertHocuspocusInternals(hocuspocus);
 
   const httpServer = createServer((req, res) => {
     if (req.url === "/health" && (req.method === "GET" || req.method === "HEAD")) {
@@ -99,7 +115,14 @@ export function createCollabServer(options: CollabServerOptions): CollabServer {
   const wss = new WebSocketServer({ noServer: true });
 
   const attach = (ws: WebSocket, req: IncomingMessage) => {
-    const client = hocuspocus.handleConnection(ws, toWebRequest(req));
+    const gate = new SocketGate(ws);
+    const defaults: Partial<ConnectionContext> = { gate };
+    const client = hocuspocus.handleConnection(
+      gate,
+      toWebRequest(req),
+      defaults as ConnectionContext,
+    );
+    clients.set(gate, client);
     ws.on("message", (data) => client.handleMessage(toBytes(data)));
     ws.on("close", (code, reason) => {
       client.handleClose({ code, reason: reason.toString() });
