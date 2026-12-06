@@ -1,9 +1,12 @@
 import {
+  BoardId,
   createPageSourceDoc,
   createProjectDoc,
   CURRENT_SCHEMA_VERSION,
   getSchemaVersion,
+  projectDoc,
 } from "@virta/schema";
+import { readZOrder } from "@virta/schema/ops";
 import { describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import {
@@ -187,6 +190,40 @@ describe("loadDocument", () => {
     );
     expect(recordMigration).not.toHaveBeenCalled();
     expect(append).not.toHaveBeenCalled();
+  });
+
+  it("carries a version 3 peer's late layer move over to the version 4 keys", async () => {
+    // A version 3 board: nodes without keys, the order in the zOrder array.
+    const source = createProjectDoc({ settings, libraryPrefix: "app" }, "system");
+    const nodes = new Y.Map<unknown>();
+    for (const id of ["frame000000a", "frame000000b"]) nodes.set(id, new Y.Map([["id", id]]));
+    source.getMap("boards").set(
+      "board0000001",
+      new Y.Map<unknown>([
+        ["id", "board0000001"],
+        ["nodes", nodes],
+        ["zOrder", Y.Array.from(["frame000000a", "frame000000b"])],
+      ]),
+    );
+    source.getMap("meta").set("schemaVersion", 3);
+    const checkpoint = Y.encodeStateAsUpdate(source);
+    // The peer moves A to the front offline, before the server migrates the document.
+    const old = new Y.Doc();
+    Y.applyUpdate(old, checkpoint);
+    const late: Uint8Array[] = [];
+    old.on("update", (update: Uint8Array) => late.push(update));
+    const legacy = (old.getMap("boards").get("board0000001") as Y.Map<unknown>).get("zOrder");
+    old.transact(() => {
+      (legacy as Y.Array<string>).delete(0, 1);
+      (legacy as Y.Array<string>).push(["frame000000a"]);
+    });
+
+    const doc = new Y.Doc();
+    await loadDocument(storeWith(stored({ schemaVersion: 3, checkpoint })).store, "doc-1", doc);
+    const boardId = BoardId.parse("board0000001");
+    expect(readZOrder(projectDoc(doc), boardId)).toEqual(["frame000000a", "frame000000b"]);
+    for (const update of late) Y.applyUpdate(doc, update);
+    expect(readZOrder(projectDoc(doc), boardId)).toEqual(["frame000000b", "frame000000a"]);
   });
 
   it("fails for a missing document", async () => {

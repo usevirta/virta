@@ -1,4 +1,9 @@
-import { getSchemaVersion, migrateDoc, UnsupportedSchemaVersionError } from "@virta/schema";
+import {
+  followLegacyZOrder,
+  getSchemaVersion,
+  migrateDoc,
+  UnsupportedSchemaVersionError,
+} from "@virta/schema";
 import { applyStoredDoc } from "@virta/schema/db";
 import * as Y from "yjs";
 import type { ActorRef, DocStore, StoredDoc } from "./store";
@@ -52,11 +57,16 @@ export class DocNotFoundError extends Error {
  * Loads a document from Postgres into `doc` and persists the migration it needed, if any, so a
  * reload starts from the migrated state instead of migrating again. Throws when the document
  * does not exist or was written by a newer schema than this server knows.
+ *
+ * A project document then follows the layer order writes of version 3 peers (an old tab, or edits
+ * queued offline): the schema version guard does not refuse them, so their late moves are carried
+ * over to the version 4 keys (`followLegacyZOrder`).
  */
 export async function loadDocument(store: DocStore, docId: string, doc: Y.Doc): Promise<void> {
   const stored = await store.load(docId);
   if (stored === null) throw new DocNotFoundError(docId);
   const { migration, schemaVersion } = hydrate(doc, stored);
+  if (stored.kind === "project") followLegacyZOrder(doc);
   if (migration !== null || schemaVersion !== null) {
     await store.recordMigration(
       docId,
