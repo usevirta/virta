@@ -38,7 +38,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
 import * as Y from "yjs";
 import { loadConfig, type Config } from "./config";
-import { LockEnforcement } from "./lock-enforcement";
+import { LockEnforcement, type LockReader } from "./lock-enforcement";
 import { createCollabServer, type CollabServer } from "./server";
 import { startTestAccess } from "./testing/test-access";
 import type { ConnectionContext } from "./auth";
@@ -60,6 +60,8 @@ const redisUrl = (() => {
 // Pub/sub channels are global across Redis databases: keep this run's events private.
 const channel = `lock-events-test-${randomUUID()}`;
 const SHORT_TTL_SECONDS = 0.4;
+/** How late a slow lease read reaches Redis after it was issued. */
+const SEND_DELAY_MS = 20;
 
 async function waitFor(check: () => boolean | Promise<boolean>, label: string, timeoutMs = 10_000) {
   const deadline = Date.now() + timeoutMs;
@@ -241,10 +243,10 @@ describe("lock enforcement on page sources", () => {
     await registry.forceRelease(ids.project, pageDocId, "test");
   });
 
-  async function startServer() {
+  async function startServer(reader: LockReader = registry) {
     // Leases here last 0.4 s: read them often enough to see renewals before they end.
     locks = new LockEnforcement({
-      registry,
+      registry: reader,
       subscriber,
       channel,
       log: () => undefined,
@@ -341,7 +343,16 @@ describe("lock enforcement on page sources", () => {
   });
 
   it("lets nobody write after the lock expires, before the expiry event, until a new acquire", async () => {
-    await startServer();
+    // As under load: reads reach Redis late while the lease runs, so its deadline ends early, and
+    // the read made in its last milliseconds is fast and still finds them.
+    await startServer({
+      lease: async (scopeId, objectId) => {
+        const lease = await registry.lease(scopeId, objectId);
+        if (lease === null || lease.ttlMs <= SEND_DELAY_MS + 10) return lease;
+        await new Promise((r) => setTimeout(r, SEND_DELAY_MS));
+        return registry.lease(scopeId, objectId);
+      },
+    });
     // No sweeper yet: the lock expires in Redis but no expired event is published.
     await shortRegistry.acquire(ids.project, pageDocId, actor("alice"));
     const lease = await registry.lease(ids.project, pageDocId);

@@ -11,6 +11,7 @@ import {
   type LockHolder,
 } from "@virta/schema/locks";
 import { isSourceDoc } from "./subdocs";
+import { accessReadOnly, addWriteVeto } from "./write-gate";
 import type { Actor, ConnectionContext, DocOwner } from "./auth";
 import type { LogEntry } from "./persistence";
 import type { Connection, ConnectionConfiguration, Extension } from "@hocuspocus/server";
@@ -50,7 +51,8 @@ import type { Connection, ConnectionConfiguration, Extension } from "@hocuspocus
  * sent, so never later than the real expiry; no wall clocks of different machines are compared).
  * Every sync message of a writable connection is checked against it locally (no Redis round trip
  * per update), so a lock that expired is enforced even when the sweeper's `expired` event is late
- * or lost. While a member writes, the lease is read again halfway to the deadline (or at it when
+ * or lost. The check runs again at the moment the update is applied (write-gate.ts), with no
+ * await in between: an update that waited in the hooks past the deadline is refused too. While a member writes, the lease is read again halfway to the deadline (or at it when
  * it is close), so a heartbeat (renewals emit no event) keeps the holder writable without a gap.
  *
  * Bound: whatever happens to pub/sub (a delayed or lost `released`/`acquired` event, another collab
@@ -60,6 +62,12 @@ import type { Connection, ConnectionConfiguration, Extension } from "@hocuspocus
  * holders on every read is the fence. Lock events carry no lease: `acquired` grants writes once
  * the new lease has been read. A lease that is still positive but already over when its read
  * returns is read again after `minRefreshMs`, so a renewed holder never stays read-only.
+ *
+ * Grant margin: a read-only connection is granted writes only when at least `minRefreshMs` of the
+ * grant is left; a writer keeps its grant until the deadline. The deadline is conservative (a
+ * slow read ends it before the lock does), so the read made when a holder turns read-only at its
+ * deadline can still find the last milliseconds of a lease that was not renewed: granting them
+ * would switch the client back to writable for an instant, then read-only again.
  *
  * Subscriber loss: while the subscriber is disconnected events are lost, so every cached grant is
  * dropped at once (all source connections read-only) and nothing is granted until it has
@@ -92,7 +100,10 @@ export type LockEnforcementOptions = {
   now?: () => number;
   /** Shortest wait between two lease reads of a lock (and between retries after a failed read). */
   minRefreshMs?: number;
-  /** Longest time a lease read grants writes, whatever the lock's TTL (bounds stale grants). */
+  /**
+   * Longest time a lease read grants writes, whatever the lock's TTL (bounds stale grants). At
+   * least twice `minRefreshMs`.
+   */
   maxGrantMs?: number;
 };
 
@@ -133,14 +144,14 @@ export function holderAfter(event: LockEvent): LockHolder | null {
  * `CollabAccessMessage`; nothing is sent when the mode does not change.
  */
 export function setAccessMode(connection: Connection<ConnectionContext>, readOnly: boolean): void {
-  if (connection.readOnly === readOnly) return;
+  if (accessReadOnly(connection) === readOnly) return;
   connection.readOnly = readOnly;
   announceAccessMode(connection);
 }
 
 /** Tells the client the connection's current write access, changed or not. */
 export function announceAccessMode(connection: Connection<ConnectionContext>): void {
-  const message: CollabAccessMessage = { type: "access", readOnly: connection.readOnly };
+  const message: CollabAccessMessage = { type: "access", readOnly: accessReadOnly(connection) };
   connection.sendStateless(JSON.stringify(message));
 }
 
@@ -200,6 +211,11 @@ export class LockEnforcement {
     this.now = options.now ?? (() => performance.now());
     this.minRefreshMs = options.minRefreshMs ?? DEFAULT_MIN_REFRESH_MS;
     this.maxGrantMs = options.maxGrantMs ?? DEFAULT_MAX_GRANT_MS;
+    // A read-only holder is granted only `minRefreshMs` before the end of a fresh grant: with
+    // less room than that for the read's round trip it would never be granted.
+    if (this.maxGrantMs < 2 * this.minRefreshMs) {
+      throw new Error("maxGrantMs must be at least twice minRefreshMs");
+    }
     this.channel = options.channel ?? LOCK_EVENTS_CHANNEL;
   }
 
@@ -253,7 +269,8 @@ export class LockEnforcement {
       });
     }
     if (lease === null || epoch !== this.epoch || !this.subscribed) return;
-    if (!isWritable(context, lease.holder) || this.now() >= startedAt + lease.ttlMs) return;
+    const deadline = startedAt + Math.min(lease.ttlMs, this.maxGrantMs);
+    if (!isWritable(context, lease.holder) || deadline - this.now() < this.minRefreshMs) return;
     config.readOnly = false;
   }
 
@@ -300,6 +317,7 @@ export class LockEnforcement {
     if (known) return known.ready;
     const tracked: Tracked = { connection, context, ready: Promise.resolve() };
     this.tracked.set(connection, tracked);
+    addWriteVeto(connection, () => this.enforceLease(context, connection));
     const group = this.track(tracked);
     tracked.ready = this.refresh(group);
     return tracked.ready;
@@ -337,15 +355,21 @@ export class LockEnforcement {
   /**
    * A writable connection past its lease deadline (or while lock events are not received) turns
    * read-only before the message is applied; its group is re-evaluated and the lease read again.
+   * Returns true when it turned read-only.
    */
-  private enforceLease(context: ConnectionContext, connection: Connection<ConnectionContext>) {
-    if (connection.readOnly || !isSourceDoc(context.docKind)) return;
-    if (this.subscribed && this.now() < (context.lockDeadline ?? 0)) return;
+  private enforceLease(
+    context: ConnectionContext,
+    connection: Connection<ConnectionContext>,
+  ): boolean {
+    if (accessReadOnly(connection) || !isSourceDoc(context.docKind)) return false;
+    if (this.subscribed && this.now() < (context.lockDeadline ?? 0)) return false;
     setAccessMode(connection, true);
     const group = this.groups.get(lockKey(lockScopeOf(context.owner), context.docId));
-    if (!group) return;
-    this.apply(group);
-    void this.refresh(group);
+    if (group) {
+      this.apply(group);
+      void this.refresh(group);
+    }
+    return true;
   }
 
   private handleEvent(event: LockEvent): void {
@@ -436,14 +460,16 @@ export class LockEnforcement {
   /**
    * Sets every member's mode from the group's lease and plans the next lease read: while a member
    * writes, or while the holder is here but its lease is over (it may have been renewed since).
+   * A writer keeps its grant until the deadline; a read-only member needs `minRefreshMs` of it.
    */
   private apply(group: Group): void {
-    const live = this.subscribed && this.now() < group.deadline;
+    const remaining = group.deadline - this.now();
     let writing = false;
     let holderHere = false;
     for (const { connection, context } of group.members) {
       const holds = this.subscribed && isWritable(context, group.holder);
-      const writable = live && holds;
+      const live = accessReadOnly(connection) ? remaining >= this.minRefreshMs : remaining > 0;
+      const writable = holds && live;
       holderHere ||= holds;
       if (writable) {
         context.lockDeadline = group.deadline;

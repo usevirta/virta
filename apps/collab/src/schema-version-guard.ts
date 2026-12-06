@@ -3,6 +3,7 @@ import * as Y from "yjs";
 import { CLOSE_FORBIDDEN, CLOSED_SOCKET } from "./access-revalidation";
 import { discardQueuedMessages, replaceSocket } from "./hocuspocus-internals";
 import { writeLog } from "./persistence";
+import { accessReadOnly } from "./write-gate";
 import type { ConnectionContext } from "./auth";
 import type { Connection, Extension } from "@hocuspocus/server";
 
@@ -109,7 +110,8 @@ function cutOff(context: ConnectionContext, connection: Connection<ConnectionCon
 export const schemaVersionGuard: Extension<ConnectionContext> = {
   extensionName: "virta-schema-version-guard",
   beforeSync: ({ context, connection, document, type, payload }) => {
-    if (context.docKind !== "project" || connection.readOnly) return Promise.resolve();
+    // The access mode only: a write vetoed now may be accepted by the time it is applied.
+    if (context.docKind !== "project" || accessReadOnly(connection)) return Promise.resolve();
     if (type !== SYNC_STEP_2 && type !== SYNC_UPDATE) return Promise.resolve();
     if (touchesSchemaVersion(document, payload)) cutOff(context, connection);
     return Promise.resolve();

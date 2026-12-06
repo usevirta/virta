@@ -343,6 +343,39 @@ describe("LockEnforcement", () => {
     expect(a.sent).toEqual([{ type: "access", readOnly: true }]);
   });
 
+  it("refuses a write applied after the deadline even when the hooks ran before it", async () => {
+    let clock = 0;
+    const { connect, sync } = await setup(() => Promise.resolve(null), {
+      lease: () =>
+        Promise.resolve(clock < 1000 ? { holder: holder(alice), ttlMs: 1000 - clock } : null),
+      now: () => clock,
+    });
+    const ctx = context();
+    const a = await connect(ctx);
+    clock = 999;
+    await sync(ctx, a);
+    expect(a.sent).toEqual([]);
+    // A busy event loop: the update reaches the apply point once the lease is over, with no
+    // timer or later hook in between. The read Hocuspocus makes there refuses it.
+    clock = 1000;
+    expect(a.readOnly).toBe(true);
+    expect(a.sent).toEqual([{ type: "access", readOnly: true }]);
+  });
+
+  it("requires maxGrantMs to leave room for a read's round trip", () => {
+    const options = {
+      registry: { lease: () => Promise.resolve(null) },
+      subscriber: new FakeSubscriber(),
+    };
+    expect(() => new LockEnforcement({ ...options, minRefreshMs: 100, maxGrantMs: 100 })).toThrow(
+      /maxGrantMs must be at least twice minRefreshMs/,
+    );
+    expect(() => new LockEnforcement({ ...options, minRefreshMs: 100, maxGrantMs: 199 })).toThrow();
+    expect(
+      () => new LockEnforcement({ ...options, minRefreshMs: 100, maxGrantMs: 200 }),
+    ).not.toThrow();
+  });
+
   it("keeps a heartbeated holder writable without gaps and stops at the end of the lease", async () => {
     vi.useFakeTimers();
     let expiresAt = Date.now() + 1000;
@@ -459,5 +492,32 @@ describe("LockEnforcement", () => {
     late = false;
     await vi.advanceTimersByTimeAsync(100);
     expect(a.readOnly).toBe(false);
+  });
+
+  it("does not grant the tail of a lease again once its holder turned read-only", async () => {
+    vi.useFakeTimers();
+    const expiresAt = Date.now() + 1000;
+    const { connect } = await setup(() => Promise.resolve(null), {
+      // Never renewed. Reads reach Redis 20 ms after they are issued, except in the lease's last
+      // 30 ms: the deadline of a slow read ends 20 ms before the lock, and the fast read made
+      // there still finds those 20 ms.
+      lease: () => {
+        const answer = () => {
+          const ttlMs = expiresAt - Date.now();
+          return ttlMs > 0 ? { holder: holder(alice), ttlMs } : null;
+        };
+        if (expiresAt - Date.now() <= 30) return Promise.resolve(answer());
+        return new Promise((r) => setTimeout(() => r(answer()), 20));
+      },
+      now: () => Date.now(),
+    });
+    const connecting = connect(context());
+    await vi.advanceTimersByTimeAsync(50);
+    const a = await connecting;
+    expect(a.readOnly).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(a.readOnly).toBe(true);
+    expect(a.sent).toEqual([{ type: "access", readOnly: true }]);
   });
 });

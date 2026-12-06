@@ -8,6 +8,7 @@ import { discardQueuedMessages, replaceSocket } from "./hocuspocus-internals";
 import { announceAccessMode, setAccessMode } from "./lock-enforcement";
 import { writeLog, type LogEntry } from "./persistence";
 import { isSourceDoc } from "./subdocs";
+import { accessReadOnly } from "./write-gate";
 import type { AccessCheck, AccessVerdict, ConnectionContext, DenialReason } from "./auth";
 import type { SocketGate } from "./socket-gate";
 import type {
@@ -525,7 +526,7 @@ export class AccessRevalidation {
     }
     // A decision taken after authentication changed the mode the connection opened with: the
     // client still believes the announced one.
-    if (connection.readOnly !== entry.announcedReadOnly) announceAccessMode(connection);
+    if (accessReadOnly(connection) !== entry.announcedReadOnly) announceAccessMode(connection);
     if (entry.pending) {
       const verdict = entry.pending;
       entry.pending = null;
