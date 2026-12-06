@@ -9,7 +9,7 @@ import { EmptyState } from "../../ui";
 import { useLeftPanel } from "../left/left-context";
 import { FrameProperties } from "./FrameProperties";
 import { FrameTemplateData } from "./PageDatasets";
-import { StickyProperties } from "./WhiteboardProperties";
+import { ShapeProperties, StickyProperties, TextProperties } from "./WhiteboardProperties";
 import "./right.css";
 
 const NOBODY = () => () => undefined;
@@ -51,9 +51,17 @@ function DesignPanel() {
       </>
     );
   }
-  if (panel && boardId.success && only !== undefined && type === "sticky") {
+  const Whiteboard =
+    type === "sticky"
+      ? StickyProperties
+      : type === "text"
+        ? TextProperties
+        : type === "shape"
+          ? ShapeProperties
+          : null;
+  if (panel && boardId.success && only !== undefined && Whiteboard) {
     return (
-      <StickyProperties
+      <Whiteboard
         project={panel.project}
         boardId={boardId.data}
         nodeId={only}

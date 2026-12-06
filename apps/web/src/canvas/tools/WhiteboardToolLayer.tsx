@@ -1,13 +1,16 @@
-import { useRef, type PointerEvent as ReactPointerEvent } from "react";
+import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { cx } from "../../ui";
-import { useCameraStore } from "../camera-hooks";
-import { clientToScreen, screenToBoard, type Point } from "../coords";
+import { useCamera, useCameraStore } from "../camera-hooks";
+import { boardToScreen, clientToScreen, screenToBoard, type Point, type Rect } from "../coords";
 import { useSelfUserId } from "../whiteboard/author";
+import { placeShape, shapeToolRect } from "./shape-tool";
 import { placeSticky } from "./sticky-tool";
+import { placeText } from "./text-tool";
 import type { ToolId, ToolStore } from "./tool-store";
 import type { SelectionStore } from "../selection/selection-store";
 import type { TextEditStore } from "../whiteboard/text-edit";
 import type { BoardId, NodeId, ProjectDocAccessor } from "@virta/schema";
+import type { ShapeKind } from "@virta/schema/ops";
 import "../frame/frame-layers.css";
 
 type Props = {
@@ -20,22 +23,41 @@ type Props = {
   tool: ToolId | null;
 };
 
+const SHAPE_TOOLS: ReadonlySet<ToolId> = new Set(["rect", "ellipse", "diamond", "triangle"]);
+
+const isShapeTool = (tool: ToolId | null): tool is ShapeKind & ToolId =>
+  tool !== null && SHAPE_TOOLS.has(tool);
+
 /** The whiteboard tools this layer handles. */
-export const WHITEBOARD_TOOLS: ReadonlySet<ToolId> = new Set(["sticky"]);
+export const WHITEBOARD_TOOLS: ReadonlySet<ToolId> = new Set(["sticky", "text", ...SHAPE_TOOLS]);
+
+type Press = { id: number; tool: ToolId; start: Point; end: Point; square: boolean };
 
 /**
- * Creation tools of whiteboard nodes (10 · Whiteboard). A click with the sticky tool adds a
- * sticky under the pointer; the new node is selected, the tool goes back to select and the text
- * editor opens on it.
+ * Creation tools of whiteboard nodes (10 · Whiteboard). A click with the sticky or text tool adds
+ * the node under the pointer and opens its text editor; a shape tool draws the shape dragged
+ * (a click makes one of the default size). The new node is selected and the tool goes back to
+ * select, as in the mock.
  */
 export function WhiteboardToolLayer({ project, boardId, selection, tools, edits, tool }: Props) {
   const camera = useCameraStore();
-  const surfaceRef = useRef<HTMLDivElement>(null);
-  const press = useRef<{ id: number; start: Point } | null>(null);
+  const cam = useCamera(camera);
+  const [surface, setSurface] = useState<HTMLDivElement | null>(null);
+  // The gesture lives in a ref (events can follow each other before a render); the state only
+  // draws the rubber band of a shape being dragged.
+  const press = useRef<Press | null>(null);
+  const [preview, setPreview] = useState<Rect | null>(null);
   const author = useSelfUserId();
 
+  // Leaving the tool (Esc, another tool) abandons a gesture in progress.
+  const [wasTool, setWasTool] = useState(tool);
+  if (wasTool !== tool) {
+    setWasTool(tool);
+    setPreview(null);
+  }
+
   const toBoard = (event: { clientX: number; clientY: number }): Point => {
-    const rect = surfaceRef.current?.getBoundingClientRect();
+    const rect = surface?.getBoundingClientRect();
     const screen = clientToScreen(
       { x: event.clientX, y: event.clientY },
       rect ?? { left: 0, top: 0 },
@@ -49,35 +71,60 @@ export function WhiteboardToolLayer({ project, boardId, selection, tools, edits,
     if (editText) edits.open(id);
   };
 
+  const rectOf = (gesture: Press) => shapeToolRect({ ...gesture, zoom: camera.getSnapshot().zoom });
+
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (tool === null || event.button !== 0) return;
-    press.current = { id: event.pointerId, start: toBoard(event) };
+    if (tool === null || event.button !== 0 || press.current) return;
+    const point = toBoard(event);
+    press.current = { id: event.pointerId, tool, start: point, end: point, square: event.shiftKey };
     try {
       event.currentTarget.setPointerCapture(event.pointerId);
     } catch {
-      // The pointer is already gone (synthetic or cancelled): the click still works without capture.
+      // The pointer is already gone (synthetic or cancelled): the gesture still works without capture.
     }
+  };
+
+  const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const current = press.current;
+    if (current?.id !== event.pointerId || !isShapeTool(tool)) return;
+    press.current = { ...current, end: toBoard(event), square: event.shiftKey };
+    setPreview(rectOf(press.current));
   };
 
   const onPointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
     const current = press.current;
-    if (current?.id !== event.pointerId || tool === null) return;
     press.current = null;
+    if (current?.id !== event.pointerId || current.tool !== tool || tool === null) return;
+    const gesture = { ...current, end: toBoard(event), square: event.shiftKey };
+    setPreview(null);
     if (tool === "sticky") {
-      finish(placeSticky(project, boardId, current.start, author).id, true);
+      finish(placeSticky(project, boardId, gesture.start, author).id, true);
+    } else if (tool === "text") {
+      finish(placeText(project, boardId, gesture.start, camera.getSnapshot().zoom).id, true);
+    } else if (isShapeTool(tool)) {
+      finish(placeShape(project, boardId, tool, rectOf(gesture)).id, false);
     }
+  };
+
+  const screenRect = (rect: Rect) => {
+    const origin = boardToScreen(rect, cam);
+    return { left: origin.x, top: origin.y, width: rect.w * cam.zoom, height: rect.h * cam.zoom };
   };
 
   return (
     <div
-      ref={surfaceRef}
+      ref={setSurface}
       className={cx("ftl", tool !== null && "ftl--active")}
       data-tool-layer="whiteboard"
       onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={() => {
         press.current = null;
+        setPreview(null);
       }}
-    />
+    >
+      {preview ? <div className="ftl-box" aria-hidden="true" style={screenRect(preview)} /> : null}
+    </div>
   );
 }

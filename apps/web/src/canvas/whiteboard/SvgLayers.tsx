@@ -3,14 +3,20 @@ import { useYValue } from "../../collab/useYValue";
 import { readNodeBox, sameBox, type NodeBox } from "../nodes/node-box";
 import { NODE_PREVIEW_EVENT, type NodePreview } from "../nodes/node-preview";
 import { splitLayers } from "./layers";
+import { Shape } from "./nodes/Shape";
 import { Sticky } from "./nodes/Sticky";
+import { Text } from "./nodes/Text";
 import type { NodeRenderer } from "../nodes/registry";
 import type { NodeId, NodeType, ProjectDocAccessor } from "@virta/schema";
 import type * as Y from "yjs";
 import "./whiteboard.css";
 
 /** Node types drawn in the whiteboard SVG layers; every other type is HTML (frames). */
-const svgRenderers: Partial<Record<NodeType, NodeRenderer>> = { sticky: Sticky };
+const svgRenderers: Partial<Record<NodeType, NodeRenderer>> = {
+  sticky: Sticky,
+  text: Text,
+  shape: Shape,
+};
 
 export function drawsInSvg(type: unknown): boolean {
   return typeof type === "string" && type in svgRenderers;

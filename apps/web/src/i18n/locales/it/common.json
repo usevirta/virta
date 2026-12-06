@@ -972,6 +972,39 @@
         "blue": "Blu",
         "violet": "Viola"
       }
+    },
+    "textPlaceholder": "Scrivi un testo",
+    "textNode": {
+      "title": "Testo",
+      "size": "Dimensione del testo",
+      "align": "Allineamento",
+      "aligns": {
+        "left": "Allinea a sinistra",
+        "center": "Allinea al centro",
+        "right": "Allinea a destra"
+      }
+    },
+    "shape": {
+      "title": "Forma",
+      "kind": "Forma",
+      "fill": "Riempimento",
+      "stroke": "Bordo",
+      "strokeWidth": "Spessore del bordo",
+      "radius": "Raggio degli angoli",
+      "text": "Testo nella forma",
+      "colors": {
+        "white": "Bianco",
+        "lavender": "Lavanda",
+        "mint": "Menta",
+        "sand": "Sabbia",
+        "rose": "Rosa",
+        "ink": "Inchiostro",
+        "gray": "Grigio",
+        "violet": "Viola",
+        "green": "Verde",
+        "amber": "Ambra",
+        "magenta": "Magenta"
+      }
     }
   }
 }

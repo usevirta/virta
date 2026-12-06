@@ -1,16 +1,21 @@
 import {
+  SHAPE_KINDS,
   setWhiteboardFields,
   STICKY_COLORS,
   stickyColorOf,
+  type ShapeKind,
   type StickyColor,
 } from "@virta/schema/ops";
 import { initialsOf } from "../../app/layout/initials";
 import { useAuthor } from "../../canvas/whiteboard/author";
+import { readShapeView, type ShapeView } from "../../canvas/whiteboard/nodes/Shape";
 import { stickyFill } from "../../canvas/whiteboard/nodes/Sticky";
+import { readTextView } from "../../canvas/whiteboard/nodes/Text";
 import { useYValue } from "../../collab/useYValue";
 import { useT } from "../../i18n/hooks";
-import { Avatar, Icon, Section, SwatchPicker } from "../../ui";
+import { Avatar, Icon, Prop, Section, Segmented, SwatchPicker } from "../../ui";
 import { NodeTextField } from "./NodeTextField";
+import { NumberField } from "./NumberField";
 import type { BoardId, NodeId, ProjectDocAccessor } from "@virta/schema";
 import type * as Y from "yjs";
 import "./right.css";
@@ -83,6 +88,185 @@ export function StickyProperties({ project, boardId, nodeId, readOnly = false }:
           <span>{author.name}</span>
         </p>
       ) : null}
+    </Section>
+  );
+}
+
+type Align = "left" | "center" | "right";
+const ALIGNS: readonly Align[] = ["left", "center", "right"];
+const ALIGN_ICONS = { left: "textLeft", center: "textCenter", right: "textRight" } as const;
+
+/** Text section (mock: inspector "Text"): the text, its size and alignment. */
+export function TextProperties({ project, boardId, nodeId, readOnly = false }: Props) {
+  const t = useT("common");
+  const node = nodeOf(project, boardId, nodeId);
+  const fontSize = useYValue(node, () => (node ? readTextView(node).fontSize : null)) ?? null;
+  const align = useYValue(node, () => (node ? readTextView(node).align : "left")) ?? "left";
+  return (
+    <Section
+      title={
+        <span className="fp-title">
+          <Icon name="text" size="sm" />
+          {t("whiteboard.textNode.title")}
+        </span>
+      }
+      aria-label={t("whiteboard.textNode.title")}
+    >
+      <NodeTextField
+        project={project}
+        boardId={boardId}
+        nodeId={nodeId}
+        label={t("whiteboard.text")}
+        rows={2}
+        readOnly={readOnly}
+      />
+      <div className="fp-grid wb-props-row">
+        <NumberField
+          pre={<Icon name="type" size="sm" />}
+          px
+          label={t("whiteboard.textNode.size")}
+          value={fontSize === null ? null : Math.round(fontSize)}
+          disabled={readOnly}
+          onCommit={(value) => {
+            if (value !== null) setWhiteboardFields(project, boardId, nodeId, { fontSize: value });
+          }}
+        />
+        <Segmented<Align>
+          block
+          aria-label={t("whiteboard.textNode.align")}
+          value={align}
+          options={ALIGNS.map((value) => ({
+            value,
+            label: t(`whiteboard.textNode.aligns.${value}`),
+            icon: ALIGN_ICONS[value],
+            iconOnly: true,
+          }))}
+          onValueChange={(value) => {
+            if (!readOnly) setWhiteboardFields(project, boardId, nodeId, { align: value });
+          }}
+        />
+      </div>
+    </Section>
+  );
+}
+
+/** Fills and strokes offered for shapes (mock: inspector "Shape"); board content, both themes. */
+const SHAPE_FILLS = [
+  ["white", "#FFFFFF"],
+  ["lavender", "#E7E2FF"],
+  ["mint", "#DDF3E9"],
+  ["sand", "#FFF1D6"],
+  ["rose", "#FDE2E4"],
+  ["ink", "#16191E"],
+] as const;
+const SHAPE_STROKES = [
+  ["gray", "#9AA1AC"],
+  ["violet", "#5B3DF5"],
+  ["green", "#0F9D6E"],
+  ["amber", "#B54708"],
+  ["magenta", "#D33A82"],
+  ["ink", "#16191E"],
+] as const;
+
+const sameShapeView = (a: ShapeView | null, b: ShapeView | null) =>
+  a === b || JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * Shape section (mock: inspector "Shape"): the kind (the triangle comes from the spec), fill,
+ * stroke, stroke width, corner radius of rectangles and the text inside.
+ */
+export function ShapeProperties({ project, boardId, nodeId, readOnly = false }: Props) {
+  const t = useT("common");
+  const node = nodeOf(project, boardId, nodeId);
+  const view = useYValue(node, () => (node ? readShapeView(node) : null), sameShapeView) ?? null;
+  if (!view) return null;
+  const set = (patch: Parameters<typeof setWhiteboardFields>[3]) => {
+    if (!readOnly) setWhiteboardFields(project, boardId, nodeId, patch);
+  };
+  const swatches = (list: typeof SHAPE_FILLS | typeof SHAPE_STROKES, current: string) => ({
+    value: list.find(([, color]) => color.toLowerCase() === current.toLowerCase())?.[1] ?? null,
+    options: list.map(([name, color]) => ({
+      value: color,
+      color,
+      label: t(`whiteboard.shape.colors.${name}`),
+    })),
+  });
+  return (
+    <Section
+      title={
+        <span className="fp-title">
+          <Icon name={view.shape} size="sm" />
+          {t("whiteboard.shape.title")}
+        </span>
+      }
+      aria-label={t("whiteboard.shape.title")}
+    >
+      <Segmented<ShapeKind>
+        block
+        aria-label={t("whiteboard.shape.kind")}
+        value={view.shape}
+        options={SHAPE_KINDS.map((value) => ({
+          value,
+          label: t(`canvas.tools.${value}`),
+          icon: value,
+          iconOnly: true,
+        }))}
+        onValueChange={(value) => {
+          set({ shape: value });
+        }}
+      />
+      <p className="wb-label">{t("whiteboard.shape.fill")}</p>
+      <SwatchPicker
+        aria-label={t("whiteboard.shape.fill")}
+        disabled={readOnly}
+        {...swatches(SHAPE_FILLS, view.fill)}
+        onValueChange={(value) => {
+          set({ fill: value });
+        }}
+      />
+      <p className="wb-label">{t("whiteboard.shape.stroke")}</p>
+      <SwatchPicker
+        aria-label={t("whiteboard.shape.stroke")}
+        disabled={readOnly}
+        {...swatches(SHAPE_STROKES, view.stroke)}
+        onValueChange={(value) => {
+          set({ stroke: value });
+        }}
+      />
+      <div className="fp-grid">
+        <NumberField
+          pre={<Icon name="border" size="sm" />}
+          px
+          label={t("whiteboard.shape.strokeWidth")}
+          value={view.strokeWidth}
+          disabled={readOnly}
+          onCommit={(value) => {
+            if (value !== null) set({ strokeWidth: value });
+          }}
+        />
+        {view.shape === "rect" ? (
+          <NumberField
+            pre={<Icon name="radius" size="sm" />}
+            px
+            label={t("whiteboard.shape.radius")}
+            value={view.radius}
+            disabled={readOnly}
+            onCommit={(value) => {
+              if (value !== null) set({ radius: value });
+            }}
+          />
+        ) : null}
+      </div>
+      <Prop label={t("whiteboard.text")}>
+        <NodeTextField
+          project={project}
+          boardId={boardId}
+          nodeId={nodeId}
+          label={t("whiteboard.shape.text")}
+          rows={2}
+          readOnly={readOnly}
+        />
+      </Prop>
     </Section>
   );
 }

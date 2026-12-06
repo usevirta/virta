@@ -1,4 +1,4 @@
-import { ensureNodeText } from "@virta/schema/ops";
+import { deleteNodes, ensureNodeText, readNodeText, resizeNode } from "@virta/schema/ops";
 import { useEffect, useRef, useSyncExternalStore, type CSSProperties } from "react";
 import { useYValue } from "../../collab/useYValue";
 import { useT } from "../../i18n/hooks";
@@ -6,6 +6,9 @@ import { cx } from "../../ui";
 import { useCamera, useCameraStore } from "../camera-hooks";
 import { boardToScreen } from "../coords";
 import { readNodeBox, sameBox, type NodeBox } from "../nodes/node-box";
+import { readShapeView } from "./nodes/Shape";
+import { readTextView } from "./nodes/Text";
+import { shapeInk, shapeTextPadding } from "./shape-path";
 import { bindTextarea } from "./text-binding";
 import type { TextEditStore } from "./text-edit";
 import type { BoardId, NodeId, ProjectDocAccessor } from "@virta/schema";
@@ -17,28 +20,64 @@ type Props = {
   store: TextEditStore;
 };
 
-/** How the editor of each node type looks and behaves, matching its renderer. */
-export type TextEditStyle = {
+/** How the editor of a node looks and behaves, matching its renderer. */
+type TextEditStyle = {
   className: string;
   style?: CSSProperties;
-  placeholder?: string;
-  /** Enter without Shift closes the editor (single-paragraph texts); otherwise it adds a line. */
+  /** Enter without Shift closes the editor (mock: text and shapes); otherwise it adds a line. */
   enterCloses: boolean;
 };
 
-export type TextEditStyler = (node: Y.Map<unknown>, box: NodeBox) => TextEditStyle;
-
-const stylers = new Map<string, TextEditStyler>();
-
-/** Sets how a node type's text is edited in place; returns the function that removes it. */
-export function registerTextEditStyle(type: string, styler: TextEditStyler): () => void {
-  stylers.set(type, styler);
-  return () => {
-    if (stylers.get(type) === styler) stylers.delete(type);
-  };
+function editStyle(node: Y.Map<unknown>, box: NodeBox): TextEditStyle | null {
+  switch (box.type) {
+    case "sticky":
+      return { className: "wb-edit--sticky", enterCloses: false };
+    case "text": {
+      const view = readTextView(node);
+      // The field grows with its text; the node is made as tall when the edit ends.
+      return {
+        className: "wb-edit--text",
+        style: { fontSize: view.fontSize, textAlign: view.align, height: "auto", minHeight: box.h },
+        enterCloses: true,
+      };
+    }
+    case "shape": {
+      const view = readShapeView(node);
+      return {
+        className: "wb-edit--shape",
+        style: {
+          color: shapeInk(view.fill),
+          padding: shapeTextPadding(view.shape, box.w, box.h),
+        },
+        enterCloses: true,
+      };
+    }
+    default:
+      return null;
+  }
 }
 
-registerTextEditStyle("sticky", () => ({ className: "wb-edit--sticky", enterCloses: false }));
+/**
+ * When a text node's edit ends: an empty one is removed (it was just placed and left blank), a
+ * longer one grows to fit its text. Emptiness is read from the document, not the field, so text a
+ * collaborator typed meanwhile keeps the node.
+ */
+function settleTextNode(
+  project: ProjectDocAccessor,
+  boardId: BoardId,
+  id: NodeId,
+  box: NodeBox,
+  field: HTMLTextAreaElement,
+) {
+  const node = project.boards.at(boardId)?.record("nodes")?.at(id)?.y;
+  if (!node) return;
+  if (readNodeText(node).trim() === "") {
+    deleteNodes(project, boardId, [id]);
+    return;
+  }
+  const height = Math.ceil(field.scrollHeight);
+  if (height > box.h) resizeNode(project, boardId, id, { x: box.x, y: box.y, w: box.w, h: height });
+}
 
 function sameStyle(a: TextEditStyle | null, b: TextEditStyle | null) {
   return a === b || JSON.stringify(a) === JSON.stringify(b);
@@ -56,8 +95,7 @@ function Editor({ id, project, boardId, store }: Props & { id: NodeId }) {
       source,
       () => {
         const nodeBox = source ? readNodeBox(source) : null;
-        const styler = nodeBox ? stylers.get(nodeBox.type) : undefined;
-        return source && nodeBox && styler ? styler(source, nodeBox) : null;
+        return source && nodeBox ? editStyle(source, nodeBox) : null;
       },
       sameStyle,
     ) ?? null;
@@ -74,11 +112,23 @@ function Editor({ id, project, boardId, store }: Props & { id: NodeId }) {
     return unbind;
   }, [project, boardId, id, ready]);
 
+  const done = () => {
+    const field = fieldRef.current;
+    if (box?.type === "text" && field && store.getSnapshot() === id) {
+      settleTextNode(project, boardId, id, box, field);
+    }
+    store.close(id);
+  };
+  const doneRef = useRef(done);
+  useEffect(() => {
+    doneRef.current = done;
+  });
+
   // A press anywhere outside the field ends the edit (the board takes the pointer otherwise).
   useEffect(() => {
     const onPointerDown = (event: PointerEvent) => {
       if (event.target instanceof Node && fieldRef.current?.contains(event.target)) return;
-      store.close(id);
+      doneRef.current();
     };
     window.addEventListener("pointerdown", onPointerDown, true);
     return () => {
@@ -105,19 +155,25 @@ function Editor({ id, project, boardId, store }: Props & { id: NodeId }) {
         ref={fieldRef}
         className="wb-edit__field"
         aria-label={t("whiteboard.editText")}
-        placeholder={look.placeholder ?? t("whiteboard.sticky.placeholder")}
+        placeholder={
+          box.type === "sticky"
+            ? t("whiteboard.sticky.placeholder")
+            : box.type === "text"
+              ? t("whiteboard.textPlaceholder")
+              : undefined
+        }
         spellCheck={false}
-        onBlur={() => {
-          store.close(id);
-        }}
+        onBlur={done}
         onKeyDown={(event) => {
+          // Enter and Esc confirm or cancel an input method's composition, not the edit.
+          if (event.nativeEvent.isComposing || event.keyCode === 229) return;
           if (
             event.key === "Escape" ||
             (event.key === "Enter" && look.enterCloses && !event.shiftKey)
           ) {
             event.preventDefault();
             event.stopPropagation();
-            store.close(id);
+            done();
           }
         }}
       />

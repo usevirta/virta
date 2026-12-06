@@ -952,6 +952,39 @@
         "blue": "Blue",
         "violet": "Violet"
       }
+    },
+    "textPlaceholder": "Type text",
+    "textNode": {
+      "title": "Text",
+      "size": "Font size",
+      "align": "Alignment",
+      "aligns": {
+        "left": "Align left",
+        "center": "Align center",
+        "right": "Align right"
+      }
+    },
+    "shape": {
+      "title": "Shape",
+      "kind": "Shape",
+      "fill": "Fill",
+      "stroke": "Stroke",
+      "strokeWidth": "Stroke width",
+      "radius": "Corner radius",
+      "text": "Text in the shape",
+      "colors": {
+        "white": "White",
+        "lavender": "Lavender",
+        "mint": "Mint",
+        "sand": "Sand",
+        "rose": "Rose",
+        "ink": "Ink",
+        "gray": "Gray",
+        "violet": "Violet",
+        "green": "Green",
+        "amber": "Amber",
+        "magenta": "Magenta"
+      }
     }
   }
 }
