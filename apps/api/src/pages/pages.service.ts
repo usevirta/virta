@@ -1,4 +1,4 @@
-import { Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable, Logger, ServiceUnavailableException } from "@nestjs/common";
 import { can, createPageSourceDoc, pageSourceToJSON } from "@virta/schema";
 import {
   applyStoredDoc,
@@ -11,6 +11,7 @@ import {
 import { ForbiddenError, NotFoundError } from "@virta/schema/errors";
 import { and, eq } from "drizzle-orm";
 import * as Y from "yjs";
+import { DocFlushService } from "../collab/doc-flush.service";
 import { DB } from "../db/db.module";
 import { ProjectsService } from "../projects/projects.service";
 import type { Tx } from "../workspaces/access";
@@ -39,9 +40,12 @@ export function forkPageSourceState(stored: Pick<StoredDoc, "checkpoint" | "upda
  */
 @Injectable()
 export class PagesService {
+  private readonly logger = new Logger(PagesService.name);
+
   constructor(
     @Inject(DB) private readonly db: Db,
     @Inject(ProjectsService) private readonly projects: ProjectsService,
+    @Inject(DocFlushService) private readonly docFlush: DocFlushService,
   ) {}
 
   /** Creates an empty page source subdocument with its initial checkpoint. */
@@ -54,8 +58,14 @@ export class PagesService {
   }
 
   /**
-   * Creates a page source subdocument copying an existing one of the same project. The copy is
-   * read from persisted state: edits the collab server has not flushed yet are not included.
+   * Creates a page source subdocument copying an existing one of the same project. The collab
+   * servers buffer edits before persisting them, so they are first asked to persist the source's
+   * buffered updates; the copy is then read from Postgres and includes every edit they applied.
+   * When no collab server holds the document, the persisted state is already current.
+   *
+   * When the collab servers do not confirm the flush (timeout, failed write, Redis error) the
+   * duplicate fails with a retryable 503 instead of silently copying a stale state: a page copy
+   * missing the latest edits would look complete to the user.
    */
   async duplicate(projectId: string, sourceDocId: string, userId: string): Promise<PageSourceDto> {
     const rootDocId = await this.editableRoot(this.db, projectId, userId);
@@ -70,7 +80,16 @@ export class PagesService {
           eq(docs.parentDocId, rootDocId),
         ),
       );
-    const stored = source ? await loadDocState(this.db, source.id) : null;
+    if (!source) throw new NotFoundError("Page source not found in this project");
+    try {
+      await this.docFlush.flush(source.id);
+    } catch (error) {
+      this.logger.warn(
+        `Duplicating page source ${source.id} refused, its live state is unavailable: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      throw new ServiceUnavailableException("Live page state unavailable, retry");
+    }
+    const stored = await loadDocState(this.db, source.id);
     if (!stored) throw new NotFoundError("Page source not found in this project");
     const state = forkPageSourceState(stored);
     return this.db.transaction(async (tx) => ({

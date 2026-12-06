@@ -1,3 +1,4 @@
+import { DEFAULT_REDIS_KEY_PREFIX } from "@virta/schema/doc-flush";
 import { DEFAULT_LOCK_TTL_SECONDS } from "@virta/schema/locks";
 import {
   DEFAULT_SESSION_ABSOLUTE_TTL_SECONDS,
@@ -24,6 +25,11 @@ const EnvSchema = z.object({
   API_PORT: z.coerce.number().int().min(1).max(65535).default(3101),
   DATABASE_URL: z.string().min(1),
   REDIS_URL: z.string().min(1),
+  /**
+   * Namespace of the live document flush channels and keys; must match the collab server.
+   * Deployments sharing a Redis server use different values (pub/sub spans every logical database).
+   */
+  REDIS_KEY_PREFIX: z.string().min(1).default(DEFAULT_REDIS_KEY_PREFIX),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
   /** Express "trust proxy" setting: "true", "false", a hop count, or a list of trusted addresses. */
   TRUST_PROXY: z
@@ -81,6 +87,11 @@ const EnvSchema = z.object({
   LOCK_TTL_SECONDS: z.coerce.number().min(0.1).default(DEFAULT_LOCK_TTL_SECONDS),
   /** How often expired locks are detected and announced on the lock event channel. */
   LOCK_SWEEP_INTERVAL_MS: z.coerce.number().int().min(50).default(1000),
+  /**
+   * How long an operation copying a live document (page duplicate) waits for the collab servers
+   * to persist its buffered updates before failing with a retryable error.
+   */
+  COLLAB_FLUSH_TIMEOUT_MS: z.coerce.number().int().min(1).default(3000),
   GOOGLE_CLIENT_ID: optionalSecret,
   GOOGLE_CLIENT_SECRET: optionalSecret,
   GITHUB_CLIENT_ID: optionalSecret,

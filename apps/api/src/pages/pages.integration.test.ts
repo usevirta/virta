@@ -1,11 +1,13 @@
 import "reflect-metadata";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
+import { createServer, type AddressInfo } from "node:net";
 import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { HocuspocusProvider, HocuspocusProviderWebsocket } from "@hocuspocus/provider";
 import { Test } from "@nestjs/testing";
-import { createPageSourceDoc, pageSourceToJSON } from "@virta/schema";
+import { createPageSourceDoc, documentName, pageSourceDoc, pageSourceToJSON } from "@virta/schema";
 import {
   applyStoredDoc,
   createDb,
@@ -15,6 +17,7 @@ import {
   projectGuests,
   type Db,
 } from "@virta/schema/db";
+import { docFlushKeys, parseDocFlushRequest } from "@virta/schema/doc-flush";
 import { eq } from "drizzle-orm";
 import { Redis } from "ioredis";
 import postgres from "postgres";
@@ -40,6 +43,27 @@ const redisUrl = (() => {
   return url.toString();
 })();
 const mailApi = `http://localhost:${process.env["MAIL_UI_HOST_PORT"] ?? "8035"}/api/v1`;
+const WEB_URL = "http://localhost:5180";
+// Flush channels are shared by every logical database: a prefix of its own keeps this test and a
+// running dev stack from answering each other.
+const REDIS_KEY_PREFIX = `test-${randomUUID()}:`;
+const flushKeys = docFlushKeys(REDIS_KEY_PREFIX);
+
+async function waitFor(check: () => boolean | Promise<boolean>, label: string): Promise<void> {
+  const deadline = Date.now() + 20_000;
+  while (!(await check())) {
+    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}`);
+    await delay(20);
+  }
+}
+
+async function freePort(): Promise<number> {
+  const server = createServer();
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  const { port } = server.address() as AddressInfo;
+  await new Promise<void>((done) => server.close(() => done()));
+  return port;
+}
 
 async function readMailText(to: string): Promise<string> {
   for (let attempt = 0; attempt < 50; attempt++) {
@@ -159,6 +183,8 @@ describe("pages", () => {
       REDIS_URL: redisUrl,
       TRUST_PROXY: "true",
       SESSION_COOKIE_SECURE: "false",
+      COLLAB_FLUSH_TIMEOUT_MS: "1000",
+      REDIS_KEY_PREFIX,
     });
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(CONFIG)
@@ -296,5 +322,212 @@ describe("pages", () => {
     );
     expect(duplicate.status).toBe(201);
     expect((await call(owner.cookie, "POST", `/projects/${randomUUID()}/pages`)).status).toBe(403);
+  });
+
+  describe("duplicate of a page being edited live", () => {
+    let collab: ChildProcess;
+    let collabUrl: string;
+    const providers: HocuspocusProvider[] = [];
+
+    beforeAll(async () => {
+      const port = await freePort();
+      // The real collab server, with a flush interval long enough that an edit is still buffered
+      // when the duplicate is requested.
+      collab = spawn(process.execPath, ["--import", "tsx", "src/main.ts"], {
+        cwd: resolve(root, "apps/collab"),
+        env: {
+          ...process.env,
+          NODE_ENV: "test",
+          DATABASE_URL: testUrl,
+          REDIS_URL: redisUrl,
+          WEB_URL,
+          SESSION_COOKIE_SECURE: "false",
+          COLLAB_PORT: String(port),
+          COLLAB_PERSIST_FLUSH_INTERVAL_MS: "60000",
+          COLLAB_PERSIST_FLUSH_MAX_UPDATES: "1000",
+          REDIS_KEY_PREFIX,
+        },
+        stdio: ["ignore", "ignore", "inherit"],
+      });
+      collabUrl = `ws://127.0.0.1:${port}`;
+      await waitFor(
+        () =>
+          fetch(`http://127.0.0.1:${port}/health`).then(
+            (res) => res.ok,
+            () => false,
+          ),
+        "collab server start",
+      );
+    });
+
+    afterAll(async () => {
+      for (const provider of providers) provider.destroy();
+      const exited = new Promise((done) => collab.once("exit", done));
+      collab.kill("SIGTERM");
+      await exited;
+    });
+
+    const openSource = async (cookie: string, docId: string) => {
+      class CookieWebSocket extends WebSocket {
+        constructor(address: string) {
+          super(address, { headers: { cookie, origin: WEB_URL } });
+        }
+      }
+      const doc = new Y.Doc();
+      const provider = new HocuspocusProvider({
+        websocketProvider: new HocuspocusProviderWebsocket({
+          url: collabUrl,
+          WebSocketPolyfill: CookieWebSocket,
+        }),
+        name: documentName(docId),
+        document: doc,
+      });
+      providers.push(provider);
+      provider.attach();
+      await waitFor(() => provider.isSynced, "initial sync");
+      return { doc, provider };
+    };
+
+    it("includes an edit made right before the duplicate", async () => {
+      const { editor, project } = await setup();
+      const sourceDocId = await createPage(editor.cookie, project.id);
+      const lock = await call(
+        editor.cookie,
+        "POST",
+        `/projects/${project.id}/locks/${sourceDocId}`,
+      );
+      expect(lock.status).toBe(200);
+      const { doc, provider } = await openSource(editor.cookie, sourceDocId);
+      expect(provider.authorizedScope).toBe("read-write");
+
+      pageSourceDoc(doc).text("html").insert(0, '<h1 data-vid="a1b2c3d4">Live</h1>');
+      await waitFor(() => !provider.hasUnsyncedChanges, "the server applying the edit");
+      // Applied by the collab server but still in its write buffer, not in Postgres.
+      expect((await readSource(sourceDocId)).html).toBe("");
+
+      const res = await call(
+        editor.cookie,
+        "POST",
+        `/projects/${project.id}/pages/${sourceDocId}/duplicate`,
+      );
+      expect(res.status).toBe(201);
+      const copyId = ((await res.json()) as { sourceDocId: string }).sourceDocId;
+      expect((await readSource(copyId)).html).toBe('<h1 data-vid="a1b2c3d4">Live</h1>');
+    });
+
+    it("copies the persisted state when collab does not hold the document", async () => {
+      const { editor, project } = await setup();
+      const sourceDocId = await createPage(editor.cookie, project.id);
+      const res = await call(
+        editor.cookie,
+        "POST",
+        `/projects/${project.id}/pages/${sourceDocId}/duplicate`,
+      );
+      expect(res.status).toBe(201);
+    });
+  });
+
+  describe("when a holder of the page does not confirm the flush", () => {
+    const subscriber = redis.duplicate();
+    const HOLDER = randomUUID();
+    const OTHER_HOLDER = randomUUID();
+    let answer: ((requestId: string) => void) | undefined;
+
+    beforeAll(async () => {
+      // Plays a collab instance: registered as a holder, answering as `answer` says.
+      subscriber.on("message", (channel: string, message: string) => {
+        const request = channel === flushKeys.requests && parseDocFlushRequest(message);
+        if (request) answer?.(request.requestId);
+      });
+      await subscriber.subscribe(flushKeys.requests);
+    });
+
+    afterAll(() => {
+      subscriber.disconnect();
+    });
+
+    const reply = (requestId: string, instanceId: string, status: string) =>
+      void redis.publish(flushKeys.replies, JSON.stringify({ requestId, instanceId, status }));
+
+    type Holder = [instanceId: string, state: "alive" | "dead" | "released"];
+
+    /**
+     * Duplicates a fresh page indexed with `holders`: alive (entry and liveness key), dead (entry
+     * left behind, liveness expired) or released (index member only, its entry expired).
+     */
+    const duplicate = async (holders: Holder[]) => {
+      const { editor, project } = await setup();
+      const sourceDocId = await createPage(editor.cookie, project.id);
+      for (const [instanceId, state] of holders) {
+        await redis.sadd(flushKeys.holders(sourceDocId), instanceId);
+        if (state !== "released") {
+          await redis.set(flushKeys.holder(sourceDocId, instanceId), "1", "PX", 60_000);
+        }
+        if (state === "alive") {
+          await redis.set(flushKeys.instance(instanceId), "1", "PX", 60_000);
+        }
+      }
+      const before = await db.select({ id: docs.id }).from(docs);
+      const res = await call(
+        editor.cookie,
+        "POST",
+        `/projects/${project.id}/pages/${sourceDocId}/duplicate`,
+      );
+      const after = await db.select({ id: docs.id }).from(docs);
+      const remaining = await redis.smembers(flushKeys.holders(sourceDocId));
+      return { res, created: after.length - before.length, remaining };
+    };
+
+    it("fails with a retryable 503 when a live holder does not answer (lost subscription)", async () => {
+      answer = undefined;
+      const started = Date.now();
+      const { res, created } = await duplicate([[HOLDER, "alive"]]);
+      expect(res.status).toBe(503);
+      expect(res.headers.get("retry-after")).toBe("1");
+      expect(await errorCode(res)).toBe("internal");
+      expect(Date.now() - started).toBeGreaterThanOrEqual(1000);
+      expect(created).toBe(0);
+    });
+
+    it("fails with a retryable 503 when a holder reports a failed write", async () => {
+      answer = (requestId) => reply(requestId, HOLDER, "failed");
+      const { res, created } = await duplicate([[HOLDER, "alive"]]);
+      expect(res.status).toBe(503);
+      expect(created).toBe(0);
+    });
+
+    it("counts a reply delivered twice once", async () => {
+      answer = (requestId) => {
+        reply(requestId, HOLDER, "flushed");
+        reply(requestId, HOLDER, "flushed");
+      };
+      const { res, created } = await duplicate([
+        [HOLDER, "alive"],
+        [OTHER_HOLDER, "alive"],
+      ]);
+      expect(res.status).toBe(503);
+      expect(created).toBe(0);
+    });
+
+    it("fails with a retryable 503 when a holder's liveness expired but its entry remains", async () => {
+      answer = (requestId) => reply(requestId, HOLDER, "flushed");
+      const { res, created } = await duplicate([
+        [HOLDER, "alive"],
+        [randomUUID(), "dead"],
+      ]);
+      expect(res.status).toBe(503);
+      expect(created).toBe(0);
+    });
+
+    it("duplicates once every live holder confirmed, dropping released index members", async () => {
+      answer = (requestId) => reply(requestId, HOLDER, "flushed");
+      const { res, created, remaining } = await duplicate([
+        [HOLDER, "alive"],
+        [randomUUID(), "released"],
+      ]);
+      expect(res.status).toBe(201);
+      expect(created).toBe(1);
+      expect(remaining).toEqual([HOLDER]);
+    });
   });
 });

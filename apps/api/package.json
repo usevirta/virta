@@ -25,6 +25,7 @@
     "zod": "^4.6.5"
   },
   "devDependencies": {
+    "@hocuspocus/provider": "4.7.0",
     "@nestjs/testing": "^12.1.2",
     "@types/express": "^5.0.6",
     "@types/nodemailer": "^8.0.2",

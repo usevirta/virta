@@ -1,4 +1,4 @@
-import { parseDocumentName } from "@virta/schema";
+import { documentName, parseDocumentName } from "@virta/schema";
 import { Batcher, type RetryPolicy } from "./batcher";
 import { loadDocument, SYSTEM_ACTOR, toLoadError } from "./load";
 import { createDocStore, type ActorRef, type DocStore, type PendingUpdate } from "./store";
@@ -45,6 +45,11 @@ export type LogEntry = { level: "warn" | "error"; message: string } & Record<str
 export type Persistence = Extension<ConnectionContext> & {
   /** Persists every buffered update of every loaded document. */
   flushAll(): Promise<void>;
+  /**
+   * Persists the buffered updates of one document. Resolves false when this server holds no state
+   * of it (then the persisted state is already current), true once everything is written.
+   */
+  flushDoc(docId: string): Promise<boolean>;
   /** Unpersisted updates per document id, for documents that have any. */
   pendingByDoc(): Record<string, number>;
 };
@@ -134,6 +139,13 @@ export function createPersistence(options: PersistenceOptions): Persistence {
     await Promise.all([...batchers.values()].map((batcher) => batcher.flush()));
   };
 
+  const flushDoc = async (docId: string) => {
+    const name = documentName(docId);
+    const matching = [...batchers].filter(([document]) => document.name === name);
+    await Promise.all(matching.map(([, batcher]) => batcher.flush()));
+    return matching.length > 0;
+  };
+
   const pendingByDoc = () => {
     const pending: Record<string, number> = {};
     for (const [document, batcher] of batchers) {
@@ -147,6 +159,7 @@ export function createPersistence(options: PersistenceOptions): Persistence {
   return {
     extensionName: "virta-persistence",
     flushAll,
+    flushDoc,
     pendingByDoc,
 
     async onLoadDocument({ documentName, document }) {

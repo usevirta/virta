@@ -5,6 +5,7 @@ import {
   Catch,
   type ExceptionFilter,
   Logger,
+  ServiceUnavailableException,
 } from "@nestjs/common";
 import {
   DomainError,
@@ -46,6 +47,13 @@ export function toErrorResponse(exception: unknown): { status: number; body: Err
   if (exception instanceof DomainError) {
     return { status: STATUS_BY_CODE[exception.code], body: exception.toBody() };
   }
+  // A dependency did not answer in time: the request can be retried as is. The thrower logs it.
+  if (exception instanceof ServiceUnavailableException) {
+    return {
+      status: HttpStatus.SERVICE_UNAVAILABLE,
+      body: { error: { code: "internal", message: "Service temporarily unavailable, retry" } },
+    };
+  }
   const status = statusOf(exception);
   if (status !== undefined && status < 500) {
     const message = exception instanceof Error ? exception.message : "Bad request";
@@ -66,8 +74,9 @@ export class DomainExceptionFilter implements ExceptionFilter {
     const request = http.getRequest<Request & { id?: string }>();
     const response = http.getResponse<Response>();
     const { status, body } = toErrorResponse(exception);
+    const unavailable = exception instanceof ServiceUnavailableException;
 
-    if (status >= 500) {
+    if (status >= 500 && !unavailable) {
       const err = exception instanceof Error ? exception : new Error(String(exception));
       this.logger.error({
         msg: "unhandled error",
@@ -80,6 +89,7 @@ export class DomainExceptionFilter implements ExceptionFilter {
     if (exception instanceof RateLimitedError) {
       response.setHeader("retry-after", String(exception.retryAfterSeconds));
     }
+    if (unavailable) response.setHeader("retry-after", "1");
     response.status(status).json(body);
   }
 }

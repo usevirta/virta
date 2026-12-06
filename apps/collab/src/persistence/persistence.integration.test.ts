@@ -26,7 +26,7 @@ import { loadConfig, type Config } from "../config";
 import { createCollabServer, type CollabServer } from "../server";
 import { startTestAccess } from "../testing/test-access";
 import { startTestLocks } from "../testing/test-locks";
-import { createDocStore, createPersistence, type LogEntry } from ".";
+import { createDocStore, createPersistence, type LogEntry, type Persistence } from ".";
 
 const root = resolve(import.meta.dirname, "../../../..");
 process.loadEnvFile(resolve(root, existsSync(resolve(root, ".env")) ? ".env" : ".env.example"));
@@ -83,7 +83,7 @@ describe("collab persistence", () => {
 
   async function startServer(
     flushIntervalMs: number,
-  ): Promise<{ server: CollabServer; url: string }> {
+  ): Promise<{ server: CollabServer; url: string; persistence: Persistence }> {
     const store = createDocStore(db);
     const persistence = createPersistence({
       db,
@@ -113,7 +113,7 @@ describe("collab persistence", () => {
     });
     servers.push(server);
     const { port } = await server.listen(0, "127.0.0.1");
-    return { server, url: `ws://127.0.0.1:${port}` };
+    return { server, url: `ws://127.0.0.1:${port}`, persistence };
   }
 
   async function connect(
@@ -270,6 +270,21 @@ describe("collab persistence", () => {
     providers = [];
     await waitFor(async () => (await rowsOf(docId)).length === 250, "flush on last disconnect");
     expect(appended.get(docId)).toEqual([100, 100, 50]);
+  });
+
+  it("flushes the buffered updates of one document on request", async () => {
+    const docId = await seedProject();
+    const { server, url, persistence } = await startServer(LONG_INTERVAL_MS);
+    const { doc } = await connect(url, docId, { cookie: editorCookie });
+
+    for (let i = 0; i < 5; i++) doc.getMap("probe").set(`k${i}`, i);
+    const serverDoc = () => server.hocuspocus.documents.get(documentName(docId));
+    await waitFor(() => serverDoc()?.getMap("probe").size === 5, "server to apply the updates");
+    expect(await rowsOf(docId)).toHaveLength(0);
+
+    expect(await persistence.flushDoc(docId)).toBe(true);
+    expect(await rowsOf(docId)).toHaveLength(5);
+    expect(await persistence.flushDoc(randomUUID())).toBe(false);
   });
 
   it("never persists an update refused on a read-only connection", async () => {

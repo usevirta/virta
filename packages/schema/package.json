@@ -9,6 +9,7 @@
     ".": "./src/index.ts",
     "./access-events": "./src/access-events/index.ts",
     "./db": "./src/db/index.ts",
+    "./doc-flush": "./src/doc-flush/index.ts",
     "./errors": "./src/errors/index.ts",
     "./lock-registry": "./src/lock-registry/index.ts",
     "./locales": "./src/locales/index.ts",

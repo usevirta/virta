@@ -1,3 +1,4 @@
+import { DEFAULT_REDIS_KEY_PREFIX } from "@virta/schema/doc-flush";
 import {
   DEFAULT_SESSION_ABSOLUTE_TTL_SECONDS,
   DEFAULT_SESSION_TTL_SECONDS,
@@ -9,6 +10,11 @@ const EnvFields = z.object({
   COLLAB_PORT: z.coerce.number().int().min(0).max(65535).default(3102),
   DATABASE_URL: z.string().min(1),
   REDIS_URL: z.string().min(1),
+  /**
+   * Namespace of the live document flush channels and keys; must match the API. Deployments
+   * sharing a Redis server use different values (pub/sub spans every logical database).
+   */
+  REDIS_KEY_PREFIX: z.string().min(1).default(DEFAULT_REDIS_KEY_PREFIX),
   /** Browser WebSocket upgrades are accepted only from this origin (cross-site hijacking defence). */
   WEB_URL: z.url({ protocol: /^https?$/ }),
   /** Must match the API: it selects the session cookie name. */

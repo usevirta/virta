@@ -1,9 +1,19 @@
+import { randomUUID } from "node:crypto";
+import { parseDocumentName } from "@virta/schema";
 import { createDb } from "@virta/schema/db";
+import {
+  DOC_FLUSH_FAIL_CLOSED_AFTER_MS,
+  DOC_FLUSH_HEARTBEAT_MS,
+  DOC_FLUSH_HOLDER_TTL_MS,
+  DOC_FLUSH_INSTANCE_TTL_MS,
+  docFlushKeys,
+} from "@virta/schema/doc-flush";
 import { LockRegistry, startLockSweeper } from "@virta/schema/lock-registry";
 import { Redis } from "ioredis";
 import { AccessRevalidation } from "./access-revalidation";
 import { authDepsFrom, createAccessCheck } from "./auth";
 import { ConfigError, loadConfig } from "./config";
+import { DocHolders, startDocFlushResponder } from "./doc-flush";
 import { LockEnforcement } from "./lock-enforcement";
 import {
   createCompactionQueue,
@@ -59,8 +69,8 @@ async function bootstrap() {
     flushMaxUpdates: config.COLLAB_PERSIST_FLUSH_MAX_UPDATES,
     backlogWarnThreshold: config.COLLAB_PERSIST_BACKLOG_WARN_THRESHOLD,
   });
-  // Lock and access events need a dedicated connection: a subscribed ioredis client accepts no
-  // other commands. Both subscriptions share it.
+  // Lock and access events and flush requests need a dedicated connection: a subscribed ioredis
+  // client accepts no other commands. The subscriptions share it.
   const subscriber = redis.duplicate();
   subscriber.on("error", (error: Error) => {
     writeLog({ level: "warn", message: "Redis subscriber error", error: error.message });
@@ -86,13 +96,48 @@ async function bootstrap() {
   });
   await access.start();
 
+  // Live document flushes for the API (@virta/schema/doc-flush). Holders come after persistence
+  // so a document is released only once it has been flushed on unload.
+  const instanceId = randomUUID();
+  const flushKeys = docFlushKeys(config.REDIS_KEY_PREFIX);
+  const holders = new DocHolders({
+    redis,
+    keys: flushKeys,
+    instanceId,
+    // Loaded documents, and unloaded ones whose buffer is still draining.
+    heldDocs: () => {
+      const held = new Set(Object.keys(persistence.pendingByDoc()));
+      for (const name of server.hocuspocus.documents.keys()) {
+        const docId = parseDocumentName(name);
+        if (docId !== null) held.add(docId);
+      }
+      return held;
+    },
+    heartbeatMs: DOC_FLUSH_HEARTBEAT_MS,
+    ttlMs: DOC_FLUSH_INSTANCE_TTL_MS,
+    holderTtlMs: DOC_FLUSH_HOLDER_TTL_MS,
+    failClosedAfterMs: DOC_FLUSH_FAIL_CLOSED_AFTER_MS,
+    onLost: () => {
+      server.hocuspocus.closeConnections();
+    },
+    log: writeLog,
+  });
   const server = createCollabServer({
     config,
     db,
     redis,
-    extensions: [persistence],
+    extensions: [persistence, holders.extension],
     locks,
     access,
+  });
+  await holders.start();
+  const stopDocFlush = await startDocFlushResponder({
+    subscriber,
+    publisher: redis,
+    keys: flushKeys,
+    instanceId,
+    flush: (docId) => persistence.flushDoc(docId),
+    log: writeLog,
   });
   await server.listen(config.COLLAB_PORT);
 
@@ -103,11 +148,14 @@ async function bootstrap() {
     shutdown({
       stop: async () => {
         await server.close();
+        await holders.stop().catch(() => undefined);
         compaction.dispose();
         stopSweeper();
         await Promise.allSettled([
           compactionQueue.close(),
-          Promise.allSettled([locks.stop(), access.stop()]).finally(() => subscriber.quit()),
+          Promise.allSettled([locks.stop(), access.stop(), stopDocFlush()]).finally(() =>
+            subscriber.quit(),
+          ),
           redis.quit(),
           db.$client.end(),
         ]);
