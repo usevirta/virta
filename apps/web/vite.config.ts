@@ -1,12 +1,59 @@
+import { fileURLToPath } from "node:url";
 import { EDITOR_CSP } from "@virta/render/csp";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { build, defineConfig, type Plugin } from "vite";
 
 /** The editor document's policy (see `EDITOR_CSP`); nginx and Caddy send the same one. */
 const headers = { "Content-Security-Policy": EDITOR_CSP };
 
+const ENGINE_MODULE = "virtual:virta-component-engine";
+const COMPONENTS_DIR = fileURLToPath(new URL("../../packages/components", import.meta.url));
+
+/** Bundles the `@virta/components` engine entry into one minified classic script. */
+async function buildComponentEngine(): Promise<string> {
+  const output = await build({
+    root: COMPONENTS_DIR,
+    configFile: false,
+    logLevel: "silent",
+    build: {
+      write: false,
+      target: "es2022",
+      lib: {
+        entry: `${COMPONENTS_DIR}/src/frame.ts`,
+        formats: ["iife"],
+        name: "VirtaComponentEngine",
+        fileName: () => "engine.js",
+      },
+    },
+  });
+  for (const result of Array.isArray(output) ? output : [output]) {
+    if (!("output" in result)) continue;
+    const chunk = result.output.find((item) => item.type === "chunk");
+    if (chunk) return chunk.code;
+  }
+  throw new Error("Component engine build produced no chunk");
+}
+
+/**
+ * `virtual:virta-component-engine`: the engine source as a string, which frame documents inline
+ * (frames have an opaque origin and a CSP that only admits the render origin and inline scripts).
+ * Built once per server or build.
+ */
+function componentEngine(): Plugin {
+  let code: Promise<string> | null = null;
+  return {
+    name: "virta-component-engine",
+    resolveId: (id) => (id === ENGINE_MODULE ? `\0${ENGINE_MODULE}` : null),
+    async load(id) {
+      if (id !== `\0${ENGINE_MODULE}`) return null;
+      code ??= buildComponentEngine();
+      return `export default ${JSON.stringify(await code)};`;
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), componentEngine()],
   resolve: {
     alias: [
       // y-monaco imports `monaco-editor/esm/vs/...` by file path; the package's exports map

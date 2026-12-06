@@ -212,6 +212,7 @@ export function FrameNode({ id, box, node, project }: NodeRendererProps) {
         {live && page && viewport && env !== null && env !== "failed" ? (
           <FrameView
             env={env}
+            project={project}
             sourceDocId={page.sourceDocId}
             meta={page.meta}
             dataset={dataset?.values ?? null}

@@ -12,3 +12,9 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
+
+/** The `@virta/components` engine as one classic script (built by `componentEngine` in vite.config.ts). */
+declare module "virtual:virta-component-engine" {
+  const engine: string;
+  export default engine;
+}

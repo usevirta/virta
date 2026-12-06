@@ -48,7 +48,8 @@ let failedAt = 0;
 
 /**
  * Loads the frame environment once per session: the runtime version from the render origin
- * manifest and the composer (`@virta/render` brings parse5, so it is fetched on demand).
+ * manifest and the composer (`@virta/render` brings parse5, so it is fetched on demand) with the
+ * component engine bundle, inlined into the documents of pages that use components.
  */
 export function loadFrameEnv(): Promise<FrameEnv> {
   if (pending === null || (failedAt > 0 && Date.now() - failedAt > RETRY_MS)) {
@@ -56,12 +57,13 @@ export function loadFrameEnv(): Promise<FrameEnv> {
     const renderOrigin = resolveRenderOrigin(import.meta.env);
     pending = (async () => {
       if (renderOrigin === null) throw new Error("No render origin configured");
-      const [{ composeFrameDocument }, manifest] = await Promise.all([
+      const [{ composeFrameDocument }, { default: componentEngine }, manifest] = await Promise.all([
         import("@virta/render"),
+        import("virtual:virta-component-engine"),
         fetchRuntimeManifest(renderOrigin),
       ]);
       return {
-        compose: ({ source, meta, dataset, snapshot }) =>
+        compose: ({ source, meta, dataset, snapshot, components }) =>
           composeFrameDocument({
             mode: "editor",
             source,
@@ -70,6 +72,8 @@ export function loadFrameEnv(): Promise<FrameEnv> {
             renderOrigin,
             runtimeVersion: manifest.version,
             snapshot,
+            componentDefinitions: components,
+            componentEngine,
           }),
       };
     })();

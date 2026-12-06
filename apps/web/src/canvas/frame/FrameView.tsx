@@ -10,11 +10,12 @@ import {
   type FrameHostState,
   type SelectedElement,
 } from "./FrameHost";
+import { useComponentDefs } from "./useComponentDefs";
 import type { FrameEnv } from "./frame-env";
 import type { FrameMode, FrameModeState } from "./frame-mode";
 import type { ThumbnailSlot } from "./thumbnail-cache";
 import type { FrameSnapshot } from "@virta/render/parts";
-import type { Page } from "@virta/schema";
+import type { Page, ProjectDocAccessor } from "@virta/schema";
 
 /**
  * What one capture request is for: the slot at the size the iframe had when it was made, and the
@@ -24,6 +25,8 @@ type CaptureTarget = { slot: ThumbnailSlot; width: number; height: number; docum
 
 type Props = {
   env: FrameEnv;
+  /** The project whose library components the page may use; none renders no components. */
+  project?: ProjectDocAccessor;
   sourceDocId: string;
   meta: Page["meta"];
   /** Values for the placeholders of a template page (03 · Template pages); null for none. */
@@ -63,6 +66,7 @@ type Props = {
  */
 export function FrameView({
   env,
+  project,
   sourceDocId,
   meta,
   dataset = null,
@@ -80,6 +84,8 @@ export function FrameView({
   trackRects = false,
 }: Props) {
   const { source, openable } = usePageSource(sourceDocId);
+  // Null while the sources of the components the page uses sync: the document waits for them.
+  const components = useComponentDefs(project ?? null, source);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [host, setHost] = useState<FrameHost<CaptureTarget> | null>(null);
   const onStateRef = useRef(onState);
@@ -142,18 +148,24 @@ export function FrameView({
     host?.setTrackRects(trackRects);
   }, [host, trackRects]);
 
+  // An edit that starts using a component schedules a reload before its source is known to be
+  // loading: drop it, the reload with the definition follows once the source syncs.
+  useEffect(() => {
+    if (components === null) host?.cancelReload();
+  }, [host, components]);
+
   // The first synced content loads the document; later edits reload or hot-swap sheets.
   useEffect(() => {
-    if (!host || !source || openable !== true) return;
+    if (!host || !source || openable !== true || components === null) return;
     const push = () => {
-      host.update({ source: source.toJSON(), meta, dataset, snapshot }, sourceDocId);
+      host.update({ source: source.toJSON(), meta, dataset, snapshot, components }, sourceDocId);
     };
     push();
     source.doc.on("update", push);
     return () => {
       source.doc.off("update", push);
     };
-  }, [host, source, openable, meta, dataset, snapshot, sourceDocId]);
+  }, [host, source, openable, meta, dataset, snapshot, components, sourceDocId]);
 
   return (
     <iframe

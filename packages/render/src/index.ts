@@ -7,6 +7,13 @@ export type {
   FrameComponents,
   FrameLibrary,
 } from "./compose";
+export {
+  COMPONENT_ENGINE_GLOBAL,
+  componentScriptElement,
+  componentTagNames,
+  usedComponentDefinitions,
+} from "./components";
+export type { ComponentScriptInput, FrameComponentDefinition } from "./components";
 export { buildFrameCsp, normalizeImportOrigin, normalizeRenderOrigin } from "./csp";
 export {
   librarySheetId,

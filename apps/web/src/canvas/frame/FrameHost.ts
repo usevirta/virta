@@ -9,6 +9,7 @@ import {
   type SnapshotRepair,
   type VidRect,
 } from "@virta/runtime/protocol";
+import type { FrameComponentDefinition } from "@virta/render/components";
 import type { Page, PageSource } from "@virta/schema";
 
 /**
@@ -59,6 +60,8 @@ export type FrameDocumentInput = {
   dataset?: Readonly<Record<string, unknown>> | null;
   /** The snapshot the runtime replays after every load; none for no replay (05 · Execution). */
   snapshot?: FrameSnapshot;
+  /** Components available to the page (`useComponentDefs`); a change reloads the document. */
+  components?: readonly FrameComponentDefinition[];
 };
 
 /** How the replay of the loaded document's snapshot ended, as the runtime reported it. */
@@ -155,6 +158,11 @@ export type FrameHost<Target extends CaptureTarget = CaptureTarget> = {
    */
   update: (input: FrameDocumentInput, documentId?: string) => void;
   /**
+   * Drops a scheduled reload, for input known to be incomplete (components still loading); the
+   * next `update` schedules it again.
+   */
+  cancelReload: () => void;
+  /**
    * What thumbnails are captured for (null: none). Every new target (compared by identity, e.g.
    * another page, viewport or size) drops the answers to earlier requests and asks again, once
    * the iframe shows the target's document.
@@ -192,8 +200,15 @@ const sheetsOf = (source: PageSource): Sheets => ({
 });
 
 /** What a reload is needed for: everything except the hot-swappable sheets. */
-const documentKey = ({ source, meta, dataset, snapshot }: FrameDocumentInput) =>
-  JSON.stringify([source.html, source.js, meta ?? null, dataset ?? null, snapshot ?? null]);
+const documentKey = ({ source, meta, dataset, snapshot, components }: FrameDocumentInput) =>
+  JSON.stringify([
+    source.html,
+    source.js,
+    meta ?? null,
+    dataset ?? null,
+    snapshot ?? null,
+    ...(components?.length ? [components] : []),
+  ]);
 
 const randomFrameId = () => crypto.randomUUID();
 
@@ -604,6 +619,11 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
         reloadTimer = null;
         if (latest && !disposed) load(latest);
       }, reloadDelayMs);
+    },
+    cancelReload() {
+      if (reloadTimer === null) return;
+      clearTimeout(reloadTimer);
+      reloadTimer = null;
     },
     setCaptureTarget(target) {
       if (disposed || target === captureTarget) return;

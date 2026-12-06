@@ -67,12 +67,16 @@ export const slotKey = (slot: ThumbnailSlot) =>
     .map(part)
     .join("/");
 
-/** SHA-256 of everything a frame document is composed from, dataset and snapshot included, as hex. */
+/**
+ * SHA-256 of everything a frame document is composed from, dataset, snapshot and components
+ * included, as hex.
+ */
 export async function sourceHash({
   source,
   meta,
   dataset,
   snapshot,
+  components,
 }: FrameDocumentInput): Promise<string> {
   const text = JSON.stringify([
     source.html,
@@ -82,6 +86,7 @@ export async function sourceHash({
     meta ?? null,
     ...(dataset ? [dataset] : []),
     ...(snapshot ? [["snapshot", snapshot]] : []),
+    ...(components?.length ? [["components", components]] : []),
   ]);
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");

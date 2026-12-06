@@ -1,4 +1,5 @@
 import { rewriteCssAssets } from "./assets";
+import { componentScriptElement } from "./components";
 import { buildFrameCsp, normalizeImportOrigin, normalizeRenderOrigin } from "./csp";
 import { rewriteHtml } from "./html";
 import {
@@ -16,6 +17,7 @@ import {
 } from "./parts";
 import { renderTemplate, type TemplateData } from "./template";
 import type { AssetResolver } from "./assets";
+import type { FrameComponentDefinition } from "./components";
 import type { FrameSnapshot } from "./parts";
 import type { Page, PageSource } from "@virta/schema";
 
@@ -43,6 +45,13 @@ interface ComposeFrameCommon {
   libraries?: readonly FrameLibrary[];
   tailwindCss?: string;
   components?: FrameComponents;
+  /**
+   * Components available to the project (project library and linked library versions, 07); only
+   * those the page uses, directly or through other components, are composed in, with the engine.
+   */
+  componentDefinitions?: readonly FrameComponentDefinition[];
+  /** The `@virta/components` engine bundle (classic script); no components are composed without it. */
+  componentEngine?: string;
   /** Called for every `asset://` reference in HTML attributes, CSS and meta tags (09). */
   resolveAsset?: AssetResolver;
   /**
@@ -96,8 +105,9 @@ function isAllowedModuleUrl(url: string, origins: ReadonlySet<string>): boolean 
  *
  * Order: doctype; `<html>` with mode attributes; `<head>` with charset, viewport, CSP, the
  * runtime from the render origin, title and meta tags, then the sheets reset, tokens, libraries,
- * Tailwind, component definitions, page `css` and `managedCss`; `<body>` with the page `html` and
- * the page `js` as a module.
+ * Tailwind, component definitions (the engine and the components the page uses, see
+ * `components.ts` for how they relate to datasets and snapshots), page `css` and `managedCss`;
+ * `<body>` with the page `html` and the page `js` as a module.
  *
  * The runtime deliberately deviates from the task order (runtime last in `<body>`): it is a
  * classic, blocking script placed in `<head>`, before anything taken from the user. Two reasons:
@@ -157,6 +167,14 @@ export function composeFrameDocument(input: ComposeFrameInput): string {
     head.push(styleElement(css(input.components.css), sheetId(SHEET_IDS.components)));
   }
   if (input.components?.js) head.push(inlineModuleScript(input.components.js));
+  if (input.componentEngine !== undefined && input.componentDefinitions) {
+    const script = componentScriptElement({
+      engine: input.componentEngine,
+      definitions: input.componentDefinitions,
+      pageTexts: [source.html, source.js],
+    });
+    if (script) head.push(script);
+  }
   if (editor || source.css.trim()) {
     head.push(styleElement(css(source.css), sheetId(SHEET_IDS.page)));
   }
