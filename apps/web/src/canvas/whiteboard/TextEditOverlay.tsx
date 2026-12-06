@@ -1,4 +1,4 @@
-import { deleteNodes, ensureNodeText, readNodeText, resizeNode } from "@virta/schema/ops";
+import { deleteNodes, nodeText, readNodeText, resizeNode } from "@virta/schema/ops";
 import { useEffect, useRef, useSyncExternalStore, type CSSProperties } from "react";
 import { useYValue } from "../../collab/useYValue";
 import { useT } from "../../i18n/hooks";
@@ -104,7 +104,7 @@ function Editor({ id, project, boardId, store }: Props & { id: NodeId }) {
   // Binds the field to the node's shared text, focused with the text selected (as the mock does).
   useEffect(() => {
     const field = fieldRef.current;
-    const text = field ? ensureNodeText(project, boardId, id) : null;
+    const text = field ? nodeText(project, boardId, id) : null;
     if (!field || !text) return;
     const unbind = bindTextarea(field, text);
     field.focus();

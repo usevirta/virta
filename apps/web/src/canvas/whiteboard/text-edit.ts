@@ -1,4 +1,4 @@
-import { isWhiteboardType } from "@virta/schema/ops";
+import { isWhiteboardType, nodeText } from "@virta/schema/ops";
 import { createContext, useContext, useEffect, useSyncExternalStore } from "react";
 import { useTextLock } from "../text-editing/cooperative-lock";
 import type { BoardId, NodeId, ProjectDocAccessor } from "@virta/schema";
@@ -83,7 +83,9 @@ export function createTextEditStore(): TextEditStore {
 
 /**
  * Opens the in-place editor when the node is a sticky, text or shape (a double click on the
- * board); false for other nodes, so the caller can handle them (a frame enters edit mode).
+ * board); false for other nodes, so the caller can handle them (a frame enters edit mode). A
+ * node whose text an old peer stored plain does not open until the server shares it (see
+ * `nodeText`), so no edit can be lost.
  */
 export function editNodeText(
   project: ProjectDocAccessor,
@@ -93,7 +95,7 @@ export function editNodeText(
 ): boolean {
   const type: unknown = project.boards.at(boardId)?.record("nodes")?.at(id)?.y.get("type");
   if (!isWhiteboardType(type)) return false;
-  store.open(id);
+  if (nodeText(project, boardId, id)) store.open(id);
   return true;
 }
 

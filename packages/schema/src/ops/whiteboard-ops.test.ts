@@ -7,7 +7,7 @@ import {
   createShape,
   createSticky,
   createText,
-  ensureNodeText,
+  nodeText,
   readNodeText,
   setWhiteboardFields,
   stickyColorOf,
@@ -55,6 +55,7 @@ describe("whiteboard nodes", () => {
     const project = emptyProject();
     const text = createText(project, BOARD, { x: 0, y: 0, w: 420, h: 45 });
     expect(text).toMatchObject({ type: "text", fontSize: 32, align: "left", text: "" });
+    expect(nodeText(project, BOARD, text.id)).toBeInstanceOf(Y.Text);
     for (const kind of ["rect", "ellipse", "diamond", "triangle"] as const) {
       const shape = createShape(project, BOARD, { x: 0, y: 0, w: 240, h: 160, shape: kind });
       expect(shape).toMatchObject({ shape: kind, strokeWidth: 3, text: "" });
@@ -94,8 +95,8 @@ describe("whiteboard nodes", () => {
   });
 });
 
-describe("whiteboard text repair", () => {
-  it("turns a plain stored text into a shared one only when editing starts", () => {
+describe("legacy whiteboard text", () => {
+  it("reads a plain stored text but offers no shared text to edit", () => {
     const id = NodeId.parse("stick0000001");
     const project = projectWith([
       Node.parse({
@@ -117,9 +118,9 @@ describe("whiteboard text repair", () => {
     const node = map(project, id);
     expect(node ? readNodeText(node) : null).toBe("legacy");
     expect(node?.get("text")).toBe("legacy");
-    const text = ensureNodeText(project, BOARD, id);
-    expect(text?.toJSON()).toBe("legacy");
-    expect(ensureNodeText(project, BOARD, id)).toBe(text);
+    // Clients only read it: the server shares it (migration version 5), never an editor.
+    expect(nodeText(project, BOARD, id)).toBeNull();
+    expect(node?.get("text")).toBe("legacy");
   });
 });
 
@@ -128,8 +129,8 @@ describe("concurrent whiteboard edits", () => {
     const seed = emptyProject();
     const sticky = createSticky(seed, BOARD, { x: 0, y: 0, w: 1, h: 1, text: "note" });
     const [a, b] = fork(seed);
-    ensureNodeText(a, BOARD, sticky.id)?.insert(0, "A ");
-    ensureNodeText(b, BOARD, sticky.id)?.insert(4, " B");
+    nodeText(a, BOARD, sticky.id)?.insert(0, "A ");
+    nodeText(b, BOARD, sticky.id)?.insert(4, " B");
     sync(a, b);
     const textA = readNodeText(map(a, sticky.id) as Y.Map<unknown>);
     expect(textA).toBe("A note B");
@@ -153,7 +154,7 @@ describe("concurrent whiteboard edits", () => {
     const seed = emptyProject();
     const sticky = createSticky(seed, BOARD, { x: 0, y: 0, w: 1, h: 1 });
     const [a, b] = fork(seed);
-    ensureNodeText(a, BOARD, sticky.id)?.insert(0, "hello");
+    nodeText(a, BOARD, sticky.id)?.insert(0, "hello");
     setWhiteboardFields(b, BOARD, sticky.id, { color: "blue" });
     sync(a, b);
     for (const peer of [a, b]) {

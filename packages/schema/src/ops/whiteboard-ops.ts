@@ -9,7 +9,6 @@ import {
   UserId,
   type BoardId,
   type NodeId,
-  type NodeType,
   type ProjectDocAccessor,
 } from "../index";
 import { createNode } from "./node-ops";
@@ -193,26 +192,13 @@ export function readNodeText(node: Y.Map<unknown>): string {
   return typeof text === "string" ? text : "";
 }
 
-const TEXT_TYPES: ReadonlySet<NodeType> = new Set(["sticky", "text", "shape"]);
-
 /**
- * The shared text of a whiteboard node, for an editor to bind to. A node whose text is missing or
- * stored as a plain string (older writers) gets a Y.Text with the same content: the repair is
- * written only here, when someone starts typing, with the `normalizer` origin so undo keeps it.
+ * The shared text of a whiteboard node, for an editor to bind to; null when the node has no
+ * Y.Text. Clients never create it: two peers doing so at once would each write their own and
+ * one's typing would be lost. New nodes get it at creation, older ones from the version 5
+ * migration and, for strings an old peer writes later, from the server (`followLegacyNodeText`).
  */
-export function ensureNodeText(
-  project: ProjectDocAccessor,
-  boardId: BoardId,
-  id: NodeId,
-): Y.Text | null {
-  const node = nodeMap(project, boardId, id);
-  const type: unknown = node?.get("type");
-  if (!node || typeof type !== "string" || !TEXT_TYPES.has(type as NodeType)) return null;
-  const stored: unknown = node.get("text");
-  if (stored instanceof Y.Text) return stored;
-  const text = new Y.Text(typeof stored === "string" ? stored : "");
-  transact(project.doc, "normalizer", () => {
-    node.set("text", text);
-  });
-  return text;
+export function nodeText(project: ProjectDocAccessor, boardId: BoardId, id: NodeId): Y.Text | null {
+  const text: unknown = nodeMap(project, boardId, id)?.get("text");
+  return text instanceof Y.Text ? text : null;
 }

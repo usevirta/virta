@@ -1,4 +1,4 @@
-import { ensureNodeText, readNodeText } from "@virta/schema/ops";
+import { readNodeText } from "@virta/schema/ops";
 import { useEffect, useRef } from "react";
 import * as Y from "yjs";
 import { useTextLock } from "../../canvas/text-editing/cooperative-lock";
@@ -24,7 +24,8 @@ const sharedText = (node: Y.Map<unknown> | null) => {
 /**
  * The text of a whiteboard node in the inspector, bound to its Y.Text like the in-place editor.
  * Focusing it takes the node's cooperative text lock: while someone else edits the node the field
- * gives the focus back and a hint names them.
+ * gives the focus back and a hint names them. A text an old peer stored plain is shown read only
+ * until the server shares it (`followLegacyNodeText`): creating the Y.Text here could lose typing.
  */
 export function NodeTextField({ project, boardId, nodeId, label, rows = 3, readOnly }: Props) {
   const fieldRef = useRef<HTMLTextAreaElement>(null);
@@ -32,6 +33,7 @@ export function NodeTextField({ project, boardId, nodeId, label, rows = 3, readO
   const text = useYValue(node, () => sharedText(node)) ?? null;
   const plain = useYValue(node, () => (node && !sharedText(node) ? readNodeText(node) : null));
   const { begin, end } = useTextLock(nodeId);
+  const locked = readOnly === true || !text;
 
   useEffect(() => {
     const field = fieldRef.current;
@@ -45,15 +47,10 @@ export function NodeTextField({ project, boardId, nodeId, label, rows = 3, readO
       ref={fieldRef}
       aria-label={label}
       rows={rows}
-      readOnly={readOnly}
+      readOnly={locked}
       onFocus={(event) => {
-        if (readOnly) return;
-        if (!begin()) {
-          event.currentTarget.blur();
-          return;
-        }
-        // A text stored plain by older writers becomes shared once someone edits it.
-        if (!text) ensureNodeText(project, boardId, nodeId);
+        if (locked) return;
+        if (!begin()) event.currentTarget.blur();
       }}
       onBlur={end}
     />

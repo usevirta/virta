@@ -1,4 +1,5 @@
 import {
+  followLegacyNodeText,
   followLegacyZOrder,
   getSchemaVersion,
   migrateDoc,
@@ -60,13 +61,17 @@ export class DocNotFoundError extends Error {
  *
  * A project document then follows the layer order writes of version 3 peers (an old tab, or edits
  * queued offline): the schema version guard does not refuse them, so their late moves are carried
- * over to the version 4 keys (`followLegacyZOrder`).
+ * over to the version 4 keys (`followLegacyZOrder`), and the plain node texts they write become
+ * shared texts like the version 5 migration makes them (`followLegacyNodeText`).
  */
 export async function loadDocument(store: DocStore, docId: string, doc: Y.Doc): Promise<void> {
   const stored = await store.load(docId);
   if (stored === null) throw new DocNotFoundError(docId);
   const { migration, schemaVersion } = hydrate(doc, stored);
-  if (stored.kind === "project") followLegacyZOrder(doc);
+  if (stored.kind === "project") {
+    followLegacyZOrder(doc);
+    followLegacyNodeText(doc);
+  }
   if (migration !== null || schemaVersion !== null) {
     await store.recordMigration(
       docId,

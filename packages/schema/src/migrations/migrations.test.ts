@@ -9,6 +9,7 @@ import { createProjectDoc, projectDoc, projectDocToJSON } from "../ydoc/project-
 import {
   canOpen,
   CURRENT_SCHEMA_VERSION,
+  followLegacyNodeText,
   followLegacyZOrder,
   getSchemaVersion,
   migrateDoc,
@@ -279,7 +280,7 @@ describe("schema migrations", () => {
     );
 
     migrateDoc(doc);
-    expect(getSchemaVersion(doc)).toBe(4);
+    expect(getSchemaVersion(doc)).toBe(CURRENT_SCHEMA_VERSION);
     // Kept for late writes of version 3 peers (followLegacyZOrder), never read for the order.
     expect(board.has("zOrder")).toBe(true);
     expect(zOf(nodes)).toEqual({
@@ -376,6 +377,152 @@ describe("schema migrations", () => {
     // And the keys the server wrote reach the version 4 clients.
     Y.applyUpdate(client, Y.encodeStateAsUpdate(server, Y.encodeStateVector(client)));
     expect(readZOrder(projectDoc(client), boardId)).toEqual([d, c, b, a, e]);
+  });
+
+  /** A version 4 board with whiteboard nodes whose text is stored plain (or missing). */
+  function versionFourBoard(doc: Y.Doc, texts: Record<string, [string, string | undefined]>) {
+    const nodes = new Y.Map<unknown>();
+    let z = 0;
+    for (const [id, [type, text]] of Object.entries(texts)) {
+      const node = new Y.Map<unknown>([
+        ["id", id],
+        ["type", type],
+        ["x", 0],
+        ["y", 0],
+        ["w", 10],
+        ["h", 10],
+        ["rotation", 0],
+        ["locked", false],
+        ["z", `V${z++}V`],
+      ]);
+      if (text !== undefined) node.set("text", text);
+      nodes.set(id, node);
+    }
+    doc.getMap("boards").set(
+      "board0000001",
+      new Y.Map<unknown>([
+        ["id", "board0000001"],
+        ["name", "Board 1"],
+        ["order", 0],
+        ["nodes", nodes],
+        ["flows", new Y.Map()],
+        ["startingPoints", new Y.Map()],
+      ]),
+    );
+    doc.getMap("meta").set("schemaVersion", 4);
+    return nodes;
+  }
+
+  const nodeOf = (doc: Y.Doc, id: string) =>
+    (
+      (doc.getMap("boards").get("board0000001") as Y.Map<unknown>).get("nodes") as Y.Map<unknown>
+    ).get(id) as Y.Map<unknown>;
+
+  /** Two clients that start from the server's state, as they do when they connect. */
+  function clientsOf(server: Y.Doc): [Y.Doc, Y.Doc] {
+    const pair = [new Y.Doc(), new Y.Doc()];
+    for (const client of pair) Y.applyUpdate(client, Y.encodeStateAsUpdate(server));
+    return pair as [Y.Doc, Y.Doc];
+  }
+
+  /** Every update reaches every doc, whatever the order. */
+  function syncAll(...docs: Y.Doc[]) {
+    for (const from of docs) {
+      for (const to of docs) {
+        if (from !== to) Y.applyUpdate(to, Y.encodeStateAsUpdate(from, Y.encodeStateVector(to)));
+      }
+    }
+  }
+
+  it("version 5 shares the text of sticky, text and shape nodes, idempotently", () => {
+    const doc = versionZeroDoc();
+    migrateDoc(doc);
+    versionFourBoard(doc, {
+      stick0000001: ["sticky", "Express checkout?"],
+      text00000001: ["text", "Open questions"],
+      shape0000001: ["shape", undefined],
+      group0000001: ["group", undefined],
+    });
+    migrateDoc(doc);
+    expect(getSchemaVersion(doc)).toBe(5);
+    for (const [id, value] of [
+      ["stick0000001", "Express checkout?"],
+      ["text00000001", "Open questions"],
+      ["shape0000001", ""],
+    ] as const) {
+      const text = nodeOf(doc, id).get("text");
+      expect(text).toBeInstanceOf(Y.Text);
+      expect((text as Y.Text).toJSON()).toBe(value);
+    }
+    expect(nodeOf(doc, "group0000001").has("text")).toBe(false);
+
+    const shared = nodeOf(doc, "stick0000001").get("text");
+    doc.getMap("meta").set("schemaVersion", 4);
+    migrateDoc(doc);
+    expect(nodeOf(doc, "stick0000001").get("text")).toBe(shared);
+  });
+
+  it("version 5 keeps the concurrent first edits of two clients on a legacy text", () => {
+    const server = versionZeroDoc();
+    migrateDoc(server);
+    versionFourBoard(server, { stick0000001: ["sticky", "note"] });
+    // The server migrates at load, before any client gets the document.
+    migrateDoc(server);
+    const [a, b] = clientsOf(server);
+    // Both start typing at once, before either sees the other.
+    (nodeOf(a, "stick0000001").get("text") as Y.Text).insert(0, "A ");
+    (nodeOf(b, "stick0000001").get("text") as Y.Text).insert(4, " B");
+    syncAll(a, server, b);
+    for (const doc of [a, b, server]) {
+      expect((nodeOf(doc, "stick0000001").get("text") as Y.Text).toJSON()).toBe("A note B");
+    }
+  });
+
+  it("version 5 shares the plain texts a version 4 peer writes after the migration", () => {
+    const server = versionZeroDoc();
+    migrateDoc(server);
+    versionFourBoard(server, { stick0000001: ["sticky", "note"] });
+    // A version 4 peer goes offline before the server migrates the document.
+    const old = new Y.Doc();
+    Y.applyUpdate(old, Y.encodeStateAsUpdate(server));
+    migrateDoc(server);
+    followLegacyNodeText(server);
+
+    // Offline, it retypes the sticky and adds one, both as plain strings.
+    nodeOf(old, "stick0000001").set("text", "note, edited offline");
+    const nodes = (old.getMap("boards").get("board0000001") as Y.Map<unknown>).get(
+      "nodes",
+    ) as Y.Map<unknown>;
+    nodes.set(
+      "stick0000002",
+      new Y.Map<unknown>([
+        ["id", "stick0000002"],
+        ["type", "sticky"],
+        ["text", "added offline"],
+      ]),
+    );
+    syncAll(old, server);
+    // A node it added is shared as it wrote it.
+    const added = nodeOf(server, "stick0000002").get("text");
+    expect(added).toBeInstanceOf(Y.Text);
+    expect((added as Y.Text).toJSON()).toBe("added offline");
+    // Its edit of a node the migration shared raced the migration on the same field: one of them
+    // wins (last writer wins), and either way every peer ends up with the same shared text.
+    const edited = nodeOf(server, "stick0000001").get("text");
+    expect(edited).toBeInstanceOf(Y.Text);
+    expect(["note", "note, edited offline"]).toContain((edited as Y.Text).toJSON());
+    expect(nodeOf(old, "stick0000001").get("text")).toBeInstanceOf(Y.Text);
+    expect((nodeOf(old, "stick0000001").get("text") as Y.Text).toJSON()).toBe(
+      (edited as Y.Text).toJSON(),
+    );
+
+    // The clients then edit the shared text concurrently without losing either change.
+    const [a, b] = clientsOf(server);
+    (nodeOf(a, "stick0000002").get("text") as Y.Text).insert(0, "A ");
+    (nodeOf(b, "stick0000002").get("text") as Y.Text).insert(13, " B");
+    syncAll(a, server, b);
+    expect((nodeOf(a, "stick0000002").get("text") as Y.Text).toJSON()).toBe("A added offline B");
+    expect((nodeOf(b, "stick0000002").get("text") as Y.Text).toJSON()).toBe("A added offline B");
   });
 
   it("refuses documents newer than the current version", () => {
