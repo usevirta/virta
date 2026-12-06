@@ -15,3 +15,4 @@ export type { ExpandHtmlResult, RenderOptions } from "./expand";
 export { formatPropValue, parsePropValue, parseVariantValue } from "./props";
 export type { PropValue } from "./props";
 export { assignSlots, DEFAULT_SLOT } from "./slots";
+export { COMPONENT_STYLE_ATTRIBUTE, lightComponentCss } from "./styles";

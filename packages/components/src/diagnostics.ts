@@ -31,6 +31,8 @@ export type DiagnosticCode =
   | "max_depth"
   /** Expanding would exceed the node, byte or output budget; not expanded. */
   | "budget_exceeded"
+  /** The shadow root could not be attached. */
+  | "shadow_unavailable"
   /** The component setup hook threw. */
   | "setup_error";
 

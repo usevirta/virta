@@ -10,7 +10,9 @@ import {
   renderTemplate,
 } from "./expand";
 import { readPropValues } from "./props";
+import { ensureShadowRoot, fillShadowRoot } from "./shadow";
 import { assignSlots, isBlankText } from "./slots";
+import { installLightStyles } from "./styles";
 import type { CompiledComponent } from "./definition";
 import type { Diagnostic, DiagnosticReporter } from "./diagnostics";
 import type { ExpansionContext, ExpansionCost, RenderBackend, RenderOptions } from "./expand";
@@ -183,9 +185,44 @@ function renderLight(
   state.unassigned = kept;
 }
 
+function renderShadow(
+  host: HTMLElement,
+  component: CompiledComponent,
+  state: InstanceState,
+  env: Environment,
+  values: ReadonlyMap<string, PropValue>,
+): void {
+  const root = ensureShadowRoot(host, component.tag, env.report);
+  if (!root) return;
+  const vid = host.getAttribute(VID_ATTRIBUTE);
+  const rendered = renderTemplate(
+    {
+      ...env,
+      component,
+      values,
+      hostVid: vid !== null && isValidVid(vid) ? vid : null,
+      slots: null,
+    },
+    domBackend(host.ownerDocument, host, innerContext(state.context, component.tag)),
+  );
+  fillShadowRoot(root, component, rendered.nodes);
+}
+
+function render(
+  host: HTMLElement,
+  component: CompiledComponent,
+  state: InstanceState,
+  env: Environment,
+  values: ReadonlyMap<string, PropValue>,
+): void {
+  if (component.encapsulation === "shadow") renderShadow(host, component, state, env, values);
+  else renderLight(host, component, state, env, values);
+}
+
 /** Reverts a host to its light children, as if it had never been expanded. */
-function unexpand(host: HTMLElement, state: InstanceState): void {
-  host.replaceChildren(...collectLightChildren(host, state));
+function unexpand(host: HTMLElement, component: CompiledComponent, state: InstanceState): void {
+  if (component.encapsulation === "shadow") host.shadowRoot?.replaceChildren();
+  else host.replaceChildren(...collectLightChildren(host, state));
   states.delete(host);
 }
 
@@ -195,7 +232,7 @@ function runSetup(host: HTMLElement, state: InstanceState, env: Environment, tag
   const connection = state.connection;
   let cleanup: void | (() => void);
   try {
-    cleanup = hook(host, { root: host });
+    cleanup = hook(host, { root: host.shadowRoot ?? host });
   } catch (error) {
     env.report({ code: "setup_error", tag, message: errorMessage(error) });
     return;
@@ -244,6 +281,10 @@ function connect(host: HTMLElement, component: CompiledComponent, env: Environme
     );
     return;
   }
+  if (component.encapsulation === "light") {
+    // In the document or in the shadow root the host lives in: CSS cannot cross that boundary.
+    installLightStyles(host, component.tag, component.css);
+  }
   const existing = states.get(host);
   if (existing) {
     // Moved in the document: keep the expansion and its node identities, if the budget allows.
@@ -254,7 +295,7 @@ function connect(host: HTMLElement, component: CompiledComponent, env: Environme
           tag: component.tag,
           message: "Expansion exceeds the budget",
         });
-        unexpand(host, existing);
+        unexpand(host, component, existing);
         return;
       }
       charge(existing.context.budget, existing.cost, 1);
@@ -277,7 +318,7 @@ function connect(host: HTMLElement, component: CompiledComponent, env: Environme
     cleanup: null,
   };
   states.set(host, state);
-  renderLight(host, component, state, env, values);
+  render(host, component, state, env, values);
   runSetup(host, state, env, component.tag);
 }
 
@@ -312,7 +353,7 @@ function attributeChanged(host: HTMLElement, component: CompiledComponent, env: 
     charge(budget, cost, 1);
   }
   state.cost = cost;
-  renderLight(host, component, state, env, values);
+  render(host, component, state, env, values);
 }
 
 function elementClass(component: CompiledComponent, env: Environment): CustomElementConstructor {
@@ -340,8 +381,10 @@ function elementClass(component: CompiledComponent, env: Environment): CustomEle
  * expand their template into their own children when connected, with slots filled by the
  * children marked `slot="..."` (the default slot takes the others) and placeholders filled from
  * prop and variant attributes; any prop or variant change re-renders while slotted children
- * keep their identity. Must be called in a browser realm; the module itself touches no DOM
- * globals so it can be imported anywhere.
+ * keep their identity. Shadow DOM components render into an open shadow root with native slots
+ * and a shared constructable stylesheet; light DOM component CSS is added once per document (or
+ * per shadow root holding instances). Must be called in a browser realm; the module itself
+ * touches no DOM globals so it can be imported anywhere.
  */
 export function defineComponents(
   definitions: readonly unknown[],

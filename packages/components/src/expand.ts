@@ -3,13 +3,14 @@ import { defaultTreeAdapter, html as htmlSpec, parseFragment, serializeOuter } f
 import { LIMITS } from "./diagnostics";
 import { formatPropValue, readPropValues } from "./props";
 import { isSafeStyleAttribute, isSafeStyleValue, isSafeUrl, isSafeUrlList } from "./sanitize";
+import { addLightStyle, declarativeShadowRoot, lightStyleLength, shadowRootLength } from "./shadow";
 import { assignSlots, isBlankText } from "./slots";
 import { escapedLength } from "./template";
 import type { CompiledComponent, ComponentRegistry } from "./definition";
 import type { Diagnostic, DiagnosticReporter } from "./diagnostics";
 import type { PropValue } from "./props";
 import type { SlotNodeAdapter } from "./slots";
-import type { CompiledAttribute, CompiledNode } from "./template";
+import type { CompiledAttribute, CompiledNode, CompiledSlot } from "./template";
 import type { DefaultTreeAdapterTypes } from "parse5";
 
 /**
@@ -68,8 +69,11 @@ export interface RenderInput<N> extends RenderOptions {
   component: CompiledComponent;
   values: ReadonlyMap<string, PropValue>;
   hostVid: string | null;
-  /** Assigned children per slot name. */
-  slots: ReadonlyMap<string, readonly N[]>;
+  /**
+   * Assigned children per slot name (light DOM), or `null` to render native `<slot>` elements
+   * that the browser fills (shadow DOM).
+   */
+  slots: ReadonlyMap<string, readonly N[]> | null;
   report: DiagnosticReporter;
 }
 
@@ -156,6 +160,8 @@ export interface RenderResult<N> {
   usedSlots: ReadonlySet<string>;
 }
 
+const HTML_NAMESPACE: string = htmlSpec.NS.HTML;
+
 /**
  * Renders a compiled template for one instance. Light DOM: each `<slot>` is replaced by the
  * children assigned to it (moved, never copied), or by its fallback content. Every node created
@@ -166,14 +172,32 @@ export function renderTemplate<N, E extends N>(
   backend: RenderBackend<N, E>,
 ): RenderResult<N> {
   const usedSlots = new Set<string>();
+  const slots = input.slots;
+  // Shadow DOM: a real `<slot>` the browser fills, with its fallback content inside.
+  const renderNativeSlot = (node: CompiledSlot): E => {
+    const leading = node.name === "" ? [] : [{ name: "name", value: node.name }];
+    const slot = backend.createElement(
+      "slot",
+      HTML_NAMESPACE,
+      renderAttributes(node.attrs, node.templateVid, input, leading),
+    );
+    const fallback: N[] = [];
+    renderNodes(node.fallback, fallback);
+    for (const child of fallback) backend.append(slot, child, false);
+    return slot;
+  };
   const renderNodes = (nodes: readonly CompiledNode[], out: N[]): void => {
     for (const node of nodes) {
       if (node.kind === "text") {
         out.push(backend.createText(renderText(node, input)));
         continue;
       }
+      if (node.kind === "slot" && slots === null) {
+        out.push(renderNativeSlot(node));
+        continue;
+      }
       if (node.kind === "slot") {
-        const assigned = input.slots.get(node.name);
+        const assigned = slots?.get(node.name);
         if (assigned && !usedSlots.has(node.name)) {
           usedSlots.add(node.name);
           out.push(...assigned);
@@ -213,11 +237,17 @@ export function expansionCost(
   values: ReadonlyMap<string, PropValue>,
 ): ExpansionCost {
   const { template } = component;
+  let nodes = template.nodeCount;
   let bytes = template.literalLength;
   for (const [name, count] of template.placeholderCounts) {
     bytes += count * escapedLength(formatPropValue(values.get(name)));
   }
-  return { nodes: template.nodeCount, bytes };
+  if (component.encapsulation === "shadow") {
+    // The shadow root (`<template shadowrootmode>` in HTML) and its copy of the CSS.
+    nodes += component.css.trim() === "" ? 1 : 3;
+    bytes += shadowRootLength(component);
+  }
+  return { nodes, bytes };
 }
 
 /** Budget shared by a root instance and every instance nested through its templates. */
@@ -330,6 +360,12 @@ const p5Backend: RenderBackend<P5Node, P5Element> = {
   },
 };
 
+/** A declarative shadow root being filled, and the light components whose CSS it holds. */
+interface ShadowTree {
+  content: DefaultTreeAdapterTypes.DocumentFragment;
+  lightTags: Set<string>;
+}
+
 export interface ExpandHtmlResult {
   html: string;
   diagnostics: Diagnostic[];
@@ -340,7 +376,9 @@ export interface ExpandHtmlResult {
 /**
  * Expands every component instance in page HTML (body content) into its light DOM, nested
  * instances included: the same result `defineComponents` produces in a live document, as an
- * HTML string. Used for detach, static rendering and export. The input must be unexpanded source.
+ * HTML string. Shadow DOM components get a declarative shadow root (`<template
+ * shadowrootmode="open">`) holding their CSS and template with native slots. Used for detach,
+ * static rendering and export. The input must be unexpanded source.
  */
 export function expandHtml(
   html: string,
@@ -357,11 +395,13 @@ export function expandHtml(
   const overrides = new Map<P5Node, ExpansionContext | null>();
   const output: ExpansionBudget = { nodes: Infinity, bytes: LIMITS.maxOutputLength };
   const pageContext = (): ExpansionContext => ({ chain: [], budget: newBudget(), output });
-  // Iterative pre-order walk: deeply nested markup must not overflow the call stack.
-  const stack: { node: P5Node; context: ExpansionContext | null }[] = [];
+  // Iterative pre-order walk: deeply nested markup must not overflow the call stack. `shadow`
+  // is the declarative shadow root a node lives in, where light component CSS must be copied.
+  const stack: { node: P5Node; context: ExpansionContext | null; shadow: ShadowTree | null }[] = [];
   const pushChildren = (
-    parent: P5Element | typeof fragment,
+    parent: P5Element | DefaultTreeAdapterTypes.DocumentFragment,
     inherited: ExpansionContext | null,
+    shadow: ShadowTree | null,
   ) => {
     const children = parent.childNodes;
     for (let i = children.length - 1; i >= 0; i--) {
@@ -369,18 +409,19 @@ export function expandHtml(
       stack.push({
         node: child,
         context: overrides.has(child) ? overrides.get(child)! : inherited,
+        shadow,
       });
     }
   };
-  pushChildren(fragment, null);
+  pushChildren(fragment, null, null);
   while (stack.length > 0) {
-    const { node, context: inherited } = stack.pop()!;
+    const { node, context: inherited, shadow } = stack.pop()!;
     // `<template>` content is inert: custom elements there are never connected.
     if (!isP5Element(node) || node.tagName === "template") continue;
     const component =
       node.namespaceURI === htmlSpec.NS.HTML ? components.get(node.tagName) : undefined;
     if (!component) {
-      pushChildren(node, inherited);
+      pushChildren(node, inherited, shadow);
       continue;
     }
     // Page nodes (no template chain) start a new root with its own budget.
@@ -391,12 +432,51 @@ export function expandHtml(
       report,
       component.tag,
     );
-    if (!admitExpansion(component, hostContext, expansionCost(component, values), report)) {
-      pushChildren(node, inherited);
+    const cost = expansionCost(component, values);
+    // A light component inside a declarative root brings its CSS there, once per root.
+    const styleShadowRoot =
+      component.encapsulation === "light" &&
+      component.css.trim() !== "" &&
+      shadow !== null &&
+      !shadow.lightTags.has(component.tag);
+    if (styleShadowRoot) {
+      cost.nodes += 2;
+      cost.bytes += lightStyleLength(component);
+    }
+    if (!admitExpansion(component, hostContext, cost, report)) {
+      pushChildren(node, inherited, shadow);
       continue;
+    }
+    if (styleShadowRoot) {
+      shadow.lightTags.add(component.tag);
+      addLightStyle(shadow.content, component);
     }
     if (!usedTags.includes(component.tag)) usedTags.push(component.tag);
     const vid = p5Attribute(node, VID_ATTRIBUTE);
+    const input = {
+      ...options,
+      component,
+      values,
+      hostVid: vid !== null && isValidVid(vid) ? vid : null,
+      report,
+    };
+    if (component.encapsulation === "shadow") {
+      // Declarative shadow DOM: the light children stay where they are, native slots show them.
+      const root = declarativeShadowRoot(
+        component.css,
+        renderTemplate({ ...input, slots: null }, p5Backend).nodes,
+      );
+      pushChildren(node, inherited, shadow);
+      const content = defaultTreeAdapter.getTemplateContent(root);
+      pushChildren(content, innerContext(hostContext, component.tag), {
+        content,
+        lightTags: new Set(),
+      });
+      const first = node.childNodes[0];
+      if (first) defaultTreeAdapter.insertBefore(node, root, first);
+      else defaultTreeAdapter.appendChild(node, root);
+      continue;
+    }
     const { assigned } = assignSlots(node.childNodes, component.template.slotNames, p5SlotAdapter);
     for (const nodes of assigned.values()) {
       for (const slotted of nodes) {
@@ -405,19 +485,9 @@ export function expandHtml(
     }
     for (const child of node.childNodes) (child as { parentNode: unknown }).parentNode = null;
     node.childNodes = [];
-    const rendered = renderTemplate(
-      {
-        ...options,
-        component,
-        values,
-        hostVid: vid !== null && isValidVid(vid) ? vid : null,
-        slots: assigned,
-        report,
-      },
-      p5Backend,
-    );
+    const rendered = renderTemplate({ ...input, slots: assigned }, p5Backend);
     for (const child of rendered.nodes) defaultTreeAdapter.appendChild(node, child);
-    pushChildren(node, innerContext(hostContext, component.tag));
+    pushChildren(node, innerContext(hostContext, component.tag), shadow);
   }
   return { html: serializeFragment(fragment), diagnostics, usedTags };
 }
