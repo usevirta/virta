@@ -46,6 +46,7 @@ import {
   type ForceDelete,
   type RunOptions,
 } from "./editor-context";
+import { ImportExportMenu } from "./ImportExport";
 import { EffectStyleEditor } from "./styles/EffectStyleEditor";
 import { GridStyleEditor } from "./styles/GridStyleEditor";
 import { TextStyleEditor } from "./styles/TextStyleEditor";
@@ -326,6 +327,7 @@ export function TokensEditorView({ project, readOnly }: Props) {
           {t("readOnly")}
         </Badge>
       ) : null}
+      <ImportExportMenu collection={collection} />
     </div>
   );
 

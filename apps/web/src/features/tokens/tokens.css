@@ -106,6 +106,99 @@
   margin-left: 0;
 }
 
+.tk-io {
+  margin-left: auto;
+}
+
+.tk-search + .tk-io,
+.tk-readonly + .tk-io {
+  margin-left: 0;
+}
+
+.tk-imp {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tk-imp .v-prop {
+  grid-template-columns: 140px 1fr;
+  margin-bottom: 0;
+}
+
+.tk-imp .tk-alert {
+  border-radius: var(--r-md);
+}
+
+.tk-imp__pick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tk-imp__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tk-imp__source {
+  padding-top: 12px;
+}
+
+.tk-imp__found,
+.tk-imp__hint {
+  margin: 0;
+}
+
+.tk-imp__counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.tk-imp__table {
+  max-height: 260px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+
+.tk-imp__reason {
+  margin-left: 8px;
+}
+
+.tk-imp__more {
+  margin: 0;
+  padding: 8px 12px;
+}
+
+.tk-imp__issues ul {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--fs-sm);
+}
+
+.tk-imp__issues li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tk-imp__issues li[data-severity="warning"] svg {
+  color: var(--warning);
+}
+
+.tk-imp__issues li[data-severity="error"] svg {
+  color: var(--danger);
+}
+
 .tk-alert {
   display: flex;
   align-items: center;
