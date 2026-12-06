@@ -1,7 +1,8 @@
 import { readNodeText, stickyColorOf, type StickyColor } from "@virta/schema/ops";
+import { actorLabel } from "../../../collab/ui/peer-style";
 import { useYValue } from "../../../collab/useYValue";
 import { useT } from "../../../i18n/hooks";
-import { useAuthorName } from "../author";
+import { useAuthor } from "../author";
 import { useNodeTextEdit } from "../text-edit";
 import type { NodeRendererProps } from "../../nodes/registry";
 import type * as Y from "yjs";
@@ -31,7 +32,7 @@ export function Sticky({ id, box, node }: NodeRendererProps) {
   const t = useT("common");
   const view = useYValue(node, () => readSticky(node), sameSticky);
   const editing = useNodeTextEdit(id);
-  const author = useAuthorName(view?.author);
+  const author = useAuthor(view?.author);
   if (!view) return null;
   return (
     <>
@@ -51,7 +52,7 @@ export function Sticky({ id, box, node }: NodeRendererProps) {
               <span className="wb-sticky__empty">{t("whiteboard.sticky.placeholder")}</span>
             )}
           </div>
-          <div className="wb-sticky__foot">{author ? <span>{author}</span> : null}</div>
+          <div className="wb-sticky__foot">{author ? <span>{actorLabel(author)}</span> : null}</div>
         </div>
       </foreignObject>
     </>

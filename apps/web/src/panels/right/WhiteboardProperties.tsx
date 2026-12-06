@@ -4,11 +4,12 @@ import {
   stickyColorOf,
   type StickyColor,
 } from "@virta/schema/ops";
-import { useAuthorName } from "../../canvas/whiteboard/author";
+import { initialsOf } from "../../app/layout/initials";
+import { useAuthor } from "../../canvas/whiteboard/author";
 import { stickyFill } from "../../canvas/whiteboard/nodes/Sticky";
 import { useYValue } from "../../collab/useYValue";
 import { useT } from "../../i18n/hooks";
-import { Icon, Section, SwatchPicker } from "../../ui";
+import { Avatar, Icon, Section, SwatchPicker } from "../../ui";
 import { NodeTextField } from "./NodeTextField";
 import type { BoardId, NodeId, ProjectDocAccessor } from "@virta/schema";
 import type * as Y from "yjs";
@@ -39,7 +40,7 @@ export function StickyProperties({ project, boardId, nodeId, readOnly = false }:
     const author = field(node, "author");
     return typeof author === "string" ? author : undefined;
   });
-  const author = useAuthorName(authorId);
+  const author = useAuthor(authorId);
   return (
     <Section
       title={
@@ -71,9 +72,15 @@ export function StickyProperties({ project, boardId, nodeId, readOnly = false }:
         readOnly={readOnly}
       />
       {author ? (
-        <p className="wb-meta">
-          <Icon name="user" size="sm" />
-          {t("whiteboard.sticky.author", { name: author })}
+        <p className="wb-meta" aria-label={t("whiteboard.sticky.author", { name: author.name })}>
+          <Avatar
+            name={author.name}
+            initials={initialsOf(author.name, "")}
+            color={author.color === "agent" ? undefined : author.color}
+            agent={author.kind === "agent"}
+            size="sm"
+          />
+          <span>{author.name}</span>
         </p>
       ) : null}
     </Section>

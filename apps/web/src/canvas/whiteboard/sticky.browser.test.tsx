@@ -146,7 +146,9 @@ describe("sticky editing", () => {
     await expect.element(colors.getByRole("radio", { name: "Blue" })).toBeChecked();
     const paper = document.querySelector<SVGRectElement>(".wb-sticky__paper");
     expect(paper?.style.fill).toBe("var(--sticky-blue)");
-    await expect.element(page.getByText("Added by Gabriele")).toBeVisible();
+    const meta = document.querySelector(".wb-meta");
+    expect(meta?.getAttribute("aria-label")).toBe("Added by Gabriele Rossi");
+    expect(meta?.textContent).toContain("Gabriele Rossi");
     expect(nodeMap(project, STICKY)?.get("author")).toBe(ME.id);
   });
 
