@@ -20,6 +20,7 @@
     "@virta/render": "workspace:*",
     "@virta/runtime": "workspace:*",
     "@virta/schema": "workspace:*",
+    "@virta/tokens": "workspace:*",
     "fast-diff": "^1.3.0",
     "i18next": "^26.4.2",
     "monaco-editor": "^0.57.0",

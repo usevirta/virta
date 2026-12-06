@@ -36,10 +36,14 @@ import "../../panels/right/DesignPanel";
 // Defines the project settings dialog (breakpoints).
 import "../../settings/ProjectSettings";
 import { PROJECT_SETTINGS_PANEL } from "../../settings/settings-panel";
+// Defines the variables editor drawer.
+import "../tokens/TokensEditor";
 import { openPanel } from "../../shell/panels/registry";
 import { Shell } from "../../shell/Shell";
+import { useShortcut, useShortcutFormat } from "../../shortcuts/useShortcut";
 import { Badge, Button, EmptyState, Icon, useToast } from "../../ui";
 import { AuthContext } from "../auth/auth-context";
+import { TOKENS_PANEL, TOKENS_SHORTCUT } from "../tokens/tokens-panel";
 import { sameBoards } from "./boards";
 import { FocusedPageLock } from "./FocusedPageLock";
 import { ReloadRequired } from "./ReloadRequired";
@@ -85,6 +89,16 @@ export function EditorRoute({
   const tool = useActiveTool(tools);
   const doc = useProjectDoc(project.rootDocId, attempt);
   const toast = useToast();
+  const formatShortcut = useShortcutFormat();
+  useShortcut({
+    id: "panels.tokens",
+    combo: TOKENS_SHORTCUT,
+    group: "panels",
+    labelKey: "tokens.editor",
+    run: () => {
+      openPanel(TOKENS_PANEL);
+    },
+  });
   const auth = useContext(AuthContext);
   const selfId = auth?.state.status === "authenticated" ? auth.state.user.id : null;
   // Page locks of this project (10 · Multiplayer); held only while the editor is mounted.
@@ -214,6 +228,14 @@ export function EditorRoute({
       ...chrome?.menu,
       project: [
         {
+          label: t("tokensEditor.title"),
+          icon: "token" as const,
+          shortcut: formatShortcut(TOKENS_SHORTCUT),
+          onSelect: () => {
+            openPanel(TOKENS_PANEL);
+          },
+        },
+        {
           label: t("shell.menu.projectSettings"),
           icon: "settings" as const,
           onSelect: () => {
@@ -223,7 +245,7 @@ export function EditorRoute({
         ...(chrome?.menu?.project ?? []),
       ],
     }),
-    [chrome?.menu, t],
+    [chrome?.menu, t, formatShortcut],
   );
   // Viewers cannot create frames: the tool goes back to select.
   useEffect(() => {

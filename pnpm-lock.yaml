@@ -398,6 +398,9 @@ importers:
       '@virta/schema':
         specifier: workspace:*
         version: link:../../packages/schema
+      '@virta/tokens':
+        specifier: workspace:*
+        version: link:../../packages/tokens
       fast-diff:
         specifier: ^1.3.0
         version: 1.3.0

@@ -546,7 +546,10 @@
       "help": {
         "shortcuts": "Keyboard shortcuts"
       },
-      "formatDocument": "Format document"
+      "formatDocument": "Format document",
+      "tokens": {
+        "editor": "Variables"
+      }
     }
   },
   "locks": {
@@ -635,5 +638,8 @@
         "last": "A project needs at least one breakpoint."
       }
     }
+  },
+  "tokensEditor": {
+    "title": "Variables"
   }
 }

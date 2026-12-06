@@ -553,7 +553,10 @@
       "help": {
         "shortcuts": "Scorciatoie da tastiera"
       },
-      "formatDocument": "Formatta documento"
+      "formatDocument": "Formatta documento",
+      "tokens": {
+        "editor": "Variabili"
+      }
     }
   },
   "locks": {
@@ -644,5 +647,8 @@
         "last": "Un progetto ha bisogno di almeno un breakpoint."
       }
     }
+  },
+  "tokensEditor": {
+    "title": "Variabili"
   }
 }

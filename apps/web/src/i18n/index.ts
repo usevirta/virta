@@ -4,7 +4,7 @@ import { initReactI18next } from "react-i18next";
 
 export { DEFAULT_LOCALE, SUPPORTED_LOCALES, type Locale };
 
-export const NAMESPACES = ["common", "errors", "ui"] as const;
+export const NAMESPACES = ["common", "errors", "tokens", "ui"] as const;
 export type Namespace = (typeof NAMESPACES)[number];
 
 export const LOCALE_STORAGE_KEY = "virta.locale";
