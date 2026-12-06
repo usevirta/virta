@@ -1,6 +1,6 @@
 import { WebSocketStatus } from "@hocuspocus/provider";
 import { describe, expect, it } from "vitest";
-import { connectionStatus, resolveCollabUrl } from "./provider";
+import { connectionStatus, failureOf, resolveCollabUrl } from "./provider";
 
 describe("connectionStatus", () => {
   it.each([
@@ -44,5 +44,17 @@ describe("resolveCollabUrl", () => {
     ["production default is the proxy path", { DEV: false }, page, "ws://localhost:5180/collab"],
   ])("%s", (_label, env, location, expected) => {
     expect(resolveCollabUrl(env, location)).toBe(expected);
+  });
+});
+
+describe("failureOf", () => {
+  it.each([
+    ["schema_unsupported", "unsupported"],
+    ["schema_version_readonly", "unsupported"],
+    ["load_failed", "failed"],
+    ["forbidden", null],
+    ["unauthenticated", null],
+  ] as const)("%s -> %s", (reason, expected) => {
+    expect(failureOf(reason)).toBe(expected);
   });
 });

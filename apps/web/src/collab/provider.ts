@@ -68,9 +68,14 @@ export const INITIAL_SNAPSHOT: CollabSnapshot = {
   openable: null,
 };
 
-/** Maps the collab server's refusal reason; anything it does not know is an access refusal. */
+/**
+ * Maps the collab server's refusal reason; anything it does not know is an access refusal. A
+ * build that wrote the schema version (only the server may) is outdated: it must reload too.
+ */
 export function failureOf(reason: string): CollabFailure | null {
-  if (reason === "schema_unsupported") return "unsupported";
+  if (reason === "schema_unsupported" || reason === "schema_version_readonly") {
+    return "unsupported";
+  }
   if (reason === "load_failed") return "failed";
   return null;
 }

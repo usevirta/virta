@@ -45,6 +45,15 @@ const EnvFields = z.object({
   COLLAB_ACCESS_DEADLINE_MS: z.coerce.number().int().min(100).default(120_000),
   /** Consecutive failed re-checks after which a connection is closed (fail closed). */
   COLLAB_ACCESS_RECHECK_MAX_FAILURES: z.coerce.number().int().min(1).default(3),
+  /**
+   * Largest WebSocket message accepted; bigger ones close the socket. Bounds the work done on
+   * one message (decoding, schema version check, applying).
+   */
+  COLLAB_MAX_MESSAGE_BYTES: z.coerce
+    .number()
+    .int()
+    .min(64 * 1024)
+    .default(16 * 1024 * 1024),
   /** Graceful shutdown (closing connections, flushing updates) is abandoned after this long. */
   COLLAB_SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().min(1).default(10_000),
   /**

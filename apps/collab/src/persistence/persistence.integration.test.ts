@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from "@hocuspocus/provider";
-import { createProjectDoc, CURRENT_SCHEMA_VERSION, documentName } from "@virta/schema";
+import { canOpen, createProjectDoc, CURRENT_SCHEMA_VERSION, documentName } from "@virta/schema";
 import {
   createDb,
   docCheckpoints,
@@ -435,5 +435,64 @@ describe("collab persistence", () => {
     const second = await connect(url, docId, { cookie: editorCookie });
     expect(snapshot(second.doc)).toEqual(expected);
     expect(await rowsOf(docId)).toEqual(migrationRows);
+  });
+
+  it("rejects a peer update that changes the schema version and reopens the project", async () => {
+    const docId = await seedProject();
+    const first = await startServer(LONG_INTERVAL_MS);
+    const name = documentName(docId);
+    const serverDoc = () => first.server.hocuspocus.documents.get(name);
+    const attacker = await connect(first.url, docId, { cookie: editorCookie });
+    const peer = await connect(first.url, docId, { cookie: editorCookie });
+    expect(serverDoc()?.getConnectionsCount()).toBe(2);
+
+    const denial = new Promise<string>((resolveDenial) => {
+      attacker.provider.on("authenticationFailed", ({ reason }: { reason: string }) => {
+        resolveDenial(reason);
+      });
+    });
+    attacker.doc.getMap("meta").set("schemaVersion", 999);
+    // The update is refused whole, the client is told why and its document connection is closed.
+    expect(await denial).toBe("schema_version_readonly");
+    await waitFor(() => serverDoc()?.getConnectionsCount() === 1, "attacker cut off");
+    disconnect(attacker.provider);
+    expect(serverDoc()?.getMap("meta").get("schemaVersion")).toBe(CURRENT_SCHEMA_VERSION);
+
+    // Other edits keep flowing; the peer never saw the bogus version.
+    peer.doc.getMap("probe").set("after", true);
+    await waitFor(() => serverDoc()?.getMap("probe").get("after") === true, "peer edit");
+    expect(peer.doc.getMap("meta").get("schemaVersion")).toBe(CURRENT_SCHEMA_VERSION);
+
+    disconnect(peer.provider);
+    providers = [];
+    await first.server.close();
+    servers = [];
+    const second = await startServer(LONG_INTERVAL_MS);
+    const reopened = await connect(second.url, docId, { cookie: editorCookie });
+    expect(canOpen(reopened.doc)).toBe(true);
+    expect(reopened.doc.getMap("meta").get("schemaVersion")).toBe(CURRENT_SCHEMA_VERSION);
+    expect(reopened.doc.getMap("probe").get("after")).toBe(true);
+  });
+
+  it("opens a document whose stored state claims a version the server never recorded", async () => {
+    const tampered = createProjectDoc(
+      {
+        settings: {
+          breakpoints: [{ id: "desktop", name: "Desktop", width: 1440 }],
+          defaultBreakpointId: "desktop",
+          visualEditor: { writeTailwind: false },
+        },
+        libraryPrefix: "app",
+      },
+      "system",
+    );
+    tampered.getMap("meta").set("schemaVersion", 999);
+    const docId = await seedProject(Y.encodeStateAsUpdate(tampered), CURRENT_SCHEMA_VERSION);
+    const { url } = await startServer(LONG_INTERVAL_MS);
+    const client = await connect(url, docId, { cookie: editorCookie });
+    expect(canOpen(client.doc)).toBe(true);
+    expect(client.doc.getMap("meta").get("schemaVersion")).toBe(CURRENT_SCHEMA_VERSION);
+    // The correction is persisted as a system update.
+    expect((await rowsOf(docId)).map(({ actorKind }) => actorKind)).toEqual(["agent"]);
   });
 });

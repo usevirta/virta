@@ -23,7 +23,8 @@ export type Hydration = {
  * Only project documents carry `meta.schemaVersion` today; page, component and library documents
  * have no migrations yet and are loaded as stored.
  *
- * Migrations run here and only here: server-side, once, on load (M0-08).
+ * Migrations run here and only here: server-side, once, on load (M0-08). The recorded
+ * `docs.schema_version` bounds the version the document may claim (see `migrateDoc`).
  */
 export function hydrate(doc: Y.Doc, stored: StoredDoc): Hydration {
   applyStoredDoc(doc, stored);
@@ -32,7 +33,7 @@ export function hydrate(doc: Y.Doc, stored: StoredDoc): Hydration {
 
   const before = getSchemaVersion(doc);
   const stateBefore = Y.encodeStateVector(doc);
-  migrateDoc(doc);
+  migrateDoc(doc, stored.schemaVersion);
   const after = getSchemaVersion(doc);
   return {
     migration: after === before ? null : Y.encodeStateAsUpdate(doc, stateBefore),

@@ -20,6 +20,7 @@ describe("loadConfig", () => {
       COLLAB_ACCESS_RECHECK_INTERVAL_MS: 60_000,
       COLLAB_ACCESS_RECHECK_MAX_FAILURES: 3,
       COLLAB_ACCESS_DEADLINE_MS: 120_000,
+      COLLAB_MAX_MESSAGE_BYTES: 16 * 1024 * 1024,
     });
     expect(loadConfig(valid).COLLAB_SERVICE_TOKEN).toBeUndefined();
   });

@@ -88,12 +88,42 @@ describe("hydrate", () => {
     });
   });
 
-  it("refuses a project document newer than this server", () => {
+  it("refuses a project document a newer server migrated", () => {
     const newer = new Y.Doc();
     newer.getMap("meta").set("schemaVersion", CURRENT_SCHEMA_VERSION + 1);
     expect(() =>
-      hydrate(new Y.Doc(), stored({ checkpoint: Y.encodeStateAsUpdate(newer) })),
+      hydrate(
+        new Y.Doc(),
+        stored({
+          schemaVersion: CURRENT_SCHEMA_VERSION + 1,
+          checkpoint: Y.encodeStateAsUpdate(newer),
+        }),
+      ),
     ).toThrow(/newer than the supported version/);
+  });
+
+  it("refuses a document a newer server recorded even if the document claims less", () => {
+    const checkpoint = Y.encodeStateAsUpdate(
+      createProjectDoc({ settings, libraryPrefix: "app" }, "system"),
+    );
+    expect(() =>
+      hydrate(new Y.Doc(), stored({ schemaVersion: CURRENT_SCHEMA_VERSION + 1, checkpoint })),
+    ).toThrow(/newer than the supported version/);
+  });
+
+  it("ignores a newer version that only the document claims and persists the correction", () => {
+    const tampered = createProjectDoc({ settings, libraryPrefix: "app" }, "system");
+    tampered.getMap("meta").set("schemaVersion", 999);
+    const doc = new Y.Doc();
+    const result = hydrate(doc, stored({ checkpoint: Y.encodeStateAsUpdate(tampered) }));
+    expect(getSchemaVersion(doc)).toBe(CURRENT_SCHEMA_VERSION);
+    expect(result.schemaVersion).toBeNull();
+    expect(result.migration).not.toBeNull();
+
+    const reloaded = new Y.Doc();
+    Y.applyUpdate(reloaded, Y.encodeStateAsUpdate(tampered));
+    Y.applyUpdate(reloaded, result.migration ?? new Uint8Array());
+    expect(getSchemaVersion(reloaded)).toBe(CURRENT_SCHEMA_VERSION);
   });
 
   it("does not migrate source subdocuments", () => {
@@ -146,6 +176,19 @@ describe("loadDocument", () => {
     expect(append).not.toHaveBeenCalled();
   });
 
+  it("never records a lower version over one a newer server recorded", async () => {
+    const legacy = stored({
+      schemaVersion: CURRENT_SCHEMA_VERSION + 1,
+      checkpoint: legacyProjectState(),
+    });
+    const { store, append, recordMigration } = storeWith(legacy);
+    await expect(loadDocument(store, "doc-1", new Y.Doc())).rejects.toThrow(
+      /newer than the supported version/,
+    );
+    expect(recordMigration).not.toHaveBeenCalled();
+    expect(append).not.toHaveBeenCalled();
+  });
+
   it("fails for a missing document", async () => {
     await expect(loadDocument(storeWith(null).store, "doc-1", new Y.Doc())).rejects.toBeInstanceOf(
       DocNotFoundError,
@@ -159,7 +202,13 @@ describe("toLoadError", () => {
     newer.getMap("meta").set("schemaVersion", CURRENT_SCHEMA_VERSION + 1);
     let cause: unknown;
     try {
-      hydrate(new Y.Doc(), stored({ checkpoint: Y.encodeStateAsUpdate(newer) }));
+      hydrate(
+        new Y.Doc(),
+        stored({
+          schemaVersion: CURRENT_SCHEMA_VERSION + 1,
+          checkpoint: Y.encodeStateAsUpdate(newer),
+        }),
+      );
     } catch (error) {
       cause = error;
     }

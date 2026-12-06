@@ -29,14 +29,32 @@ export function canOpen(doc: Y.Doc): boolean {
 /**
  * Applies the pending migrations in one transaction with origin `migration`.
  * A no-op on an up-to-date document; throws `UnsupportedSchemaVersionError` on a newer one.
+ *
+ * `meta.schemaVersion` lives in a document editors can write, so the server keeps the authority:
+ * `recordedVersion` is the version the server recorded for the document (`docs.schema_version`,
+ * written atomically with every load-time migration). A document claiming a version newer than
+ * this build while the record does not was not migrated by a newer server: its claim is replaced
+ * by the recorded version and the migrations run from there (they are idempotent). A record newer
+ * than this build means a newer server migrated the document: it is refused whatever the document
+ * claims, before anything is changed.
  */
-export function migrateDoc(doc: Y.Doc): void {
-  const from = getSchemaVersion(doc);
+export function migrateDoc(doc: Y.Doc, recordedVersion?: number): void {
+  if (recordedVersion !== undefined && recordedVersion > CURRENT_SCHEMA_VERSION) {
+    throw new UnsupportedSchemaVersionError(recordedVersion, CURRENT_SCHEMA_VERSION);
+  }
+  const claimed = getSchemaVersion(doc);
+  const from =
+    recordedVersion !== undefined &&
+    claimed > CURRENT_SCHEMA_VERSION &&
+    recordedVersion <= CURRENT_SCHEMA_VERSION
+      ? recordedVersion
+      : claimed;
   if (from > CURRENT_SCHEMA_VERSION) {
     throw new UnsupportedSchemaVersionError(from, CURRENT_SCHEMA_VERSION);
   }
-  if (from === CURRENT_SCHEMA_VERSION) return;
+  if (from === CURRENT_SCHEMA_VERSION && claimed === from) return;
   transact(doc, "migration", () => {
+    if (claimed !== from) doc.getMap("meta").set("schemaVersion", from);
     for (let version = from + 1; version <= CURRENT_SCHEMA_VERSION; version++) {
       const migrate = MIGRATIONS[version - 1];
       if (!migrate) throw new Error(`Missing migration to schema version ${version}`);

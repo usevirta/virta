@@ -227,6 +227,42 @@ describe("schema migrations", () => {
     expect(() => migrateDoc(doc)).toThrow(UnsupportedSchemaVersionError);
   });
 
+  it("lets the recorded version override a newer version only the document claims", () => {
+    const doc = versionZeroDoc();
+    migrateDoc(doc);
+    const before = projectDocToJSON(doc);
+    doc.getMap("meta").set("schemaVersion", 999);
+    migrateDoc(doc, CURRENT_SCHEMA_VERSION);
+    expect(getSchemaVersion(doc)).toBe(CURRENT_SCHEMA_VERSION);
+    expect(projectDocToJSON(doc)).toEqual(before);
+
+    // An older record re-runs the (idempotent) migrations from there.
+    doc.getMap("meta").set("schemaVersion", 999);
+    migrateDoc(doc, 1);
+    expect(getSchemaVersion(doc)).toBe(CURRENT_SCHEMA_VERSION);
+    expect(projectDocToJSON(doc)).toEqual(before);
+  });
+
+  it("refuses a newer document when the record is newer too", () => {
+    const doc = versionZeroDoc();
+    doc.getMap("meta").set("schemaVersion", CURRENT_SCHEMA_VERSION + 1);
+    expect(() => migrateDoc(doc, CURRENT_SCHEMA_VERSION + 1)).toThrow(
+      UnsupportedSchemaVersionError,
+    );
+  });
+
+  it("refuses a newer record even when the document claims an older version, changing nothing", () => {
+    const doc = versionZeroDoc();
+    migrateDoc(doc);
+    doc.getMap("meta").set("schemaVersion", 1);
+    const before = Y.encodeStateVector(doc);
+    expect(() => migrateDoc(doc, CURRENT_SCHEMA_VERSION + 1)).toThrow(
+      UnsupportedSchemaVersionError,
+    );
+    expect(Y.encodeStateVector(doc)).toEqual(before);
+    expect(getSchemaVersion(doc)).toBe(1);
+  });
+
   it("opens documents at or below the current version", () => {
     expect(canOpen(versionZeroDoc())).toBe(true);
     const doc = versionZeroDoc();

@@ -166,7 +166,7 @@ function checkKey(context: ConnectionContext): string {
 }
 
 /** Stands in for the socket of a cut-off connection: whatever it still tries to send is dropped. */
-const CLOSED_SOCKET: WebSocketLike = {
+export const CLOSED_SOCKET: WebSocketLike = {
   readyState: 3,
   send: () => undefined,
   close: () => undefined,

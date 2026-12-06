@@ -13,6 +13,7 @@ import {
   pendingAddress,
   type ClientConnection,
 } from "./hocuspocus-internals";
+import { schemaVersionGuard } from "./schema-version-guard";
 import { SocketGate } from "./socket-gate";
 import type { AccessRevalidation } from "./access-revalidation";
 import type { Config } from "./config";
@@ -27,6 +28,7 @@ export type CollabServerOptions = {
     | "SESSION_TTL_SECONDS"
     | "SESSION_ABSOLUTE_TTL"
     | "COLLAB_SERVICE_TOKEN"
+    | "COLLAB_MAX_MESSAGE_BYTES"
   >;
   db: AuthDeps["db"];
   redis: AuthDeps["redis"];
@@ -81,7 +83,12 @@ export function createCollabServer(options: CollabServerOptions): CollabServer {
   const clients = new WeakMap<SocketGate, ClientConnection>();
   const hocuspocus = new Hocuspocus<ConnectionContext>({
     quiet: true,
-    extensions: [...(options.extensions ?? []), locks.extension, access.extension],
+    extensions: [
+      ...(options.extensions ?? []),
+      schemaVersionGuard,
+      locks.extension,
+      access.extension,
+    ],
     onAuthenticate: async (payload) => {
       const { gate } = payload.context;
       const client = gate && clients.get(gate);
@@ -112,7 +119,7 @@ export function createCollabServer(options: CollabServerOptions): CollabServer {
     res.writeHead(404).end();
   });
 
-  const wss = new WebSocketServer({ noServer: true });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: config.COLLAB_MAX_MESSAGE_BYTES });
 
   const attach = (ws: WebSocket, req: IncomingMessage) => {
     const gate = new SocketGate(ws);
