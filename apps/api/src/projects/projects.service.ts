@@ -23,6 +23,7 @@ import {
 import { ConflictError, ForbiddenError } from "@virta/schema/errors";
 import { and, asc, eq, isNotNull, isNull } from "drizzle-orm";
 import * as Y from "yjs";
+import { AccessEventsService } from "../access/access-events.service";
 import { AuditService } from "../audit/audit.service";
 import { DB } from "../db/db.module";
 import { lockWorkspaceAsMember, memberRole, type Tx } from "../workspaces/access";
@@ -79,6 +80,7 @@ export class ProjectsService {
   constructor(
     @Inject(DB) private readonly db: Db,
     @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(AccessEventsService) private readonly accessEvents: AccessEventsService,
   ) {}
 
   /**
@@ -216,10 +218,12 @@ export class ProjectsService {
 
   /** Idempotent: archiving an archived project (or the reverse) changes and audits nothing. */
   async setArchived(projectId: string, userId: string, archived: boolean): Promise<ProjectDto> {
-    return this.db.transaction(async (tx) => {
+    const { dto, changed } = await this.db.transaction(async (tx) => {
       const { project, role, rootDocId } = await this.resolve(tx, projectId, userId, true);
       assertCanManage(role);
-      if ((project.archivedAt !== null) === archived) return toDto(project, role, rootDocId);
+      if ((project.archivedAt !== null) === archived) {
+        return { dto: toDto(project, role, rootDocId), changed: false };
+      }
       const [updated] = await tx
         .update(projects)
         .set({ archivedAt: archived ? new Date() : null })
@@ -237,8 +241,11 @@ export class ProjectsService {
         },
         tx,
       );
-      return toDto(updated, role, rootDocId);
+      return { dto: toDto(updated, role, rootDocId), changed: true };
     });
+    // Everyone connected to the project re-authorizes against its new state.
+    if (changed) await this.accessEvents.changed({ projectId });
+    return dto;
   }
 
   /**

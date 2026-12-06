@@ -7,6 +7,11 @@ import { setTimeout as delay } from "node:timers/promises";
 import { Test } from "@nestjs/testing";
 import { projectDocToJSON, CURRENT_SCHEMA_VERSION } from "@virta/schema";
 import {
+  ACCESS_EVENTS_CHANNEL,
+  subscribeAccessEvents,
+  type AccessChangedEvent,
+} from "@virta/schema/access-events";
+import {
   auditLog,
   createDb,
   docCheckpoints,
@@ -312,6 +317,16 @@ describe("projects", () => {
     const { owner, editor, viewer, workspace } = await setup();
     const keep = await createProject(editor.cookie, workspace.id, "Keep");
     const old = await createProject(editor.cookie, workspace.id, "Old");
+    // The channel is global: keep only this project's events.
+    const events: AccessChangedEvent[] = [];
+    const subscriber = redis.duplicate();
+    const unsubscribe = await subscribeAccessEvents(
+      subscriber,
+      (event) => {
+        if (event.projectId === old.id) events.push(event);
+      },
+      ACCESS_EVENTS_CHANNEL,
+    );
 
     expect((await call(viewer.cookie, "POST", `/projects/${old.id}/archive`)).status).toBe(403);
     const archived = await call(editor.cookie, "POST", `/projects/${old.id}/archive`);
@@ -331,6 +346,12 @@ describe("projects", () => {
 
     expect(await auditRows(workspace.id, "project.archive")).toHaveLength(1);
     expect(await auditRows(workspace.id, "project.unarchive")).toHaveLength(1);
+
+    // Live collab connections re-authorize on each real change, not on the idempotent repeat.
+    for (let attempt = 0; attempt < 100 && events.length < 2; attempt++) await delay(20);
+    await unsubscribe();
+    subscriber.disconnect();
+    expect(events).toEqual([{ projectId: old.id }, { projectId: old.id }]);
   });
 
   it("gets and renames projects with permission checks", async () => {

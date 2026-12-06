@@ -81,13 +81,9 @@ export async function createSession(
   return sessionId;
 }
 
-/** Returns the session's user id and extends its lifetime, or null for an unknown session. */
-export async function resolveSession(
-  redis: SessionRedis,
-  sessionId: string,
-  lifetime: SessionLifetime,
-): Promise<string | null> {
-  const raw = await redis.getex(sessionKey(sessionId), "EX", lifetime.ttlSeconds);
+type SessionRecord = z.infer<typeof SessionRecord>;
+
+function parseRecord(raw: string | null): SessionRecord | null {
   if (raw === null) return null;
   let value: unknown;
   try {
@@ -96,15 +92,67 @@ export async function resolveSession(
     return null;
   }
   const parsed = SessionRecord.safeParse(value);
-  if (!parsed.success) return null;
-  const ageMs = Date.now() - Date.parse(parsed.data.createdAt);
-  if (!(ageMs < lifetime.absoluteTtlSeconds * 1000)) {
+  return parsed.success ? parsed.data : null;
+}
+
+function withinAbsoluteLifetime(record: SessionRecord, absoluteTtlSeconds: number): boolean {
+  const ageMs = Date.now() - Date.parse(record.createdAt);
+  return ageMs < absoluteTtlSeconds * 1000;
+}
+
+/** Returns the session's user id and extends its lifetime, or null for an unknown session. */
+export async function resolveSession(
+  redis: SessionRedis,
+  sessionId: string,
+  lifetime: SessionLifetime,
+): Promise<string | null> {
+  const record = parseRecord(await redis.getex(sessionKey(sessionId), "EX", lifetime.ttlSeconds));
+  if (record === null) return null;
+  if (!withinAbsoluteLifetime(record, lifetime.absoluteTtlSeconds)) {
     await destroySession(redis, sessionId);
     return null;
   }
-  return parsed.data.userId;
+  return record.userId;
+}
+
+/** The subset of a Redis client `peekSession` needs (satisfied by ioredis). */
+export interface SessionReader {
+  get(key: string): Promise<string | null>;
+}
+
+/**
+ * Returns the session's user id without extending its lifetime, or null for an unknown or
+ * expired session. For background re-validation of long-lived connections: only user activity
+ * may keep a session alive, so an idle connection never renews the sliding lifetime.
+ */
+export async function peekSession(
+  redis: SessionReader,
+  sessionId: string,
+  lifetime: Pick<SessionLifetime, "absoluteTtlSeconds">,
+): Promise<string | null> {
+  const record = parseRecord(await redis.get(sessionKey(sessionId)));
+  if (record === null || !withinAbsoluteLifetime(record, lifetime.absoluteTtlSeconds)) {
+    return null;
+  }
+  return record.userId;
 }
 
 export async function destroySession(redis: SessionRedis, sessionId: string): Promise<void> {
   await redis.del(sessionKey(sessionId));
+}
+
+/** The subset of a Redis client `revokeSession` needs (satisfied by ioredis). */
+export interface SessionRevokeRedis {
+  getdel(key: string): Promise<string | null>;
+}
+
+/**
+ * Destroys a session atomically and returns the user it belonged to (null when it did not exist
+ * or was unreadable), so the caller can tell live connections of that user to re-authorize.
+ */
+export async function revokeSession(
+  redis: SessionRevokeRedis,
+  sessionId: string,
+): Promise<string | null> {
+  return parseRecord(await redis.getdel(sessionKey(sessionId)))?.userId ?? null;
 }

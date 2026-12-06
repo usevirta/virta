@@ -3,6 +3,7 @@ import { isLocale, type Locale, type WorkspaceRole } from "@virta/schema";
 import { users, workspaceMembers, type Db } from "@virta/schema/db";
 import { ConflictError, ForbiddenError, NotFoundError } from "@virta/schema/errors";
 import { and, asc, count, eq } from "drizzle-orm";
+import { AccessEventsService } from "../access/access-events.service";
 import { AuditService } from "../audit/audit.service";
 import { MagicLinkService, normalizeEmail } from "../auth/magic-link.service";
 import { RateLimiter } from "../auth/rate-limiter";
@@ -59,6 +60,7 @@ export class MembersService {
     @Inject(I18nService) private readonly i18n: I18nService,
     @Inject(CONFIG) private readonly config: Config,
     @Inject(RateLimiter) private readonly rateLimiter: RateLimiter,
+    @Inject(AccessEventsService) private readonly accessEvents: AccessEventsService,
   ) {}
 
   /** Any member can see who else is in the workspace. */
@@ -125,6 +127,8 @@ export class MembersService {
       };
     });
 
+    // Membership wins over a guest invitation: an existing guest may gain access live.
+    await this.accessEvents.changed({ workspaceId, userId: member.userId });
     await this.sendInvitation(invitation);
     return member;
   }
@@ -135,10 +139,12 @@ export class MembersService {
     targetUserId: string,
     role: WorkspaceRole,
   ): Promise<MemberDto> {
-    return this.db.transaction(async (tx) => {
+    const { member, changed } = await this.db.transaction(async (tx) => {
       await lockWorkspaceAsAdmin(tx, workspaceId, actorId);
       const current = await this.requireTargetRole(tx, workspaceId, targetUserId);
-      if (current === role) return this.loadMember(tx, workspaceId, targetUserId);
+      if (current === role) {
+        return { member: await this.loadMember(tx, workspaceId, targetUserId), changed: false };
+      }
 
       if (current === "admin") await this.assertNotLastAdmin(tx, workspaceId, "demoted");
       await tx
@@ -161,8 +167,10 @@ export class MembersService {
         },
         tx,
       );
-      return this.loadMember(tx, workspaceId, targetUserId);
+      return { member: await this.loadMember(tx, workspaceId, targetUserId), changed: true };
     });
+    if (changed) await this.accessEvents.changed({ workspaceId, userId: targetUserId });
+    return member;
   }
 
   /** Admins remove anyone; any member may remove themselves (leave). */
@@ -194,6 +202,7 @@ export class MembersService {
         tx,
       );
     });
+    await this.accessEvents.changed({ workspaceId, userId: targetUserId });
   }
 
   private async assertInviteBudget(workspaceId: string, actorId: string): Promise<void> {

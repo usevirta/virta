@@ -1,5 +1,6 @@
 import { Module, type MiddlewareConsumer, type NestModule } from "@nestjs/common";
 import { APP_FILTER } from "@nestjs/core";
+import { AccessEventsModule } from "./access/access-events.module";
 import { AuditModule } from "./audit/audit.module";
 import { AuthModule } from "./auth/auth.module";
 import { DomainExceptionFilter } from "./common/errors";
@@ -21,6 +22,7 @@ import { WorkspacesModule } from "./workspaces/workspaces.module";
     ConfigModule,
     DbModule,
     RedisModule,
+    AccessEventsModule,
     HealthModule,
     AuditModule,
     I18nModule,

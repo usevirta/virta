@@ -1,10 +1,11 @@
 import { Inject, Injectable } from "@nestjs/common";
 import {
   createSession,
-  destroySession,
   resolveSession,
+  revokeSession,
   type SessionLifetime,
 } from "@virta/schema/session";
+import { AccessEventsService } from "../access/access-events.service";
 import { CONFIG, type Config } from "../config/config";
 import { REDIS } from "../redis/redis.module";
 import { readCookie, sessionCookieName, sessionCookieOptions } from "./cookies";
@@ -22,6 +23,7 @@ export class SessionService {
   constructor(
     @Inject(REDIS) private readonly redis: Redis,
     @Inject(CONFIG) private readonly config: Config,
+    @Inject(AccessEventsService) private readonly accessEvents: AccessEventsService,
   ) {}
 
   get ttlSeconds(): number {
@@ -57,7 +59,9 @@ export class SessionService {
     return resolveSession(this.redis, sessionId, this.lifetime);
   }
 
-  destroy(sessionId: string): Promise<void> {
-    return destroySession(this.redis, sessionId);
+  /** Destroys a session and closes the collab connections opened with it (logout, rotation). */
+  async destroy(sessionId: string): Promise<void> {
+    const userId = await revokeSession(this.redis, sessionId);
+    if (userId !== null) await this.accessEvents.changed({ userId });
   }
 }

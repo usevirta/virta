@@ -3,7 +3,9 @@ import {
   createSession,
   destroySession,
   hashToken,
+  peekSession,
   resolveSession,
+  revokeSession,
   type SessionRedis,
 } from "./index";
 
@@ -25,7 +27,13 @@ function fakeRedis() {
     },
     del: (key) => Promise.resolve(store.delete(key) ? 1 : 0),
   };
-  return { store, ttls, redis };
+  const getdel = (key: string) => {
+    const value = store.get(key) ?? null;
+    store.delete(key);
+    return Promise.resolve(value);
+  };
+  const get = (key: string) => Promise.resolve(store.get(key) ?? null);
+  return { store, ttls, redis: { ...redis, getdel, get } };
 }
 
 describe("session store", () => {
@@ -62,6 +70,37 @@ describe("session store", () => {
     store.set(`session:${hashToken(id)}`, JSON.stringify({ userId: "x", createdAt: "" }));
     expect(await resolveSession(redis, id, lifetime)).toBeNull();
     await destroySession(redis, id);
+    expect(store.size).toBe(0);
+  });
+
+  it("peeks at a session without extending its lifetime", async () => {
+    const { ttls, redis } = fakeRedis();
+    const id = await createSession(redis, userId, lifetime);
+    expect(await peekSession(redis, id, lifetime)).toBe(userId);
+    expect(await peekSession(redis, "unknown", lifetime)).toBeNull();
+    expect(ttls).toEqual([60]);
+  });
+
+  it("peeks past the absolute ttl as no session", async () => {
+    vi.useFakeTimers();
+    const { redis } = fakeRedis();
+    const id = await createSession(redis, userId, lifetime);
+    vi.advanceTimersByTime(119_000);
+    expect(await peekSession(redis, id, lifetime)).toBe(userId);
+    vi.advanceTimersByTime(1000);
+    expect(await peekSession(redis, id, lifetime)).toBeNull();
+  });
+
+  it("revokes a session and reports whose it was", async () => {
+    const { store, redis } = fakeRedis();
+    const id = await createSession(redis, userId, lifetime);
+    expect(await revokeSession(redis, id)).toBe(userId);
+    expect(store.size).toBe(0);
+    expect(await resolveSession(redis, id, lifetime)).toBeNull();
+    expect(await revokeSession(redis, id)).toBeNull();
+    const other = await createSession(redis, userId, lifetime);
+    store.set(`session:${hashToken(other)}`, "not json");
+    expect(await revokeSession(redis, other)).toBeNull();
     expect(store.size).toBe(0);
   });
 });

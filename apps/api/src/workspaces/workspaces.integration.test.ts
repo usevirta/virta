@@ -5,11 +5,16 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { Test } from "@nestjs/testing";
+import {
+  ACCESS_EVENTS_CHANNEL,
+  subscribeAccessEvents,
+  type AccessChangedEvent,
+} from "@virta/schema/access-events";
 import { auditLog, createDb, users, workspaceMembers, type Db } from "@virta/schema/db";
 import { and, asc, eq } from "drizzle-orm";
 import { Redis } from "ioredis";
 import postgres from "postgres";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
 import { AppModule } from "../app.module";
 import { configureHttp } from "../common/http";
 import { CONFIG, loadConfig, type Config } from "../config/config";
@@ -127,6 +132,22 @@ describe("workspaces and members", () => {
       .from(auditLog)
       .where(and(eq(auditLog.workspaceId, workspaceId), eq(auditLog.action, action)))
       .orderBy(asc(auditLog.id));
+
+  /** Access events published from now until the end of the test (the channel is global). */
+  const collectAccessEvents = async () => {
+    const events: AccessChangedEvent[] = [];
+    const subscriber = redis.duplicate();
+    const unsubscribe = await subscribeAccessEvents(
+      subscriber,
+      (event) => events.push(event),
+      ACCESS_EVENTS_CHANNEL,
+    );
+    onTestFinished(async () => {
+      await unsubscribe();
+      subscriber.disconnect();
+    });
+    return events;
+  };
 
   const errorCode = async (res: Response) =>
     ((await res.json()) as { error: { code: string } }).error.code;
@@ -538,5 +559,36 @@ describe("workspaces and members", () => {
       const [row] = await auditRows(ws.id, "member.remove");
       expect(row?.meta).toEqual({ role: "editor", left: true });
     });
+
+    it("tells live collab connections to re-authorize after member changes and logout", async () => {
+      const owner = await signIn();
+      const target = await signIn();
+      const ws = await createWorkspace(owner.cookie);
+      const events = await collectAccessEvents();
+      const mine = () => events.filter((e) => e.userId === target.id);
+
+      await addMember(owner.cookie, ws.id, target.email, "editor");
+      await waitForEvents(mine, 1);
+      await call(owner.cookie, "PATCH", `/workspaces/${ws.id}/members/${target.id}`, {
+        role: "viewer",
+      });
+      await waitForEvents(mine, 2);
+      await call(owner.cookie, "DELETE", `/workspaces/${ws.id}/members/${target.id}`);
+      await waitForEvents(mine, 3);
+      expect(mine()).toEqual([
+        { workspaceId: ws.id, userId: target.id },
+        { workspaceId: ws.id, userId: target.id },
+        { workspaceId: ws.id, userId: target.id },
+      ]);
+
+      expect((await call(target.cookie, "POST", "/auth/logout")).status).toBe(204);
+      await waitForEvents(mine, 4);
+      expect(mine()[3]).toEqual({ userId: target.id });
+    });
   });
 });
+
+async function waitForEvents(read: () => unknown[], count: number): Promise<void> {
+  for (let attempt = 0; attempt < 100 && read().length < count; attempt++) await delay(20);
+  expect(read()).toHaveLength(count);
+}
