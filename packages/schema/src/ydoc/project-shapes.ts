@@ -14,10 +14,11 @@ const entity = object({});
  * Y.Arrays of Y.Maps, so a rename or a field edit never replaces the item
  * (schema versions 2 and 3); small nested values replaced as a whole
  * (viewport, connector ends, wireframe meta, page meta, timer, imports) are
- * plain values. The `text` of sticky, text and shape nodes is a Y.Text, so
- * collaborators typing in the same note merge character by character.
+ * plain values. The `text` of sticky, text and shape nodes and the `label` of
+ * connectors are Y.Texts, so collaborators typing in the same note merge
+ * character by character.
  */
-export const NodeYShape = object({ text });
+export const NodeYShape = object({ text, label: text });
 export const BoardYShape = object({
   nodes: record(NodeYShape),
   flows: record(entity),
