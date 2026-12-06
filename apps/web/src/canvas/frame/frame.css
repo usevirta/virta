@@ -15,6 +15,11 @@
   pointer-events: none;
 }
 
+/* Interaction and edit mode: the page takes the pointer (03 · Frame modes). */
+.fr-iframe--active {
+  pointer-events: auto;
+}
+
 .fr-badge {
   display: inline-flex;
   align-items: center;

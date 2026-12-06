@@ -15,6 +15,7 @@ import {
   type Point,
   type Rect,
 } from "../coords";
+import { useFrameModeState, type FrameModeStore } from "../frame/frame-mode";
 import { Guides } from "../snap/Guides";
 import { snapMove, snapResize, snapTargets, snapThreshold, type SnapGuides } from "../snap/snap";
 import {
@@ -94,6 +95,11 @@ type Props = {
    * opened, so the browser's own menu stays closed (`point` is in window coordinates).
    */
   onContextMenu?: (target: NodeId, point: Point) => boolean;
+  /**
+   * Frame modes (03 · Frame modes): a double click on a frame enters edit mode at the element
+   * under the pointer, and the active frame takes the pointer (the surface has a hole over it).
+   */
+  frameModes?: FrameModeStore | null;
 };
 
 type Gesture =
@@ -139,6 +145,36 @@ function screenBox(box: Geometry, camera: Camera): ScreenBox {
     w: box.w * camera.zoom,
     h: box.h * camera.zoom,
     rotation: box.rotation,
+  };
+}
+
+/** Clip path of the whole surface minus `box`, so pointer events over the box reach what is below. */
+function holeClip(box: ScreenBox): string {
+  const angle = (box.rotation * Math.PI) / 180;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const corners = [
+    [-1, -1],
+    [1, -1],
+    [1, 1],
+    [-1, 1],
+    [-1, -1],
+  ].map(([sx = 0, sy = 0]) => {
+    const dx = (sx * box.w) / 2;
+    const dy = (sy * box.h) / 2;
+    return `${box.cx + dx * cos - dy * sin}px ${box.cy + dx * sin + dy * cos}px`;
+  });
+  return `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${corners.join(", ")}, 0 0)`;
+}
+
+/** A board point in the coordinates of a (rotated) box, from its top left corner. */
+function localPoint(box: Geometry, point: Point): Point {
+  const angle = (-box.rotation * Math.PI) / 180;
+  const dx = point.x - (box.x + box.w / 2);
+  const dy = point.y - (box.y + box.h / 2);
+  return {
+    x: dx * Math.cos(angle) - dy * Math.sin(angle) + box.w / 2,
+    y: dx * Math.sin(angle) + dy * Math.cos(angle) + box.h / 2,
   };
 }
 
@@ -189,6 +225,7 @@ export function SelectionLayer({
   readOnly = false,
   enabled = true,
   onContextMenu,
+  frameModes = null,
 }: Props) {
   const camera = useCameraStore();
   const cam = useCamera(camera);
@@ -210,6 +247,9 @@ export function SelectionLayer({
   const index = useMemo(() => indexNodes(nodes ?? []), [nodes]);
   const indexRef = useRef(index);
   const selection = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  const frameMode = useFrameModeState(frameModes);
+  const activeFrame =
+    frameMode.frameId !== null && index.byId.has(frameMode.frameId) ? frameMode.frameId : null;
 
   // Nodes deleted by a peer or by an undo leave the selection.
   useEffect(() => {
@@ -389,6 +429,16 @@ export function SelectionLayer({
     if (!store.has(target)) store.set([target]);
     setHover(null);
     if (onContextMenu(target, { x: event.clientX, y: event.clientY })) event.preventDefault();
+  };
+
+  const onSurfaceDoubleClick = (event: ReactMouseEvent<HTMLDivElement>) => {
+    if (!enabled || !frameModes || event.button !== 0) return;
+    const hit = hitTest(hitItems(), toBoard(event.clientX, event.clientY));
+    const node = hit === null ? undefined : indexRef.current.byId.get(hit);
+    if (node?.box.type !== "frame") return;
+    const box = node.box;
+    store.set([node.id]);
+    frameModes.enter(node.id, "edit", localPoint(box, toBoard(event.clientX, event.clientY)));
   };
 
   const onResizeStart = (handle: HandleId, event: ReactPointerEvent<HTMLElement>) => {
@@ -586,7 +636,11 @@ export function SelectionLayer({
       group: "edit",
       labelKey: "edit.deselect",
       order: 41,
-      when: () => enabled && selected.length > 0,
+      // Esc leaves an active frame first (frame-mode.ts), keeping it selected.
+      when: () =>
+        enabled &&
+        selected.length > 0 &&
+        (!frameModes || frameModes.getSnapshot().frameId === null),
       run: () => {
         store.clear();
       },
@@ -661,13 +715,18 @@ export function SelectionLayer({
     : null;
   const hovered = hover !== null && !store.has(hover) ? hover : null;
   const hoverGeometry = hovered ? geometryOf(hovered) : null;
-  const showHandles = !readOnly && enabled && frameBoard !== null && marquee === null;
+  const showHandles =
+    !readOnly && enabled && frameBoard !== null && marquee === null && activeFrame === null;
+  const activeGeometry = activeFrame === null ? null : geometryOf(activeFrame);
+  const hole = activeGeometry ? holeClip(screenBox(activeGeometry, cam)) : undefined;
 
   return (
     <div
       ref={surfaceRef}
       className={through ? "sel sel--through" : "sel"}
+      style={hole ? { clipPath: hole } : undefined}
       onPointerDown={onSurfacePointerDown}
+      onDoubleClick={onSurfaceDoubleClick}
       onContextMenu={onSurfaceContextMenu}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
@@ -685,6 +744,7 @@ export function SelectionLayer({
             key={id}
             box={screenBox(geometry, cam)}
             locked={!movable.includes(id)}
+            mode={id === activeFrame && frameMode.mode !== "board" ? frameMode.mode : undefined}
           />
         );
       })}
@@ -696,7 +756,7 @@ export function SelectionLayer({
           onRotateStart={onRotateStart}
         />
       ) : null}
-      {sizeBox && sizeAt ? (
+      {sizeBox && sizeAt && activeFrame === null ? (
         <div className="sel-size" style={{ left: sizeAt.x, top: sizeAt.y + 8 }}>
           {`${Math.round(frameBoard?.w ?? 0)} × ${Math.round(frameBoard?.h ?? 0)}`}
         </div>

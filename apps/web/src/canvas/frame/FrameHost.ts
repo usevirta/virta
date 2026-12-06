@@ -5,6 +5,8 @@ import {
   readFrameMessage,
   type FrameErrorKind,
   type FrameMessage,
+  type FrameMode,
+  type VidRect,
 } from "@virta/runtime/protocol";
 import type { Page, PageSource } from "@virta/schema";
 
@@ -75,7 +77,21 @@ export type FrameHostState = {
    * loaded the document again; cleared by the next edit that reloads it.
    */
   navigated: boolean;
+  /** The rect map of the document, kept current in edit mode only; null otherwise. */
+  rects: VidRectMap | null;
 };
+
+/** The element selected inside a frame in edit mode, as the runtime reported it. */
+export type SelectedElement = {
+  /** Null for an element that is not in the page source (created by page script). */
+  vid: string | null;
+  /** Border box relative to the frame document, in CSS pixels. */
+  rect: VidRect;
+  tag: string;
+};
+
+/** Rects of the `[data-vid]` elements of the frame document, by vid (see `RectsMessage`). */
+export type VidRectMap = Readonly<Record<string, readonly VidRect[]>>;
 
 /** The part of `window` that delivers frame messages. */
 export type MessageTarget = {
@@ -101,6 +117,10 @@ export type FrameHostOptions<Target extends CaptureTarget = CaptureTarget> = {
    * none are asked for. The image is a validated bitmap data URL: show it only as an image.
    */
   onThumbnail?: (image: string, input: FrameDocumentInput, target: Target) => void;
+  /** An element was clicked (or picked with `selectAt`) in edit mode. */
+  onElementSelected?: (element: SelectedElement) => void;
+  /** Escape was pressed inside the frame while it had the keys (interaction or edit mode). */
+  onEscape?: () => void;
   reloadDelayMs?: number;
   navigationCheckMs?: number;
   createFrameId?: () => string;
@@ -120,6 +140,13 @@ export type FrameHost<Target extends CaptureTarget = CaptureTarget> = {
    * the iframe shows the target's document.
    */
   setCaptureTarget: (target: Target | null) => void;
+  /**
+   * How the frame is used (03 · Frame modes); kept across reloads. Edit mode keeps the rect map in
+   * the state current.
+   */
+  setMode: (mode: FrameMode) => void;
+  /** In edit mode, selects the element at a viewport point (CSS pixels), once the runtime runs. */
+  selectAt: (point: { x: number; y: number }) => void;
   getState: () => FrameHostState;
   subscribe: (listener: () => void) => () => void;
   /** Stops listening and cancels a pending reload; the iframe is left as it is. */
@@ -132,6 +159,7 @@ const INITIAL_STATE: FrameHostState = {
   errors: [],
   suppressed: 0,
   navigated: false,
+  rects: null,
 };
 
 type Sheets = Record<string, string>;
@@ -201,6 +229,8 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
   compose,
   messages = window,
   onThumbnail,
+  onElementSelected,
+  onEscape,
   reloadDelayMs = RELOAD_DEBOUNCE_MS,
   navigationCheckMs = NAVIGATION_CHECK_MS,
   createFrameId = randomFrameId,
@@ -262,6 +292,26 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
   let checkTimer: ReturnType<typeof setTimeout> | null = null;
   /** The frame was restored once since the last edit or document switch: it is not again. */
   let restored = false;
+  let mode: FrameMode = "board";
+  /** A `selectAt` waiting for the runtime of the current document. */
+  let pendingPick: { x: number; y: number } | null = null;
+
+  const post = (body: Parameters<typeof hostMessage>[1]) => {
+    const target = iframe.contentWindow;
+    if (frameId === null || !target) return false;
+    postToFrame(target, hostMessage(frameId, body));
+    return true;
+  };
+
+  /** Tells the runtime the mode and sends a waiting pick; nothing before it runs. */
+  const sendMode = () => {
+    if (!post({ type: "setMode", mode })) return;
+    post({ type: "subscribeRects", enabled: mode === "edit" });
+    if (mode === "edit" && pendingPick !== null) {
+      post({ type: "selectAt", ...pendingPick });
+      pendingPick = null;
+    }
+  };
 
   const cancelCheck = () => {
     if (checkTimer !== null) clearTimeout(checkTimer);
@@ -283,8 +333,8 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
     shownDocumentId = latestDocumentId;
     composedSheets = sheetsOf(input.source);
     wantedSheets = composedSheets;
-    if (state.errors.length > 0 || state.suppressed > 0) {
-      setState({ ...state, errors: [], suppressed: 0 });
+    if (state.errors.length > 0 || state.suppressed > 0 || state.rects !== null) {
+      setState({ ...state, errors: [], suppressed: 0, rects: null });
     }
     iframe.srcdoc = compose(input);
   };
@@ -412,6 +462,7 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
     const target = iframe.contentWindow;
     if (!target) return;
     postToFrame(target, hostMessage(frameId, { type: "init" }));
+    if (mode !== "board") sendMode();
     // Sheets edited between composing the document and its runtime starting.
     for (const [id, css] of Object.entries(wantedSheets)) {
       if (composedSheets[id] !== css) sendSheet(id, css);
@@ -447,6 +498,17 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
       }
       case "errorsSuppressed":
         setState({ ...state, suppressed: state.suppressed + message.count });
+        return;
+      case "rects":
+        if (mode === "edit") setState({ ...state, rects: message.rects });
+        return;
+      case "elementSelected":
+        if (mode === "edit") {
+          onElementSelected?.({ vid: message.vid, rect: message.rect, tag: message.tag });
+        }
+        return;
+      case "escape":
+        if (mode !== "board") onEscape?.();
         return;
       default:
         return;
@@ -502,6 +564,18 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
       if (disposed || target === captureTarget) return;
       captureTarget = target;
       requestCapture();
+    },
+    setMode(next) {
+      if (disposed || next === mode) return;
+      mode = next;
+      if (mode !== "edit") pendingPick = null;
+      sendMode();
+      if (mode !== "edit" && state.rects !== null) setState({ ...state, rects: null });
+    },
+    selectAt(point) {
+      if (disposed) return;
+      pendingPick = { x: point.x, y: point.y };
+      if (mode === "edit") sendMode();
     },
     getState: () => state,
     subscribe(listener) {

@@ -18,6 +18,8 @@ export const MAX_ERROR_SOURCE_LENGTH = 2000;
 export const MAX_FRAME_ID_LENGTH = 64;
 /** Elements whose `data-vid` is longer than this are left out of rect maps (real vids have 8). */
 export const MAX_VID_LENGTH = 64;
+/** Longest tag name an `elementSelected` carries; longer custom element names are cut. */
+export const MAX_TAG_LENGTH = 64;
 /** A rect map holds at most this many rects; the rest are dropped and `truncated` is set. */
 export const MAX_RECTS = 5000;
 /** Longest thumbnail data URL, in characters; larger captures are not sent. */
@@ -93,13 +95,41 @@ export interface CaptureMessage extends Envelope {
   seq: number;
 }
 
+/**
+ * How the frame is used on the board (03 · Frame modes). `board`: the page only shows. `interact`:
+ * the page is used as in a browser. `edit`: the runtime highlights the hovered element, a click
+ * selects it (`elementSelected`) and never reaches page scripts.
+ */
+export type FrameMode = "board" | "interact" | "edit";
+export const FRAME_MODES: readonly FrameMode[] = ["board", "interact", "edit"];
+
+/** Sets the frame mode; the runtime starts in `board`. */
+export interface SetModeMessage extends Envelope {
+  type: "setMode";
+  frameId: string;
+  mode: FrameMode;
+}
+
+/**
+ * In `edit` mode, selects the element at a point of the frame viewport (CSS pixels), as a click
+ * there would; ignored in the other modes.
+ */
+export interface SelectAtMessage extends Envelope {
+  type: "selectAt";
+  frameId: string;
+  x: number;
+  y: number;
+}
+
 export type HostMessage =
   | InitMessage
   | PingMessage
   | RequestRectsMessage
   | SubscribeRectsMessage
   | ReplaceSheetMessage
-  | CaptureMessage;
+  | CaptureMessage
+  | SetModeMessage
+  | SelectAtMessage;
 
 // Frame → host. `frameId` is null only on `ready`, sent before the host assigned one.
 
@@ -183,6 +213,25 @@ export interface ThumbnailMessage extends Envelope {
   image: string;
 }
 
+/**
+ * The element clicked in `edit` mode. `vid` is its `data-vid`, or null for an element that is not
+ * in the page source (created by page script). `rect` is its border box relative to the document,
+ * like the rects of `rects`; `tag` its lowercase tag name.
+ */
+export interface ElementSelectedMessage extends Envelope {
+  type: "elementSelected";
+  frameId: string;
+  vid: string | null;
+  rect: VidRect;
+  tag: string;
+}
+
+/** Escape was pressed inside the frame in `interact` or `edit` mode, where the frame has the keys. */
+export interface EscapeMessage extends Envelope {
+  type: "escape";
+  frameId: string;
+}
+
 export type FrameMessage =
   | ReadyMessage
   | PongMessage
@@ -190,7 +239,9 @@ export type FrameMessage =
   | ErrorsSuppressedMessage
   | SizeMessage
   | RectsMessage
-  | ThumbnailMessage;
+  | ThumbnailMessage
+  | ElementSelectedMessage
+  | EscapeMessage;
 
 type WithoutEnvelope<T> = T extends unknown ? Omit<T, keyof Envelope | "frameId"> : never;
 

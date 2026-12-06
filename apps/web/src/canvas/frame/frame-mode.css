@@ -1,0 +1,81 @@
+/* Frame modes. Look from the mock: board.css .bd-el-sel (selected element) and shell.css
+   .bd-banner__icon (mode banner; the banner itself is the lock banner of locks.css). */
+
+/* In the frame body, in frame document pixels: strokes keep their screen size through --inv. */
+.fm-el {
+  position: absolute;
+  box-sizing: border-box;
+  outline: calc(2px * var(--inv, 1)) solid var(--accent);
+  outline-offset: calc(1px * var(--inv, 1));
+  pointer-events: none;
+}
+
+.fm-el--readonly {
+  outline-color: var(--c1);
+}
+
+.fm-el--missing {
+  outline-style: dashed;
+  outline-color: var(--warning);
+}
+
+.fm-el__tag {
+  position: absolute;
+  left: calc(-2px * var(--inv, 1));
+  bottom: 100%;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 19px;
+  margin-bottom: calc(3px * var(--inv, 1));
+  padding: 0 7px;
+  border-radius: 6px 6px 6px 0;
+  background: var(--accent);
+  color: var(--on-accent);
+  font: 500 var(--fs-micro) / 19px var(--font-mono);
+  white-space: nowrap;
+  transform: scale(var(--inv, 1));
+  transform-origin: 0 100%;
+}
+
+.fm-el--top .fm-el__tag {
+  top: 0;
+  bottom: auto;
+  margin: 0;
+  transform-origin: 0 0;
+}
+
+.fm-el--readonly .fm-el__tag {
+  background: var(--c1);
+  color: var(--on-solid);
+}
+
+.fm-el--missing .fm-el__tag {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.fm-el__tag .ic {
+  width: 11px;
+  height: 11px;
+}
+
+.fm-banner__icon {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.fm-banner__icon--interact {
+  background: var(--flow-soft);
+  color: var(--flow);
+}
+
+.fm-banner__icon .ic {
+  width: 14px;
+  height: 14px;
+}

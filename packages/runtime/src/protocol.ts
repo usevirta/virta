@@ -14,6 +14,7 @@ import {
   MAX_ERROR_STACK_LENGTH,
   MAX_FRAME_ID_LENGTH,
   MAX_RECTS,
+  MAX_TAG_LENGTH,
   MAX_THUMBNAIL_HEIGHT,
   MAX_THUMBNAIL_LENGTH,
   MAX_THUMBNAIL_PIXELS,
@@ -26,10 +27,12 @@ import {
 import type * as Types from "./messages";
 
 export {
+  FRAME_MODES,
   MAX_ERROR_MESSAGE_LENGTH,
   MAX_ERROR_STACK_LENGTH,
   MAX_FRAME_ID_LENGTH,
   MAX_RECTS,
+  MAX_TAG_LENGTH,
   MAX_THUMBNAIL_HEIGHT,
   MAX_THUMBNAIL_LENGTH,
   MAX_THUMBNAIL_PIXELS,
@@ -40,12 +43,15 @@ export {
 } from "./messages";
 export type {
   CaptureMessage,
+  FrameMode,
   HostMessage,
   HostMessageBody,
   InitMessage,
   PingMessage,
   ReplaceSheetMessage,
   RequestRectsMessage,
+  SelectAtMessage,
+  SetModeMessage,
   SubscribeRectsMessage,
 } from "./messages";
 
@@ -215,6 +221,23 @@ export const ThumbnailMessage = z.object({
 });
 export type ThumbnailMessage = z.infer<typeof ThumbnailMessage>;
 
+export const ElementSelectedMessage = z.object({
+  ...envelope,
+  type: z.literal("elementSelected"),
+  frameId: FrameId,
+  vid: z.string().min(1).max(MAX_VID_LENGTH).nullable(),
+  rect: VidRect,
+  tag: z.string().min(1).max(MAX_TAG_LENGTH),
+});
+export type ElementSelectedMessage = z.infer<typeof ElementSelectedMessage>;
+
+export const EscapeMessage = z.object({
+  ...envelope,
+  type: z.literal("escape"),
+  frameId: FrameId,
+});
+export type EscapeMessage = z.infer<typeof EscapeMessage>;
+
 export const FrameMessage = z.discriminatedUnion("type", [
   ReadyMessage,
   PongMessage,
@@ -223,6 +246,8 @@ export const FrameMessage = z.discriminatedUnion("type", [
   SizeMessage,
   RectsMessage,
   ThumbnailMessage,
+  ElementSelectedMessage,
+  EscapeMessage,
 ]);
 export type FrameMessage = z.infer<typeof FrameMessage>;
 

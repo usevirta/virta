@@ -90,7 +90,9 @@ const target = (name: string, documentId = ""): Target => {
   return value;
 };
 
-function setup(options: Pick<FrameHostOptions<Target>, "onThumbnail"> = {}) {
+function setup(
+  options: Pick<FrameHostOptions<Target>, "onThumbnail" | "onElementSelected" | "onEscape"> = {},
+) {
   const frame = fakeFrame();
   let ids = 0;
   const queue: { callback: (() => void) | null } = { callback: null };
@@ -647,6 +649,84 @@ describe("FrameHost", () => {
       other.host.update(source());
       ready(other.frame);
       expect(captures(other.frame.posted)).toEqual([]);
+    });
+  });
+
+  describe("frame modes", () => {
+    const RECT = { x: 0, y: 60, width: 400, height: 40 };
+
+    it("sends the mode and keeps the rect map current in edit mode only", () => {
+      const { frame, host } = setup();
+      host.update(source());
+      frame.fromFrame({ type: "ready", frameId: null });
+      frame.fromFrame({ type: "rects", frameId: "id-1", seq: null, rects: {}, truncated: false });
+      expect(host.getState().rects).toBeNull();
+
+      host.setMode("edit");
+      expect(frame.posted.slice(1)).toEqual([
+        expect.objectContaining({ type: "setMode", frameId: "id-1", mode: "edit" }),
+        expect.objectContaining({ type: "subscribeRects", enabled: true }),
+      ]);
+      const rects = { a1b2c3d4: [RECT] };
+      frame.fromFrame({ type: "rects", frameId: "id-1", seq: null, rects, truncated: false });
+      expect(host.getState().rects).toEqual(rects);
+
+      host.setMode("interact");
+      expect(frame.posted.slice(-2)).toEqual([
+        expect.objectContaining({ type: "setMode", mode: "interact" }),
+        expect.objectContaining({ type: "subscribeRects", enabled: false }),
+      ]);
+      expect(host.getState().rects).toBeNull();
+    });
+
+    it("sends the mode and a waiting pick again to a reloaded document", () => {
+      const { frame, host } = setup();
+      host.update(source());
+      host.setMode("edit");
+      host.selectAt({ x: 10, y: 70 });
+      expect(frame.posted).toEqual([]);
+      frame.fromFrame({ type: "ready", frameId: null });
+      expect(frame.posted.map((message) => message.type)).toEqual([
+        "init",
+        "setMode",
+        "subscribeRects",
+        "selectAt",
+      ]);
+      expect(frame.posted.at(-1)).toMatchObject({ x: 10, y: 70 });
+
+      host.update(source({ html: "<p>new</p>" }));
+      vi.advanceTimersByTime(RELOAD_DEBOUNCE_MS);
+      frame.fromFrame({ type: "ready", frameId: null });
+      expect(frame.posted.slice(4).map((message) => message.type)).toEqual([
+        "init",
+        "setMode",
+        "subscribeRects",
+      ]);
+    });
+
+    it("passes selected elements on in edit mode and Escape outside board mode", () => {
+      const selected: unknown[] = [];
+      let escapes = 0;
+      const { frame, host } = setup({
+        onElementSelected: (element) => selected.push(element),
+        onEscape: () => {
+          escapes += 1;
+        },
+      });
+      host.update(source());
+      frame.fromFrame({ type: "ready", frameId: null });
+      const element = { vid: null, rect: RECT, tag: "div" };
+      frame.fromFrame({ type: "elementSelected", frameId: "id-1", ...element });
+      frame.fromFrame({ type: "escape", frameId: "id-1" });
+      expect(selected).toEqual([]);
+      expect(escapes).toBe(0);
+
+      host.setMode("edit");
+      frame.fromFrame({ type: "elementSelected", frameId: "id-1", ...element });
+      frame.fromFrame({ type: "elementSelected", frameId: "id-1", ...element, tag: "" });
+      frame.fromFrame({ type: "escape", frameId: "id-1" });
+      expect(selected).toEqual([element]);
+      expect(escapes).toBe(1);
     });
   });
 });

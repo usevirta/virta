@@ -398,6 +398,19 @@
       "navigated": "Navigation blocked",
       "navigatedTip": "The page tried to leave its document and was loaded again"
     },
+    "frameMode": {
+      "interacting": "Interacting with {{name}} · events go to the page",
+      "editing": "Editing {{name}}",
+      "viewing": "Viewing {{name}} · view only",
+      "edit": "Edit",
+      "interact": "Interact",
+      "interactTip": "Use the page",
+      "done": "Done",
+      "close": "Close",
+      "lockHeld": "You hold the lock on this page",
+      "viewOnly": "View only",
+      "notInSource": "{{tag}} · created by page script"
+    },
     "zoom": {
       "controls": "Zoom controls",
       "menu": "Zoom menu",
@@ -529,7 +542,9 @@
         "group": "Group",
         "ungroup": "Ungroup",
         "nudge": "Nudge 1 px",
-        "nudgeBig": "Nudge 10 px"
+        "nudgeBig": "Nudge 10 px",
+        "interact": "Interact with frame",
+        "exitFrame": "Leave frame"
       },
       "arrange": {
         "align": {

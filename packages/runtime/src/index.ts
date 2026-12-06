@@ -7,6 +7,7 @@ import { createCapture } from "./capture";
 import { createChannel } from "./channel";
 import { installErrorReporting } from "./errors";
 import { createSizeReporter, observeLayout } from "./measure";
+import { createSelection, isFrameMode } from "./select";
 import { replaceSheet } from "./sheets";
 import { installStorageShim } from "./storage-shim";
 import { createRectsReporter } from "./vid-rects";
@@ -44,6 +45,17 @@ function start(win: Window & { [STARTED]?: true }): void {
   channel.on("subscribeRects", (message) => {
     if (typeof message.enabled === "boolean") {
       rects.subscribe(message.enabled);
+    }
+  });
+  const selection = createSelection(win, post);
+  channel.on("setMode", (message) => {
+    if (isFrameMode(message.mode)) {
+      selection.setMode(message.mode);
+    }
+  });
+  channel.on("selectAt", (message) => {
+    if (Number.isFinite(message.x) && Number.isFinite(message.y)) {
+      selection.selectAt(message.x, message.y);
     }
   });
   channel.on("replaceSheet", (message) => {

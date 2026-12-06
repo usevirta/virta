@@ -3,7 +3,9 @@ import { isHostMessage } from "./messages";
 import {
   hostMessage,
   MAX_RECTS,
+  MAX_TAG_LENGTH,
   MAX_THUMBNAIL_LENGTH,
+  MAX_VID_LENGTH,
   PROTOCOL_VERSION,
   readFrameMessage,
   thumbnailSize,
@@ -185,5 +187,34 @@ describe("host messages", () => {
     ["no type", { channel: "virta", v: PROTOCOL_VERSION, frameId: "f1" }],
   ])("runtime guard rejects %s", (_label, data) => {
     expect(isHostMessage(data)).toBe(false);
+  });
+});
+
+describe("edit mode messages", () => {
+  const base = { channel: "virta", v: PROTOCOL_VERSION, frameId: "f1" };
+  const selected = {
+    ...base,
+    type: "elementSelected",
+    vid: "a1b2c3d4",
+    rect: { x: 0, y: 60, width: 400, height: 40 },
+    tag: "p",
+  };
+  const read = (data: unknown) => readFrameMessage({ source: frame, data }, filter);
+
+  it("accepts a selected element, with or without a vid, and escape", () => {
+    expect(read(selected)).toEqual(selected);
+    expect(read({ ...selected, vid: null })).not.toBeNull();
+    expect(read({ ...base, type: "escape" })).not.toBeNull();
+  });
+
+  it.each([
+    ["empty vid", { ...selected, vid: "" }],
+    ["long vid", { ...selected, vid: "v".repeat(MAX_VID_LENGTH + 1) }],
+    ["empty tag", { ...selected, tag: "" }],
+    ["long tag", { ...selected, tag: "t".repeat(MAX_TAG_LENGTH + 1) }],
+    ["negative size", { ...selected, rect: { x: 0, y: 0, width: -1, height: 1 } }],
+    ["missing rect", { ...selected, rect: undefined }],
+  ])("rejects %s", (_label, data) => {
+    expect(read(data)).toBeNull();
   });
 });

@@ -23,11 +23,14 @@ export function SelectionOutline({
   group = false,
   locked = false,
   hover = false,
+  mode,
 }: {
   box: ScreenBox;
   group?: boolean;
   locked?: boolean;
   hover?: boolean;
+  /** The frame is in interaction or edit mode (03 · Frame modes). */
+  mode?: "interact" | "edit" | undefined;
 }) {
   const t = useT("common");
   return (
@@ -37,6 +40,7 @@ export function SelectionOutline({
         group && "sel-box--group",
         locked && "sel-box--locked",
         hover && "sel-box--hover",
+        mode && `sel-box--${mode}`,
       )}
       style={boxStyle(box)}
       data-testid="selection-outline"

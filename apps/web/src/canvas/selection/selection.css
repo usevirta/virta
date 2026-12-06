@@ -36,6 +36,17 @@
   outline-color: var(--muted);
 }
 
+/* Frame modes (mock board.css .bd-sel.is-edit / .is-interact). */
+.sel-box--edit {
+  outline: 2px solid var(--accent);
+  box-shadow: 0 0 0 4px var(--accent-soft);
+}
+
+.sel-box--interact {
+  outline: 2px solid var(--flow);
+  box-shadow: 0 0 0 4px var(--flow-soft);
+}
+
 .sel-lock {
   position: absolute;
   right: -2px;

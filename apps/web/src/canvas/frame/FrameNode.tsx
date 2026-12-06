@@ -4,7 +4,9 @@ import { useT } from "../../i18n/hooks";
 import { useHoldsPageLock, usePageLockHolder } from "../../locks/usePageLock";
 import { cx } from "../../ui";
 import { AUTO_HEIGHT_WRITE_DELAY_MS, autoHeightToWrite, writeAutoHeight } from "./auto-height";
+import { ElementOutline } from "./ElementOutline";
 import { useFrameEnv } from "./frame-env";
+import { useFrameModeOf } from "./frame-mode";
 import {
   readBreakpointName,
   readFramePage,
@@ -39,6 +41,7 @@ const INITIAL_STATE: FrameHostState = {
   errors: [],
   suppressed: 0,
   navigated: false,
+  rects: null,
 };
 
 /** Below this width the label shows a phone icon, otherwise a desktop one. */
@@ -68,6 +71,7 @@ export function FrameNode({ id, box, node, project }: NodeRendererProps) {
   const lockedBy = usePageLockHolder(sourceDocId);
   const holdsLock = useHoldsPageLock(sourceDocId);
   const [state, setState] = useState<FrameHostState>(INITIAL_STATE);
+  const { store: modes, mode, element, pick } = useFrameModeOf(id);
 
   const viewport = props?.viewport ?? null;
   const auto = viewport?.height === "auto";
@@ -162,6 +166,10 @@ export function FrameNode({ id, box, node, project }: NodeRendererProps) {
             onState={setState}
             thumbnailSlot={slot}
             onThumbnail={storeThumbnail}
+            mode={mode}
+            pick={pick}
+            onElementSelected={(selected) => modes?.selectElement(id, selected)}
+            onEscape={() => modes?.exit()}
           />
         ) : thumbnail && viewport ? (
           <img
@@ -171,6 +179,9 @@ export function FrameNode({ id, box, node, project }: NodeRendererProps) {
             draggable={false}
             style={{ width: viewport.width, height: iframeHeight }}
           />
+        ) : null}
+        {mode === "edit" && element ? (
+          <ElementOutline element={element} rects={state.rects} readOnly={!holdsLock} />
         ) : null}
       </div>
     </div>

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePageSource } from "../../collab/usePageSource";
+import { cx } from "../../ui";
 import {
   createFrameHost,
   FRAME_REFERRER_POLICY,
@@ -7,8 +8,10 @@ import {
   type FrameDocumentInput,
   type FrameHost,
   type FrameHostState,
+  type SelectedElement,
 } from "./FrameHost";
 import type { FrameEnv } from "./frame-env";
+import type { FrameMode, FrameModeState } from "./frame-mode";
 import type { ThumbnailSlot } from "./thumbnail-cache";
 import type { Page } from "@virta/schema";
 
@@ -35,13 +38,21 @@ type Props = {
    * the one shown (see `FrameHost.setCaptureTarget`).
    */
   onThumbnail?: (slot: ThumbnailSlot, image: string, input: FrameDocumentInput) => void;
+  /** How the frame is used (03 · Frame modes); `board` by default. */
+  mode?: FrameMode;
+  /** In edit mode, the point (document pixels) whose element should be selected. */
+  pick?: FrameModeState["pick"];
+  onElementSelected?: (element: SelectedElement) => void;
+  /** Escape pressed inside the frame while it has the keys. */
+  onEscape?: () => void;
 };
 
 /**
  * The live page inside a frame: a sandboxed `srcdoc` iframe fed from the page source subdocument
- * (opened through the pool while mounted) by a `FrameHost`. Board mode: the iframe never takes
- * the pointer or the focus (interaction mode arrives with M1-26). Thumbnails are captured for the
- * slot and size shown: a new slot or size asks again once the document settles.
+ * (opened through the pool while mounted) by a `FrameHost`. In board mode the iframe never takes
+ * the pointer or the focus; in interaction and edit mode it takes both, and interaction mode
+ * focuses it so keys go to the page. Thumbnails are captured for the slot and size shown: a new
+ * slot or size asks again once the document settles.
  */
 export function FrameView({
   env,
@@ -53,15 +64,23 @@ export function FrameView({
   onState,
   thumbnailSlot = null,
   onThumbnail,
+  mode = "board",
+  pick = null,
+  onElementSelected,
+  onEscape,
 }: Props) {
   const { source, openable } = usePageSource(sourceDocId);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [host, setHost] = useState<FrameHost<CaptureTarget> | null>(null);
   const onStateRef = useRef(onState);
   const onThumbnailRef = useRef(onThumbnail);
+  const onElementSelectedRef = useRef(onElementSelected);
+  const onEscapeRef = useRef(onEscape);
   useEffect(() => {
     onStateRef.current = onState;
     onThumbnailRef.current = onThumbnail;
+    onElementSelectedRef.current = onElementSelected;
+    onEscapeRef.current = onEscape;
   });
 
   useEffect(() => {
@@ -73,6 +92,12 @@ export function FrameView({
       // The slot comes with the request, never from the current render.
       onThumbnail: (image, input, target) => {
         onThumbnailRef.current?.(target.slot, image, input);
+      },
+      onElementSelected: (element) => {
+        onElementSelectedRef.current?.(element);
+      },
+      onEscape: () => {
+        onEscapeRef.current?.();
       },
     });
     const unsubscribe = created.subscribe(() => {
@@ -94,6 +119,15 @@ export function FrameView({
     host?.setCaptureTarget(captureTarget);
   }, [host, captureTarget]);
 
+  useEffect(() => {
+    host?.setMode(mode);
+    if (mode === "interact") iframeRef.current?.focus();
+  }, [host, mode]);
+
+  useEffect(() => {
+    if (host && pick) host.selectAt(pick);
+  }, [host, pick]);
+
   // The first synced content loads the document; later edits reload or hot-swap sheets.
   useEffect(() => {
     if (!host || !source || openable !== true) return;
@@ -110,12 +144,12 @@ export function FrameView({
   return (
     <iframe
       ref={iframeRef}
-      className="fr-iframe"
+      className={cx("fr-iframe", mode !== "board" && "fr-iframe--active")}
       title={title}
       sandbox={FRAME_SANDBOX}
       referrerPolicy={FRAME_REFERRER_POLICY}
-      tabIndex={-1}
-      inert
+      tabIndex={mode === "board" ? -1 : 0}
+      inert={mode === "board"}
       style={{ width, height }}
     />
   );

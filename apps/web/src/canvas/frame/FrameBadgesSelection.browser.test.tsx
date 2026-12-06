@@ -34,6 +34,7 @@ vi.mock("./FrameHost", async (importOriginal) => {
         errors: [],
         suppressed: 0,
         navigated: false,
+        rects: null,
       };
       const listeners = new Set<() => void>();
       hosts.emit = (patch) => {
@@ -43,6 +44,8 @@ vi.mock("./FrameHost", async (importOriginal) => {
       return {
         update: () => undefined,
         setCaptureTarget: () => undefined,
+        setMode: () => undefined,
+        selectAt: () => undefined,
         getState: () => state,
         subscribe: (listener) => {
           listeners.add(listener);

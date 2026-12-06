@@ -2,7 +2,9 @@ import { ensureBoard, readBoards, type BoardSummary } from "@virta/schema/ops";
 import { useContext, useEffect, useMemo, useState } from "react";
 import { useApi } from "../../app/api-context";
 import { createCameraStore } from "../../canvas/camera";
+import { createFrameModeStore, FrameModeContext } from "../../canvas/frame/frame-mode";
 import { FrameDropLayer } from "../../canvas/frame/FrameDropLayer";
+import { FrameModeBar } from "../../canvas/frame/FrameModeBar";
 import { ThumbnailScopeContext } from "../../canvas/frame/thumbnail-cache";
 import { useFrameMenu } from "../../canvas/frame/use-frame-menu";
 import { NodeLayer } from "../../canvas/NodeLayer";
@@ -84,6 +86,8 @@ export function EditorRoute({
   const [camera] = useState(() => createCameraStore({ x: 96, y: 96, zoom: 1 }));
   // Selection is local too; it belongs to the active board.
   const [selection] = useState(() => createSelectionStore());
+  // Frame modes (board, interaction, edit) are local view state as well.
+  const [frameModes] = useState(() => createFrameModeStore());
   // The active tool is local view state too.
   const [tools] = useState(() => createToolStore());
   const tool = useActiveTool(tools);
@@ -290,55 +294,65 @@ export function EditorRoute({
                     active={tool === "select"}
                   />
                 ) : null}
-                <Viewport
-                  camera={camera}
-                  handTool={tool === "hand"}
-                  bounds={bounds}
-                  overlay={
-                    currentBoard ? (
-                      <>
-                        <SelectionLayer
-                          project={doc.project}
-                          boardId={currentBoard.id}
-                          store={selection}
-                          readOnly={doc.readOnly}
-                          enabled={tool === "select"}
-                          onContextMenu={onFrameMenu}
-                        />
-                        {pageOps ? (
-                          <>
-                            <FrameDropLayer
-                              project={doc.project}
-                              boardId={currentBoard.id}
-                              selection={selection}
-                              pageOps={pageOps}
-                              readOnly={doc.readOnly}
-                            />
-                            <FrameToolLayer
-                              project={doc.project}
-                              boardId={currentBoard.id}
-                              selection={selection}
-                              tools={tools}
-                              pageOps={pageOps}
-                              active={tool === "frame" && !doc.readOnly}
-                            />
-                          </>
-                        ) : null}
-                        <FocusedPageLock
-                          project={doc.project}
-                          boardId={currentBoard.id}
-                          selection={selection}
-                        />
-                      </>
-                    ) : null
-                  }
-                >
-                  {currentBoard ? (
-                    <ThumbnailScopeContext value={thumbnailScope}>
-                      <NodeLayer project={doc.project} boardId={currentBoard.id} />
-                    </ThumbnailScopeContext>
-                  ) : null}
-                </Viewport>
+                <FrameModeContext value={frameModes}>
+                  <Viewport
+                    camera={camera}
+                    handTool={tool === "hand"}
+                    bounds={bounds}
+                    overlay={
+                      currentBoard ? (
+                        <>
+                          <SelectionLayer
+                            project={doc.project}
+                            boardId={currentBoard.id}
+                            store={selection}
+                            readOnly={doc.readOnly}
+                            enabled={tool === "select"}
+                            onContextMenu={onFrameMenu}
+                            frameModes={frameModes}
+                          />
+                          {pageOps ? (
+                            <>
+                              <FrameDropLayer
+                                project={doc.project}
+                                boardId={currentBoard.id}
+                                selection={selection}
+                                pageOps={pageOps}
+                                readOnly={doc.readOnly}
+                              />
+                              <FrameToolLayer
+                                project={doc.project}
+                                boardId={currentBoard.id}
+                                selection={selection}
+                                tools={tools}
+                                pageOps={pageOps}
+                                active={tool === "frame" && !doc.readOnly}
+                              />
+                            </>
+                          ) : null}
+                          <FocusedPageLock
+                            project={doc.project}
+                            boardId={currentBoard.id}
+                            selection={selection}
+                          />
+                          <FrameModeBar
+                            project={doc.project}
+                            boardId={currentBoard.id}
+                            selection={selection}
+                            modes={frameModes}
+                            enabled={tool === "select"}
+                          />
+                        </>
+                      ) : null
+                    }
+                  >
+                    {currentBoard ? (
+                      <ThumbnailScopeContext value={thumbnailScope}>
+                        <NodeLayer project={doc.project} boardId={currentBoard.id} />
+                      </ThumbnailScopeContext>
+                    ) : null}
+                  </Viewport>
+                </FrameModeContext>
               </>
             ) : (
               <div className="ed">

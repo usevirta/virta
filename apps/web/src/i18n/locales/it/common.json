@@ -404,6 +404,19 @@
       "navigated": "Navigazione bloccata",
       "navigatedTip": "La pagina ha provato a lasciare il proprio documento ed è stata ricaricata"
     },
+    "frameMode": {
+      "interacting": "Stai interagendo con {{name}} · gli eventi vanno alla pagina",
+      "editing": "Stai modificando {{name}}",
+      "viewing": "Stai guardando {{name}} · sola lettura",
+      "edit": "Modifica",
+      "interact": "Interagisci",
+      "interactTip": "Usa la pagina",
+      "done": "Fine",
+      "close": "Chiudi",
+      "lockHeld": "Detieni il lock di questa pagina",
+      "viewOnly": "Sola lettura",
+      "notInSource": "{{tag}} · creato dallo script della pagina"
+    },
     "zoom": {
       "controls": "Controlli di zoom",
       "menu": "Menu dello zoom",
@@ -536,7 +549,9 @@
         "group": "Raggruppa",
         "ungroup": "Separa",
         "nudge": "Sposta di 1 px",
-        "nudgeBig": "Sposta di 10 px"
+        "nudgeBig": "Sposta di 10 px",
+        "interact": "Interagisci con il frame",
+        "exitFrame": "Esci dal frame"
       },
       "arrange": {
         "align": {
