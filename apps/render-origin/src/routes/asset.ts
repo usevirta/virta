@@ -1,7 +1,7 @@
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { z } from "zod";
-import { BASE_HEADERS, IMMUTABLE_CACHE_CONTROL, sendError, writeLog } from "../http";
+import { BASE_HEADERS, sendError, signedCacheControl, writeLog } from "../http";
 import type { AssetCache } from "../cache";
 import type { AssetVerifier } from "../signing";
 import type { AssetLookup, AssetRecord, ObjectStore } from "../storage";
@@ -14,6 +14,8 @@ export type AssetRouteDeps = {
   cache: AssetCache;
   /** Called once per object read from storage; exposed as a metric. */
   onStoreFetch?: () => void;
+  /** Current time in milliseconds; injectable for tests. */
+  now?: () => number;
 };
 
 const AssetId = z.uuid();
@@ -33,11 +35,13 @@ const DOCUMENT_TYPES = new Set([
 ]);
 
 /**
- * Response headers of an asset. Content is addressed by sha256, so it is cacheable forever; the
- * signature only gates the first fetch, and a browser keeping the bytes past `exp` is fine since a
- * new signed URL is a different cache key anyway. Anything that is not an inert raster image gets
- * a sandboxing CSP so direct navigation to the render origin never runs active content, and
- * document-like types are served as attachments (subresource loads ignore both headers).
+ * Response headers of an asset, except `cache-control`. Content is addressed by sha256, so it never
+ * changes, but the signature is what grants access: `cache-control` keeps the response fresh (and
+ * immutable) only for the signature's remaining lifetime, computed when the response is written
+ * (lookup and storage reads take time), so no cache serves it after `exp`. Anything that is not
+ * an inert raster image gets a sandboxing CSP so direct navigation to the render origin never runs
+ * active content, and document-like types are served as attachments (subresource loads ignore
+ * both headers).
  */
 export function assetHeaders(asset: AssetRecord): OutgoingHttpHeaders {
   const mime = MIME_PATTERN.test(asset.mime)
@@ -46,7 +50,6 @@ export function assetHeaders(asset: AssetRecord): OutgoingHttpHeaders {
   const headers: OutgoingHttpHeaders = {
     ...BASE_HEADERS,
     "content-type": mime,
-    "cache-control": IMMUTABLE_CACHE_CONTROL,
     etag: `"${asset.sha256}"`,
     "accept-ranges": "none",
   };
@@ -91,20 +94,26 @@ export async function handleAsset(
     return;
   }
 
-  const headers = assetHeaders(asset);
+  const now = deps.now ?? Date.now;
+  const assetOnly = assetHeaders(asset);
+  /** Headers at the moment they are written. */
+  const headersNow = (): OutgoingHttpHeaders => ({
+    ...assetOnly,
+    "cache-control": signedCacheControl(verified.expiresAt, now()),
+  });
   if (matchesEtag(req, asset.sha256)) {
-    res.writeHead(304, headers).end();
+    res.writeHead(304, headersNow()).end();
     return;
   }
   const cacheKey = rawAssetId;
   const cached = deps.cache.get(cacheKey);
   if (cached) {
-    res.writeHead(200, { ...headers, "content-length": cached.body.length });
+    res.writeHead(200, { ...headersNow(), "content-length": cached.body.length });
     res.end(req.method === "HEAD" ? undefined : cached.body);
     return;
   }
   if (req.method === "HEAD") {
-    res.writeHead(200, { ...headers, "content-length": asset.size }).end();
+    res.writeHead(200, { ...headersNow(), "content-length": asset.size }).end();
     return;
   }
 
@@ -124,7 +133,7 @@ export async function handleAsset(
       callback(null, chunk);
     },
   });
-  res.writeHead(200, { ...headers, "content-length": length });
+  res.writeHead(200, { ...headersNow(), "content-length": length });
   try {
     await pipeline(object.body, tap, res);
   } catch (error) {

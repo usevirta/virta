@@ -14,6 +14,8 @@ export type RenderOriginDeps = {
   store: ObjectStore;
   cache: AssetCache;
   runtime: RuntimeBundle;
+  /** Current time in milliseconds for cache lifetimes; injectable for tests. */
+  now?: () => number;
 };
 
 export type RenderOriginMetrics = { assetCache: CacheStats; storeFetches: number };

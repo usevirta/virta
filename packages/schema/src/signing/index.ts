@@ -16,6 +16,14 @@ export const DEFAULT_MAX_ASSET_URL_TTL_SECONDS = 7 * 24 * 60 * 60;
 /** Minimum secret length accepted for signing keys. */
 export const MIN_SIGNING_SECRET_LENGTH = 32;
 
+/**
+ * Secrets that were published with the repository (development defaults). Anyone can sign URLs
+ * with them, so production refuses to start with one of them.
+ */
+export const PUBLISHED_SIGNING_SECRETS: readonly string[] = [
+  "ebefb08656bcd519f43344351aea0c19e4e715e17de5e8d4d29cb6c4f9816956",
+];
+
 /** Key ids are short opaque labels that select the secret during rotation. */
 export const SIGNING_KEY_ID_PATTERN = /^[A-Za-z0-9_-]{1,32}$/;
 

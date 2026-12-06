@@ -5,6 +5,7 @@ import { Readable } from "node:stream";
 import { signAsset } from "@virta/schema/signing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AssetCache } from "./cache";
+import { signedCacheControl } from "./http";
 import { RuntimeBundle, runtimeBundleVersion } from "./routes/runtime";
 import { createRenderOrigin, type RenderOrigin } from "./server";
 import { createAssetVerifier } from "./signing";
@@ -103,7 +104,9 @@ describe("render origin", () => {
     expect(await res.text()).toBe("png");
     expect(res.headers.get("access-control-allow-origin")).toBe("*");
     expect(res.headers.get("content-type")).toBe("image/png");
-    expect(res.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+    expect(res.headers.get("cache-control")).toMatch(
+      /^public, max-age=\d+, s-maxage=\d+, immutable$/,
+    );
     expect(res.headers.get("x-content-type-options")).toBe("nosniff");
     expect(res.headers.get("etag")).toBe(`"${"a".repeat(64)}"`);
     expect(res.headers.get("content-security-policy")).toBeNull();
@@ -114,6 +117,46 @@ describe("render origin", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("content-security-policy")).toBe("default-src 'none'; sandbox");
     expect(res.headers.get("content-disposition")).toBe("attachment");
+  });
+
+  it("caps max-age and s-maxage at the remaining signature lifetime", async () => {
+    const maxAgesOf = (res: Response) => {
+      const cacheControl = res.headers.get("cache-control") ?? "";
+      expect(cacheControl).toContain("immutable");
+      return [
+        Number(/(?:^|, )max-age=(\d+)/.exec(cacheControl)?.[1]),
+        Number(/s-maxage=(\d+)/.exec(cacheControl)?.[1]),
+      ];
+    };
+    for (const ttl of [5, 600, 3000]) {
+      const url = assetUrl(PNG, WS, ttl);
+      const exp = Number(new URL(url).searchParams.get("exp"));
+      for (const headers of [{}, { "if-none-match": `"${"a".repeat(64)}"` }]) {
+        // The signature's remaining lifetime when the request was sent bounds it from above.
+        const sentAt = Date.now() / 1000;
+        const res = await fetch(url, { headers });
+        const receivedAt = Date.now() / 1000;
+        for (const maxAge of maxAgesOf(res)) {
+          expect(maxAge).toBeLessThanOrEqual(exp - sentAt);
+          expect(maxAge).toBeGreaterThanOrEqual(Math.floor(exp - receivedAt) - 1);
+        }
+      }
+    }
+  });
+
+  it("rounds the remaining lifetime down", () => {
+    const nowMs = 1_800_000_000_400;
+    const exp = Math.floor(nowMs / 1000) + 600;
+    const verify = createAssetVerifier({
+      keyring: { current: KEY },
+      maxTtlSeconds: 3600,
+      now: () => nowMs,
+    });
+    const query = new URLSearchParams(signAsset({ assetId: PNG, workspaceId: WS, exp }, KEY));
+    expect(verify(PNG, query)).toEqual({ workspaceId: WS, expiresAt: exp });
+    // 599.6 seconds left: a cache may keep the response 599 seconds, not 600.
+    expect(signedCacheControl(exp, nowMs)).toBe("public, max-age=599, s-maxage=599, immutable");
+    expect(signedCacheControl(exp, (exp + 5) * 1000)).toContain("max-age=0,");
   });
 
   it("answers 304 for a matching If-None-Match", async () => {
@@ -187,5 +230,63 @@ describe("render origin", () => {
 
   it.each(["0.0.0", "..%2Fpackage", "%2E%2E"])("answers 404 for unknown version %s", async (v) => {
     expect((await fetch(`${base}/runtime/${v}.js`)).status).toBe(404);
+  });
+});
+
+describe("render origin cache lifetime with slow lookups and storage", () => {
+  const START_MS = 1_800_000_000_000;
+  const EXP = START_MS / 1000 + 600;
+  let clock = START_MS;
+  let origin: RenderOrigin;
+  let base: string;
+
+  beforeAll(async () => {
+    const record = records[PNG];
+    if (!record) throw new Error("No PNG record");
+    // Every I/O step takes 100 seconds on the injected clock.
+    const slow = <T>(value: T) => {
+      clock += 100_000;
+      return Promise.resolve(value);
+    };
+    origin = createRenderOrigin({
+      verify: createAssetVerifier({
+        keyring: { current: KEY },
+        maxTtlSeconds: 3600,
+        now: () => clock,
+      }),
+      lookup: (id) => slow(id === PNG ? record : undefined),
+      store: {
+        get: () =>
+          slow({ body: Readable.from([Buffer.from(record.content)]), contentLength: record.size }),
+      },
+      cache: new AssetCache(0),
+      runtime: new RuntimeBundle(join(tmpdir(), "missing-runtime.js")),
+      now: () => clock,
+    });
+    await new Promise<void>((resolve) => origin.server.listen(0, "127.0.0.1", resolve));
+    base = `http://127.0.0.1:${(origin.server.address() as AddressInfo).port}`;
+  });
+
+  afterAll(() => {
+    origin.server.close();
+  });
+
+  const fetchAt = (headers: Record<string, string> = {}) => {
+    clock = START_MS;
+    const query = new URLSearchParams(signAsset({ assetId: PNG, workspaceId: WS, exp: EXP }, KEY));
+    return fetch(`${base}/a/${PNG}?${query.toString()}`, { headers });
+  };
+
+  it("computes max-age when the response is written, after lookup and storage", async () => {
+    // Verified at 600 s left, looked up (500 s left), read from storage (400 s left).
+    const res = await fetchAt();
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("public, max-age=400, s-maxage=400, immutable");
+  });
+
+  it("does the same for a 304", async () => {
+    const res = await fetchAt({ "if-none-match": `"${"a".repeat(64)}"` });
+    expect(res.status).toBe(304);
+    expect(res.headers.get("cache-control")).toBe("public, max-age=500, s-maxage=500, immutable");
   });
 });

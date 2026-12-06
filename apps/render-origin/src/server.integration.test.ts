@@ -143,7 +143,9 @@ describe("render origin against Postgres and Garage", () => {
     expect(Buffer.from(await res.arrayBuffer())).toEqual(PNG);
     expect(res.headers.get("access-control-allow-origin")).toBe("*");
     expect(res.headers.get("content-type")).toBe("image/png");
-    expect(res.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+    expect(res.headers.get("cache-control")).toMatch(
+      /^public, max-age=\d+, s-maxage=\d+, immutable$/,
+    );
     expect(res.headers.get("x-content-type-options")).toBe("nosniff");
   });
 

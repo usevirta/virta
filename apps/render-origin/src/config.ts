@@ -1,10 +1,13 @@
+import { randomBytes } from "node:crypto";
 import { resolve } from "node:path";
 import {
   DEFAULT_MAX_ASSET_URL_TTL_SECONDS,
   MIN_SIGNING_SECRET_LENGTH,
+  PUBLISHED_SIGNING_SECRETS,
   SIGNING_KEY_ID_PATTERN,
 } from "@virta/schema/signing";
 import { z } from "zod";
+import { writeLog } from "./http";
 
 /** Built runtime bundle when the service runs from the repository (`pnpm dev`). */
 const DEFAULT_RUNTIME_BUNDLE_PATH = resolve(
@@ -26,10 +29,15 @@ const EnvSchema = z
     S3_SECRET_ACCESS_KEY: z.string().min(1),
     S3_BUCKET: z.string().min(1),
     S3_FORCE_PATH_STYLE: z.stringbool().default(false),
-    /** Shared with the API, which signs asset URLs. Never logged. */
-    RENDER_SIGNING_SECRET: z
-      .string()
-      .min(MIN_SIGNING_SECRET_LENGTH, `must be at least ${MIN_SIGNING_SECRET_LENGTH} characters`),
+    /**
+     * Shared with the API, which signs asset URLs. Never logged. Required in production; outside
+     * production a missing value is replaced by a random one per process (see `loadConfig`).
+     */
+    RENDER_SIGNING_SECRET: optional(
+      z
+        .string()
+        .min(MIN_SIGNING_SECRET_LENGTH, `must be at least ${MIN_SIGNING_SECRET_LENGTH} characters`),
+    ),
     /** Id of the current key; sent in every signed URL so keys can be rotated. */
     RENDER_SIGNING_KEY_ID: z.string().regex(SIGNING_KEY_ID_PATTERN).default("k1"),
     /** Previous key, still accepted while URLs signed with it have not expired. */
@@ -75,9 +83,31 @@ const EnvSchema = z
   .refine((env) => env.RENDER_SIGNING_PREVIOUS_KEY_ID !== env.RENDER_SIGNING_KEY_ID, {
     path: ["RENDER_SIGNING_PREVIOUS_KEY_ID"],
     message: "must differ from RENDER_SIGNING_KEY_ID",
+  })
+  .superRefine((env, ctx) => {
+    if (env.NODE_ENV !== "production") return;
+    if (env.RENDER_SIGNING_SECRET === undefined) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["RENDER_SIGNING_SECRET"],
+        message: "must be set in production",
+      });
+    }
+    for (const name of ["RENDER_SIGNING_SECRET", "RENDER_SIGNING_PREVIOUS_SECRET"] as const) {
+      const secret = env[name];
+      if (secret !== undefined && PUBLISHED_SIGNING_SECRETS.includes(secret)) {
+        ctx.addIssue({
+          code: "custom",
+          path: [name],
+          message: "is a published development default; set a deployment-specific secret",
+        });
+      }
+    }
   });
 
-export type Config = z.infer<typeof EnvSchema>;
+export type Config = Omit<z.infer<typeof EnvSchema>, "RENDER_SIGNING_SECRET"> & {
+  RENDER_SIGNING_SECRET: string;
+};
 
 export class ConfigError extends Error {
   constructor(message: string) {
@@ -86,10 +116,23 @@ export class ConfigError extends Error {
   }
 }
 
-/** Parses the environment; error messages name the variables but never echo their values. */
+/**
+ * Parses the environment; error messages name the variables but never echo their values. Outside
+ * production a missing signing secret is replaced by a random one for this process only, so
+ * development works without configuration; URLs signed elsewhere then fail verification.
+ */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const result = EnvSchema.safeParse(env);
-  if (result.success) return result.data;
+  if (result.success) {
+    const { RENDER_SIGNING_SECRET: secret, ...config } = result.data;
+    if (secret !== undefined) return { ...config, RENDER_SIGNING_SECRET: secret };
+    writeLog({
+      level: "warn",
+      message:
+        "RENDER_SIGNING_SECRET is not set; using a random secret for this process. Set a shared secret to verify URLs signed by the API.",
+    });
+    return { ...config, RENDER_SIGNING_SECRET: randomBytes(32).toString("hex") };
+  }
   const lines = result.error.issues.map((issue) => {
     const name = issue.path.join(".");
     const missing = env[name] === undefined || env[name] === "";

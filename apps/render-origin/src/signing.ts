@@ -4,8 +4,11 @@ import type { Config } from "./config";
 
 export type AssetVerifier = (assetId: string, query: URLSearchParams) => VerifiedAsset | undefined;
 
-/** Workspace the asset was signed for, once the signature and expiry have been checked. */
-export type VerifiedAsset = { workspaceId: string };
+/**
+ * Workspace the asset was signed for, once the signature and expiry have been checked, and the
+ * signature expiry (Unix time in seconds).
+ */
+export type VerifiedAsset = { workspaceId: string; expiresAt: number };
 
 const SignedQuery = z.object({
   ws: z.uuid(),
@@ -48,6 +51,8 @@ export function createAssetVerifier(options: {
       maxTtlSeconds: options.maxTtlSeconds,
       now: options.now?.(),
     });
-    return result.ok ? { workspaceId: parsed.data.ws } : undefined;
+    return result.ok
+      ? { workspaceId: parsed.data.ws, expiresAt: Number(parsed.data.exp) }
+      : undefined;
   };
 }
