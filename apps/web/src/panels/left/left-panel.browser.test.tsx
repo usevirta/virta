@@ -8,7 +8,7 @@ import {
   type ProjectDocAccessor,
   type ProjectRole,
 } from "@virta/schema";
-import { readBoards } from "@virta/schema/ops";
+import { readBoards, readZOrder } from "@virta/schema/ops";
 import { createPage, type PageSourcesApi } from "@virta/schema/ops";
 import { BOARD, frame, group, projectWith } from "@virta/schema/ops/test-utils";
 import { MemoryRouter } from "react-router";
@@ -127,7 +127,7 @@ function clickCanvas(x: number, y: number) {
 const layer = (name: string) => page.getByRole("treeitem", { name, exact: true });
 const nodeOf = (project: ProjectDocAccessor, nodeId: string) =>
   project.boards.at(BOARD)?.record("nodes")?.get(id(nodeId));
-const order = (project: ProjectDocAccessor) => project.boards.at(BOARD)?.list("zOrder")?.toArray();
+const order = (project: ProjectDocAccessor) => readZOrder(project, BOARD);
 
 const TWO: Node[] = [
   frame("frame0000001", { x: 100, y: 100, w: 200, h: 100, name: "Home" }),

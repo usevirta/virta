@@ -38,7 +38,6 @@ export function projectFixture(schemaVersion = CURRENT_SCHEMA_VERSION): Y.Doc {
       name: FIRST_BOARD_NAME,
       order: 0,
       nodes: {},
-      zOrder: [],
       flows: {},
       startingPoints: {},
     },

@@ -1,3 +1,4 @@
+import { readZOrder } from "@virta/schema/ops";
 import { memo, useContext, useLayoutEffect, useMemo } from "react";
 import { useYValue } from "../collab/useYValue";
 import { CameraContext } from "./camera-hooks";
@@ -61,15 +62,10 @@ export function NodeLayer({ project, boardId }: Props) {
       board?.y ?? null,
       () => {
         const nodes = board?.record("nodes");
-        const seen = new Set<string>();
-        const list: Entry[] = [];
-        for (const id of board?.list("zOrder")?.toArray() ?? []) {
+        return readZOrder(project, boardId).flatMap((id) => {
           const source = nodes?.at(id)?.y;
-          if (!source || seen.has(id)) continue;
-          seen.add(id);
-          list.push({ id, source });
-        }
-        return list;
+          return source ? [{ id, source }] : [];
+        });
       },
       sameEntries,
     ) ?? [];

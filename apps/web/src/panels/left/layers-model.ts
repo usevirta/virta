@@ -1,4 +1,5 @@
 import { NodeType, type BoardId, type NodeId, type ProjectDocAccessor } from "@virta/schema";
+import { readZOrder } from "@virta/schema/ops";
 import { z } from "zod";
 
 /** A node as the layers tree needs it. */
@@ -29,13 +30,9 @@ const Fields = z.object({
 
 /** Valid layers of a board in z-order (last = on top). Nodes a peer wrote badly are left out. */
 export function readLayers(project: ProjectDocAccessor, boardId: BoardId): Layer[] {
-  const board = project.boards.at(boardId);
-  const nodes = board?.record("nodes");
-  const seen = new Set<string>();
+  const nodes = project.boards.at(boardId)?.record("nodes");
   const layers: Layer[] = [];
-  for (const id of board?.list("zOrder")?.toArray() ?? []) {
-    if (seen.has(id)) continue;
-    seen.add(id);
+  for (const id of readZOrder(project, boardId)) {
     const source = nodes?.at(id)?.y;
     if (!source) continue;
     const fields = Fields.safeParse({

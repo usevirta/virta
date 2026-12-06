@@ -1,5 +1,5 @@
 import { NodeId, type ProjectDocAccessor, projectDoc } from "@virta/schema";
-import { deleteNodes, moveNode } from "@virta/schema/ops";
+import { deleteNodes, moveNode, readZOrder } from "@virta/schema/ops";
 import { BOARD, frame, projectWith } from "@virta/schema/ops/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 import * as Y from "yjs";
@@ -7,7 +7,7 @@ import { createBoardUndo, type BoardUndo } from "./undo";
 
 const id = (value: string) => NodeId.parse(value);
 const nodes = (project: ProjectDocAccessor) => project.boards.at(BOARD)?.record("nodes");
-const zOrder = (project: ProjectDocAccessor) => project.boards.at(BOARD)?.list("zOrder")?.toArray();
+const zOrder = (project: ProjectDocAccessor) => readZOrder(project, BOARD);
 
 let undo: BoardUndo | null = null;
 afterEach(() => {

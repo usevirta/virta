@@ -1,4 +1,5 @@
 import { NodeId } from "@virta/schema";
+import { readZOrder } from "@virta/schema/ops";
 import { BOARD, frame, projectWith } from "@virta/schema/ops/test-utils";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -112,7 +113,7 @@ function key(code: string, init: KeyboardEventInit = {}, target: EventTarget = w
 }
 
 const MOD = { metaKey: IS_MAC, ctrlKey: !IS_MAC };
-const ids = (project: ProjectDocAccessor) => project.boards.at(BOARD)?.list("zOrder")?.toArray();
+const ids = (project: ProjectDocAccessor) => readZOrder(project, BOARD);
 const nodeOf = (project: ProjectDocAccessor, nodeId: string) =>
   project.boards.at(BOARD)?.record("nodes")?.get(id(nodeId));
 const notes = () =>
