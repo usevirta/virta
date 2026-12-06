@@ -11,6 +11,14 @@
     "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:browser": "vitest run --config vitest.browser.config.ts"
+  },
+  "dependencies": {
+    "@virta/schema": "workspace:*"
+  },
+  "devDependencies": {
+    "@vitest/browser-playwright": "^5.0.3",
+    "vitest": "^5.0.3"
   }
 }
