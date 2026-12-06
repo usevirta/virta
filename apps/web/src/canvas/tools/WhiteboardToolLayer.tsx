@@ -1,8 +1,11 @@
+import { createConnector, readBoardNodes, type BoardNode, type ShapeKind } from "@virta/schema/ops";
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { cx } from "../../ui";
 import { useCamera, useCameraStore } from "../camera-hooks";
 import { boardToScreen, clientToScreen, screenToBoard, type Point, type Rect } from "../coords";
 import { useSelfUserId } from "../whiteboard/author";
+import { attachableAt } from "../whiteboard/connector-routing";
+import { ConnectorPreview, CONNECTOR_DRAG_THRESHOLD } from "./connector-tool";
 import { placeShape, shapeToolRect } from "./shape-tool";
 import { placeSticky } from "./sticky-tool";
 import { placeText } from "./text-tool";
@@ -10,7 +13,6 @@ import type { ToolId, ToolStore } from "./tool-store";
 import type { SelectionStore } from "../selection/selection-store";
 import type { TextEditStore } from "../whiteboard/text-edit";
 import type { BoardId, NodeId, ProjectDocAccessor } from "@virta/schema";
-import type { ShapeKind } from "@virta/schema/ops";
 import "../frame/frame-layers.css";
 
 type Props = {
@@ -29,15 +31,31 @@ const isShapeTool = (tool: ToolId | null): tool is ShapeKind & ToolId =>
   tool !== null && SHAPE_TOOLS.has(tool);
 
 /** The whiteboard tools this layer handles. */
-export const WHITEBOARD_TOOLS: ReadonlySet<ToolId> = new Set(["sticky", "text", ...SHAPE_TOOLS]);
+export const WHITEBOARD_TOOLS: ReadonlySet<ToolId> = new Set([
+  "sticky",
+  "text",
+  "connector",
+  ...SHAPE_TOOLS,
+]);
 
-type Press = { id: number; tool: ToolId; start: Point; end: Point; square: boolean };
+type Press = {
+  id: number;
+  tool: ToolId;
+  start: Point;
+  end: Point;
+  square: boolean;
+  /** Connector tool: the board's nodes when the press began and the ones under each end. */
+  nodes?: readonly BoardNode[];
+  from?: BoardNode | null;
+  to?: BoardNode | null;
+};
 
 /**
  * Creation tools of whiteboard nodes (10 · Whiteboard). A click with the sticky or text tool adds
  * the node under the pointer and opens its text editor; a shape tool draws the shape dragged
- * (a click makes one of the default size). The new node is selected and the tool goes back to
- * select, as in the mock.
+ * (a click makes one of the default size); the connector tool draws a connector from the press to
+ * the release, each end attached to the node it starts or ends on. The new node is selected and
+ * the tool goes back to select, as in the mock.
  */
 export function WhiteboardToolLayer({ project, boardId, selection, tools, edits, tool }: Props) {
   const camera = useCameraStore();
@@ -47,6 +65,7 @@ export function WhiteboardToolLayer({ project, boardId, selection, tools, edits,
   // draws the rubber band of a shape being dragged.
   const press = useRef<Press | null>(null);
   const [preview, setPreview] = useState<Rect | null>(null);
+  const [wire, setWire] = useState<Press | null>(null);
   const author = useSelfUserId();
 
   // Leaving the tool (Esc, another tool) abandons a gesture in progress.
@@ -54,6 +73,7 @@ export function WhiteboardToolLayer({ project, boardId, selection, tools, edits,
   if (wasTool !== tool) {
     setWasTool(tool);
     setPreview(null);
+    setWire(null);
   }
 
   const toBoard = (event: { clientX: number; clientY: number }): Point => {
@@ -77,6 +97,10 @@ export function WhiteboardToolLayer({ project, boardId, selection, tools, edits,
     if (tool === null || event.button !== 0 || press.current) return;
     const point = toBoard(event);
     press.current = { id: event.pointerId, tool, start: point, end: point, square: event.shiftKey };
+    if (tool === "connector") {
+      const nodes = readBoardNodes(project, boardId);
+      press.current = { ...press.current, nodes, from: attachableAt(nodes, point), to: null };
+    }
     try {
       event.currentTarget.setPointerCapture(event.pointerId);
     } catch {
@@ -86,6 +110,16 @@ export function WhiteboardToolLayer({ project, boardId, selection, tools, edits,
 
   const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     const current = press.current;
+    if (current?.id === event.pointerId && tool === "connector") {
+      const end = toBoard(event);
+      press.current = {
+        ...current,
+        end,
+        to: attachableAt(current.nodes ?? [], end, current.from?.id),
+      };
+      setWire(press.current);
+      return;
+    }
     if (current?.id !== event.pointerId || !isShapeTool(tool)) return;
     press.current = { ...current, end: toBoard(event), square: event.shiftKey };
     setPreview(rectOf(press.current));
@@ -97,12 +131,24 @@ export function WhiteboardToolLayer({ project, boardId, selection, tools, edits,
     if (current?.id !== event.pointerId || current.tool !== tool || tool === null) return;
     const gesture = { ...current, end: toBoard(event), square: event.shiftKey };
     setPreview(null);
+    setWire(null);
     if (tool === "sticky") {
       finish(placeSticky(project, boardId, gesture.start, author).id, true);
     } else if (tool === "text") {
       finish(placeText(project, boardId, gesture.start, camera.getSnapshot().zoom).id, true);
     } else if (isShapeTool(tool)) {
       finish(placeShape(project, boardId, tool, rectOf(gesture)).id, false);
+    } else if (tool === "connector") {
+      const { start, end } = gesture;
+      // A click draws nothing: the tool stays for the next drag.
+      if (Math.hypot(end.x - start.x, end.y - start.y) * cam.zoom < CONNECTOR_DRAG_THRESHOLD)
+        return;
+      const to = attachableAt(gesture.nodes ?? [], end, gesture.from?.id);
+      const connector = createConnector(project, boardId, {
+        start: gesture.from ? { nodeId: gesture.from.id, ...start } : start,
+        end: to ? { nodeId: to.id, ...end } : end,
+      });
+      finish(connector.id, false);
     }
   };
 
@@ -122,9 +168,19 @@ export function WhiteboardToolLayer({ project, boardId, selection, tools, edits,
       onPointerCancel={() => {
         press.current = null;
         setPreview(null);
+        setWire(null);
       }}
     >
       {preview ? <div className="ftl-box" aria-hidden="true" style={screenRect(preview)} /> : null}
+      {wire ? (
+        <ConnectorPreview
+          start={wire.start}
+          end={wire.end}
+          from={wire.from ?? null}
+          to={wire.to ?? null}
+          camera={cam}
+        />
+      ) : null}
     </div>
   );
 }

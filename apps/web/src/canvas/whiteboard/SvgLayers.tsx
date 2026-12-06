@@ -3,6 +3,7 @@ import { useYValue } from "../../collab/useYValue";
 import { readNodeBox, sameBox, type NodeBox } from "../nodes/node-box";
 import { NODE_PREVIEW_EVENT, type NodePreview } from "../nodes/node-preview";
 import { splitLayers } from "./layers";
+import { Connector } from "./nodes/Connector";
 import { Shape } from "./nodes/Shape";
 import { Sticky } from "./nodes/Sticky";
 import { Text } from "./nodes/Text";
@@ -16,6 +17,7 @@ const svgRenderers: Partial<Record<NodeType, NodeRenderer>> = {
   sticky: Sticky,
   text: Text,
   shape: Shape,
+  connector: Connector,
 };
 
 export function drawsInSvg(type: unknown): boolean {
@@ -51,13 +53,15 @@ const SvgNode = memo(function SvgNode({
   const Renderer = box ? svgRenderers[box.type] : undefined;
   if (!box || !Renderer) return null;
   const rotate = box.rotation === 0 ? "" : ` rotate(${box.rotation} ${box.w / 2} ${box.h / 2})`;
+  // A connector draws in board coordinates, from its ends (they follow other nodes).
+  const transform = box.type === "connector" ? undefined : `translate(${box.x} ${box.y})${rotate}`;
   return (
     <g
       ref={ref}
       className="wb-node"
       data-node-id={id}
       data-node-type={box.type}
-      transform={`translate(${box.x} ${box.y})${rotate}`}
+      transform={transform}
     >
       <Renderer id={id} box={box} node={source} project={project} />
     </g>

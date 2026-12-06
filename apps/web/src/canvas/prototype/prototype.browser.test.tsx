@@ -1,5 +1,12 @@
 import { addPage, DocId, NodeId, PageId, Vid, type ProjectDocAccessor } from "@virta/schema";
-import { createFlow, createStartingPoint, readFlows, readStartingPoints } from "@virta/schema/ops";
+import {
+  createConnector,
+  createFlow,
+  createStartingPoint,
+  nodeDeletionImpact,
+  readFlows,
+  readStartingPoints,
+} from "@virta/schema/ops";
 import { BOARD, frame } from "@virta/schema/ops/test-utils";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, inject, it, vi } from "vitest";
@@ -190,6 +197,26 @@ describe("prototype arrows", () => {
 
     openPanel("inspector.design");
     await expect.poll(arrows).toBeNull();
+  });
+
+  it("ignore connectors: a connector between frames is drawing only, never a flow", async () => {
+    const board = await renderPrototype();
+    const wire = createConnector(board.project, BOARD, {
+      start: { nodeId: A, x: 0, y: 0 },
+      end: { nodeId: B, x: 0, y: 0 },
+    });
+    link(board.project, A, C);
+    openPanel(PROTOTYPE_TAB);
+    await expect.element(page.getByTestId("flow-arrows")).toBeInTheDocument();
+    await expect.poll(() => document.querySelectorAll(".pf-flow").length).toBe(1);
+    expect(readFlows(board.project, BOARD)).toHaveLength(1);
+    expect(readFlows(board.project, BOARD)[0]?.to).toEqual({ frameId: C });
+    expect(readStartingPoints(board.project, BOARD)).toEqual([]);
+    // Deleting the connector takes no flow or starting point along.
+    expect(nodeDeletionImpact(board.project, BOARD, [wire.id])).toMatchObject({
+      flows: [],
+      startingPoints: [],
+    });
   });
 
   it("follow the source element after a layout change", async () => {

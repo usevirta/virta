@@ -10,7 +10,12 @@ import { useLeftPanel } from "../left/left-context";
 import { FrameProperties } from "./FrameProperties";
 import { FrameSnapshot } from "./FrameSnapshot";
 import { FrameTemplateData } from "./PageDatasets";
-import { ShapeProperties, StickyProperties, TextProperties } from "./WhiteboardProperties";
+import {
+  ConnectorProperties,
+  ShapeProperties,
+  StickyProperties,
+  TextProperties,
+} from "./WhiteboardProperties";
 import "./right.css";
 
 const NOBODY = () => () => undefined;
@@ -65,7 +70,9 @@ function DesignPanel() {
         ? TextProperties
         : type === "shape"
           ? ShapeProperties
-          : null;
+          : type === "connector"
+            ? ConnectorProperties
+            : null;
   if (panel && boardId.success && only !== undefined && Whiteboard) {
     return (
       <Whiteboard

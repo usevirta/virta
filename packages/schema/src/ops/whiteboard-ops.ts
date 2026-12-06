@@ -11,6 +11,12 @@ import {
   type NodeId,
   type ProjectDocAccessor,
 } from "../index";
+import {
+  CONNECTOR_CAPS,
+  CONNECTOR_STYLES,
+  type ConnectorCap,
+  type ConnectorStyle,
+} from "./connector-geometry";
 import { createNode } from "./node-ops";
 
 /*
@@ -137,9 +143,27 @@ const FIELDS = {
 export type WhiteboardType = keyof typeof FIELDS;
 export const WHITEBOARD_TYPES = Object.keys(FIELDS) as WhiteboardType[];
 
+/** Whiteboard nodes with a text edited in place (sticky, text, shape). */
 export function isWhiteboardType(type: unknown): type is WhiteboardType {
   return typeof type === "string" && type in FIELDS;
 }
+
+/** Editable fields of whiteboard nodes without a text edited in place. */
+const STYLE_FIELDS = {
+  connector: {
+    style: z.enum(CONNECTOR_STYLES),
+    startCap: z.enum(CONNECTOR_CAPS),
+    endCap: z.enum(CONNECTOR_CAPS),
+    stroke: z.string().min(1).max(200),
+    dashed: z.boolean(),
+  },
+} as const;
+
+const fieldsOf = (type: unknown): Record<string, z.ZodType> | null => {
+  if (isWhiteboardType(type)) return FIELDS[type];
+  if (type === "connector") return STYLE_FIELDS.connector;
+  return null;
+};
 
 export type WhiteboardPatch = Partial<{
   color: StickyColor;
@@ -150,6 +174,10 @@ export type WhiteboardPatch = Partial<{
   stroke: string;
   strokeWidth: number;
   radius: number;
+  style: ConnectorStyle;
+  startCap: ConnectorCap;
+  endCap: ConnectorCap;
+  dashed: boolean;
 }>;
 
 function nodeMap(project: ProjectDocAccessor, boardId: BoardId, id: NodeId) {
@@ -157,9 +185,9 @@ function nodeMap(project: ProjectDocAccessor, boardId: BoardId, id: NodeId) {
 }
 
 /**
- * Sets fields of a sticky, text or shape node in one user transaction (one undo step). Only the
- * fields its type has are written, and only with valid values; each one merges on its own.
- * Returns whether anything was written.
+ * Sets fields of a sticky, text, shape or connector node in one user transaction (one undo step).
+ * Only the fields its type has are written, and only with valid values; each one merges on its
+ * own. Returns whether anything was written.
  */
 export function setWhiteboardFields(
   project: ProjectDocAccessor,
@@ -168,9 +196,8 @@ export function setWhiteboardFields(
   patch: WhiteboardPatch,
 ): boolean {
   const node = nodeMap(project, boardId, id);
-  const type: unknown = node?.get("type");
-  if (!node || !isWhiteboardType(type)) return false;
-  const fields: Record<string, z.ZodType> = FIELDS[type];
+  const fields = fieldsOf(node?.get("type"));
+  if (!node || !fields) return false;
   const writes: [string, unknown][] = [];
   for (const [key, value] of Object.entries(patch)) {
     const schema = fields[key];

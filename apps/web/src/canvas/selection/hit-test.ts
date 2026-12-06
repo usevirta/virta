@@ -1,7 +1,11 @@
 import { centerOf, corners, rotatePoint, type HitBox } from "@virta/schema/ops";
 import type { Point, Rect } from "../coords";
 
-export type HitItem<Id extends string = string> = { id: Id } & HitBox;
+/** An item to hit test: its box, or its own test when the box is too coarse (a connector line). */
+export type HitItem<Id extends string = string> = {
+  id: Id;
+  hit?: (point: Point) => boolean;
+} & HitBox;
 
 export { centerOf, corners, rotatePoint, type HitBox };
 
@@ -24,7 +28,7 @@ export function hitTest<Id extends string>(
 ): Id | null {
   for (let index = items.length - 1; index >= 0; index--) {
     const item = items[index];
-    if (item && containsPoint(item, point, slop)) return item.id;
+    if (item && (item.hit ? item.hit(point) : containsPoint(item, point, slop))) return item.id;
   }
   return null;
 }

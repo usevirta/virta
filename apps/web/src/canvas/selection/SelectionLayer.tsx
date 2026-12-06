@@ -16,9 +16,11 @@ import {
   type Rect,
 } from "../coords";
 import { useFrameModeState, type FrameModeStore } from "../frame/frame-mode";
-import { NODE_PREVIEW_EVENT } from "../nodes/node-preview";
+import { gesturePreview, NODE_PREVIEW_EVENT } from "../nodes/node-preview";
 import { Guides } from "../snap/Guides";
 import { snapMove, snapResize, snapTargets, snapThreshold, type SnapGuides } from "../snap/snap";
+import { connectorRouteIn, connectorSlop, distanceToRoute } from "../whiteboard/connector-routing";
+import { ConnectorHandles } from "../whiteboard/ConnectorHandles";
 import {
   indexNodes,
   isTransformable,
@@ -327,8 +329,20 @@ export function SelectionLayer({
     return hit ?? labelAt(clientX, clientY);
   };
 
-  const hitItems = (): HitItem<NodeId>[] =>
-    indexRef.current.nodes.map((node) => ({ id: node.id, ...node.box }));
+  /** Hit boxes of the nodes; a connector is hit near its line, not anywhere in its box. */
+  const hitItems = (): HitItem<NodeId>[] => {
+    const source = project.boards.at(boardId)?.record("nodes");
+    const slop = connectorSlop(camera.getSnapshot().zoom);
+    return indexRef.current.nodes.map((node) => {
+      if (node.box.type !== "connector" || !source) return { id: node.id, ...node.box };
+      const hit = (point: Point) => {
+        const connector = source.at(node.id)?.y;
+        const route = connector ? connectorRouteIn(source.y, connector) : null;
+        return route !== null && distanceToRoute(route, point) <= slop;
+      };
+      return { id: node.id, ...node.box, hit };
+    });
+  };
 
   const cacheElements = (ids: Iterable<string>) => {
     elements.current.clear();
@@ -358,6 +372,11 @@ export function SelectionLayer({
     }
     previewRef.current = next;
     setPreview(next);
+    // Drawings that hang off the moving nodes (connector ends) follow them too.
+    const current = gesture.current;
+    gesturePreview.set(
+      current && current.kind !== "marquee" ? { from: current.set, to: next } : null,
+    );
   };
 
   const finish = (original: GeometryMap | null) => {
@@ -370,6 +389,7 @@ export function SelectionLayer({
     elements.current.clear();
     gesture.current = null;
     previewRef.current = null;
+    gesturePreview.set(null);
     setPreview(null);
     setMarquee(null);
     setGuides(null);
@@ -726,10 +746,21 @@ export function SelectionLayer({
   const sizeAt = sizeBox
     ? boardToScreen({ x: sizeBox.x + sizeBox.w / 2, y: sizeBox.y + sizeBox.h }, cam)
     : null;
-  const hovered = hover !== null && !store.has(hover) ? hover : null;
+  const isConnector = (id: NodeId | undefined) =>
+    id !== undefined && index.byId.get(id)?.box.type === "connector";
+  // A connector shows its line and end handles instead of a box (see ConnectorHandles).
+  const connector = single !== undefined && isConnector(single) ? single : undefined;
+  const connectorMap =
+    connector === undefined ? null : (board?.record("nodes")?.at(connector)?.y ?? null);
+  const hovered = hover !== null && !store.has(hover) && !isConnector(hover) ? hover : null;
   const hoverGeometry = hovered ? geometryOf(hovered) : null;
   const showHandles =
-    !readOnly && enabled && frameBoard !== null && marquee === null && activeFrame === null;
+    !readOnly &&
+    enabled &&
+    frameBoard !== null &&
+    marquee === null &&
+    activeFrame === null &&
+    connector === undefined;
   const activeGeometry = activeFrame === null ? null : geometryOf(activeFrame);
   const hole = activeGeometry ? holeClip(screenBox(activeGeometry, cam)) : undefined;
 
@@ -751,7 +782,7 @@ export function SelectionLayer({
       {hoverGeometry ? <SelectionOutline hover box={screenBox(hoverGeometry, cam)} /> : null}
       {selected.map((id) => {
         const geometry = geometryOf(id);
-        if (!geometry) return null;
+        if (!geometry || id === connector) return null;
         return (
           <SelectionOutline
             key={id}
@@ -769,7 +800,19 @@ export function SelectionLayer({
           onRotateStart={onRotateStart}
         />
       ) : null}
-      {sizeBox && sizeAt && activeFrame === null ? (
+      {connector !== undefined && connectorMap && marquee === null ? (
+        <ConnectorHandles
+          project={project}
+          boardId={boardId}
+          id={connector}
+          connector={connectorMap}
+          camera={cam}
+          nodes={index.nodes}
+          toBoard={toBoard}
+          editable={!readOnly && enabled && movable.includes(connector)}
+        />
+      ) : null}
+      {sizeBox && sizeAt && activeFrame === null && connector === undefined ? (
         <div className="sel-size" style={{ left: sizeAt.x, top: sizeAt.y + 8 }}>
           {`${Math.round(frameBoard?.w ?? 0)} × ${Math.round(frameBoard?.h ?? 0)}`}
         </div>

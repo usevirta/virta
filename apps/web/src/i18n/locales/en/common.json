@@ -1020,6 +1020,34 @@
         "amber": "Amber",
         "magenta": "Magenta"
       }
+    },
+    "connector": {
+      "title": "Connector",
+      "style": "Line style",
+      "styles": {
+        "straight": "Straight",
+        "elbow": "Elbow",
+        "curved": "Curved"
+      },
+      "startCap": "Start",
+      "endCap": "End",
+      "caps": {
+        "none": "None",
+        "arrow": "Arrow",
+        "dot": "Dot"
+      },
+      "stroke": "Line color",
+      "colors": {
+        "slate": "Slate",
+        "violet": "Violet",
+        "blue": "Blue",
+        "green": "Green",
+        "magenta": "Magenta",
+        "ink": "Ink"
+      },
+      "dashed": "Dashed",
+      "label": "Label",
+      "inert": "Connectors are drawing only; they are inert in prototypes."
     }
   }
 }

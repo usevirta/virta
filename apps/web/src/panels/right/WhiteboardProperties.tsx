@@ -1,8 +1,14 @@
 import {
+  CONNECTOR_CAPS,
+  CONNECTOR_STYLES,
+  readConnectorView,
   SHAPE_KINDS,
   setWhiteboardFields,
   STICKY_COLORS,
   stickyColorOf,
+  type ConnectorCap,
+  type ConnectorStyle,
+  type ConnectorView,
   type ShapeKind,
   type StickyColor,
 } from "@virta/schema/ops";
@@ -13,7 +19,7 @@ import { stickyFill } from "../../canvas/whiteboard/nodes/Sticky";
 import { readTextView } from "../../canvas/whiteboard/nodes/Text";
 import { useYValue } from "../../collab/useYValue";
 import { useT } from "../../i18n/hooks";
-import { Avatar, Icon, Prop, Section, Segmented, SwatchPicker } from "../../ui";
+import { Avatar, Icon, Prop, Section, Segmented, SwatchPicker, Toggle } from "../../ui";
 import { NodeTextField } from "./NodeTextField";
 import { NumberField } from "./NumberField";
 import type { BoardId, NodeId, ProjectDocAccessor } from "@virta/schema";
@@ -267,6 +273,116 @@ export function ShapeProperties({ project, boardId, nodeId, readOnly = false }: 
           readOnly={readOnly}
         />
       </Prop>
+    </Section>
+  );
+}
+
+/** Line colors offered for connectors; the first is the default (mock: #4B5563). */
+const CONNECTOR_STROKES = [
+  ["slate", "#4B5563"],
+  ["violet", "#5B3DF5"],
+  ["blue", "#2470EB"],
+  ["green", "#0F9D6E"],
+  ["magenta", "#D33A82"],
+  ["ink", "#16191E"],
+] as const;
+
+const sameConnectorView = (a: ConnectorView | null, b: ConnectorView | null) =>
+  a === b || JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * Connector section (mock: inspector "Connector"): the route style, the caps of both ends, the
+ * line color, dashes and the label. Connectors are drawing only: inert in prototypes.
+ */
+export function ConnectorProperties({ project, boardId, nodeId, readOnly = false }: Props) {
+  const t = useT("common");
+  const node = nodeOf(project, boardId, nodeId);
+  const view =
+    useYValue(node, () => (node ? readConnectorView(node) : null), sameConnectorView) ?? null;
+  if (!view) return null;
+  const set = (patch: Parameters<typeof setWhiteboardFields>[3]) => {
+    if (!readOnly) setWhiteboardFields(project, boardId, nodeId, patch);
+  };
+  const caps = (which: "startCap" | "endCap") => (
+    <Prop label={t(`whiteboard.connector.${which}`)}>
+      <Segmented<ConnectorCap>
+        block
+        aria-label={t(`whiteboard.connector.${which}`)}
+        value={view[which]}
+        options={CONNECTOR_CAPS.map((value) => ({
+          value,
+          label: t(`whiteboard.connector.caps.${value}`),
+        }))}
+        onValueChange={(value) => {
+          set({ [which]: value });
+        }}
+      />
+    </Prop>
+  );
+  return (
+    <Section
+      title={
+        <span className="fp-title">
+          <Icon name="connector" size="sm" />
+          {t("whiteboard.connector.title")}
+        </span>
+      }
+      aria-label={t("whiteboard.connector.title")}
+    >
+      <Segmented<ConnectorStyle>
+        block
+        aria-label={t("whiteboard.connector.style")}
+        value={view.style}
+        options={CONNECTOR_STYLES.map((value) => ({
+          value,
+          label: t(`whiteboard.connector.styles.${value}`),
+        }))}
+        onValueChange={(value) => {
+          set({ style: value });
+        }}
+      />
+      {caps("startCap")}
+      {caps("endCap")}
+      <p className="wb-label">{t("whiteboard.connector.stroke")}</p>
+      <SwatchPicker
+        aria-label={t("whiteboard.connector.stroke")}
+        disabled={readOnly}
+        value={
+          CONNECTOR_STROKES.find(
+            ([, color]) => color.toLowerCase() === view.stroke.toLowerCase(),
+          )?.[1] ?? null
+        }
+        options={CONNECTOR_STROKES.map(([name, color]) => ({
+          value: color,
+          color,
+          label: t(`whiteboard.connector.colors.${name}`),
+        }))}
+        onValueChange={(value) => {
+          set({ stroke: value });
+        }}
+      />
+      <Prop label={t("whiteboard.connector.dashed")}>
+        <Toggle
+          label={t("whiteboard.connector.dashed")}
+          checked={view.dashed}
+          disabled={readOnly}
+          onChange={(event) => {
+            set({ dashed: event.target.checked });
+          }}
+        />
+      </Prop>
+      <Prop label={t("whiteboard.connector.label")}>
+        <NodeTextField
+          project={project}
+          boardId={boardId}
+          nodeId={nodeId}
+          field="label"
+          label={t("whiteboard.connector.label")}
+          rows={1}
+          readOnly={readOnly}
+        />
+      </Prop>
+      <p className="wb-meta">{t("whiteboard.connector.inert")}</p>
     </Section>
   );
 }

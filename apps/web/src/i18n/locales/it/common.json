@@ -1044,6 +1044,34 @@
         "amber": "Ambra",
         "magenta": "Magenta"
       }
+    },
+    "connector": {
+      "title": "Connettore",
+      "style": "Stile della linea",
+      "styles": {
+        "straight": "Dritto",
+        "elbow": "A gomito",
+        "curved": "Curvo"
+      },
+      "startCap": "Inizio",
+      "endCap": "Fine",
+      "caps": {
+        "none": "Nessuno",
+        "arrow": "Freccia",
+        "dot": "Punto"
+      },
+      "stroke": "Colore della linea",
+      "colors": {
+        "slate": "Ardesia",
+        "violet": "Viola",
+        "blue": "Blu",
+        "green": "Verde",
+        "magenta": "Magenta",
+        "ink": "Inchiostro"
+      },
+      "dashed": "Tratteggiato",
+      "label": "Etichetta",
+      "inert": "I connettori sono solo disegno: nei prototipi non fanno nulla."
     }
   }
 }

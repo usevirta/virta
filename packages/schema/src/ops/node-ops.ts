@@ -9,6 +9,7 @@ import {
   type NodeId,
   type ProjectDocAccessor,
 } from "../index";
+import { detachConnectorEnds, shiftFreeEnds } from "./connector-ops";
 import { readZOrder, writeZKeys, zKeysFor } from "./z-order";
 
 /*
@@ -83,6 +84,8 @@ export function moveNodes(
       const node = nodes.at(id);
       const at = Position.safeParse({ x: node?.get("x"), y: node?.get("y") });
       if (node && at.success) node.update({ x: at.data.x + dx, y: at.data.y + dy }, "user");
+      // A connector is drawn from its ends: the free ones move with it.
+      if (node?.get("type") === "connector") shiftFreeEnds(nodes.y, node.y, dx, dy);
     }
   });
   return moving;
@@ -148,7 +151,8 @@ function touches(value: unknown, frames: ReadonlySet<string>): boolean {
  * Internal cascade primitive, deliberately not exported: it removes nodes from a board together
  * with what hangs off them (their stacking key goes with the node): votes, the
  * flows coming in or going out (and flows drawn by a removed connector) and the starting points
- * that use them (02 · Deletions). It performs no lock checks: callers decide which nodes may go.
+ * that use them (02 · Deletions). Connector ends attached to a removed node stay where they are
+ * drawn, as free ends. It performs no lock checks: callers decide which nodes may go.
  */
 function removeNodesFromBoard(
   project: ProjectDocAccessor,
@@ -161,6 +165,7 @@ function removeNodesFromBoard(
   transact(project.doc, "user", () => {
     const nodes = board.record("nodes");
     const votes = board.object("voting")?.record("votes");
+    if (nodes) detachConnectorEnds(nodes.y, gone);
     for (const id of removed) {
       nodes?.delete(id, "user");
       if (votes?.has(id)) votes.delete(id, "user");
