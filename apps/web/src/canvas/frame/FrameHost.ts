@@ -54,6 +54,8 @@ const LATE_READY_MS = 250;
 export type FrameDocumentInput = {
   source: PageSource;
   meta?: Page["meta"];
+  /** Values for the placeholders of a template page; null or absent leaves them as written. */
+  dataset?: Readonly<Record<string, unknown>> | null;
 };
 
 /** A JS error reported by the page (uncaught exception, rejection or `console.error`). */
@@ -172,8 +174,8 @@ const sheetsOf = (source: PageSource): Sheets => ({
 });
 
 /** What a reload is needed for: everything except the hot-swappable sheets. */
-const documentKey = ({ source, meta }: FrameDocumentInput) =>
-  JSON.stringify([source.html, source.js, meta ?? null]);
+const documentKey = ({ source, meta, dataset }: FrameDocumentInput) =>
+  JSON.stringify([source.html, source.js, meta ?? null, dataset ?? null]);
 
 const randomFrameId = () => crypto.randomUUID();
 

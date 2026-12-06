@@ -8,6 +8,7 @@ import { definePanel } from "../../shell/panels/registry";
 import { EmptyState } from "../../ui";
 import { useLeftPanel } from "../left/left-context";
 import { FrameProperties } from "./FrameProperties";
+import { FrameTemplateData } from "./PageDatasets";
 import "./right.css";
 
 const NOBODY = () => () => undefined;
@@ -33,12 +34,20 @@ function DesignPanel() {
   const type = useYValue(node, () => (node ? node.get("type") : null));
   if (panel && boardId.success && only !== undefined && type === "frame") {
     return (
-      <FrameProperties
-        project={panel.project}
-        boardId={boardId.data}
-        frameId={only}
-        readOnly={panel.readOnly}
-      />
+      <>
+        <FrameProperties
+          project={panel.project}
+          boardId={boardId.data}
+          frameId={only}
+          readOnly={panel.readOnly}
+        />
+        <FrameTemplateData
+          project={panel.project}
+          boardId={boardId.data}
+          frameId={only}
+          readOnly={panel.readOnly}
+        />
+      </>
     );
   }
   return (

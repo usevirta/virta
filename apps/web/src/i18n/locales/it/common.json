@@ -791,6 +791,35 @@
     "clip": "Ritaglia contenuto",
     "manageBreakpoints": "Gestisci breakpoint"
   },
+  "datasets": {
+    "section": "Dati del template",
+    "dataset": "Dataset",
+    "none": "Nessun dataset",
+    "manage": "Gestisci dataset",
+    "title": "Dataset del template",
+    "pageMissing": "Questa pagina non esiste più.",
+    "placeholders_one": "La pagina {{name}} ha {{count}} segnaposto:",
+    "placeholders_many": "La pagina {{name}} ha {{count}} segnaposto:",
+    "placeholders_other": "La pagina {{name}} ha {{count}} segnaposto:",
+    "noPlaceholders": "La pagina {{name}} non ha ancora segnaposto.",
+    "list": "Dataset",
+    "add": "Nuovo dataset",
+    "newName": "Dataset {{n}}",
+    "name": "Nome del dataset",
+    "delete": "Elimina dataset",
+    "values": "Valori (JSON)",
+    "missing": "Alcuni segnaposto non hanno un valore in questo dataset e restano vuoti:",
+    "empty": "Crea un dataset per iniziare.",
+    "limit": "Con questo dataset la pagina è troppo grande da generare: il frame mostra i segnaposto senza valori.",
+    "save": "Salva dataset",
+    "saved": "Dataset salvati",
+    "errors": {
+      "name": "Usa un nome da 1 a 80 caratteri, senza spazi all’inizio o alla fine.",
+      "nameTaken": "Un altro dataset usa già questo nome.",
+      "json": "Questo non è JSON valido.",
+      "object": "I valori devono essere un oggetto JSON di coppie chiave/valore."
+    }
+  },
   "settings": {
     "title": "Impostazioni del progetto",
     "sections": "Sezioni",

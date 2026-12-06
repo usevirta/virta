@@ -25,6 +25,8 @@ export type ThumbnailSlot = ThumbnailScope & {
   pageId: string;
   snapshotId: string | null;
   viewport: { width: number; height: number | "auto" };
+  /** The dataset shown, for template pages (03 · Template pages). */
+  dataset?: string;
 };
 
 /** Total length of the data URLs kept in memory; the least recently used go first. */
@@ -60,18 +62,20 @@ export const slotKey = (slot: ThumbnailSlot) =>
     slot.pageId,
     slot.snapshotId ?? "",
     `${slot.viewport.width}x${slot.viewport.height}`,
+    ...(slot.dataset === undefined ? [] : [`dataset:${slot.dataset}`]),
   ]
     .map(part)
     .join("/");
 
 /** SHA-256 of everything a frame document is composed from, as hex. */
-export async function sourceHash({ source, meta }: FrameDocumentInput): Promise<string> {
+export async function sourceHash({ source, meta, dataset }: FrameDocumentInput): Promise<string> {
   const text = JSON.stringify([
     source.html,
     source.css,
     source.managedCss,
     source.js,
     meta ?? null,
+    ...(dataset ? [dataset] : []),
   ]);
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");

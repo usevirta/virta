@@ -10,3 +10,12 @@ export type {
 export { buildFrameCsp, normalizeImportOrigin, normalizeRenderOrigin } from "./csp";
 export { librarySheetId, RESET_CSS, SHEET_ATTRIBUTE, SHEET_IDS } from "./parts";
 export type { AssetReference, AssetResolver } from "./assets";
+export {
+  escapeCss,
+  escapeHtml,
+  renderTemplate,
+  renderTemplateReport,
+  templateKeys,
+  TEMPLATE_LIMITS,
+} from "./template";
+export type { TemplateData, TemplateLimit, TemplateRender } from "./template";

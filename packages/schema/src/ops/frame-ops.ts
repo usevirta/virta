@@ -122,3 +122,15 @@ export function setFrameClip(
   write(project, boardId, id, { clip });
   return true;
 }
+
+/** The dataset of a template page the frame shows (03 · Template pages); undefined: the first. */
+export function setFrameDataset(
+  project: ProjectDocAccessor,
+  boardId: BoardId,
+  id: NodeId,
+  dataset: string | undefined,
+): boolean {
+  if (!readFrameNode(project, boardId, id)) return false;
+  write(project, boardId, id, { dataset });
+  return true;
+}

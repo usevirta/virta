@@ -13,6 +13,7 @@ import {
   SHEET_IDS,
   styleElement,
 } from "./parts";
+import { renderTemplate, type TemplateData } from "./template";
 import type { AssetResolver } from "./assets";
 import type { Page, PageSource } from "@virta/schema";
 
@@ -42,6 +43,11 @@ interface ComposeFrameCommon {
   components?: FrameComponents;
   /** Called for every `asset://` reference in HTML attributes, CSS and meta tags (09). */
   resolveAsset?: AssetResolver;
+  /**
+   * Example values for the `{{key}}` placeholders of a template page (03 · Template pages): the
+   * dataset the frame uses. The editor resolves placeholders whenever one is given.
+   */
+  dataset?: TemplateData | null;
 }
 
 export interface ComposeEditorFrameInput extends ComposeFrameCommon {
@@ -57,6 +63,8 @@ export interface ComposeEditorFrameInput extends ComposeFrameCommon {
 /** Export (13): no CSP, no runtime, no `data-vid` and no `data-virta-*` attributes. */
 export interface ComposeExportFrameInput extends ComposeFrameCommon {
   mode: "export";
+  /** "Resolve with dataset": placeholders stay intact in export unless this is set. */
+  resolveDataset?: boolean;
 }
 
 export type ComposeFrameInput = ComposeEditorFrameInput | ComposeExportFrameInput;
@@ -152,7 +160,9 @@ export function composeFrameDocument(input: ComposeFrameInput): string {
     head.push(styleElement(css(source.managedCss), sheetId(SHEET_IDS.managed)));
   }
 
-  const html = rewriteHtml(source.html, { stripVids: !editor, resolveAsset });
+  const dataset = input.mode === "editor" || input.resolveDataset === true ? input.dataset : null;
+  const page = dataset ? renderTemplate(source.html, dataset) : source.html;
+  const html = rewriteHtml(page, { stripVids: !editor, resolveAsset });
   const pageScript = source.js.trim() ? inlineModuleScript(source.js) : "";
 
   // Line breaks only where the parser drops them or keeps them out of `<body>`: whitespace after

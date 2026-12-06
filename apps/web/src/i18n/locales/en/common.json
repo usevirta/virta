@@ -778,6 +778,34 @@
     "clip": "Clip content",
     "manageBreakpoints": "Manage breakpoints"
   },
+  "datasets": {
+    "section": "Template data",
+    "dataset": "Dataset",
+    "none": "No datasets",
+    "manage": "Manage datasets",
+    "title": "Template datasets",
+    "pageMissing": "This page no longer exists.",
+    "placeholders_one": "Page {{name}} has {{count}} placeholder:",
+    "placeholders_other": "Page {{name}} has {{count}} placeholders:",
+    "noPlaceholders": "Page {{name}} has no placeholders yet.",
+    "list": "Datasets",
+    "add": "New dataset",
+    "newName": "Dataset {{n}}",
+    "name": "Dataset name",
+    "delete": "Delete dataset",
+    "values": "Values (JSON)",
+    "missing": "Some placeholders have no value in this dataset and render empty:",
+    "empty": "Create a dataset to start.",
+    "limit": "This dataset makes the page too large to render, so the frame shows the placeholders unfilled.",
+    "save": "Save datasets",
+    "saved": "Datasets saved",
+    "errors": {
+      "name": "Use a name of 1 to 80 characters, without spaces at the ends.",
+      "nameTaken": "Another dataset already uses this name.",
+      "json": "This is not valid JSON.",
+      "object": "Values must be a JSON object of key/value pairs."
+    }
+  },
   "settings": {
     "title": "Project settings",
     "sections": "Sections",

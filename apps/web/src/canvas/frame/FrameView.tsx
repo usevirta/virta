@@ -25,6 +25,8 @@ type Props = {
   env: FrameEnv;
   sourceDocId: string;
   meta: Page["meta"];
+  /** Values for the placeholders of a template page (03 · Template pages); null for none. */
+  dataset?: FrameDocumentInput["dataset"];
   /** Iframe size in board units: the viewport width and the rendered height. */
   width: number;
   height: number;
@@ -60,6 +62,7 @@ export function FrameView({
   env,
   sourceDocId,
   meta,
+  dataset = null,
   width,
   height,
   title,
@@ -139,14 +142,14 @@ export function FrameView({
   useEffect(() => {
     if (!host || !source || openable !== true) return;
     const push = () => {
-      host.update({ source: source.toJSON(), meta }, sourceDocId);
+      host.update({ source: source.toJSON(), meta, dataset }, sourceDocId);
     };
     push();
     source.doc.on("update", push);
     return () => {
       source.doc.off("update", push);
     };
-  }, [host, source, openable, meta, sourceDocId]);
+  }, [host, source, openable, meta, dataset, sourceDocId]);
 
   return (
     <iframe

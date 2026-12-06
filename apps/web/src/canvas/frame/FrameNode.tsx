@@ -1,3 +1,4 @@
+import { frameDataset, readPageDatasets, type PageDataset } from "@virta/schema/ops";
 import { useEffect, useMemo, useState } from "react";
 import { useYValue } from "../../collab/useYValue";
 import { useT } from "../../i18n/hooks";
@@ -45,6 +46,9 @@ const INITIAL_STATE: FrameHostState = {
   rects: null,
 };
 
+const sameDataset = (a: PageDataset | null, b: PageDataset | null) =>
+  a === b || (a !== null && b !== null && JSON.stringify(a) === JSON.stringify(b));
+
 /** Below this width the label shows a phone icon, otherwise a desktop one. */
 const MOBILE_WIDTH = 768;
 
@@ -68,6 +72,17 @@ export function FrameNode({ id, box, node, project }: NodeRendererProps) {
   const breakpointName =
     useYValue(project.meta.y, () => readBreakpointName(project, props?.viewport.breakpointId)) ??
     null;
+  // Template pages (03 · Template pages): the dataset the frame chose, or the page's first.
+  const chosen = useYValue(node, () => {
+    const value = node.get("dataset");
+    return typeof value === "string" ? value : undefined;
+  });
+  const dataset =
+    useYValue(
+      project.pages.y,
+      () => (box.pageId ? frameDataset(readPageDatasets(project, box.pageId), chosen) : null),
+      sameDataset,
+    ) ?? null;
   const sourceDocId = page?.sourceDocId ?? null;
   const lockedBy = usePageLockHolder(sourceDocId);
   const holdsLock = useHoldsPageLock(sourceDocId);
@@ -110,6 +125,7 @@ export function FrameNode({ id, box, node, project }: NodeRendererProps) {
   const snapshotId = props?.snapshotId ?? null;
   const viewportWidth = viewport?.width ?? 0;
   const viewportHeight = viewport?.height ?? "auto";
+  const datasetName = dataset?.name;
   const slot = useMemo<ThumbnailSlot | null>(
     () =>
       pageId === undefined || scope === null
@@ -119,8 +135,9 @@ export function FrameNode({ id, box, node, project }: NodeRendererProps) {
             pageId,
             snapshotId,
             viewport: { width: viewportWidth, height: viewportHeight },
+            ...(datasetName === undefined ? {} : { dataset: datasetName }),
           },
-    [scope, pageId, snapshotId, viewportWidth, viewportHeight],
+    [scope, pageId, snapshotId, viewportWidth, viewportHeight, datasetName],
   );
   // Loaded and kept in memory only while it is what the frame shows on screen.
   const thumbnail = useFrameThumbnail(visible && !live ? slot : null);
@@ -167,6 +184,7 @@ export function FrameNode({ id, box, node, project }: NodeRendererProps) {
             env={env}
             sourceDocId={page.sourceDocId}
             meta={page.meta}
+            dataset={dataset?.values ?? null}
             width={viewport.width}
             height={iframeHeight}
             title={t("canvas.frame.title", { name: pageName })}

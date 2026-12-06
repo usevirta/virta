@@ -5,6 +5,7 @@ export * from "./node-ops";
 export * from "./page-ops";
 export * from "./board-nodes";
 export * from "./create-frame";
+export * from "./dataset-ops";
 export * from "./duplicate";
 export * from "./frame-ops";
 export * from "./geometry";

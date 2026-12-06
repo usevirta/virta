@@ -22,3 +22,131 @@
 .fp-title .ic {
   color: var(--muted);
 }
+
+/* Template datasets (modal template.dataset). Look from the mock (agents-whiteboard.css .aw-ds). */
+.pd {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+}
+
+.pd-keys {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+
+.pd-ph {
+  font-family: var(--font-mono);
+  font-size: var(--fs-code);
+  color: var(--accent);
+}
+
+.pd-ph--missing {
+  color: var(--warning);
+}
+
+.pd-ph--missing + .pd-ph--missing {
+  margin-left: 6px;
+}
+
+.pd-grid {
+  display: grid;
+  grid-template-columns: 200px 1fr;
+  gap: 16px;
+  min-height: 0;
+}
+
+.pd-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pd-list > .v-btn {
+  align-self: flex-start;
+}
+
+.pd-label {
+  padding: 0 10px 4px;
+  font-size: var(--fs-label);
+  font-weight: 600;
+  color: var(--muted);
+  letter-spacing: 0.02em;
+}
+
+.pd-edit .pd-label {
+  padding: 0;
+}
+
+.pd-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.pd-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.pd-grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.pd-danger {
+  color: var(--danger);
+}
+
+.pd-json {
+  min-height: 220px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-code);
+}
+
+.pd-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+}
+
+.pd-note .ic {
+  flex: none;
+  margin-top: 2px;
+}
+
+.pd-note--error {
+  color: var(--danger);
+}
+
+.pd-note--warn {
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: var(--warning-soft);
+  color: var(--text);
+}
+
+.pd-empty {
+  padding: 28px 12px;
+  text-align: center;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.pd-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: var(--sp-3);
+  border-top: var(--bw) solid var(--line);
+}

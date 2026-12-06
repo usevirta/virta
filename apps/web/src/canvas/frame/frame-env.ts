@@ -61,11 +61,12 @@ export function loadFrameEnv(): Promise<FrameEnv> {
         fetchRuntimeManifest(renderOrigin),
       ]);
       return {
-        compose: ({ source, meta }) =>
+        compose: ({ source, meta, dataset }) =>
           composeFrameDocument({
             mode: "editor",
             source,
             meta,
+            dataset: dataset ?? null,
             renderOrigin,
             runtimeVersion: manifest.version,
           }),
