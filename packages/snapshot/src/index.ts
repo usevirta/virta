@@ -6,5 +6,13 @@ export { createRandom, DEFAULT_EPOCH, installDeterminism, seedFrom } from "./det
 export type { Determinism, DeterminismOptions, VirtualClock } from "./determinism";
 export { resetPointer } from "./events";
 export type { ActionOptions } from "./events";
+export {
+  forceClass,
+  PSEUDO_STATES,
+  refreshPseudoRules,
+  rewritePseudoRules,
+  rewriteSelector,
+} from "./pseudo-rewrite";
+export type { PseudoState } from "./pseudo-rewrite";
 export { prepareSnapshot, runSnapshot } from "./run";
 export type { PreparedSnapshot, PrepareOptions, RunOptions, RunResult, Size } from "./run";

@@ -6,6 +6,7 @@ export { drag } from "./drag";
 export { evaluate } from "./eval";
 export type { EvalOutcome } from "./eval";
 export { blur, focus } from "./focus";
+export { forceState } from "./force-state";
 export { hover } from "./hover";
 export { navigate, pageUrl } from "./navigate";
 export { press } from "./press";

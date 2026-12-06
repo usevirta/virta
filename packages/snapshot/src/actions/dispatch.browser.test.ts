@@ -78,7 +78,8 @@ describe("runAction", () => {
     expect(items.get("k")).toBe("v");
   });
 
-  it("warns about eval code that ran and skips forceState", async () => {
+  it("warns about eval code that ran and forces states without a warning", async () => {
+    mount('<button data-vid="eeeeeeee">Go</button>');
     const [ran, forced] = await runAll([
       { t: "eval", code: "window.virtaEvalRan = true" },
       { t: "forceState", target: { vid: "eeeeeeee" }, states: ["hover"] },
@@ -87,8 +88,9 @@ describe("runAction", () => {
     const win = window as Window & { virtaEvalRan?: boolean };
     expect(win.virtaEvalRan).toBe(true);
     delete win.virtaEvalRan;
-    expect(forced?.warnings).toEqual([
-      { kind: "unsupported", t: "forceState", reason: "not implemented yet" },
-    ]);
+    expect(forced).toEqual({ repairs: [], warnings: [] });
+    expect(document.querySelector('[data-vid="eeeeeeee"]')?.classList).toContain(
+      "virta-force-hover",
+    );
   });
 });

@@ -4,6 +4,7 @@ import { click } from "./click";
 import { drag } from "./drag";
 import { evaluate } from "./eval";
 import { blur, focus } from "./focus";
+import { forceState } from "./force-state";
 import { hover } from "./hover";
 import { navigate } from "./navigate";
 import { press } from "./press";
@@ -136,7 +137,7 @@ export async function runAction(
       );
       break;
     case "forceState":
-      report.warnings.push({ kind: "unsupported", t: known.t, reason: "not implemented yet" });
+      forceState(find(known.target), known);
       break;
     default:
       report.warnings.push({ kind: "unknown", t: action.t });
