@@ -20,7 +20,7 @@ const URL_ATTRIBUTES: ReadonlySet<string> = new Set([
 ]);
 
 /** An attribute as written in the source, located by re-tokenizing the start tag. */
-interface SourceAttribute {
+export interface SourceAttribute {
   /** ASCII-lowercased name as written. */
   name: string;
   nameStart: number;
@@ -48,7 +48,7 @@ function tagNameEnd(source: string, start: number): number {
  * Re-tokenizes the attributes of a start tag following the HTML tokenizer states (the same
  * approach as the vid normalizer). Returns `null` when the tag is not terminated.
  */
-function scanAttributes(
+export function scanAttributes(
   source: string,
   from: number,
 ): { end: number; attributes: SourceAttribute[] } | null {
