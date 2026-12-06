@@ -35,6 +35,7 @@ import {
   RowCaret,
   RowLabel,
   Search,
+  Segmented,
   Table,
 } from "../../ui";
 import { CollectionsList } from "./CollectionsList";
@@ -45,6 +46,9 @@ import {
   type ForceDelete,
   type RunOptions,
 } from "./editor-context";
+import { EffectStyleEditor } from "./styles/EffectStyleEditor";
+import { GridStyleEditor } from "./styles/GridStyleEditor";
+import { TextStyleEditor } from "./styles/TextStyleEditor";
 import {
   buildRows,
   describeFailure,
@@ -61,6 +65,9 @@ import { VariableRow } from "./VariableRow";
 import "./tokens.css";
 
 type Props = { project: ProjectDocAccessor; readOnly: boolean };
+
+const VIEWS = ["variables", "text", "effects", "grid"] as const;
+type View = (typeof VIEWS)[number];
 
 /** Scroll position and height of the element the table scrolls in, tracked for row windowing. */
 function useViewport() {
@@ -188,6 +195,7 @@ export function TokensEditorView({ project, readOnly }: Props) {
   const [chosen, setChosen] = useState<CollectionId | undefined>(undefined);
   const collection =
     collections.find((candidate) => candidate.id === chosen) ?? collections[0] ?? undefined;
+  const [view, setView] = useState<View>("variables");
   const [query, setQuery] = useState("");
   const [collapsedByCollection, setCollapsed] = useState<Record<string, ReadonlySet<string>>>({});
   const [failureKey, setFailureKey] = useState<string | null>(null);
@@ -198,25 +206,30 @@ export function TokensEditorView({ project, readOnly }: Props) {
   const fail = useCallback((key: string) => {
     setFailureKey(key);
   }, []);
-  const run = useCallback((op: () => void, options?: RunOptions) => {
-    try {
-      op();
-      setFailureKey(null);
-      return true;
-    } catch (error) {
-      const failure = describeFailure(error);
-      if (failure.kind === "dependents" && options?.onDependents) {
-        setForceDelete({
-          op: options.onDependents(failure.dependents),
-          count: failure.dependents.variables.length + failure.dependents.styles.length,
-        });
+  const run = useCallback(
+    (op: () => void, options?: RunOptions) => {
+      // Viewers cannot edit: every write goes through here, so the controls are not the only guard.
+      if (readOnly) return false;
+      try {
+        op();
         setFailureKey(null);
-      } else {
-        setFailureKey(failure.kind === "message" ? failure.key : "unknown");
+        return true;
+      } catch (error) {
+        const failure = describeFailure(error);
+        if (failure.kind === "dependents" && options?.onDependents) {
+          setForceDelete({
+            op: options.onDependents(failure.dependents),
+            count: failure.dependents.variables.length + failure.dependents.styles.length,
+          });
+          setFailureKey(null);
+        } else {
+          setFailureKey(failure.kind === "message" ? failure.key : "unknown");
+        }
+        return false;
       }
-      return false;
-    }
-  }, []);
+    },
+    [readOnly],
+  );
 
   const value = useMemo<EditorValue>(
     () => ({ project, tokens, index, readOnly, run, fail }),
@@ -288,22 +301,73 @@ export function TokensEditorView({ project, readOnly }: Props) {
 
   const columns = (collection?.modes.length ?? 0) + 2;
 
-  if (collections.length === 0) {
-    return (
-      <EditorContext value={value}>
-        <div className="tk">
-          <CollectionsList collections={collections} selectedId={undefined} onSelect={setChosen} />
-          <EmptyState icon="variable" title={t("empty.title")} className="tk-empty">
-            {readOnly ? t("empty.readOnly") : t("empty.body")}
-          </EmptyState>
-        </div>
-      </EditorContext>
-    );
-  }
+  const topBar = (
+    <div className="tk-top">
+      <Segmented
+        aria-label={t("tabs.label")}
+        value={view}
+        onValueChange={setView}
+        options={VIEWS.map((value) => ({ value, label: t(`tabs.${value}`) }))}
+      />
+      {view === "variables" && collections.length > 0 ? (
+        <Search
+          className="tk-search"
+          label={t("search.label")}
+          placeholder={t("search.placeholder")}
+          value={query}
+          onChange={(event) => {
+            setQuery(event.target.value);
+          }}
+        />
+      ) : null}
+      {readOnly ? (
+        <Badge className="tk-readonly">
+          <Icon name="lock" size="sm" />
+          {t("readOnly")}
+        </Badge>
+      ) : null}
+    </div>
+  );
 
-  return (
-    <EditorContext value={value}>
-      <div className="tk" data-read-only={readOnly ? "true" : undefined}>
+  const alert = failureKey ? (
+    <div className="tk-alert" role="alert">
+      <Icon name="error" size="sm" />
+      <span>{t(`errors.${failureKey}`)}</span>
+      <Button
+        icon
+        variant="ghost"
+        size="sm"
+        aria-label={t("dismiss")}
+        onClick={() => {
+          setFailureKey(null);
+        }}
+      >
+        <Icon name="close" size="sm" />
+      </Button>
+    </div>
+  ) : null;
+
+  let body;
+  if (view !== "variables") {
+    body = (
+      <div className="tk-grid tk-grid--full v-scroll">
+        {view === "text" ? <TextStyleEditor /> : null}
+        {view === "effects" ? <EffectStyleEditor /> : null}
+        {view === "grid" ? <GridStyleEditor /> : null}
+      </div>
+    );
+  } else if (collections.length === 0) {
+    body = (
+      <>
+        <CollectionsList collections={collections} selectedId={undefined} onSelect={setChosen} />
+        <EmptyState icon="variable" title={t("empty.title")} className="tk-empty">
+          {readOnly ? t("empty.readOnly") : t("empty.body")}
+        </EmptyState>
+      </>
+    );
+  } else {
+    body = (
+      <>
         <CollectionsList
           collections={collections}
           selectedId={collection?.id}
@@ -313,40 +377,6 @@ export function TokensEditorView({ project, readOnly }: Props) {
           }}
         />
         <section className="tk-main" aria-label={collection?.name}>
-          <div className="tk-top">
-            <Search
-              className="tk-search"
-              label={t("search.label")}
-              placeholder={t("search.placeholder")}
-              value={query}
-              onChange={(event) => {
-                setQuery(event.target.value);
-              }}
-            />
-            {readOnly ? (
-              <Badge>
-                <Icon name="lock" size="sm" />
-                {t("readOnly")}
-              </Badge>
-            ) : null}
-          </div>
-          {failureKey ? (
-            <div className="tk-alert" role="alert">
-              <Icon name="error" size="sm" />
-              <span>{t(`errors.${failureKey}`)}</span>
-              <Button
-                icon
-                variant="ghost"
-                size="sm"
-                aria-label={t("dismiss")}
-                onClick={() => {
-                  setFailureKey(null);
-                }}
-              >
-                <Icon name="close" size="sm" />
-              </Button>
-            </div>
-          ) : null}
           <div className="tk-grid v-scroll" ref={setElement} onScroll={onScroll}>
             {collection ? (
               <Table className="tk-table" aria-label={collection.name} aria-rowcount={rows.length}>
@@ -449,6 +479,16 @@ export function TokensEditorView({ project, readOnly }: Props) {
             ) : null}
           </div>
         </section>
+      </>
+    );
+  }
+
+  return (
+    <EditorContext value={value}>
+      <div className="tk" data-read-only={readOnly ? "true" : undefined}>
+        {topBar}
+        {alert}
+        <div className="tk-body">{body}</div>
       </div>
       <Modal
         open={forceDelete !== null}

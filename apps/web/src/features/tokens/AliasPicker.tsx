@@ -3,31 +3,53 @@ import { useMemo, useState, type ReactElement } from "react";
 import { useT } from "../../i18n/hooks";
 import { Button, Icon, Popover, Search, Swatch } from "../../ui";
 import { useEditor } from "./editor-context";
-import type { ModeId, Variable } from "@virta/schema";
+import type { VarId, Variable, VariableScope, VariableType } from "@virta/schema";
 
 /** Longest candidate list rendered at once; the search narrows the rest. */
 const MAX_CANDIDATES = 120;
 
+function inScope(variable: Variable, scopes: readonly VariableScope[] | undefined): boolean {
+  if (!scopes || !variable.scopes || variable.scopes.length === 0) return true;
+  return variable.scopes.some((scope) => scopes.includes(scope));
+}
+
 type Props = {
-  variable: Variable;
-  modeId: ModeId;
+  title: string;
+  /** Variable types that can be picked. */
+  types: readonly VariableType[];
+  /** Only variables scoped to one of these (or to everything) are offered; all when omitted. */
+  scopes?: readonly VariableScope[];
+  /** A variable that cannot be picked (the one being edited). */
+  excludeId?: VarId;
+  /** The variable the value is bound to now, marked in the list. */
+  current?: VarId;
   /** The element that opens the picker (the alias pill or the link button). */
   trigger: ReactElement;
-  onPick: (target: Variable["id"]) => void;
+  onPick: (target: VarId) => void;
+  /** Offered when `current` is set: turns the binding into a literal. */
   onDetach: () => void;
+  detachLabel?: string;
 };
 
 /**
- * Popover to alias a mode value to another variable of the same type, with search. When the value
- * already is an alias, the list marks it and offers to detach it into a literal.
+ * Popover to bind a value to a variable, filtered by type and scope, with search. When the value
+ * already is bound, the list marks it and offers to detach it into a literal.
  */
-export function AliasPicker({ variable, modeId, trigger, onPick, onDetach }: Props) {
+export function AliasPicker({
+  title,
+  types,
+  scopes,
+  excludeId,
+  current,
+  trigger,
+  onPick,
+  onDetach,
+  detachLabel,
+}: Props) {
   const t = useT("tokens");
   const { tokens, index } = useEditor();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const raw = variable.values[modeId];
-  const current = typeof raw === "object" ? raw.alias : undefined;
 
   const candidates = useMemo(() => {
     if (!open) return [];
@@ -35,7 +57,8 @@ export function AliasPicker({ variable, modeId, trigger, onPick, onDetach }: Pro
     const list: { variable: Variable; collection: string }[] = [];
     for (const collection of Object.values(tokens.collections)) {
       for (const candidate of Object.values(collection.variables)) {
-        if (candidate.type !== variable.type || candidate.id === variable.id) continue;
+        if (!types.includes(candidate.type) || candidate.id === excludeId) continue;
+        if (!inScope(candidate, scopes)) continue;
         if (
           needle !== "" &&
           !candidate.name.toLowerCase().includes(needle) &&
@@ -47,7 +70,7 @@ export function AliasPicker({ variable, modeId, trigger, onPick, onDetach }: Pro
       }
     }
     return list.sort((a, b) => a.variable.name.localeCompare(b.variable.name));
-  }, [open, query, tokens, variable.id, variable.type]);
+  }, [open, query, tokens, types, scopes, excludeId]);
 
   const close = () => {
     setOpen(false);
@@ -62,7 +85,7 @@ export function AliasPicker({ variable, modeId, trigger, onPick, onDetach }: Pro
         if (!next) setQuery("");
       }}
       trigger={trigger}
-      title={t("alias.title", { name: variable.name })}
+      title={title}
       className="tk-picker"
     >
       <div className="tk-picker__search">
@@ -117,7 +140,7 @@ export function AliasPicker({ variable, modeId, trigger, onPick, onDetach }: Pro
             }}
           >
             <Icon name="detach" />
-            {t("alias.detach")}
+            {detachLabel ?? t("alias.detach")}
           </Button>
         </div>
       ) : null}

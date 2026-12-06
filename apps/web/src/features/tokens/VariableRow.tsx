@@ -57,8 +57,10 @@ function ValueCell({ collection, variable, mode }: CellProps) {
   );
   const picker = (trigger: ReactElement) => (
     <AliasPicker
-      variable={variable}
-      modeId={mode.id}
+      title={t("alias.title", { name: variable.name })}
+      types={[variable.type]}
+      excludeId={variable.id}
+      current={isAlias(raw) ? raw.alias : undefined}
       trigger={trigger}
       onPick={(target) => {
         run(() => {
