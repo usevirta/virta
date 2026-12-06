@@ -1,0 +1,108 @@
+/* Prototype arrows in screen space (mock board.css .bd-flows, prototype.css .pf-*). */
+
+.pf-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.pf-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.pf-flow .pf-line {
+  fill: none;
+  stroke: var(--flow);
+  stroke-width: 2;
+}
+
+.pf-flow .pf-head {
+  fill: none;
+  stroke: var(--flow);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.pf-flow .pf-dot {
+  fill: var(--flow);
+  stroke: var(--raised);
+  stroke-width: 2;
+}
+
+.pf-flow .pf-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 16;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+
+.pf-flow .pf-hot {
+  fill: color-mix(in srgb, var(--flow) 10%, transparent);
+  stroke: var(--flow);
+  stroke-width: 1.5;
+}
+
+.pf-flow:hover .pf-line,
+.pf-flow.is-selected .pf-line {
+  stroke-width: 3;
+}
+
+.pf-flow.is-selected .pf-line {
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--flow) 50%, transparent));
+}
+
+.pf-flow.is-broken .pf-line,
+.pf-flow.is-broken .pf-head {
+  stroke: var(--danger);
+}
+
+.pf-flow.is-broken .pf-line {
+  stroke-dasharray: 6 5;
+}
+
+.pf-flow.is-broken .pf-dot {
+  fill: var(--danger);
+}
+
+.pf-tag {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--flow);
+  color: var(--on-solid);
+  font-family: var(--font-ui);
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.pf-tag {
+  height: 22px;
+  padding: 0 12px;
+  font-size: var(--fs-micro);
+  transform: translate(-50%, -50%);
+}
+
+.pf-tag.is-selected {
+  box-shadow: 0 0 0 3px var(--flow-soft);
+}
+
+.pf-tag:hover {
+  filter: brightness(1.1);
+}
+
+.pf-tag:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

@@ -9,6 +9,8 @@ import { ThumbnailScopeContext } from "../../canvas/frame/thumbnail-cache";
 import { useFrameMenu } from "../../canvas/frame/use-frame-menu";
 import { NodeLayer } from "../../canvas/NodeLayer";
 import { contentBounds } from "../../canvas/nodes/node-box";
+import { FlowArrows } from "../../canvas/prototype/FlowArrows";
+import { createPrototypeStore, PrototypeContext } from "../../canvas/prototype/prototype-store";
 import { boundsOfNodes, readBoardNodes } from "../../canvas/selection/board-nodes";
 import { createSelectionStore } from "../../canvas/selection/selection-store";
 import { SelectionLayer } from "../../canvas/selection/SelectionLayer";
@@ -51,6 +53,8 @@ import { BoardsList } from "../../panels/left/BoardsList";
 import { LeftPanelProvider } from "../../panels/left/LeftPanel";
 // Defines the Design tab; frames show their properties there.
 import "../../panels/right/DesignPanel";
+// Defines the Prototype tab; the board shows flow arrows while it is open.
+import "../../panels/right/prototype/PrototypePanel";
 // Defines the project settings dialog (breakpoints).
 import "../../settings/ProjectSettings";
 import { PROJECT_SETTINGS_PANEL } from "../../settings/settings-panel";
@@ -115,6 +119,8 @@ export function EditorRoute({
   // The active tool is local view state too.
   const [tools] = useState(() => createToolStore());
   const tool = useActiveTool(tools);
+  // Prototype view state (arrows, selected flow, element rects) is local too.
+  const [prototype] = useState(() => createPrototypeStore());
   // Deletes that take flows or starting points along wait for the user's confirmation.
   const [deletes] = useState(() => createDeleteRequests());
   const doc = useProjectDoc(project.rootDocId, attempt);
@@ -225,8 +231,9 @@ export function EditorRoute({
   );
   useEffect(() => {
     selection.clear();
+    prototype.selectFlow(null);
     deletes.cancel();
-  }, [selection, deletes, activeId]);
+  }, [selection, prototype, deletes, activeId]);
   useBoardUndo(doc.project, doc.readOnly);
   useToolShortcuts(tools);
   useDevHandle(doc.project);
@@ -280,9 +287,10 @@ export function EditorRoute({
             selection,
             readOnly: doc.readOnly,
             pageOps,
+            prototype,
           }
         : null,
-    [doc.project, boards, activeId, selection, doc.readOnly, pageOps],
+    [doc.project, boards, activeId, selection, doc.readOnly, pageOps, prototype],
   );
   const onFrameMenu = useFrameMenu({
     project: doc.project,
@@ -383,6 +391,12 @@ export function EditorRoute({
                               onContextMenu={onFrameMenu}
                               frameModes={frameModes}
                             />
+                            <FlowArrows
+                              project={doc.project}
+                              boardId={currentBoard.id}
+                              selection={selection}
+                              store={prototype}
+                            />
                             {pageOps ? (
                               <>
                                 <FrameDropLayer
@@ -432,7 +446,10 @@ export function EditorRoute({
                         <ThumbnailScopeContext value={thumbnailScope}>
                           {/* Text nodes read and announce cooperative text locks here. */}
                           <TextLockContext value={textLocks}>
-                            <NodeLayer project={doc.project} boardId={currentBoard.id} />
+                            {/* Frames report element rects for the prototype arrows. */}
+                            <PrototypeContext value={prototype}>
+                              <NodeLayer project={doc.project} boardId={currentBoard.id} />
+                            </PrototypeContext>
                           </TextLockContext>
                         </ThumbnailScopeContext>
                       ) : null}

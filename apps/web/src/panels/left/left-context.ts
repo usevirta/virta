@@ -1,4 +1,5 @@
 import { createContext, useContext } from "react";
+import type { PrototypeStore } from "../../canvas/prototype/prototype-store";
 import type { SelectionStore } from "../../canvas/selection/selection-store";
 import type { ProjectDocAccessor } from "@virta/schema";
 import type { PageOpsContext, BoardSummary } from "@virta/schema/ops";
@@ -14,6 +15,8 @@ export type LeftPanelValue = {
   readOnly: boolean;
   /** Page operations (create, rename, duplicate, delete) bound to the project, role and API. */
   pageOps: PageOpsContext;
+  /** Prototype view state of the open board (selected flow, Present); absent outside an editor. */
+  prototype?: PrototypeStore;
 };
 
 export const LeftPanelContext = createContext<LeftPanelValue | null>(null);

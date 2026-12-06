@@ -812,7 +812,40 @@
   },
   "prototype": {
     "untitledFrame": "Untitled frame",
+    "missingFrame": "Missing frame",
+    "element": "Element {{vid}}",
     "flowRoute": "{{from}} → {{to}}",
+    "arrowLabel": "{{trigger}} · {{animation}}",
+    "trigger": {
+      "click": "On click",
+      "hover": "While hovering",
+      "press": "While pressing",
+      "submit": "On submit",
+      "keydown": "Key press",
+      "after-delay": "After delay"
+    },
+    "triggerShort": {
+      "click": "click",
+      "hover": "hover",
+      "press": "press",
+      "submit": "submit",
+      "keydown": "key",
+      "after-delay": "delay"
+    },
+    "animation": {
+      "instant": "Instant",
+      "dissolve": "Dissolve",
+      "slide-left": "Slide in ←",
+      "slide-right": "Slide in →",
+      "slide-up": "Slide up",
+      "push": "Push",
+      "smart": "Smart animate"
+    },
+    "presentation": {
+      "navigate": "Navigate to",
+      "overlay": "Open overlay",
+      "swap": "Swap overlay"
+    },
     "action": {
       "back": "Back",
       "close-overlay": "Close overlay",
@@ -830,6 +863,32 @@
       "starts_other": "{{count}} starting points",
       "startsLabel": "Starting points that will be deleted",
       "confirm": "Delete"
+    },
+    "flow": {
+      "interaction": "Interaction",
+      "trigger": "Trigger",
+      "action": "Action",
+      "destination": "Destination",
+      "animation": "Animation",
+      "type": "Type",
+      "duration": "Duration",
+      "durationValue": "{{ms}} ms · {{easing}}",
+      "remove": "Remove link"
+    },
+    "links": {
+      "title": "Links",
+      "count_one": "{{count}} link on this board. Blue arrows are visible while this tab is open.",
+      "count_other": "{{count}} links on this board. Blue arrows are visible while this tab is open.",
+      "frameTitle": "Links from this frame",
+      "frameEmpty": "Double-click the frame, select an element and add an interaction.",
+      "cardSource": "{{element}} · {{trigger}}",
+      "incoming_one": "{{count}} incoming link",
+      "incoming_other": "{{count}} incoming links"
+    },
+    "device": {
+      "title": "Device",
+      "viewport": "Viewport",
+      "present": "Present from here"
     }
   }
 }

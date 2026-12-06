@@ -1,0 +1,116 @@
+/* Prototype tab of the inspector (mock prototype.css .pf-route, .pf-card; editor.css .ed-toggle-row). */
+
+.pp-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pp-title .ic {
+  color: var(--flow);
+}
+
+.pp-text {
+  margin: 0;
+}
+
+.pp-text + .pp-text,
+.pp-card + .pp-text {
+  margin-top: 8px;
+}
+
+.pp-route {
+  margin-bottom: 10px;
+  padding: 10px;
+  border-radius: var(--r-md);
+  background: var(--flow-soft);
+}
+
+.pp-route__node {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: var(--r-pill);
+  background: var(--raised);
+  font-size: var(--fs-sm);
+  box-shadow: var(--shadow-sm);
+}
+
+.pp-route__node .ic {
+  flex: none;
+  color: var(--flow);
+}
+
+.pp-route__node.is-to {
+  font-weight: 600;
+}
+
+.pp-route__arrow {
+  display: grid;
+  place-items: center;
+  height: 18px;
+  color: var(--flow);
+}
+
+.pp-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  width: 100%;
+  margin-bottom: 6px;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: var(--sunken);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--dur-fast);
+}
+
+.pp-card:hover {
+  background: var(--flow-soft);
+}
+
+.pp-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.pp-card__trigger,
+.pp-card__to {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.pp-card__trigger {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.pp-card__to {
+  font-weight: 600;
+  color: var(--flow);
+}
+
+.pp-foot {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.pp-flow .pp-route {
+  margin: 12px 14px 4px;
+}
+
+.pp-flow .pp-foot {
+  margin-top: 0;
+  padding: 12px 14px 16px;
+}

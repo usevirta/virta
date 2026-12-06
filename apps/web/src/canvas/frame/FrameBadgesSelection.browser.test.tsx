@@ -45,6 +45,7 @@ vi.mock("./FrameHost", async (importOriginal) => {
         update: () => undefined,
         setCaptureTarget: () => undefined,
         setMode: () => undefined,
+        setTrackRects: () => undefined,
         selectAt: () => undefined,
         getState: () => state,
         subscribe: (listener) => {

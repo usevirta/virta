@@ -679,6 +679,39 @@ describe("FrameHost", () => {
       expect(host.getState().rects).toBeNull();
     });
 
+    it("keeps the rect map current in any mode while rects are tracked", () => {
+      const { frame, host } = setup();
+      host.update(source());
+      frame.fromFrame({ type: "ready", frameId: null });
+      host.setTrackRects(true);
+      expect(frame.posted.at(-1)).toMatchObject({ type: "subscribeRects", enabled: true });
+      const rects = { a1b2c3d4: [RECT] };
+      frame.fromFrame({ type: "rects", frameId: "id-1", seq: null, rects, truncated: false });
+      expect(host.getState().rects).toEqual(rects);
+
+      host.setMode("edit");
+      host.setMode("board");
+      expect(frame.posted.at(-1)).toMatchObject({ type: "subscribeRects", enabled: true });
+      expect(host.getState().rects).toEqual(rects);
+
+      host.setTrackRects(false);
+      expect(frame.posted.at(-1)).toMatchObject({ type: "subscribeRects", enabled: false });
+      expect(host.getState().rects).toBeNull();
+    });
+
+    it("subscribes a reloaded document to rects while they are tracked", () => {
+      const { frame, host } = setup();
+      host.setTrackRects(true);
+      host.update(source());
+      frame.fromFrame({ type: "ready", frameId: null });
+      expect(frame.posted.map((message) => message.type)).toEqual([
+        "init",
+        "setMode",
+        "subscribeRects",
+      ]);
+      expect(frame.posted.at(-1)).toMatchObject({ enabled: true });
+    });
+
     it("sends the mode and a waiting pick again to a reloaded document", () => {
       const { frame, host } = setup();
       host.update(source());

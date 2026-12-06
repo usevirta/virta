@@ -3,6 +3,7 @@ import { useYValue } from "../../collab/useYValue";
 import { useT } from "../../i18n/hooks";
 import { useHoldsPageLock, usePageLockHolder } from "../../locks/usePageLock";
 import { cx } from "../../ui";
+import { usePrototype } from "../prototype/prototype-store";
 import { AUTO_HEIGHT_WRITE_DELAY_MS, autoHeightToWrite, writeAutoHeight } from "./auto-height";
 import { ElementOutline } from "./ElementOutline";
 import { useFrameEnv } from "./frame-env";
@@ -72,6 +73,12 @@ export function FrameNode({ id, box, node, project }: NodeRendererProps) {
   const holdsLock = useHoldsPageLock(sourceDocId);
   const [state, setState] = useState<FrameHostState>(INITIAL_STATE);
   const { store: modes, mode, element, pick } = useFrameModeOf(id);
+  // The Prototype tab draws arrows from elements: their rects are kept and reported while it is open.
+  const prototype = usePrototype();
+  const rects = state.rects;
+  useEffect(() => {
+    if (rects !== null) prototype.store?.reportRects(id, rects);
+  }, [prototype.store, id, rects]);
 
   const viewport = props?.viewport ?? null;
   const auto = viewport?.height === "auto";
@@ -170,6 +177,7 @@ export function FrameNode({ id, box, node, project }: NodeRendererProps) {
             pick={pick}
             onElementSelected={(selected) => modes?.selectElement(id, selected)}
             onEscape={() => modes?.exit()}
+            trackRects={prototype.state.active}
           />
         ) : thumbnail && viewport ? (
           <img

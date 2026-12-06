@@ -825,7 +825,40 @@
   },
   "prototype": {
     "untitledFrame": "Frame senza nome",
+    "missingFrame": "Frame mancante",
+    "element": "Elemento {{vid}}",
     "flowRoute": "{{from}} → {{to}}",
+    "arrowLabel": "{{trigger}} · {{animation}}",
+    "trigger": {
+      "click": "Al click",
+      "hover": "In hover",
+      "press": "Mentre premuto",
+      "submit": "All'invio",
+      "keydown": "Tasto",
+      "after-delay": "Dopo un ritardo"
+    },
+    "triggerShort": {
+      "click": "click",
+      "hover": "hover",
+      "press": "pressione",
+      "submit": "invio",
+      "keydown": "tasto",
+      "after-delay": "ritardo"
+    },
+    "animation": {
+      "instant": "Istantanea",
+      "dissolve": "Dissolvenza",
+      "slide-left": "Slide da destra ←",
+      "slide-right": "Slide da sinistra →",
+      "slide-up": "Slide verso l'alto",
+      "push": "Push",
+      "smart": "Smart animate"
+    },
+    "presentation": {
+      "navigate": "Vai a",
+      "overlay": "Apri overlay",
+      "swap": "Sostituisci overlay"
+    },
     "action": {
       "back": "Indietro",
       "close-overlay": "Chiudi overlay",
@@ -847,6 +880,34 @@
       "starts_many": "{{count}} punti di partenza",
       "startsLabel": "Punti di partenza che verranno eliminati",
       "confirm": "Elimina"
+    },
+    "flow": {
+      "interaction": "Interazione",
+      "trigger": "Trigger",
+      "action": "Azione",
+      "destination": "Destinazione",
+      "animation": "Animazione",
+      "type": "Tipo",
+      "duration": "Durata",
+      "durationValue": "{{ms}} ms · {{easing}}",
+      "remove": "Rimuovi collegamento"
+    },
+    "links": {
+      "title": "Collegamenti",
+      "count_one": "{{count}} collegamento in questa board. Le frecce blu sono visibili finché questo tab è aperto.",
+      "count_other": "{{count}} collegamenti in questa board. Le frecce blu sono visibili finché questo tab è aperto.",
+      "count_many": "{{count}} collegamenti in questa board. Le frecce blu sono visibili finché questo tab è aperto.",
+      "frameTitle": "Collegamenti da questo frame",
+      "frameEmpty": "Fai doppio clic sul frame, seleziona un elemento e aggiungi un'interazione.",
+      "cardSource": "{{element}} · {{trigger}}",
+      "incoming_one": "{{count}} collegamento in entrata",
+      "incoming_other": "{{count}} collegamenti in entrata",
+      "incoming_many": "{{count}} collegamenti in entrata"
+    },
+    "device": {
+      "title": "Dispositivo",
+      "viewport": "Viewport",
+      "present": "Presenta da qui"
     }
   }
 }

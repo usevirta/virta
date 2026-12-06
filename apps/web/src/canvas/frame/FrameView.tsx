@@ -45,6 +45,8 @@ type Props = {
   onElementSelected?: (element: SelectedElement) => void;
   /** Escape pressed inside the frame while it has the keys. */
   onEscape?: () => void;
+  /** Keep the rect map in the state current in every mode (prototype arrows). */
+  trackRects?: boolean;
 };
 
 /**
@@ -68,6 +70,7 @@ export function FrameView({
   pick = null,
   onElementSelected,
   onEscape,
+  trackRects = false,
 }: Props) {
   const { source, openable } = usePageSource(sourceDocId);
   const iframeRef = useRef<HTMLIFrameElement>(null);
@@ -127,6 +130,10 @@ export function FrameView({
   useEffect(() => {
     if (host && pick) host.selectAt(pick);
   }, [host, pick]);
+
+  useEffect(() => {
+    host?.setTrackRects(trackRects);
+  }, [host, trackRects]);
 
   // The first synced content loads the document; later edits reload or hot-swap sheets.
   useEffect(() => {

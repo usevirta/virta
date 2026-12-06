@@ -77,7 +77,7 @@ export type FrameHostState = {
    * loaded the document again; cleared by the next edit that reloads it.
    */
   navigated: boolean;
-  /** The rect map of the document, kept current in edit mode only; null otherwise. */
+  /** The rect map of the document, kept current in edit mode or while tracked; null otherwise. */
   rects: VidRectMap | null;
 };
 
@@ -145,6 +145,8 @@ export type FrameHost<Target extends CaptureTarget = CaptureTarget> = {
    * the state current.
    */
   setMode: (mode: FrameMode) => void;
+  /** Keeps the rect map current in every mode (prototype arrows), not only in edit mode. */
+  setTrackRects: (track: boolean) => void;
   /** In edit mode, selects the element at a viewport point (CSS pixels), once the runtime runs. */
   selectAt: (point: { x: number; y: number }) => void;
   getState: () => FrameHostState;
@@ -293,6 +295,8 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
   /** The frame was restored once since the last edit or document switch: it is not again. */
   let restored = false;
   let mode: FrameMode = "board";
+  let trackRects = false;
+  const wantsRects = () => mode === "edit" || trackRects;
   /** A `selectAt` waiting for the runtime of the current document. */
   let pendingPick: { x: number; y: number } | null = null;
 
@@ -306,7 +310,7 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
   /** Tells the runtime the mode and sends a waiting pick; nothing before it runs. */
   const sendMode = () => {
     if (!post({ type: "setMode", mode })) return;
-    post({ type: "subscribeRects", enabled: mode === "edit" });
+    post({ type: "subscribeRects", enabled: wantsRects() });
     if (mode === "edit" && pendingPick !== null) {
       post({ type: "selectAt", ...pendingPick });
       pendingPick = null;
@@ -462,7 +466,7 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
     const target = iframe.contentWindow;
     if (!target) return;
     postToFrame(target, hostMessage(frameId, { type: "init" }));
-    if (mode !== "board") sendMode();
+    if (mode !== "board" || trackRects) sendMode();
     // Sheets edited between composing the document and its runtime starting.
     for (const [id, css] of Object.entries(wantedSheets)) {
       if (composedSheets[id] !== css) sendSheet(id, css);
@@ -500,7 +504,7 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
         setState({ ...state, suppressed: state.suppressed + message.count });
         return;
       case "rects":
-        if (mode === "edit") setState({ ...state, rects: message.rects });
+        if (wantsRects()) setState({ ...state, rects: message.rects });
         return;
       case "elementSelected":
         if (mode === "edit") {
@@ -570,7 +574,13 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
       mode = next;
       if (mode !== "edit") pendingPick = null;
       sendMode();
-      if (mode !== "edit" && state.rects !== null) setState({ ...state, rects: null });
+      if (!wantsRects() && state.rects !== null) setState({ ...state, rects: null });
+    },
+    setTrackRects(track) {
+      if (disposed || track === trackRects) return;
+      trackRects = track;
+      post({ type: "subscribeRects", enabled: wantsRects() });
+      if (!wantsRects() && state.rects !== null) setState({ ...state, rects: null });
     },
     selectAt(point) {
       if (disposed) return;
