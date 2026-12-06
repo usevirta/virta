@@ -9,7 +9,7 @@ import type { Db } from "@virta/schema/db";
 describe("health endpoint", () => {
   // The health endpoint never opens a document: lock enforcement and access re-checks stay unstarted.
   const locks = new LockEnforcement({
-    registry: { get: () => Promise.resolve(null) },
+    registry: { lease: () => Promise.resolve(null) },
     subscriber: new EventEmitter() as unknown as LockEventSubscriber,
   });
   const server = createCollabServer({

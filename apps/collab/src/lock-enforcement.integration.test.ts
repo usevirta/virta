@@ -25,7 +25,12 @@ import {
   workspaces,
   type Db,
 } from "@virta/schema/db";
-import { LockRegistry, startLockSweeper, type LockActor } from "@virta/schema/lock-registry";
+import {
+  LOCK_EXPIRY_INDEX,
+  LockRegistry,
+  startLockSweeper,
+  type LockActor,
+} from "@virta/schema/lock-registry";
 import { createSession } from "@virta/schema/session";
 import { Redis } from "ioredis";
 import postgres from "postgres";
@@ -237,7 +242,14 @@ describe("lock enforcement on page sources", () => {
   });
 
   async function startServer() {
-    locks = new LockEnforcement({ registry, subscriber, channel, log: () => undefined });
+    // Leases here last 0.4 s: read them often enough to see renewals before they end.
+    locks = new LockEnforcement({
+      registry,
+      subscriber,
+      channel,
+      log: () => undefined,
+      minRefreshMs: 50,
+    });
     await locks.start();
     testAccess = await startTestAccess(redis, { config, db, locks });
     server = createCollabServer({
@@ -328,26 +340,74 @@ describe("lock enforcement on page sources", () => {
     expect(b.socket.status).toBe(WebSocketStatus.Connected);
   });
 
-  it("lets nobody write after the lock expires until a new acquire", async () => {
+  it("lets nobody write after the lock expires, before the expiry event, until a new acquire", async () => {
     await startServer();
-    stopSweeper = startLockSweeper(shortRegistry, 50);
+    // No sweeper yet: the lock expires in Redis but no expired event is published.
     await shortRegistry.acquire(ids.project, pageDocId, actor("alice"));
+    const lease = await registry.lease(ids.project, pageDocId);
+    expect(lease?.ttlMs).toBeGreaterThan(0);
+    expect(lease?.ttlMs).toBeLessThanOrEqual(SHORT_TTL_SECONDS * 1000);
     const a = await open("alice", pageDocId);
     const b = await open("bob", pageDocId);
     await write("alice", a, "<h1>A</h1>");
     expect(serverText()).toContain("<h1>A</h1>");
 
-    await waitFor(() => a.access.length > 0, "expiry reaches the server", 5000);
-    expect(a.access).toEqual([{ type: "access", readOnly: true }]);
-    expect(await registry.get(ids.project, pageDocId)).toBeNull();
+    await waitFor(async () => (await registry.get(ids.project, pageDocId)) === null, "expiry");
     await write("alice", a, "<h2>expired</h2>");
     expect(serverText()).not.toContain("<h2>expired</h2>");
+    expect(a.access).toEqual([{ type: "access", readOnly: true }]);
+
+    // The late expired event changes nothing more.
+    stopSweeper = startLockSweeper(shortRegistry, 50);
+    await waitFor(async () => (await redis.zcard(LOCK_EXPIRY_INDEX)) === 0, "sweep", 5000);
+    await new Promise((r) => setTimeout(r, 100));
+    expect(a.access).toEqual([{ type: "access", readOnly: true }]);
     expect(b.access).toEqual([]);
 
     await registry.acquire(ids.project, pageDocId, actor("bob"));
     await waitFor(() => b.access.length > 0, "Bob's grant");
     await write("bob", b, "<h3>B</h3>");
     expect(serverText()).toContain("<h3>B</h3>");
+  });
+
+  it("keeps a heartbeated lock writable past its original lifetime", async () => {
+    await startServer();
+    const grant = await shortRegistry.acquire(ids.project, pageDocId, actor("alice"));
+    const a = await open("alice", pageDocId);
+    for (let beat = 0; beat < 9; beat += 1) {
+      await new Promise((r) => setTimeout(r, 100));
+      await shortRegistry.heartbeat(ids.project, pageDocId, ids.alice, grant.token);
+    }
+    await write("alice", a, "<h1>still mine</h1>");
+    expect(serverText()).toContain("<h1>still mine</h1>");
+    expect(a.access).toEqual([]);
+  });
+
+  it("makes sources read-only while the lock events subscriber is down", async () => {
+    await startServer();
+    await registry.acquire(ids.project, pageDocId, actor("alice"));
+    const a = await open("alice", pageDocId);
+    await write("alice", a, "<h1>A</h1>");
+    expect(serverText()).toContain("<h1>A</h1>");
+
+    subscriber.disconnect();
+    await waitFor(() => a.access.length > 0, "fail closed");
+    expect(a.access).toEqual([{ type: "access", readOnly: true }]);
+    await write("alice", a, "<h2>blind</h2>");
+    expect(serverText()).not.toContain("<h2>blind</h2>");
+    // The lock is still held: only the missing subscription blocks the write.
+    expect(await registry.get(ids.project, pageDocId)).not.toBeNull();
+
+    await subscriber.connect();
+    await waitFor(() => a.access.length > 1, "resubscribed");
+    expect(a.access).toEqual([
+      { type: "access", readOnly: true },
+      { type: "access", readOnly: false },
+    ]);
+    // Events flow again: a release still reaches the server.
+    await registry.forceRelease(ids.project, pageDocId, "test");
+    await waitFor(() => a.access.length > 2, "release after resubscribing");
+    expect(a.access.at(-1)).toEqual({ type: "access", readOnly: true });
   });
 
   it("leaves the project document writable for every editor", async () => {

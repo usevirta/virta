@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 import { LOCK_EVENTS_CHANNEL, type LockEvent, type LockHolder } from "@virta/schema/locks";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   holderAfter,
   holdsLock,
@@ -10,6 +10,7 @@ import {
 } from "./lock-enforcement";
 import type { ConnectionContext } from "./auth";
 import type { Connection, ConnectionConfiguration } from "@hocuspocus/server";
+import type { LockLease } from "@virta/schema/lock-registry";
 
 const projectId = "0b0f0f0e-4a52-4a8e-9a3b-8f1c2d3e4f50";
 const pageId = "1c1f0f0e-4a52-4a8e-9a3b-8f1c2d3e4f51";
@@ -85,8 +86,10 @@ describe("mode decision", () => {
 });
 
 class FakeSubscriber extends EventEmitter {
+  /** When set, the next subscribe confirms only once this resolves. */
+  confirmation: Promise<unknown> | null = null;
   subscribe(): Promise<unknown> {
-    return Promise.resolve(1);
+    return this.confirmation ?? Promise.resolve(1);
   }
   unsubscribe(): Promise<unknown> {
     return Promise.resolve(0);
@@ -120,14 +123,42 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-async function setup(get: () => Promise<LockHolder | null>) {
+const LEASE_MS = 60_000;
+const started: LockEnforcement[] = [];
+
+afterEach(async () => {
+  for (const locks of started.splice(0)) await locks.stop();
+  vi.useRealTimers();
+});
+
+const flush = () => new Promise((r) => setImmediate(r));
+
+/** `get` answers the holder with a fresh lease, unless `lease` answers the whole lease. */
+async function setup(
+  get: () => Promise<LockHolder | null>,
+  options: {
+    lease?: () => Promise<LockLease | null>;
+    now?: () => number;
+    maxGrantMs?: number;
+  } = {},
+) {
   const subscriber = new FakeSubscriber();
   const logs: unknown[] = [];
+  const lease =
+    options.lease ??
+    (async () => {
+      const current = await get();
+      return current === null ? null : { holder: current, ttlMs: LEASE_MS };
+    });
   const locks = new LockEnforcement({
-    registry: { get },
+    registry: { lease },
     subscriber,
     log: (entry) => logs.push(entry),
+    minRefreshMs: 100,
+    ...(options.now ? { now: options.now } : {}),
+    ...(options.maxGrantMs ? { maxGrantMs: options.maxGrantMs } : {}),
   });
+  started.push(locks);
   await locks.start();
 
   async function connect(ctx: ConnectionContext) {
@@ -141,7 +172,15 @@ async function setup(get: () => Promise<LockHolder | null>) {
     return connection;
   }
 
-  return { subscriber, locks, logs, connect };
+  /** What Hocuspocus runs right before it checks `readOnly` for a sync message. */
+  async function sync(ctx: ConnectionContext, connection: FakeConnection) {
+    await locks.extension.beforeSync?.({
+      context: ctx,
+      connection: connection as unknown as Connection<ConnectionContext>,
+    } as Parameters<NonNullable<typeof locks.extension.beforeSync>>[0]);
+  }
+
+  return { subscriber, locks, logs, connect, sync };
 }
 
 const event = (type: LockEvent["type"], lockHolder: LockHolder | null): LockEvent => ({
@@ -166,6 +205,9 @@ describe("LockEnforcement", () => {
     expect([a.readOnly, b.readOnly]).toEqual([true, true]);
     current = holder(bob);
     subscriber.publish(event("acquired", holder(bob)));
+    // The new holder writes once its lease has been read.
+    expect([a.readOnly, b.readOnly]).toEqual([true, true]);
+    await flush();
     expect([a.readOnly, b.readOnly]).toEqual([true, false]);
     expect(a.sent).toEqual([{ type: "access", readOnly: true }]);
     expect(b.sent).toEqual([{ type: "access", readOnly: false }]);
@@ -205,6 +247,10 @@ describe("LockEnforcement", () => {
       connection: connection as unknown as Connection<ConnectionContext>,
     } as Parameters<NonNullable<typeof locks.extension.connected>>[0]);
     subscriber.publish(event("acquired", holder(alice)));
+    expect(connection.readOnly).toBe(true);
+    // The event triggers a read of the new lease, which grants the write.
+    reads[2]?.resolve(holder(alice));
+    await flush();
     expect(connection.readOnly).toBe(false);
     // The refresh read was issued before the event: its stale answer is discarded.
     reads[1]?.resolve(null);
@@ -273,5 +319,145 @@ describe("LockEnforcement", () => {
     expect(subscriber.listenerCount("ready")).toBe(0);
     subscriber.publish(event("acquired", holder(alice)));
     expect(b.readOnly).toBe(true);
+  });
+
+  it("rejects a write after the lease ends even before any expiry event", async () => {
+    let clock = 0;
+    const { connect, sync } = await setup(() => Promise.resolve(null), {
+      // Acquired at 0 with a 1 s TTL, never renewed.
+      lease: () =>
+        Promise.resolve(clock < 1000 ? { holder: holder(alice), ttlMs: 1000 - clock } : null),
+      now: () => clock,
+    });
+    const ctx = context();
+    const a = await connect(ctx);
+    expect(a.readOnly).toBe(false);
+
+    clock = 999;
+    await sync(ctx, a);
+    expect(a.readOnly).toBe(false);
+    // The lease ran out; the sweeper's event has not arrived and no timer has fired yet.
+    clock = 1000;
+    await sync(ctx, a);
+    expect(a.readOnly).toBe(true);
+    expect(a.sent).toEqual([{ type: "access", readOnly: true }]);
+  });
+
+  it("keeps a heartbeated holder writable without gaps and stops at the end of the lease", async () => {
+    vi.useFakeTimers();
+    let expiresAt = Date.now() + 1000;
+    let reads = 0;
+    const { connect } = await setup(() => Promise.resolve(null), {
+      lease: () => {
+        reads += 1;
+        const ttlMs = expiresAt - Date.now();
+        return Promise.resolve(ttlMs > 0 ? { holder: holder(alice), ttlMs } : null);
+      },
+      now: () => Date.now(),
+    });
+    const a = await connect(context());
+    expect(a.readOnly).toBe(false);
+
+    // Heartbeats renew the lock (no event) every 400 ms for a while.
+    for (let beat = 0; beat < 5; beat += 1) {
+      await vi.advanceTimersByTimeAsync(400);
+      expiresAt = Date.now() + 1000;
+    }
+    expect(a.readOnly).toBe(false);
+    expect(a.sent).toEqual([]);
+
+    // Heartbeats stop: the holder turns read-only when the lease ends, without an event.
+    await vi.advanceTimersByTimeAsync(999);
+    expect(a.readOnly).toBe(false);
+    await vi.advanceTimersByTimeAsync(2);
+    expect(a.readOnly).toBe(true);
+    expect(a.sent).toEqual([{ type: "access", readOnly: true }]);
+    // No reads once nobody here can write.
+    const after = reads;
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(reads).toBe(after);
+  });
+
+  it("drops every grant when the subscriber disconnects until it has subscribed again", async () => {
+    const { subscriber, connect, sync, locks } = await setup(() => Promise.resolve(holder(alice)));
+    const ctx = context();
+    const a = await connect(ctx);
+    expect(a.readOnly).toBe(false);
+
+    subscriber.emit("close");
+    expect(a.readOnly).toBe(true);
+    expect(a.sent).toEqual([{ type: "access", readOnly: true }]);
+    // Neither a re-read nor a new connection grants writes while events may be lost.
+    await locks.reapply(ctx);
+    await sync(ctx, a);
+    const b = await connect(context());
+    expect([a.readOnly, b.readOnly]).toEqual([true, true]);
+
+    // Reconnected, but the subscription is not confirmed yet.
+    const confirmed = deferred<unknown>();
+    subscriber.confirmation = confirmed.promise;
+    subscriber.emit("ready");
+    await flush();
+    expect(a.readOnly).toBe(true);
+
+    confirmed.resolve(1);
+    await flush();
+    expect([a.readOnly, b.readOnly]).toEqual([false, false]);
+  });
+
+  it("accepts writes only after a lease read made once the connection is tracked", async () => {
+    let current: LockHolder | null = holder(alice);
+    const { subscriber, locks, sync } = await setup(() => Promise.resolve(current));
+    const ctx = context();
+    const config: ConnectionConfiguration = { readOnly: true, isAuthenticated: false };
+    await locks.authorize(ctx, config);
+    expect(config.readOnly).toBe(false);
+
+    // Released while the document loads: nothing tracks the connection yet, the event is unseen.
+    current = null;
+    subscriber.publish(event("released", holder(alice)));
+    const connection = new FakeConnection(config.readOnly);
+    // A message queued during authentication, processed before `connected`.
+    await sync(ctx, connection);
+    expect(connection.readOnly).toBe(true);
+    expect(locks.trackedCount()).toBe(1);
+  });
+
+  it("stops a cached grant within maxGrantMs when the change event never arrives", async () => {
+    vi.useFakeTimers();
+    let current: LockHolder | null = holder(alice);
+    const { connect } = await setup(() => Promise.resolve(current), {
+      now: () => Date.now(),
+      maxGrantMs: 1000,
+    });
+    const a = await connect(context());
+    expect(a.readOnly).toBe(false);
+
+    // Reassigned on another instance; the event is delayed indefinitely.
+    current = holder(bob);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(a.readOnly).toBe(true);
+  });
+
+  it("reads a lease again when it was already over on arrival", async () => {
+    vi.useFakeTimers();
+    let clock = 0;
+    let late = true;
+    const { connect } = await setup(() => Promise.resolve(null), {
+      lease: () => {
+        if (!late) return Promise.resolve({ holder: holder(alice), ttlMs: LEASE_MS });
+        // A slow read: 10 ms were left when Redis answered, 50 ms passed on the way back.
+        clock += 50;
+        return Promise.resolve({ holder: holder(alice), ttlMs: 10 });
+      },
+      now: () => clock,
+    });
+    const a = await connect(context());
+    expect(a.readOnly).toBe(true);
+
+    // The holder renewed meanwhile (renewals emit no event).
+    late = false;
+    await vi.advanceTimersByTimeAsync(100);
+    expect(a.readOnly).toBe(false);
   });
 });

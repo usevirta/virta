@@ -55,6 +55,11 @@ export type ConnectionContext = {
   gate?: SocketGate;
   /** Live authorization state of a user connection (access-revalidation.ts). */
   authorization?: AccessEntry;
+  /**
+   * Source subdocuments: end of the lock lease that makes the connection writable, on the
+   * collab process's monotonic clock; writes after it are rejected (lock-enforcement.ts).
+   */
+  lockDeadline?: number;
 };
 
 /** Where an owner lives: its workspace and, for project documents and libraries, the project. */

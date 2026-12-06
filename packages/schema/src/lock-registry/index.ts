@@ -158,6 +158,16 @@ end
 return out
 `;
 
+// KEYS: lock key. Returns {} when free, else { lock json, remaining ms }.
+const LEASE = `
+local v = redis.call('GET', KEYS[1])
+if not v then return {} end
+return { v, redis.call('PTTL', KEYS[1]) }
+`;
+
+/** A held lock and how long it lives without a renewal, measured by Redis. */
+export type LockLease = { holder: LockHolder; ttlMs: number };
+
 const StoredLock = LockHolder.extend({ token: z.string().min(1) });
 const ScriptReply = z.tuple([z.string()]).rest(z.string());
 
@@ -341,6 +351,22 @@ export class LockRegistry {
     );
     const [json] = z.array(z.string()).parse(raw);
     return json === undefined ? null : toHolder(StoredLock.parse(JSON.parse(json)));
+  }
+
+  /**
+   * Current holder without the token and the lock's remaining lifetime, both read atomically;
+   * null when free. `ttlMs` is relative (Redis PTTL), so a caller can turn it into a deadline on
+   * its own monotonic clock without comparing clocks of different machines.
+   */
+  async lease(projectId: string, objectId: string): Promise<LockLease | null> {
+    assertIds(projectId, objectId);
+    const raw = await this.redis.eval(LEASE, 1, lockKey(projectId, objectId));
+    const reply = z.union([z.tuple([]), z.tuple([z.string(), z.number().int()])]).parse(raw);
+    if (reply.length === 0) return null;
+    const [json, ttlMs] = reply;
+    // A lock always has a TTL; one without (or already gone) grants nothing.
+    if (ttlMs <= 0) return null;
+    return { holder: toHolder(StoredLock.parse(JSON.parse(json))), ttlMs };
   }
 
   /**
