@@ -85,6 +85,19 @@
   filter: brightness(0.92);
 }
 
+/* Keep the solid fill on hover: the generic hover background is more specific. */
+.v-btn--danger:hover:not(:disabled) {
+  background: var(--danger);
+}
+
+.v-btn--flow:hover:not(:disabled) {
+  background: var(--flow);
+}
+
+.v-btn--rec:hover:not(:disabled) {
+  background: var(--rec);
+}
+
 .v-btn--sm {
   height: var(--btn-h-sm);
   padding: 0 10px;
