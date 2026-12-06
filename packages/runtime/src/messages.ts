@@ -20,6 +20,17 @@ export const MAX_FRAME_ID_LENGTH = 64;
 export const MAX_VID_LENGTH = 64;
 /** A rect map holds at most this many rects; the rest are dropped and `truncated` is set. */
 export const MAX_RECTS = 5000;
+/** Longest thumbnail data URL, in characters; larger captures are not sent. */
+export const MAX_THUMBNAIL_LENGTH = 2_000_000;
+/** Largest thumbnail bitmap: edges and area, in pixels. Larger documents are scaled down. */
+export const MAX_THUMBNAIL_WIDTH = 1024;
+export const MAX_THUMBNAIL_HEIGHT = 8192;
+export const MAX_THUMBNAIL_PIXELS = 1024 * 4096;
+/**
+ * Thumbnails are bitmaps only: WebP, or PNG where WebP encoding is missing. Never SVG, which would
+ * carry a serialized copy of the page DOM (including fields hidden from view).
+ */
+export const THUMBNAIL_PREFIXES = ["data:image/webp;base64,", "data:image/png;base64,"] as const;
 
 interface Envelope {
   channel: typeof PROTOCOL_CHANNEL;
@@ -72,8 +83,23 @@ export interface ReplaceSheetMessage extends Envelope {
   css: string;
 }
 
+/**
+ * Asks for one `thumbnail` carrying the same `seq`, captured once the document has been idle for
+ * a moment. A later `capture` replaces a pending one.
+ */
+export interface CaptureMessage extends Envelope {
+  type: "capture";
+  frameId: string;
+  seq: number;
+}
+
 export type HostMessage =
-  InitMessage | PingMessage | RequestRectsMessage | SubscribeRectsMessage | ReplaceSheetMessage;
+  | InitMessage
+  | PingMessage
+  | RequestRectsMessage
+  | SubscribeRectsMessage
+  | ReplaceSheetMessage
+  | CaptureMessage;
 
 // Frame → host. `frameId` is null only on `ready`, sent before the host assigned one.
 
@@ -145,8 +171,26 @@ export interface RectsMessage extends Envelope {
   truncated: boolean;
 }
 
+/**
+ * Static image of the viewport of the document, answering the `capture` with the same `seq`: a
+ * data URL starting with one of `THUMBNAIL_PREFIXES`, at most `MAX_THUMBNAIL_LENGTH` long, whose
+ * bitmap fits `MAX_THUMBNAIL_WIDTH`, `MAX_THUMBNAIL_HEIGHT` and `MAX_THUMBNAIL_PIXELS`.
+ */
+export interface ThumbnailMessage extends Envelope {
+  type: "thumbnail";
+  frameId: string;
+  seq: number;
+  image: string;
+}
+
 export type FrameMessage =
-  ReadyMessage | PongMessage | ErrorMessage | ErrorsSuppressedMessage | SizeMessage | RectsMessage;
+  | ReadyMessage
+  | PongMessage
+  | ErrorMessage
+  | ErrorsSuppressedMessage
+  | SizeMessage
+  | RectsMessage
+  | ThumbnailMessage;
 
 type WithoutEnvelope<T> = T extends unknown ? Omit<T, keyof Envelope | "frameId"> : never;
 

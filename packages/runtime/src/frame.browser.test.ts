@@ -381,3 +381,74 @@ describe("sheet hot swap", () => {
     expect(h.pageData).not.toContain("injected");
   });
 });
+
+describe("thumbnails", () => {
+  const decode = async (url: string) => {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext("2d")!;
+    context.drawImage(image, 0, 0);
+    return { image, pixel: (x: number, y: number) => [...context.getImageData(x, y, 1, 1).data] };
+  };
+  const near = (actual: number[], expected: number[]) =>
+    actual.every((value, index) => Math.abs(value - (expected[index] ?? 0)) <= 8);
+
+  it("answers a capture with a bitmap of the viewport once the page is idle", async () => {
+    const page = `<style>body { margin: 0; background: rgb(0, 0, 255) }</style>
+      <div style="height: 50px; background: rgb(255, 0, 0)"></div>
+      <script>parent.postMessage("secret-script-ran", "*")</script>`;
+    const h = mountFrame(page);
+    h.iframe.style.width = "200px";
+    h.iframe.style.height = "100px";
+    await vi.waitFor(() => expect(lastSize(h)).toBeDefined());
+    h.pageData.length = 0;
+
+    h.send("frame-1", { type: "capture", seq: 1 });
+    h.send("frame-1", { type: "capture", seq: 2 });
+    await vi.waitFor(() => expect(ofType(h.messages, "thumbnail")).toHaveLength(1), {
+      timeout: 5000,
+    });
+    const [thumbnail] = ofType(h.messages, "thumbnail");
+    // Only the latest request is answered.
+    expect(thumbnail?.seq).toBe(2);
+    expect(thumbnail?.image).toMatch(/^data:image\/(webp|png);base64,/);
+
+    const { image, pixel } = await decode(thumbnail!.image);
+    expect([image.naturalWidth, image.naturalHeight]).toEqual([200, 100]);
+    expect(near(pixel(100, 20), [255, 0, 0, 255])).toBe(true);
+    expect(near(pixel(100, 80), [0, 0, 255, 255])).toBe(true);
+    // Drawing the copy ran none of the page scripts again.
+    expect(h.pageData).toEqual([]);
+  });
+
+  it("inlines the pixels of canvases, which a clone loses", async () => {
+    const page = `<style>body { margin: 0 }</style>
+      <canvas id="c" width="20" height="20" style="display: block; width: 200px; height: 50px"></canvas>
+      <script>
+        const ctx = document.getElementById("c").getContext("2d");
+        ctx.fillStyle = "rgb(0, 255, 0)";
+        ctx.fillRect(0, 0, 20, 20);
+      </script>`;
+    const h = mountFrame(page);
+    h.iframe.style.width = "200px";
+    h.iframe.style.height = "100px";
+    await vi.waitFor(() => expect(lastSize(h)).toBeDefined());
+    h.send("frame-1", { type: "capture", seq: 7 });
+    await vi.waitFor(() => expect(ofType(h.messages, "thumbnail")).toHaveLength(1), {
+      timeout: 5000,
+    });
+    const { pixel } = await decode(ofType(h.messages, "thumbnail")[0]!.image);
+    expect(near(pixel(100, 25), [0, 255, 0, 255])).toBe(true);
+  });
+
+  it("sends nothing until asked", async () => {
+    const h = mountFrame(`<div style="height: 50px"></div>`);
+    await vi.waitFor(() => expect(lastSize(h)).toBeDefined());
+    await sleep(800);
+    expect(ofType(h.messages, "thumbnail")).toEqual([]);
+  });
+});

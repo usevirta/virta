@@ -1,6 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { isHostMessage } from "./messages";
-import { hostMessage, MAX_RECTS, PROTOCOL_VERSION, readFrameMessage } from "./protocol";
+import {
+  hostMessage,
+  MAX_RECTS,
+  MAX_THUMBNAIL_LENGTH,
+  PROTOCOL_VERSION,
+  readFrameMessage,
+  thumbnailSize,
+} from "./protocol";
+import {
+  pngHeader,
+  webpExtendedHeader,
+  webpLosslessHeader,
+  webpLossyHeader,
+} from "./test/thumbnail-fixtures";
 
 const frame = { name: "frame window" } as unknown as MessageEventSource;
 const other = { name: "other window" } as unknown as MessageEventSource;
@@ -92,6 +105,63 @@ describe("size and rects messages", () => {
   });
 });
 
+/** The same bytes under another image type. */
+const swapType = (url: string, type: "png" | "webp") =>
+  url.replace(/^data:image\/(png|webp);/, `data:image/${type};`);
+/** The first `bytes` bytes of an image data URL. */
+function truncate(url: string, bytes: number): string {
+  const [prefix, body = ""] = url.split(",");
+  return `${prefix},${btoa(atob(body).slice(0, bytes))}`;
+}
+
+describe("thumbnail messages", () => {
+  const base = { channel: "virta", v: PROTOCOL_VERSION, frameId: "f1", type: "thumbnail", seq: 2 };
+  const read = (data: unknown) => readFrameMessage({ source: frame, data }, filter);
+
+  it.each([
+    ["png", pngHeader(1024, 768)],
+    ["lossy webp", webpLossyHeader(800, 600)],
+    ["lossless webp", webpLosslessHeader(1024, 4096)],
+    ["extended webp", webpExtendedHeader(320, 8192)],
+  ])("accepts a bounded %s bitmap", (_label, image) => {
+    expect(read({ ...base, image })).toEqual({ ...base, image });
+  });
+
+  it.each([
+    ["an html document", "data:text/html;base64,PGh0bWw+"],
+    ["a remote url", "https://example.com/a.png"],
+    [
+      "an svg, which carries the page DOM",
+      "data:image/svg+xml;charset=utf-8,%3Csvg%3E%3C%2Fsvg%3E",
+    ],
+    ["a base64 svg", "data:image/svg+xml;base64,PHN2Zz4="],
+    ["a png prefix over other bytes", "data:image/png;base64,PHN2Zz4="],
+    ["a header cut short", "data:image/webp;base64,UklGRg=="],
+    ["invalid base64", pngHeader(10, 10).slice(0, -4) + "!!!!"],
+    ["a bitmap too wide", pngHeader(1025, 10)],
+    ["a bitmap too tall", webpExtendedHeader(10, 8193)],
+    ["a bitmap over the pixel budget", webpLosslessHeader(1024, 8192)],
+    ["an empty bitmap", pngHeader(0, 10)],
+    ["a png type over a webp header", swapType(webpLossyHeader(10, 10), "png")],
+    ["a webp type over a png header", swapType(pngHeader(10, 10), "webp")],
+    ["a png header cut short", truncate(pngHeader(10, 10), 24)],
+    ["a lossy webp header cut short", truncate(webpLossyHeader(10, 10), 27)],
+    ["a lossless webp header cut short", truncate(webpLosslessHeader(10, 10), 21)],
+    ["an extended webp header cut short", truncate(webpExtendedHeader(10, 10), 24)],
+    ["an image over the size limit", pngHeader(10, 10) + "A".repeat(MAX_THUMBNAIL_LENGTH)],
+  ])("rejects %s", (_label, image) => {
+    expect(read({ ...base, image })).toBeNull();
+  });
+
+  it("reads the bitmap size from the header", () => {
+    expect(thumbnailSize(pngHeader(3, 2))).toEqual({ width: 3, height: 2 });
+    expect(thumbnailSize(webpLossyHeader(5, 7))).toEqual({ width: 5, height: 7 });
+    expect(thumbnailSize(webpLosslessHeader(9, 11))).toEqual({ width: 9, height: 11 });
+    expect(thumbnailSize(webpExtendedHeader(13, 17))).toEqual({ width: 13, height: 17 });
+    expect(thumbnailSize(42)).toBeNull();
+  });
+});
+
 describe("host messages", () => {
   it("builds messages the runtime guard accepts", () => {
     const init = hostMessage("f1", { type: "init" });
@@ -103,6 +173,7 @@ describe("host messages", () => {
     expect(isHostMessage(hostMessage("f1", { type: "replaceSheet", id: "page", css: "a{}" }))).toBe(
       true,
     );
+    expect(isHostMessage(hostMessage("f1", { type: "capture", seq: 1 }))).toBe(true);
   });
 
   it.each([

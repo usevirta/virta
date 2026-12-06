@@ -3,6 +3,7 @@
  * content (M1-18). Everything here runs synchronously so storage and error hooks exist before the
  * first page script; work that needs the DOM must wait for `DOMContentLoaded`.
  */
+import { createCapture } from "./capture";
 import { createChannel } from "./channel";
 import { installErrorReporting } from "./errors";
 import { createSizeReporter, observeLayout } from "./measure";
@@ -28,6 +29,12 @@ function start(win: Window & { [STARTED]?: true }): void {
   });
 
   const post = channel.post.bind(channel);
+  const capture = createCapture(win, post);
+  channel.on("capture", (message) => {
+    if (typeof message.seq === "number") {
+      capture.request(message.seq);
+    }
+  });
   const rects = createRectsReporter(win, post);
   channel.on("requestRects", (message) => {
     if (typeof message.seq === "number") {
@@ -51,6 +58,7 @@ function start(win: Window & { [STARTED]?: true }): void {
     observeLayout(win, () => {
       reportSize();
       rects.changed();
+      capture.changed();
     });
     // Scrolling inside nested scroll containers moves rects without resizing anything.
     win.addEventListener("scroll", () => rects.changed(), { capture: true, passive: true });

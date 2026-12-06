@@ -14,9 +14,14 @@ import {
   MAX_ERROR_STACK_LENGTH,
   MAX_FRAME_ID_LENGTH,
   MAX_RECTS,
+  MAX_THUMBNAIL_HEIGHT,
+  MAX_THUMBNAIL_LENGTH,
+  MAX_THUMBNAIL_PIXELS,
+  MAX_THUMBNAIL_WIDTH,
   MAX_VID_LENGTH,
   PROTOCOL_CHANNEL,
   PROTOCOL_VERSION,
+  THUMBNAIL_PREFIXES,
 } from "./messages";
 import type * as Types from "./messages";
 
@@ -25,11 +30,16 @@ export {
   MAX_ERROR_STACK_LENGTH,
   MAX_FRAME_ID_LENGTH,
   MAX_RECTS,
+  MAX_THUMBNAIL_HEIGHT,
+  MAX_THUMBNAIL_LENGTH,
+  MAX_THUMBNAIL_PIXELS,
+  MAX_THUMBNAIL_WIDTH,
   MAX_VID_LENGTH,
   PROTOCOL_CHANNEL,
   PROTOCOL_VERSION,
 } from "./messages";
 export type {
+  CaptureMessage,
   HostMessage,
   HostMessageBody,
   InitMessage,
@@ -114,6 +124,97 @@ export const RectsMessage = z.object({
 });
 export type RectsMessage = z.infer<typeof RectsMessage>;
 
+const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
+
+const ascii = (bytes: Uint8Array, at: number, text: string) =>
+  [...text].every((char, index) => bytes[at + index] === char.charCodeAt(0));
+const uint16be = (bytes: Uint8Array, at: number) => ((bytes[at] ?? 0) << 8) | (bytes[at + 1] ?? 0);
+const uint16le = (bytes: Uint8Array, at: number) => (bytes[at] ?? 0) | ((bytes[at + 1] ?? 0) << 8);
+const uint24le = (bytes: Uint8Array, at: number) =>
+  uint16le(bytes, at) | ((bytes[at + 2] ?? 0) << 16);
+const uint32be = (bytes: Uint8Array, at: number) =>
+  (bytes[at] ?? 0) * 0x1000000 + (bytes[at + 1] ?? 0) * 0x10000 + uint16be(bytes, at + 2);
+
+/** Bytes each header must at least have: everything read from it, and the whole PNG IHDR chunk. */
+const PNG_HEADER_BYTES = 33;
+const VP8X_HEADER_BYTES = 30;
+const VP8L_HEADER_BYTES = 25;
+const VP8_HEADER_BYTES = 30;
+
+/** Pixel size read from a PNG header; null when it is not a complete one. */
+function pngSize(bytes: Uint8Array): { width: number; height: number } | null {
+  if (bytes.length < PNG_HEADER_BYTES) return null;
+  if (!ascii(bytes, 0, "\x89PNG\r\n\x1a\n") || uint32be(bytes, 8) !== 13) return null;
+  if (!ascii(bytes, 12, "IHDR")) return null;
+  return { width: uint32be(bytes, 16), height: uint32be(bytes, 20) };
+}
+
+/** Pixel size read from a WebP header; null when it is not a complete one. */
+function webpSize(bytes: Uint8Array): { width: number; height: number } | null {
+  if (!ascii(bytes, 0, "RIFF") || !ascii(bytes, 8, "WEBP")) return null;
+  if (ascii(bytes, 12, "VP8X") && bytes.length >= VP8X_HEADER_BYTES) {
+    return { width: uint24le(bytes, 24) + 1, height: uint24le(bytes, 27) + 1 };
+  }
+  if (ascii(bytes, 12, "VP8L") && bytes.length >= VP8L_HEADER_BYTES && bytes[20] === 0x2f) {
+    const bits = uint16le(bytes, 21) + uint16le(bytes, 23) * 0x10000;
+    return { width: (bits & 0x3fff) + 1, height: ((bits >>> 14) & 0x3fff) + 1 };
+  }
+  if (
+    ascii(bytes, 12, "VP8 ") &&
+    bytes.length >= VP8_HEADER_BYTES &&
+    bytes[23] === 0x9d &&
+    bytes[24] === 0x01 &&
+    bytes[25] === 0x2a
+  ) {
+    return { width: uint16le(bytes, 26) & 0x3fff, height: uint16le(bytes, 28) & 0x3fff };
+  }
+  return null;
+}
+
+/**
+ * Pixel size of a thumbnail image, or null unless it is a base64 WebP or PNG data URL within
+ * `MAX_THUMBNAIL_LENGTH`, with a complete header of the format its MIME type names, whose bitmap
+ * fits the thumbnail limits. Checks the header only: the image must still be shown only as an
+ * image.
+ */
+export function thumbnailSize(image: unknown): { width: number; height: number } | null {
+  if (typeof image !== "string" || image.length > MAX_THUMBNAIL_LENGTH) return null;
+  const prefix = THUMBNAIL_PREFIXES.find((candidate) => image.startsWith(candidate));
+  if (prefix === undefined) return null;
+  const body = image.slice(prefix.length);
+  if (body.length % 4 !== 0 || !BASE64.test(body)) return null;
+  // 44 characters hold the first 33 bytes, enough for every header read above.
+  const bytes = Uint8Array.from(atob(body.slice(0, 44)), (char) => char.charCodeAt(0));
+  const size = prefix === "data:image/png;base64," ? pngSize(bytes) : webpSize(bytes);
+  if (
+    !size ||
+    size.width < 1 ||
+    size.height < 1 ||
+    size.width > MAX_THUMBNAIL_WIDTH ||
+    size.height > MAX_THUMBNAIL_HEIGHT ||
+    size.width * size.height > MAX_THUMBNAIL_PIXELS
+  ) {
+    return null;
+  }
+  return size;
+}
+
+/** A bounded WebP or PNG data URL (see `thumbnailSize`). */
+export const ThumbnailImage = z
+  .string()
+  .max(MAX_THUMBNAIL_LENGTH)
+  .refine((image) => thumbnailSize(image) !== null, { message: "Unsupported thumbnail image" });
+
+/** The image is page content: show it only as an image (`<img>`, CSS), never as a document. */
+export const ThumbnailMessage = z.object({
+  ...envelope,
+  type: z.literal("thumbnail"),
+  frameId: FrameId,
+  seq: z.number(),
+  image: ThumbnailImage,
+});
+export type ThumbnailMessage = z.infer<typeof ThumbnailMessage>;
+
 export const FrameMessage = z.discriminatedUnion("type", [
   ReadyMessage,
   PongMessage,
@@ -121,6 +222,7 @@ export const FrameMessage = z.discriminatedUnion("type", [
   ErrorsSuppressedMessage,
   SizeMessage,
   RectsMessage,
+  ThumbnailMessage,
 ]);
 export type FrameMessage = z.infer<typeof FrameMessage>;
 
