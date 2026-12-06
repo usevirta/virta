@@ -82,15 +82,27 @@ function holderStore(peers: PeerStore, nodeId: NodeId) {
   };
 }
 
-/** Begin and end of this client's edits of one node; `onRefused` gets the actor holding it. */
+/** What an edit session reads when an edit begins: the presences, and who to tell on refusal. */
+type SessionContext = {
+  scope: TextLockScope | null;
+  onRefused: (holder: PeerPresence) => void;
+};
+
+/**
+ * Begin and end of this client's edits of one node. The context is read when an edit begins and
+ * can change in between (`use`), so a session lives as long as its node.
+ */
 function editSession(
-  scope: TextLockScope | null,
   nodeId: NodeId,
-  onRefused: (holder: PeerPresence) => void,
-): Pick<TextLock, "begin" | "end"> {
+): Pick<TextLock, "begin" | "end"> & { use: (context: SessionContext) => void } {
   let release: (() => void) | null = null;
+  let context: SessionContext = { scope: null, onRefused: () => undefined };
   return {
+    use: (next) => {
+      context = next;
+    },
     begin: () => {
+      const { scope, onRefused } = context;
       const peers = scope?.peers.getSnapshot() ?? [];
       const start = beginTextEdit(scope?.publisher ?? null, peers, nodeId);
       if (!start.ok) {
@@ -119,14 +131,19 @@ export function useTextLock(nodeId: NodeId): TextLock {
   const store = useMemo(() => holderStore(peers, nodeId), [peers, nodeId]);
   const holder = useSyncExternalStore(store.subscribe, store.getSnapshot);
 
-  const session = useMemo(
-    () =>
-      editSession(scope, nodeId, (other) => {
+  // The session depends on the node only: a language or presence change must not end an edit
+  // (its editor would close and the lock be dropped); it gets the rest after each render.
+  const session = useMemo(() => editSession(nodeId), [nodeId]);
+  useEffect(() => {
+    session.use({
+      scope,
+      onRefused: (other) => {
         toast({ message: t("textLock.hint", { name: actorLabel(other.actor) }), icon: "lock" });
-      }),
-    [scope, nodeId, toast, t],
-  );
+      },
+    });
+  });
   useEffect(() => session.end, [session]);
 
-  return useMemo(() => ({ holder, ...session }), [holder, session]);
+  const { begin, end } = session;
+  return useMemo(() => ({ holder, begin, end }), [holder, begin, end]);
 }

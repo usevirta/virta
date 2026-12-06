@@ -1,13 +1,14 @@
 import { createPresencePublisher, NodeId, type Node } from "@virta/schema";
 import { BOARD, projectWith } from "@virta/schema/ops/test-utils";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { Awareness } from "y-protocols/awareness";
 import * as Y from "yjs";
-import { createPeerStore } from "../../collab/presence";
+import { createPeerStore, type PeerStore } from "../../collab/presence";
 import { RemoteSelections } from "../../collab/ui/RemoteSelections";
+import { getI18n } from "../../i18n";
 import { actor, playPeer, presenceOn } from "../../test/fake-presence";
 import { ToastProvider } from "../../ui";
 import { createCameraStore } from "../camera";
@@ -96,5 +97,68 @@ describe("useTextLock", () => {
     await page.getByRole("button", { name: "Edit" }).click();
     await expect.element(page.getByTestId("editor")).toHaveTextContent("open");
     expect(publisher.getState().editing).toEqual({ kind: "node", id: STICKY });
+  });
+
+  /** An editor that opens and closes the lock, recording every session it was given. */
+  function Editor({ sessions }: { sessions: Set<unknown> }) {
+    const lock = useTextLock(STICKY);
+    sessions.add(lock.end);
+    return (
+      <div>
+        <button type="button" onClick={() => void lock.begin()}>
+          Open
+        </button>
+        <button type="button" onClick={lock.end}>
+          Close
+        </button>
+      </div>
+    );
+  }
+
+  function setup() {
+    const awareness = new Awareness(new Y.Doc());
+    const publisher = createPresencePublisher(awareness, me, { intervalMs: 0 });
+    const peers = createPeerStore(awareness);
+    const other = playPeer(awareness);
+    const sessions = new Set<unknown>();
+    const tree = (store: PeerStore, children: ReactNode = <Editor sessions={sessions} />) => (
+      <ToastProvider>
+        <TextLockContext value={{ peers: store, publisher }}>{children}</TextLockContext>
+      </ToastProvider>
+    );
+    return { publisher, peers, other, sessions, tree };
+  }
+
+  it("keeps the edit through presence and language changes", async () => {
+    const { publisher, peers, other, sessions, tree } = setup();
+    const screen = await render(tree(peers));
+    await page.getByRole("button", { name: "Open" }).click();
+    expect(publisher.getState().editing).toEqual({ kind: "node", id: STICKY });
+
+    // A peer joins and moves, the scope is provided anew, and the language changes.
+    other.set(presenceOn(maya, BOARD));
+    await screen.rerender(tree({ ...peers }));
+    try {
+      await getI18n().changeLanguage("it");
+      await screen.rerender(tree({ ...peers }));
+    } finally {
+      await getI18n().changeLanguage("en");
+    }
+    expect(sessions.size).toBe(1);
+    expect(publisher.getState().editing).toEqual({ kind: "node", id: STICKY });
+  });
+
+  it("clears the published edit when the editor closes and when it unmounts", async () => {
+    const { publisher, peers, tree } = setup();
+    const screen = await render(tree(peers));
+    await page.getByRole("button", { name: "Open" }).click();
+    expect(publisher.getState().editing).toEqual({ kind: "node", id: STICKY });
+    await page.getByRole("button", { name: "Close" }).click();
+    expect(publisher.getState().editing).toBeNull();
+
+    await page.getByRole("button", { name: "Open" }).click();
+    expect(publisher.getState().editing).toEqual({ kind: "node", id: STICKY });
+    await screen.rerender(tree(peers, null));
+    expect(publisher.getState().editing).toBeNull();
   });
 });
