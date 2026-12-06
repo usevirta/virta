@@ -1,5 +1,7 @@
-import { memo } from "react";
+import { memo, useContext, useLayoutEffect, useMemo } from "react";
 import { useYValue } from "../collab/useYValue";
+import { CameraContext } from "./camera-hooks";
+import { createVirtualizer, VirtualizerContext } from "./frame/virtualizer";
 import { readNodeBox, sameBox } from "./nodes/node-box";
 import { NodeContent } from "./nodes/registry";
 import type { BoardId, NodeId, ProjectDocAccessor } from "@virta/schema";
@@ -49,6 +51,10 @@ const NodeView = memo(function NodeView({
  * viewport layer. The list re-renders only when nodes appear, disappear or reorder.
  */
 export function NodeLayer({ project, boardId }: Props) {
+  // Decides which frames get a live iframe (03 · Rendering).
+  const camera = useContext(CameraContext);
+  const virtualizer = useMemo(() => createVirtualizer(camera), [camera]);
+  useLayoutEffect(() => virtualizer.connect(), [virtualizer]);
   const board = project.boards.at(boardId);
   const entries =
     useYValue(
@@ -68,10 +74,12 @@ export function NodeLayer({ project, boardId }: Props) {
       sameEntries,
     ) ?? [];
   return (
-    <div className="nd-layer">
-      {entries.map((entry) => (
-        <NodeView key={entry.id} id={entry.id} source={entry.source} project={project} />
-      ))}
-    </div>
+    <VirtualizerContext value={virtualizer}>
+      <div className="nd-layer">
+        {entries.map((entry) => (
+          <NodeView key={entry.id} id={entry.id} source={entry.source} project={project} />
+        ))}
+      </div>
+    </VirtualizerContext>
   );
 }

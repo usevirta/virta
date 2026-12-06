@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { renderFrame } from "./frame-test-utils";
 import type { FrameEnv } from "./frame-env";
@@ -28,6 +28,7 @@ vi.mock("./FrameHost", async (importOriginal) => {
       };
       return {
         update: () => undefined,
+        setCaptureTarget: () => undefined,
         getState: () => state,
         subscribe: (listener) => {
           listeners.add(listener);
@@ -40,6 +41,11 @@ vi.mock("./FrameHost", async (importOriginal) => {
 });
 
 describe("FrameBadges", () => {
+  // Frames go live one animation frame after mounting: wait for this test's own host.
+  beforeEach(() => {
+    hosts.emit = null;
+  });
+
   it("shows a badge when the page reports JS errors, with the list on hover", async () => {
     const { screen } = await renderFrame();
     await expect.poll(() => hosts.emit).not.toBeNull();

@@ -13,12 +13,19 @@ import { SubdocPoolContext } from "../../collab/usePageSource";
 import { BOARD, frame, projectWith } from "../../doc/node-test-utils";
 import { fakeCollab, projectFixture } from "../../test/fake-collab";
 import { NodeLayer } from "../NodeLayer";
+import { ThumbnailScopeContext, type ThumbnailScope } from "./thumbnail-cache";
 import type { FrameDocumentInput } from "./FrameHost";
 import type { ReactNode } from "react";
 
 export const PAGE = PageId.parse("page00000001");
 export const SOURCE = DocId.parse("eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee");
 export const FRAME = NodeId.parse("frame0000001");
+/** The signed-in user and project frames render for. */
+export const TEST_SCOPE: ThumbnailScope = {
+  userId: "user-1",
+  workspaceId: "workspace-1",
+  projectId: "project-1",
+};
 
 /** A frame document with the runtime inlined, laid out like `composeFrameDocument`'s. */
 export function inlineRuntimeDocument(runtime: string, { source }: FrameDocumentInput): string {
@@ -40,9 +47,15 @@ export async function renderFrame(
   patch: Partial<FrameNode> = {},
   wrap?: (project: ProjectDocAccessor, nodes: ReactNode) => ReactNode,
 ) {
-  const project = projectWith([
-    frame(FRAME, { name: "Home", pageId: PAGE, x: 40, y: 60, ...patch }),
-  ]);
+  return renderFrames([frame(FRAME, { name: "Home", pageId: PAGE, x: 40, y: 60, ...patch })], wrap);
+}
+
+/** Renders a board with the given frames, all showing pages whose source the test writes. */
+export async function renderFrames(
+  frames: FrameNode[],
+  wrap?: (project: ProjectDocAccessor, nodes: ReactNode) => ReactNode,
+) {
+  const project = projectWith(frames);
   addPage(
     project,
     {
@@ -59,16 +72,18 @@ export async function renderFrame(
   );
   const collab = fakeCollab(projectFixture(), { status: "synced" });
   const pool = createSubdocPool(collab.connect().openSubdoc, { graceMs: 100 });
-  const screen = await render(
-    <SubdocPoolContext value={pool}>
-      {wrap ? (
-        wrap(project, <NodeLayer project={project} boardId={BOARD} />)
-      ) : (
-        <NodeLayer project={project} boardId={BOARD} />
-      )}
-    </SubdocPoolContext>,
+  const layer = (
+    <ThumbnailScopeContext value={TEST_SCOPE}>
+      <NodeLayer project={project} boardId={BOARD} />
+    </ThumbnailScopeContext>
   );
-  const node = project.boards.at(BOARD)?.record("nodes")?.at(FRAME)?.y;
+  const screen = await render(
+    <SubdocPoolContext value={pool}>{wrap ? wrap(project, layer) : layer}</SubdocPoolContext>,
+  );
+  const node = project.boards
+    .at(BOARD)
+    ?.record("nodes")
+    ?.at(frames[0]?.id ?? FRAME)?.y;
   if (!node) throw new Error("The frame node is missing");
   /** Writes page source fields as the lock holder's collab server would deliver them. */
   const write = (fields: Partial<FrameDocumentInput["source"]>) => {

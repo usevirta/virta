@@ -24,6 +24,15 @@ export const RELOAD_DEBOUNCE_MS = 300;
 /** Auto height never grows past this (board units); taller content is cut and flagged. */
 export const MAX_AUTO_HEIGHT = 20_000;
 
+/** Thumbnails are asked for at most this often per frame; later requests wait their turn. */
+export const CAPTURE_MIN_INTERVAL_MS = 1000;
+
+/**
+ * A `ready` the host did not cause (the page navigated or reloaded itself, or page script posted
+ * it) is handled at most this often; later ones wait their turn.
+ */
+export const HANDSHAKE_MIN_INTERVAL_MS = 1000;
+
 /** Errors kept per document; later ones only increase the suppressed count. */
 export const MAX_FRAME_ERRORS = 50;
 
@@ -57,21 +66,42 @@ export type MessageTarget = {
   removeEventListener(type: "message", listener: (event: MessageEvent) => void): void;
 };
 
-export type FrameHostOptions = {
+/**
+ * What thumbnails are captured for. `documentId` names the document (page source) the capture
+ * must show: nothing is captured until the iframe actually shows that document.
+ */
+export type CaptureTarget = { documentId: string };
+
+export type FrameHostOptions<Target extends CaptureTarget = CaptureTarget> = {
   iframe: HTMLIFrameElement;
   /** Builds the `srcdoc` (`composeFrameDocument` in the editor). */
   compose: (input: FrameDocumentInput) => string;
   /** Where frame messages arrive: the editor window. */
   messages?: MessageTarget;
+  /**
+   * Receives the thumbnails the runtime captures of the loaded document, with the input it shows
+   * and the capture target (see `FrameHost.setCaptureTarget`) the request was made for; without it
+   * none are asked for. The image is a validated bitmap data URL: show it only as an image.
+   */
+  onThumbnail?: (image: string, input: FrameDocumentInput, target: Target) => void;
   reloadDelayMs?: number;
   createFrameId?: () => string;
   /** Schedules a callback for the next animation frame; returns a canceller. */
   requestFrame?: (callback: () => void) => () => void;
 };
 
-export type FrameHost = {
-  /** Shows `input`: the first call loads, later ones hot-swap sheets or schedule a reload. */
-  update: (input: FrameDocumentInput) => void;
+export type FrameHost<Target extends CaptureTarget = CaptureTarget> = {
+  /**
+   * Shows `input` of the document `documentId` (its page source): the first call loads, later
+   * ones hot-swap sheets or schedule a reload.
+   */
+  update: (input: FrameDocumentInput, documentId?: string) => void;
+  /**
+   * What thumbnails are captured for (null: none). Every new target (compared by identity, e.g.
+   * another page, viewport or size) drops the answers to earlier requests and asks again, once
+   * the iframe shows the target's document.
+   */
+  setCaptureTarget: (target: Target | null) => void;
   getState: () => FrameHostState;
   subscribe: (listener: () => void) => () => void;
   /** Stops listening and cancels a pending reload; the iframe is left as it is. */
@@ -118,15 +148,23 @@ const defaultRequestFrame = (callback: () => void): (() => void) => {
  *   recompose and reload once, `reloadDelayMs` after the last one.
  * - Frame messages are untrusted data about this frame: sizes are capped, errors are bounded, and
  *   `size` messages are coalesced to one applied update per animation frame.
+ * - With `onThumbnail` and a capture target, a thumbnail is asked for after every load, sheet swap
+ *   and target change, at most once per `CAPTURE_MIN_INTERVAL_MS`. Each request is bound to the
+ *   target and input it was made for; only an answer to the latest one is passed on, once, and
+ *   not while a reload is pending or after the target changed. Nothing is asked for while the
+ *   iframe shows another document than the target's (e.g. a page switch whose source has not
+ *   synced yet).
+ * - A `ready` the host did not cause is handled at most once per `HANDSHAKE_MIN_INTERVAL_MS`.
  */
-export function createFrameHost({
+export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
   iframe,
   compose,
   messages = window,
+  onThumbnail,
   reloadDelayMs = RELOAD_DEBOUNCE_MS,
   createFrameId = randomFrameId,
   requestFrame = defaultRequestFrame,
-}: FrameHostOptions): FrameHost {
+}: FrameHostOptions<Target>): FrameHost<Target> {
   iframe.setAttribute("sandbox", FRAME_SANDBOX);
   iframe.setAttribute("referrerpolicy", FRAME_REFERRER_POLICY);
 
@@ -134,7 +172,10 @@ export function createFrameHost({
   const listeners = new Set<() => void>();
   let frameId: string | null = null;
   let latest: FrameDocumentInput | null = null;
+  let latestDocumentId = "";
   let loadedKey: string | null = null;
+  /** The document the iframe shows (loaded, plus the sheets swapped in since). */
+  let shownDocumentId: string | null = null;
   /** Sheets as written in the loaded `srcdoc`, and as they should be now. */
   let composedSheets: Sheets = {};
   let wantedSheets: Sheets = {};
@@ -161,10 +202,24 @@ export function createFrameHost({
     postToFrame(target, hostMessage(frameId, { type: "replaceSheet", id, css }));
   };
 
+  /** The latest capture request, until answered; answers to anything else are dropped. */
+  let pendingCapture: { seq: number; target: Target; input: FrameDocumentInput } | null = null;
+  let captureTarget: Target | null = null;
+  let captureSeq = 0;
+  let lastCaptureAt = -Infinity;
+  let captureTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Whether the next `ready` answers a load of ours, and when an unasked one was last handled. */
+  let awaitingReady = false;
+  let lastUnaskedReadyAt = -Infinity;
+  let readyTimer: ReturnType<typeof setTimeout> | null = null;
+
   const load = (input: FrameDocumentInput) => {
     dropPendingSize();
     frameId = null;
+    pendingCapture = null;
+    awaitingReady = true;
     loadedKey = documentKey(input);
+    shownDocumentId = latestDocumentId;
     composedSheets = sheetsOf(input.source);
     wantedSheets = composedSheets;
     if (state.errors.length > 0 || state.suppressed > 0) {
@@ -185,6 +240,64 @@ export function createFrameHost({
     }
   };
 
+  /** Asks for a thumbnail of what the frame shows now; earlier requests are void from here on. */
+  const requestCapture = () => {
+    pendingCapture = null;
+    const target = iframe.contentWindow;
+    if (!onThumbnail || captureTarget === null || frameId === null || !target || !latest) return;
+    if (reloadTimer !== null || captureTimer !== null) return;
+    if (captureTarget.documentId !== shownDocumentId) return;
+    const wait = lastCaptureAt + CAPTURE_MIN_INTERVAL_MS - Date.now();
+    if (wait > 0) {
+      captureTimer = setTimeout(() => {
+        captureTimer = null;
+        if (!disposed) requestCapture();
+      }, wait);
+      return;
+    }
+    lastCaptureAt = Date.now();
+    captureSeq += 1;
+    pendingCapture = { seq: captureSeq, target: captureTarget, input: latest };
+    postToFrame(target, hostMessage(frameId, { type: "capture", seq: captureSeq }));
+  };
+
+  const onThumbnailMessage = (seq: number, image: string) => {
+    const request = pendingCapture;
+    if (request?.seq !== seq) return;
+    // Consumed first: a repeated answer finds nothing to match.
+    pendingCapture = null;
+    if (
+      reloadTimer !== null ||
+      request.target !== captureTarget ||
+      request.target.documentId !== shownDocumentId
+    ) {
+      return;
+    }
+    onThumbnail?.(image, request.input, request.target);
+  };
+
+  /** Handles `ready` now, or later when the page keeps reloading itself. */
+  const onReadyMessage = () => {
+    if (awaitingReady) {
+      awaitingReady = false;
+      onReady();
+      return;
+    }
+    if (readyTimer !== null) return;
+    const wait = lastUnaskedReadyAt + HANDSHAKE_MIN_INTERVAL_MS - Date.now();
+    if (wait <= 0) {
+      lastUnaskedReadyAt = Date.now();
+      onReady();
+      return;
+    }
+    readyTimer = setTimeout(() => {
+      readyTimer = null;
+      if (disposed) return;
+      lastUnaskedReadyAt = Date.now();
+      onReady();
+    }, wait);
+  };
+
   const onReady = () => {
     dropPendingSize();
     frameId = createFrameId();
@@ -195,6 +308,7 @@ export function createFrameHost({
     for (const [id, css] of Object.entries(wantedSheets)) {
       if (composedSheets[id] !== css) sendSheet(id, css);
     }
+    requestCapture();
     if (state.errors.length > 0 || state.suppressed > 0) {
       setState({ ...state, errors: [], suppressed: 0 });
     }
@@ -203,7 +317,10 @@ export function createFrameHost({
   const onFrameMessage = (message: FrameMessage) => {
     switch (message.type) {
       case "ready":
-        onReady();
+        onReadyMessage();
+        return;
+      case "thumbnail":
+        onThumbnailMessage(message.seq, message.image);
         return;
       case "size":
         pendingHeight = message.height;
@@ -238,28 +355,44 @@ export function createFrameHost({
   messages.addEventListener("message", onMessage);
 
   return {
-    update(input) {
+    update(input, documentId = "") {
       if (disposed) return;
       latest = input;
+      latestDocumentId = documentId;
       if (loadedKey === null) {
         load(input);
         return;
       }
+      let swapped = false;
       for (const [id, css] of Object.entries(sheetsOf(input.source))) {
         if (wantedSheets[id] === css) continue;
         wantedSheets = { ...wantedSheets, [id]: css };
         sendSheet(id, css);
+        swapped = true;
       }
       if (documentKey(input) === loadedKey) {
+        // Back to the loaded document (or never left it): no reload, a new look at most. The
+        // markup is the same, so with its sheets swapped in it now shows `documentId`.
+        const cancelled = reloadTimer !== null;
         if (reloadTimer !== null) clearTimeout(reloadTimer);
         reloadTimer = null;
+        const switched = shownDocumentId !== documentId;
+        shownDocumentId = documentId;
+        if (swapped || cancelled || switched) requestCapture();
         return;
       }
       if (reloadTimer !== null) clearTimeout(reloadTimer);
+      // The document shown no longer matches `latest`: the reload asks again.
+      pendingCapture = null;
       reloadTimer = setTimeout(() => {
         reloadTimer = null;
         if (latest && !disposed) load(latest);
       }, reloadDelayMs);
+    },
+    setCaptureTarget(target) {
+      if (disposed || target === captureTarget) return;
+      captureTarget = target;
+      requestCapture();
     },
     getState: () => state,
     subscribe(listener) {
@@ -273,6 +406,11 @@ export function createFrameHost({
       dropPendingSize();
       if (reloadTimer !== null) clearTimeout(reloadTimer);
       reloadTimer = null;
+      if (captureTimer !== null) clearTimeout(captureTimer);
+      captureTimer = null;
+      if (readyTimer !== null) clearTimeout(readyTimer);
+      readyTimer = null;
+      pendingCapture = null;
       listeners.clear();
       messages.removeEventListener("message", onMessage);
     },

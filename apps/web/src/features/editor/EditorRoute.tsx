@@ -2,6 +2,7 @@ import { useContext, useEffect, useMemo, useState } from "react";
 import { useApi } from "../../app/api-context";
 import { createCameraStore } from "../../canvas/camera";
 import { FrameDropLayer } from "../../canvas/frame/FrameDropLayer";
+import { ThumbnailScopeContext } from "../../canvas/frame/thumbnail-cache";
 import { useFrameMenu } from "../../canvas/frame/use-frame-menu";
 import { NodeLayer } from "../../canvas/NodeLayer";
 import { contentBounds } from "../../canvas/nodes/node-box";
@@ -90,6 +91,14 @@ export function EditorRoute({
   const locks = useMemo(
     () => createPageLocks({ api: createLockApi(api, project.id), selfId }),
     [api, project.id, selfId],
+  );
+  // Frame thumbnails belong to the signed-in user and this project (canvas/frame/thumbnail-cache).
+  const thumbnailScope = useMemo(
+    () =>
+      selfId === null
+        ? null
+        : { userId: selfId, workspaceId: project.workspaceId, projectId: project.id },
+    [selfId, project.workspaceId, project.id],
   );
   useEffect(() => {
     locks.start();
@@ -303,7 +312,9 @@ export function EditorRoute({
                   }
                 >
                   {currentBoard ? (
-                    <NodeLayer project={doc.project} boardId={currentBoard.id} />
+                    <ThumbnailScopeContext value={thumbnailScope}>
+                      <NodeLayer project={doc.project} boardId={currentBoard.id} />
+                    </ThumbnailScopeContext>
                   ) : null}
                 </Viewport>
               </>

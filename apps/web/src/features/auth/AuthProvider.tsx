@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ApiError, isApiError } from "../../app/api-client";
 import { useApi } from "../../app/api-context";
+import { thumbnailCache } from "../../canvas/frame/thumbnail-cache";
 import { getI18n, setLocalePersister, setUserLocalePreference } from "../../i18n";
 import { useToast } from "../../ui";
 import { AuthContext, type AuthContextValue, type AuthState } from "./auth-context";
@@ -69,10 +70,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
-    await api.send("POST", "/auth/logout");
+    try {
+      await api.send("POST", "/auth/logout");
+    } finally {
+      // Frame thumbnails show project content: none stay behind in this browser.
+      if (userId) await thumbnailCache.clearUser(userId);
+    }
     void setUserLocalePreference(null);
     setState({ status: "unauthenticated" });
-  }, [api]);
+  }, [api, userId]);
 
   const value = useMemo<AuthContextValue>(
     () => ({ state, reload, signOut }),

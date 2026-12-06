@@ -36,6 +36,7 @@ vi.mock("./FrameHost", async (importOriginal) => {
       };
       return {
         update: () => undefined,
+        setCaptureTarget: () => undefined,
         getState: () => state,
         subscribe: (listener) => {
           listeners.add(listener);

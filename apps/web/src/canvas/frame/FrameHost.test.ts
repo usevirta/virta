@@ -6,9 +6,13 @@ import {
   FRAME_SANDBOX,
   MAX_AUTO_HEIGHT,
   MAX_FRAME_ERRORS,
+  CAPTURE_MIN_INTERVAL_MS,
+  HANDSHAKE_MIN_INTERVAL_MS,
   RELOAD_DEBOUNCE_MS,
   type FrameDocumentInput,
+  type FrameHostOptions,
 } from "./FrameHost";
+import { pngHeader } from "./thumbnail-test-utils";
 
 type Listener = (event: MessageEvent) => void;
 
@@ -61,15 +65,30 @@ const source = (patch: Partial<FrameDocumentInput["source"]> = {}): FrameDocumen
   source: { html: "<main></main>", css: "", js: "", managedCss: "", ...patch },
 });
 
-function setup() {
+/** A capture target: a name for the test, and the document it must show. */
+type Target = { name: string; documentId: string };
+const targets = new Map<string, Target>();
+/** The same object for the same name and document, as a memoized target would be. */
+const target = (name: string, documentId = ""): Target => {
+  const key = `${name}@${documentId}`;
+  let value = targets.get(key);
+  if (!value) {
+    value = { name, documentId };
+    targets.set(key, value);
+  }
+  return value;
+};
+
+function setup(options: Pick<FrameHostOptions<Target>, "onThumbnail"> = {}) {
   const frame = fakeFrame();
   let ids = 0;
   const queue: { callback: (() => void) | null } = { callback: null };
   const frames = { requested: 0 };
-  const host = createFrameHost({
+  const host = createFrameHost<Target>({
     iframe: frame.iframe,
     compose: (input) => JSON.stringify(input.source),
     messages: frame.messages,
+    ...options,
     createFrameId: () => `id-${++ids}`,
     requestFrame: (callback) => {
       frames.requested += 1;
@@ -273,5 +292,169 @@ describe("FrameHost", () => {
     vi.advanceTimersByTime(RELOAD_DEBOUNCE_MS);
     expect(frame.loads).toHaveLength(1);
     expect(frame.hasListener()).toBe(false);
+  });
+
+  describe("thumbnails", () => {
+    const image = pngHeader(10, 10);
+    const captures = (posted: HostMessage[]) =>
+      posted.filter((message) => message.type === "capture");
+    const ready = (frame: ReturnType<typeof fakeFrame>) => {
+      frame.fromFrame({ type: "ready", frameId: null });
+    };
+
+    it("asks after every load and sheet swap and passes on only the latest answer", () => {
+      const onThumbnail = vi.fn();
+      const { frame, host } = setup({ onThumbnail });
+      const first = source();
+      host.setCaptureTarget(target("slot"));
+      host.update(first);
+      ready(frame);
+      expect(captures(frame.posted)).toEqual([
+        expect.objectContaining({ type: "capture", frameId: "id-1", seq: 1 }),
+      ]);
+      frame.fromFrame({ type: "thumbnail", frameId: "id-1", seq: 1, image });
+      expect(onThumbnail).toHaveBeenLastCalledWith(image, first, target("slot"));
+
+      // A sheet swap asks again (once the interval passed); the earlier answer is stale.
+      const styled = source({ css: "main { color: red }" });
+      host.update(styled);
+      host.update(styled);
+      vi.advanceTimersByTime(CAPTURE_MIN_INTERVAL_MS);
+      expect(captures(frame.posted)).toHaveLength(2);
+      frame.fromFrame({ type: "thumbnail", frameId: "id-1", seq: 1, image });
+      expect(onThumbnail).toHaveBeenCalledTimes(1);
+      frame.fromFrame({ type: "thumbnail", frameId: "id-1", seq: 2, image });
+      expect(onThumbnail).toHaveBeenLastCalledWith(image, styled, target("slot"));
+
+      // While a reload is pending the document no longer shows the latest input.
+      vi.advanceTimersByTime(CAPTURE_MIN_INTERVAL_MS);
+      host.update(source({ css: "main { color: blue }" }));
+      host.update(source({ html: "<p>new</p>" }));
+      frame.fromFrame({ type: "thumbnail", frameId: "id-1", seq: 3, image });
+      expect(onThumbnail).toHaveBeenCalledTimes(2);
+      vi.advanceTimersByTime(RELOAD_DEBOUNCE_MS);
+      ready(frame);
+      vi.advanceTimersByTime(CAPTURE_MIN_INTERVAL_MS);
+      expect(captures(frame.posted).at(-1)).toMatchObject({ frameId: "id-2", seq: 4 });
+    });
+
+    it("passes on a repeated answer exactly once", () => {
+      const onThumbnail = vi.fn();
+      const { frame, host } = setup({ onThumbnail });
+      host.setCaptureTarget(target("slot"));
+      host.update(source());
+      ready(frame);
+      for (let count = 0; count < 3; count += 1) {
+        frame.fromFrame({ type: "thumbnail", frameId: "id-1", seq: 1, image });
+      }
+      expect(onThumbnail).toHaveBeenCalledTimes(1);
+    });
+
+    it("drops a late answer after a resize or a page switch and asks again", () => {
+      const onThumbnail = vi.fn();
+      const { frame, host } = setup({ onThumbnail });
+      const pageA = source({ html: "<p>A</p>" });
+      host.setCaptureTarget(target("page A at 400x300", "A"));
+      host.update(pageA, "A");
+      ready(frame);
+      // Resized before the answer arrived: the answer belongs to the old size.
+      host.setCaptureTarget(target("page A at 400x500", "A"));
+      frame.fromFrame({ type: "thumbnail", frameId: "id-1", seq: 1, image });
+      expect(onThumbnail).not.toHaveBeenCalled();
+      // Asked again for the new size once the interval passed.
+      vi.advanceTimersByTime(CAPTURE_MIN_INTERVAL_MS);
+      expect(captures(frame.posted).at(-1)).toMatchObject({ seq: 2 });
+
+      // Switched to another page before the answer arrived: it belongs to page A.
+      const pageB = source({ html: "<p>B</p>" });
+      host.setCaptureTarget(target("page B at 400x500", "B"));
+      host.update(pageB, "B");
+      frame.fromFrame({ type: "thumbnail", frameId: "id-1", seq: 2, image });
+      expect(onThumbnail).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(RELOAD_DEBOUNCE_MS);
+      ready(frame);
+      vi.advanceTimersByTime(CAPTURE_MIN_INTERVAL_MS);
+      const last = captures(frame.posted).at(-1);
+      expect(last).toMatchObject({ frameId: "id-2", seq: 3 });
+      frame.fromFrame({ type: "thumbnail", frameId: "id-2", seq: 3, image });
+      expect(onThumbnail).toHaveBeenCalledTimes(1);
+      expect(onThumbnail).toHaveBeenLastCalledWith(image, pageB, target("page B at 400x500", "B"));
+    });
+
+    it("captures nothing for a page whose source has not arrived yet", () => {
+      const onThumbnail = vi.fn();
+      const { frame, host } = setup({ onThumbnail });
+      host.setCaptureTarget(target("page A", "A"));
+      host.update(source({ html: "<p>A</p>" }), "A");
+      ready(frame);
+      expect(captures(frame.posted)).toHaveLength(1);
+      // The frame switched to page B, whose source is still syncing: the iframe shows page A.
+      host.setCaptureTarget(target("page B", "B"));
+      frame.fromFrame({ type: "thumbnail", frameId: "id-1", seq: 1, image });
+      vi.advanceTimersByTime(30 * CAPTURE_MIN_INTERVAL_MS);
+      expect(captures(frame.posted)).toHaveLength(1);
+      // Back and forth while it still syncs: page A's pixels never go to page B.
+      host.setCaptureTarget(target("page A", "A"));
+      vi.advanceTimersByTime(CAPTURE_MIN_INTERVAL_MS);
+      host.setCaptureTarget(target("page B", "B"));
+      frame.fromFrame({ type: "thumbnail", frameId: "id-1", seq: 2, image });
+      expect(onThumbnail).not.toHaveBeenCalled();
+
+      // Page B's source arrives (same markup, other styles): now the iframe shows page B.
+      const pageB = source({ html: "<p>A</p>", css: "p { color: red }" });
+      host.update(pageB, "B");
+      vi.advanceTimersByTime(CAPTURE_MIN_INTERVAL_MS);
+      const last = captures(frame.posted).at(-1);
+      expect(last).toMatchObject({ seq: 3 });
+      frame.fromFrame({ type: "thumbnail", frameId: "id-1", seq: 3, image });
+      expect(onThumbnail).toHaveBeenCalledExactlyOnceWith(image, pageB, target("page B", "B"));
+    });
+
+    it("asks at most once per interval, also when the page keeps sending ready", () => {
+      const { frame, host } = setup({ onThumbnail: vi.fn() });
+      host.setCaptureTarget(target("slot"));
+      host.update(source());
+      ready(frame);
+      expect(frame.posted.filter((message) => message.type === "init")).toHaveLength(1);
+      // Handshakes the host did not ask for (page script, self reloads) are rate limited too.
+      for (let count = 0; count < 20; count += 1) ready(frame);
+      for (let count = 0; count < 20; count += 1) host.setCaptureTarget(target(`slot ${count}`));
+      expect(frame.posted.filter((message) => message.type === "init")).toHaveLength(2);
+      expect(captures(frame.posted)).toHaveLength(1);
+      vi.advanceTimersByTime(HANDSHAKE_MIN_INTERVAL_MS);
+      expect(frame.posted.filter((message) => message.type === "init")).toHaveLength(3);
+      expect(captures(frame.posted)).toHaveLength(2);
+      vi.advanceTimersByTime(10 * CAPTURE_MIN_INTERVAL_MS);
+      expect(captures(frame.posted).length).toBeLessThanOrEqual(3);
+    });
+
+    it("rejects images that are not bounded bitmaps", () => {
+      const onThumbnail = vi.fn();
+      const { frame, host } = setup({ onThumbnail });
+      host.setCaptureTarget(target("slot"));
+      host.update(source());
+      ready(frame);
+      for (const bad of [
+        "data:text/html,x",
+        "data:image/svg+xml;charset=utf-8,%3Csvg%3E%3C%2Fsvg%3E",
+        pngHeader(4096, 4096),
+      ]) {
+        frame.fromFrame({ type: "thumbnail", frameId: "id-1", seq: 1, image: bad });
+      }
+      expect(onThumbnail).not.toHaveBeenCalled();
+    });
+
+    it("asks for nothing without a thumbnail receiver or a target", () => {
+      const { frame, host } = setup();
+      host.setCaptureTarget(target("slot"));
+      host.update(source());
+      ready(frame);
+      host.update(source({ css: "main { color: red }" }));
+      expect(captures(frame.posted)).toEqual([]);
+      const other = setup({ onThumbnail: vi.fn() });
+      other.host.update(source());
+      ready(other.frame);
+      expect(captures(other.frame.posted)).toEqual([]);
+    });
   });
 });

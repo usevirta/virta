@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { page } from "vitest/browser";
+import { createThumbnailCache, thumbnailCache } from "../canvas/frame/thumbnail-cache";
+import { pngHeader } from "../canvas/frame/thumbnail-test-utils";
 import { getI18n, LOCALE_STORAGE_KEY, setUserLocalePreference } from "../i18n";
 import { errorResponse, jsonResponse } from "../test/fake-fetch";
 import { renderApp } from "../test/render-app";
@@ -79,6 +81,19 @@ describe("routing and session", () => {
   });
 
   it("signs out from the account menu and returns to the login screen", async () => {
+    // A frame thumbnail of Ada's, which must not outlive her session in this browser.
+    const slot = {
+      userId: ADA.id,
+      workspaceId: "w1",
+      projectId: "p1",
+      pageId: "page1",
+      snapshotId: null,
+      viewport: { width: 400, height: 300 },
+    };
+    const source = { html: "<p>private</p>", css: "", js: "", managedCss: "" };
+    await thumbnailCache.put(slot, { source }, pngHeader(10, 10));
+    expect(thumbnailCache.get(slot)).not.toBeNull();
+
     const { calls } = await renderApp("/", {
       "GET /auth/me": jsonResponse(ADA),
       "POST /auth/logout": new Response(null, { status: 204 }),
@@ -90,6 +105,10 @@ describe("routing and session", () => {
       .element(page.getByRole("heading", { level: 1, name: "Welcome back" }))
       .toBeVisible();
     expect(calls.some((call) => call.method === "POST" && call.url === "/auth/logout")).toBe(true);
+    expect(thumbnailCache.get(slot)).toBeNull();
+    const nextSession = createThumbnailCache();
+    await nextSession.load(slot);
+    expect(nextSession.get(slot)).toBeNull();
   });
 
   it("applies the account language on sign-in and saves explicit choices", async () => {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useYValue } from "../../collab/useYValue";
 import { useT } from "../../i18n/hooks";
 import { useHoldsPageLock, usePageLockHolder } from "../../locks/usePageLock";
@@ -18,10 +18,20 @@ import {
 import { FrameBadges } from "./FrameBadges";
 import { FrameLabel } from "./FrameLabel";
 import { FrameView } from "./FrameView";
-import { useNearViewport } from "./use-near-viewport";
-import type { FrameHostState } from "./FrameHost";
+import {
+  thumbnailCache,
+  useFrameThumbnail,
+  useThumbnailScope,
+  type ThumbnailSlot,
+} from "./thumbnail-cache";
+import { useFrameVirtualization } from "./virtualizer";
+import type { FrameDocumentInput, FrameHostState } from "./FrameHost";
 import type { NodeRendererProps } from "../nodes/registry";
 import "./frame.css";
+
+const storeThumbnail = (slot: ThumbnailSlot, image: string, input: FrameDocumentInput) => {
+  void thumbnailCache.put(slot, input, image);
+};
 
 const INITIAL_STATE: FrameHostState = { height: null, capped: false, errors: [], suppressed: 0 };
 
@@ -32,9 +42,10 @@ const MOBILE_WIDTH = 768;
  * A frame (03 · Frame): the page rendered live in a sandboxed iframe at the frame viewport, with
  * the label `page · snapshot · breakpoint` and its badges above it. Auto height follows the
  * measured document (see `auto-height.ts` for who writes it); `clip` cuts content outside the
- * frame, otherwise a fixed-height frame lets it show below.
+ * frame, otherwise a fixed-height frame lets it show below. Frames that are not live (see
+ * `virtualizer.ts`) show their latest thumbnail instead while on screen (`thumbnail-cache.ts`).
  */
-export function FrameNode({ box, node, project }: NodeRendererProps) {
+export function FrameNode({ id, box, node, project }: NodeRendererProps) {
   const t = useT("common");
   const props = useYValue(node, () => readFrameProps(node), sameFrameProps) ?? null;
   const pageLabel =
@@ -58,8 +69,44 @@ export function FrameNode({ box, node, project }: NodeRendererProps) {
   const fixedHeight = viewport && viewport.height !== "auto" ? viewport.height : cardHeight;
   const clip = props?.clip ?? true;
   const iframeHeight = auto || clip ? fixedHeight : Math.max(fixedHeight, state.height ?? 0);
-  const near = useNearViewport({ x: box.x, y: box.y, w: box.w, h: cardHeight });
-  const env = useFrameEnv(near && page !== null && viewport !== null);
+  const renderable = page !== null && viewport !== null;
+  // What the frame paints: an unclipped frame shows its iframe beyond the card. The node rotates
+  // around the center of its box.
+  const { live, visible } = useFrameVirtualization(
+    id,
+    {
+      x: box.x,
+      y: box.y,
+      w: clip ? box.w : Math.max(box.w, viewport?.width ?? 0),
+      h: clip ? cardHeight : Math.max(cardHeight, iframeHeight),
+      rotation: box.rotation,
+      origin: { x: box.x + box.w / 2, y: box.y + box.h / 2 },
+    },
+    renderable,
+  );
+  const env = useFrameEnv(live && renderable);
+
+  // What the thumbnail shows, for the signed-in user and this project; none for a frame without a
+  // page or outside an editor session.
+  const scope = useThumbnailScope();
+  const pageId = renderable ? box.pageId : undefined;
+  const snapshotId = props?.snapshotId ?? null;
+  const viewportWidth = viewport?.width ?? 0;
+  const viewportHeight = viewport?.height ?? "auto";
+  const slot = useMemo<ThumbnailSlot | null>(
+    () =>
+      pageId === undefined || scope === null
+        ? null
+        : {
+            ...scope,
+            pageId,
+            snapshotId,
+            viewport: { width: viewportWidth, height: viewportHeight },
+          },
+    [scope, pageId, snapshotId, viewportWidth, viewportHeight],
+  );
+  // Loaded and kept in memory only while it is what the frame shows on screen.
+  const thumbnail = useFrameThumbnail(visible && !live ? slot : null);
 
   // Only the lock holder stores the measured height (auto-height.ts).
   const heightToWrite = auto && holdsLock ? autoHeightToWrite(state.height, box.h) : null;
@@ -97,7 +144,7 @@ export function FrameNode({ box, node, project }: NodeRendererProps) {
         />
       </FrameLabel>
       <div className={cx("nd-frame__body", !clip && "nd-frame__body--overflow")}>
-        {near && page && viewport && env !== null && env !== "failed" ? (
+        {live && page && viewport && env !== null && env !== "failed" ? (
           <FrameView
             env={env}
             sourceDocId={page.sourceDocId}
@@ -106,6 +153,16 @@ export function FrameNode({ box, node, project }: NodeRendererProps) {
             height={iframeHeight}
             title={t("canvas.frame.title", { name: pageName })}
             onState={setState}
+            thumbnailSlot={slot}
+            onThumbnail={storeThumbnail}
+          />
+        ) : thumbnail && viewport ? (
+          <img
+            className="fr-thumb"
+            src={thumbnail}
+            alt=""
+            draggable={false}
+            style={{ width: viewport.width, height: iframeHeight }}
           />
         ) : null}
       </div>

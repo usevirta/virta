@@ -100,7 +100,10 @@ export type BoundsProviders = {
 export type CameraStore = {
   getSnapshot: () => Camera;
   subscribe: (listener: () => void) => () => void;
-  /** Canvas size and the insets the content should stay clear of; reported by the viewport. */
+  /**
+   * Canvas size and the insets the content should stay clear of; reported by the viewport. A new
+   * size notifies listeners (what is visible changed) without replacing the snapshot.
+   */
   setViewport: (size: Size, insets?: Insets) => void;
   getViewport: () => Size;
   setBounds: (providers: BoundsProviders) => void;
@@ -192,8 +195,10 @@ export function createCameraStore(initial: Camera = { x: 0, y: 0, zoom: 1 }): Ca
       };
     },
     setViewport(next, nextInsets = NO_INSETS) {
+      const resized = size.width !== next.width || size.height !== next.height;
       size = next;
       insets = nextInsets;
+      if (resized) for (const listener of [...listeners]) listener();
     },
     getViewport: () => size,
     setBounds(next) {

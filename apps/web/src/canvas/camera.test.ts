@@ -136,6 +136,21 @@ describe("store", () => {
     expect(listener).toHaveBeenCalledTimes(1);
   });
 
+  it("notifies listeners when the canvas is resized, keeping the same snapshot", () => {
+    const store = createCameraStore();
+    const listener = vi.fn();
+    store.subscribe(listener);
+    const snapshot = store.getSnapshot();
+    store.setViewport({ width: 800, height: 600 });
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(store.getSnapshot()).toBe(snapshot);
+    // Same size (insets only): nothing visible changed.
+    store.setViewport({ width: 800, height: 600 }, { top: 10, right: 0, bottom: 0, left: 0 });
+    expect(listener).toHaveBeenCalledTimes(1);
+    store.setViewport({ width: 800, height: 500 });
+    expect(listener).toHaveBeenCalledTimes(2);
+  });
+
   it("zooms to 100% around the viewport center and fits the content", () => {
     const store = createCameraStore({ x: 0, y: 0, zoom: 0.5 });
     store.setViewport({ width: 800, height: 600 });
