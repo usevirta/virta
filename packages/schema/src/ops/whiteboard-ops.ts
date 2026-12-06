@@ -1,0 +1,218 @@
+import * as Y from "yjs";
+import { z } from "zod";
+import {
+  newId,
+  ShapeNode,
+  StickyNode,
+  TextNode,
+  transact,
+  UserId,
+  type BoardId,
+  type NodeId,
+  type NodeType,
+  type ProjectDocAccessor,
+} from "../index";
+import { createNode } from "./node-ops";
+
+/*
+ * Whiteboard nodes (03 · Node types): sticky notes, free text and shapes. Their `text` is a
+ * Y.Text (see `NodeYShape`), every other field is a plain value merged last writer wins per field.
+ * Values a peer wrote badly are read as the defaults below and never rewritten on read.
+ */
+
+/** The fixed sticky palette (16 · Colors): the stored `color` is one of these keys. */
+export const STICKY_COLORS = ["yellow", "pink", "green", "blue", "violet"] as const;
+export type StickyColor = (typeof STICKY_COLORS)[number];
+export const StickyColor = z.enum(STICKY_COLORS);
+export const DEFAULT_STICKY_COLOR: StickyColor = "yellow";
+
+/** A stored sticky color, or the default when it is not a palette key. */
+export function stickyColorOf(value: unknown): StickyColor {
+  const parsed = StickyColor.safeParse(value);
+  return parsed.success ? parsed.data : DEFAULT_STICKY_COLOR;
+}
+
+export const STICKY_SIZE = { w: 300, h: 260 } as const;
+
+export const SHAPE_KINDS = ["rect", "ellipse", "diamond", "triangle"] as const;
+export type ShapeKind = (typeof SHAPE_KINDS)[number];
+
+/** Fill and stroke of a new shape, per kind (as the mock draws them). */
+export const SHAPE_DEFAULTS: Record<ShapeKind, { fill: string; stroke: string }> = {
+  rect: { fill: "#E7E2FF", stroke: "#5B3DF5" },
+  ellipse: { fill: "#DDF3E9", stroke: "#0F9D6E" },
+  diamond: { fill: "#FFF1D6", stroke: "#B54708" },
+  triangle: { fill: "#FDE2E4", stroke: "#D33A82" },
+};
+export const SHAPE_SIZE = { w: 240, h: 160 } as const;
+export const DEFAULT_STROKE_WIDTH = 3;
+export const DEFAULT_RADIUS = 18;
+
+export const DEFAULT_FONT_SIZE = 32;
+/** Height of a text node per unit of font size (one line). */
+export const TEXT_LINE_HEIGHT = 1.4;
+export const TEXT_WIDTH = 420;
+
+type Rect = { x: number; y: number; w: number; h: number };
+
+const base = (rect: Rect) => ({
+  id: newId<"NodeId">(),
+  x: rect.x,
+  y: rect.y,
+  w: rect.w,
+  h: rect.h,
+  rotation: 0,
+  locked: false,
+});
+
+/** Adds a sticky note on top of the board; `author` is kept only when it is a user id. */
+export function createSticky(
+  project: ProjectDocAccessor,
+  boardId: BoardId,
+  input: Rect & { author?: string | null; color?: StickyColor; text?: string },
+): StickyNode {
+  const author = UserId.safeParse(input.author);
+  return StickyNode.parse(
+    createNode(project, boardId, {
+      ...base(input),
+      type: "sticky",
+      text: input.text ?? "",
+      color: input.color ?? DEFAULT_STICKY_COLOR,
+      ...(author.success ? { author: author.data } : {}),
+    }),
+  );
+}
+
+/** Adds a free text node on top of the board. */
+export function createText(
+  project: ProjectDocAccessor,
+  boardId: BoardId,
+  input: Rect & { fontSize?: number; text?: string },
+): TextNode {
+  return TextNode.parse(
+    createNode(project, boardId, {
+      ...base(input),
+      type: "text",
+      text: input.text ?? "",
+      fontSize: input.fontSize ?? DEFAULT_FONT_SIZE,
+      align: "left",
+    }),
+  );
+}
+
+/**
+ * Adds a shape on top of the board. It starts with an empty text, so the first edit of its inner
+ * text never has to create the shared text (two peers creating it at once would lose one).
+ */
+export function createShape(
+  project: ProjectDocAccessor,
+  boardId: BoardId,
+  input: Rect & { shape: ShapeKind },
+): ShapeNode {
+  return ShapeNode.parse(
+    createNode(project, boardId, {
+      ...base(input),
+      type: "shape",
+      shape: input.shape,
+      ...SHAPE_DEFAULTS[input.shape],
+      strokeWidth: DEFAULT_STROKE_WIDTH,
+      text: "",
+      ...(input.shape === "rect" ? { radius: DEFAULT_RADIUS } : {}),
+    }),
+  );
+}
+
+/** The editable fields of each whiteboard type, with the values they accept. */
+const FIELDS = {
+  sticky: { color: StickyColor },
+  text: { fontSize: TextNode.shape.fontSize, align: TextNode.shape.align },
+  shape: {
+    shape: ShapeNode.shape.shape,
+    fill: ShapeNode.shape.fill,
+    stroke: ShapeNode.shape.stroke,
+    strokeWidth: ShapeNode.shape.strokeWidth,
+    radius: z.number().nonnegative(),
+  },
+} as const;
+
+export type WhiteboardType = keyof typeof FIELDS;
+export const WHITEBOARD_TYPES = Object.keys(FIELDS) as WhiteboardType[];
+
+export function isWhiteboardType(type: unknown): type is WhiteboardType {
+  return typeof type === "string" && type in FIELDS;
+}
+
+export type WhiteboardPatch = Partial<{
+  color: StickyColor;
+  fontSize: number;
+  align: TextNode["align"];
+  shape: ShapeKind;
+  fill: string;
+  stroke: string;
+  strokeWidth: number;
+  radius: number;
+}>;
+
+function nodeMap(project: ProjectDocAccessor, boardId: BoardId, id: NodeId) {
+  return project.boards.at(boardId)?.record("nodes")?.at(id)?.y ?? null;
+}
+
+/**
+ * Sets fields of a sticky, text or shape node in one user transaction (one undo step). Only the
+ * fields its type has are written, and only with valid values; each one merges on its own.
+ * Returns whether anything was written.
+ */
+export function setWhiteboardFields(
+  project: ProjectDocAccessor,
+  boardId: BoardId,
+  id: NodeId,
+  patch: WhiteboardPatch,
+): boolean {
+  const node = nodeMap(project, boardId, id);
+  const type: unknown = node?.get("type");
+  if (!node || !isWhiteboardType(type)) return false;
+  const fields: Record<string, z.ZodType> = FIELDS[type];
+  const writes: [string, unknown][] = [];
+  for (const [key, value] of Object.entries(patch)) {
+    const schema = fields[key];
+    if (schema === undefined || value === undefined) continue;
+    if (!schema.safeParse(value).success || node.get(key) === value) continue;
+    writes.push([key, value]);
+  }
+  if (writes.length === 0) return false;
+  transact(project.doc, "user", () => {
+    for (const [key, value] of writes) node.set(key, value);
+  });
+  return true;
+}
+
+/** The text of a node as a string, whether it is stored shared or (written by older code) plain. */
+export function readNodeText(node: Y.Map<unknown>): string {
+  const text: unknown = node.get("text");
+  if (text instanceof Y.Text) return text.toJSON();
+  return typeof text === "string" ? text : "";
+}
+
+const TEXT_TYPES: ReadonlySet<NodeType> = new Set(["sticky", "text", "shape"]);
+
+/**
+ * The shared text of a whiteboard node, for an editor to bind to. A node whose text is missing or
+ * stored as a plain string (older writers) gets a Y.Text with the same content: the repair is
+ * written only here, when someone starts typing, with the `normalizer` origin so undo keeps it.
+ */
+export function ensureNodeText(
+  project: ProjectDocAccessor,
+  boardId: BoardId,
+  id: NodeId,
+): Y.Text | null {
+  const node = nodeMap(project, boardId, id);
+  const type: unknown = node?.get("type");
+  if (!node || typeof type !== "string" || !TEXT_TYPES.has(type as NodeType)) return null;
+  const stored: unknown = node.get("text");
+  if (stored instanceof Y.Text) return stored;
+  const text = new Y.Text(typeof stored === "string" ? stored : "");
+  transact(project.doc, "normalizer", () => {
+    node.set("text", text);
+  });
+  return text;
+}

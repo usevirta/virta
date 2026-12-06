@@ -1,6 +1,6 @@
 import { yShape } from "./accessors";
 
-const { value, list, objects, record, object } = yShape;
+const { value, text, list, objects, record, object } = yShape;
 /** An object whose fields are all plain values, merged field by field. */
 const entity = object({});
 
@@ -14,9 +14,10 @@ const entity = object({});
  * Y.Arrays of Y.Maps, so a rename or a field edit never replaces the item
  * (schema versions 2 and 3); small nested values replaced as a whole
  * (viewport, connector ends, wireframe meta, page meta, timer, imports) are
- * plain values.
+ * plain values. The `text` of sticky, text and shape nodes is a Y.Text, so
+ * collaborators typing in the same note merge character by character.
  */
-export const NodeYShape = entity;
+export const NodeYShape = object({ text });
 export const BoardYShape = object({
   nodes: record(NodeYShape),
   flows: record(entity),
