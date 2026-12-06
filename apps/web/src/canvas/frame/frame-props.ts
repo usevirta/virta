@@ -1,5 +1,4 @@
 import {
-  Breakpoint,
   FrameNode,
   Page,
   Snapshot,
@@ -7,6 +6,7 @@ import {
   type ProjectDocAccessor,
   type SnapshotId,
 } from "@virta/schema";
+import { readBreakpointSettings } from "@virta/schema/ops";
 import { z } from "zod";
 import { MAX_SIZE } from "../nodes/node-box";
 import type * as Y from "yjs";
@@ -75,19 +75,14 @@ export function readSnapshotName(
   return snapshot.success ? snapshot.data.name : null;
 }
 
-const Breakpoints = z.object({
-  breakpoints: z.array(Breakpoint.pick({ id: true, name: true }).catch({ id: "", name: "" })),
-});
-
 /** Name of the project breakpoint the frame follows; null for a custom width. */
 export function readBreakpointName(
   project: ProjectDocAccessor,
   breakpointId: string | undefined,
 ): string | null {
   if (!breakpointId) return null;
-  const settings = Breakpoints.safeParse(project.meta.get("settings"));
-  if (!settings.success) return null;
-  return settings.data.breakpoints.find((entry) => entry.id === breakpointId)?.name ?? null;
+  const { breakpoints } = readBreakpointSettings(project);
+  return breakpoints.find((entry) => entry.id === breakpointId)?.name ?? null;
 }
 
 /** Page metadata and source document of the frame's page; null when the page is missing. */

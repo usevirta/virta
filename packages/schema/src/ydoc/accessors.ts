@@ -203,6 +203,30 @@ export function toY(value: unknown, shape: YShape): unknown {
   }
 }
 
+/**
+ * Lays out `key` of `owner` as a Y.Array of Y.Maps (`objects` shape). Plain object entries are
+ * replaced in place by a shared map; entries that already are shared maps are never touched (other
+ * peers may be editing them) and entries that are not objects are kept as they are. A no-op on a
+ * list already laid out, so migrations and repairs can run it more than once.
+ */
+export function layoutObjectList(owner: Y.Map<unknown>, key: string, shape: YObjectListShape) {
+  const raw = owner.get(key);
+  if (Array.isArray(raw)) {
+    const items: readonly unknown[] = raw;
+    const array = new Y.Array<unknown>();
+    array.push(items.map((item) => (isPlainObject(item) ? toY(item, shape.of) : item)));
+    owner.set(key, array);
+    return;
+  }
+  if (!(raw instanceof Y.Array)) return;
+  for (let index = raw.length - 1; index >= 0; index -= 1) {
+    const item: unknown = raw.get(index);
+    if (!isPlainObject(item)) continue;
+    raw.delete(index, 1);
+    raw.insert(index, [toY(item, shape.of)]);
+  }
+}
+
 /** Converts a stored value (shared type or plain) to a detached JSON copy. */
 function fromY(raw: unknown): unknown {
   if (raw instanceof Y.AbstractType) {

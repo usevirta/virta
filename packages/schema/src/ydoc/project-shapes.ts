@@ -8,10 +8,10 @@ const entity = object({});
  * Yjs layout of the project document (02 §2). Objects edited concurrently
  * field by field (nodes, flows, pages, styles, variables) are Y.Maps;
  * collections keyed by id are Y.Maps of entries; ordered lists (zOrder,
- * attachments, snapshot actions, breakpoints) are Y.Arrays; ordered lists
- * whose items are edited in place (token modes, effects of an effect style)
- * are Y.Arrays of Y.Maps, so a rename or a field edit never replaces the
- * item (schema version 2); small nested values replaced as a whole
+ * attachments, snapshot actions) are Y.Arrays; ordered lists whose items are
+ * edited in place (token modes, effects of an effect style, breakpoints) are
+ * Y.Arrays of Y.Maps, so a rename or a field edit never replaces the item
+ * (schema versions 2 and 3); small nested values replaced as a whole
  * (viewport, connector ends, wireframe meta, page meta, timer, imports) are
  * plain values.
  */
@@ -40,7 +40,7 @@ export const LibraryContentYShape = object({
   components: record(entity),
   iconSets: record(object({ icons: record(value) })),
 });
-export const ProjectMetaYShape = object({ settings: object({ breakpoints: list }) });
+export const ProjectMetaYShape = object({ settings: object({ breakpoints: objects(entity) }) });
 
 export const BoardsYShape = record(BoardYShape);
 export const PagesYShape = record(PageYShape);

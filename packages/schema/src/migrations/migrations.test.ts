@@ -159,6 +159,67 @@ describe("schema migrations", () => {
     );
   });
 
+  it("version 3 turns breakpoints into shared maps in place, keeping shared ones, idempotently", () => {
+    const doc = versionZeroDoc();
+    migrateDoc(doc);
+    const settings = doc.getMap("meta").get("settings") as Y.Map<unknown>;
+    const breakpoints = new Y.Array<unknown>();
+    const shared = new Y.Map<unknown>([
+      ["id", "tablet"],
+      ["name", "Tablet"],
+      ["width", 768],
+    ]);
+    breakpoints.push([
+      { id: "desktop", name: "Desktop", width: 1280 },
+      shared,
+      { id: "mobile", name: "Mobile", width: 390, height: 844 },
+    ]);
+    settings.set("breakpoints", breakpoints);
+    const expected = [
+      { id: "desktop", name: "Desktop", width: 1280 },
+      { id: "tablet", name: "Tablet", width: 768 },
+      { id: "mobile", name: "Mobile", width: 390, height: 844 },
+    ];
+    doc.getMap("meta").set("schemaVersion", 2);
+    const before = projectDocToJSON(doc).meta.settings;
+
+    migrateDoc(doc);
+    expect(getSchemaVersion(doc)).toBe(CURRENT_SCHEMA_VERSION);
+    expect(projectDocToJSON(doc).meta.settings).toEqual(before);
+    expect(breakpoints.toJSON()).toEqual(expected);
+    expect(breakpoints.toArray().every((item) => item instanceof Y.Map)).toBe(true);
+    expect(breakpoints.get(1)).toBe(shared);
+    expect(
+      projectDoc(doc).meta.object("settings")?.objects("breakpoints")?.at(2)?.get("height"),
+    ).toBe(844);
+
+    const converted = breakpoints.get(0);
+    doc.getMap("meta").set("schemaVersion", 2);
+    let changedBreakpoints = 0;
+    settings.observeDeep(() => {
+      changedBreakpoints += 1;
+    });
+    migrateDoc(doc);
+    expect(changedBreakpoints).toBe(0);
+    expect(breakpoints.get(0)).toBe(converted);
+    expect(breakpoints.toJSON()).toEqual(expected);
+  });
+
+  it("version 3 converts a breakpoint list stored as a plain array", () => {
+    const doc = versionZeroDoc();
+    migrateDoc(doc);
+    const settings = doc.getMap("meta").get("settings") as Y.Map<unknown>;
+    settings.set("breakpoints", [{ id: "desktop", name: "Desktop", width: 1280 }]);
+    doc.getMap("meta").set("schemaVersion", 2);
+    migrateDoc(doc);
+    const stored = settings.get("breakpoints");
+    expect(stored).toBeInstanceOf(Y.Array);
+    expect((stored as Y.Array<unknown>).get(0)).toBeInstanceOf(Y.Map);
+    expect(projectDocToJSON(doc).meta.settings.breakpoints).toEqual([
+      { id: "desktop", name: "Desktop", width: 1280 },
+    ]);
+  });
+
   it("refuses documents newer than the current version", () => {
     const doc = versionZeroDoc();
     doc.getMap("meta").set("schemaVersion", CURRENT_SCHEMA_VERSION + 1);

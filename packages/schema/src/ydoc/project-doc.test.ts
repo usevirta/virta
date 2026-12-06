@@ -202,7 +202,7 @@ describe("typed accessors", () => {
 
     project.meta
       .object("settings")
-      ?.list("breakpoints")
+      ?.objects("breakpoints")
       ?.push([{ id: "mobile", name: "Mobile", width: 390 }], "user");
     project.meta.object("settings")?.set("defaultBreakpointId", "mobile", "user");
     expect(projectDocToJSON(doc).meta.settings.breakpoints.map((b) => b.id)).toEqual([

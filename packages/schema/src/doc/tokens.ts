@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { CollectionId, ModeId, StyleId, VarId } from "./ids";
+import { sortByStoredOrder, storedOrder } from "./order";
 
 /** A literal that can be bound to a variable instead: `T | { var: VarId }`. */
 export function Bindable<T extends z.ZodType>(schema: T) {
@@ -117,25 +118,11 @@ export type Effect = z.infer<typeof Effect>;
 /** Most effects one effect style can hold; readers drop (and report) the extra ones. */
 export const MAX_EFFECTS_PER_STYLE = 64;
 
-/**
- * Position of a stored effect: its numeric `order` field (fractional, so moving an effect
- * rewrites only that field), or its index in the stored list when it has none.
- */
-export function effectOrder(entry: unknown, index: number): number {
-  if (typeof entry === "object" && entry !== null && "order" in entry) {
-    const order: unknown = entry.order;
-    if (typeof order === "number" && Number.isFinite(order)) return order;
-  }
-  return index;
-}
+/** Position of a stored effect (see `storedOrder`). */
+export const effectOrder = storedOrder;
 
 /** Stored effects in display order: by `order`, then by stored position. */
-export function sortEffects<T>(entries: readonly T[]): T[] {
-  return entries
-    .map((entry, index) => ({ entry, index, order: effectOrder(entry, index) }))
-    .sort((a, b) => a.order - b.order || a.index - b.index)
-    .map(({ entry }) => entry);
-}
+export const sortEffects = sortByStoredOrder;
 
 export const EffectStyle = z.object({
   id: StyleId,
