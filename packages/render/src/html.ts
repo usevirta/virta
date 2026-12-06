@@ -106,7 +106,7 @@ function parsedName(attr: DefaultTreeAdapterTypes.Element["attrs"][number]): str
  * Pairs each parsed attribute with its source span. `null` when the re-tokenization disagrees
  * with the parser, in which case the element is left untouched.
  */
-function locateAttributes(
+export function locateAttributes(
   source: string,
   element: Element,
   start: number,
@@ -131,7 +131,7 @@ function locateAttributes(
 }
 
 /** Removes an attribute and one separating space before it when that keeps tokens apart. */
-function removalEdit(source: string, attribute: SourceAttribute): TextEdit {
+export function removalEdit(source: string, attribute: SourceAttribute): TextEdit {
   let start = attribute.nameStart;
   const next = source.charCodeAt(attribute.valueSpanEnd);
   if (
@@ -143,7 +143,7 @@ function removalEdit(source: string, attribute: SourceAttribute): TextEdit {
   return { index: start, deleteCount: attribute.valueSpanEnd - start, insert: "" };
 }
 
-function valueEdit(attribute: SourceAttribute, value: string): TextEdit {
+export function valueEdit(attribute: SourceAttribute, value: string): TextEdit {
   const hasValue = attribute.valueSpanEnd > attribute.nameEnd;
   return {
     index: hasValue ? attribute.valueSpanStart : attribute.nameEnd,

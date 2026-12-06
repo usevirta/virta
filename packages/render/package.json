@@ -9,7 +9,8 @@
     "./parts": "./src/parts.ts",
     "./csp": "./src/csp.ts",
     "./template": "./src/template.ts",
-    "./managed-css": "./src/managed-css/index.ts"
+    "./managed-css": "./src/managed-css/index.ts",
+    "./html-ops": "./src/html-ops/index.ts"
   },
   "scripts": {
     "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
