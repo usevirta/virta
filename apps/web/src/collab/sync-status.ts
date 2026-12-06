@@ -1,3 +1,4 @@
+import { CollabPersistenceMessage } from "@virta/schema";
 import { CollabAccessMessage } from "@virta/schema/locks";
 
 /** Hocuspocus message type of the server's answer to every update it receives. */
@@ -46,5 +47,17 @@ export function parseAccessMessage(payload: string): CollabAccessMessage | null 
     return null;
   }
   const parsed = CollabAccessMessage.safeParse(json);
+  return parsed.success ? parsed.data : null;
+}
+
+/** Parses the collab server's persistence message; anything else is not one. */
+export function parsePersistenceMessage(payload: string): CollabPersistenceMessage | null {
+  let json: unknown;
+  try {
+    json = JSON.parse(payload);
+  } catch {
+    return null;
+  }
+  const parsed = CollabPersistenceMessage.safeParse(json);
   return parsed.success ? parsed.data : null;
 }

@@ -5,10 +5,14 @@ import {
 } from "@hocuspocus/provider";
 import { canOpen, documentName } from "@virta/schema";
 import * as Y from "yjs";
-import { isRejectedUpdate, parseAccessMessage } from "./sync-status";
+import { MAX_SYNC_FRAME_BYTES, splitSyncMessage } from "./sync-frames";
+import { isRejectedUpdate, parseAccessMessage, parsePersistenceMessage } from "./sync-status";
 import type { Awareness } from "y-protocols/awareness";
 
-/** What the save chip shows: first handshake, everything stored, local edits in flight, no socket. */
+/**
+ * What the save chip shows: first handshake, everything stored in the database, local edits not
+ * stored yet, no socket (or a server that cannot store edits now: they stay on this device).
+ */
 export type ConnectionStatus = "connecting" | "synced" | "syncing" | "offline";
 
 /** Why the server could not open a document, from the reason codes of the collab server. */
@@ -27,7 +31,8 @@ export type CollabSnapshot = {
   readOnly: boolean;
   /**
    * The server refused an update this connection sent (it became read-only meanwhile). The local
-   * document has diverged and must be reopened from the server; the update never clears.
+   * document has diverged and must be reopened from the server; the update never clears. Updates
+   * refused while the server cannot store edits do not count: they are sent again later.
    */
   rejected: boolean;
   /** Known after the first sync; false when the document is newer than this build understands. */
@@ -83,15 +88,23 @@ export function failureOf(reason: string): CollabFailure | null {
   return null;
 }
 
-/** Reduces the provider's low-level state to one status. A closed socket always means offline. */
+/**
+ * Reduces the provider's low-level state to one status. A closed socket always means offline, and
+ * so does a server refusing edits (its write buffer is full). "synced" needs every local edit
+ * applied by the server and stored in the database (`saved`, from the server's persistence
+ * message), not just applied.
+ */
 export function connectionStatus(input: {
   socket: WebSocketStatus;
   synced: boolean;
   unsyncedChanges: number;
+  saved: boolean;
+  accepting: boolean;
 }): ConnectionStatus {
   if (input.socket === WebSocketStatus.Disconnected) return "offline";
   if (input.socket === WebSocketStatus.Connecting || !input.synced) return "connecting";
-  return input.unsyncedChanges > 0 ? "syncing" : "synced";
+  if (!input.accepting) return "offline";
+  return input.unsyncedChanges > 0 || !input.saved ? "syncing" : "synced";
 }
 
 const DEV_COLLAB_URL = "ws://localhost:3102";
@@ -136,8 +149,29 @@ const PROVIDER_EVENTS = [
  * Opens one document on a shared socket. `checkOpenable` judges the synced document (project
  * documents check their schema version); without it a synced document is always openable.
  */
+/**
+ * The shared socket, sending a document update larger than a frame (a long offline session's
+ * edits, sent again when the server asks) in several frames: one frame would exceed the server's
+ * message limit, which closes the socket, and every reconnection would send it again.
+ */
+class FramedSocket extends HocuspocusProviderWebsocket {
+  /** Told the address of each message split, and into how many frames, before they are sent. */
+  readonly onSplit = new Set<(address: string, frames: number) => void>();
+
+  override send(message: unknown): void {
+    const split =
+      message instanceof Uint8Array ? splitSyncMessage(message, MAX_SYNC_FRAME_BYTES) : null;
+    if (split === null) {
+      super.send(message);
+      return;
+    }
+    for (const listener of this.onSplit) listener(split.address, split.frames.length);
+    for (const frame of split.frames) super.send(frame);
+  }
+}
+
 function openDocument(
-  socket: HocuspocusProviderWebsocket,
+  socket: FramedSocket,
   docId: string,
   checkOpenable: ((doc: Y.Doc) => boolean) | null,
 ): DocConnection {
@@ -155,6 +189,9 @@ function openDocument(
   // Write access sent by the server after authentication; null until the first access message.
   let access: boolean | null = null;
   let rejected = false;
+  // Durability as last told by the server; unknown, so not saved, until it tells.
+  let saved = false;
+  let accepting = true;
   let snapshot = INITIAL_SNAPSHOT;
 
   function refresh(): void {
@@ -164,6 +201,8 @@ function openDocument(
         socket: socket.status,
         synced: provider.synced,
         unsyncedChanges: provider.unsyncedChanges,
+        saved,
+        accepting,
       }),
       denied,
       failure,
@@ -185,18 +224,37 @@ function openDocument(
     failure = null;
     // A (re)authentication announces the current scope; earlier access messages are outdated.
     access = null;
+    // The new connection reports its own durability. `accepting` stays as last told: the server
+    // tells it before refusing anything, possibly before this event.
+    saved = false;
   });
   provider.on("stateless", ({ payload }: { payload: string }) => {
+    const persistence = parsePersistenceMessage(payload);
+    if (persistence !== null) {
+      const resumed = !accepting && persistence.accepting;
+      saved = persistence.saved;
+      accepting = persistence.accepting;
+      // The server refused edits while it could not store them: send what it lacks again.
+      if (resumed) provider.forceSync();
+      refresh();
+      return;
+    }
     const message = parseAccessMessage(payload);
     if (message === null) return;
     access = message.readOnly;
     refresh();
   });
   provider.on("message", ({ event }: { event: MessageEvent }) => {
-    if (rejected || !isRejectedUpdate(event.data)) return;
+    if (rejected || !accepting || !isRejectedUpdate(event.data)) return;
     rejected = true;
     refresh();
   });
+  // The server confirms each frame of a split message: wait for all of them.
+  const onSplit = (address: string, frames: number) => {
+    if (address !== provider.effectiveName) return;
+    for (let frame = 1; frame < frames; frame += 1) provider.incrementUnsyncedChanges();
+  };
+  socket.onSplit.add(onSplit);
   for (const event of PROVIDER_EVENTS) provider.on(event, refresh);
   meta?.observe(refresh);
   // A provider on a shared socket is not attached automatically.
@@ -214,6 +272,7 @@ function openDocument(
       };
     },
     destroy: () => {
+      socket.onSplit.delete(onSplit);
       meta?.unobserve(refresh);
       listeners.clear();
       // Detaches from the socket (telling the server to close the document) but keeps it open.
@@ -227,10 +286,15 @@ function openDocument(
  * Opens the project document over the collab WebSocket. The document starts empty and is filled
  * by the first sync: migrations run on the server only, the client just checks `canOpen`.
  * Subdocuments share the socket (Hocuspocus multiplexes documents per connection), so a project
- * with many open frames still uses one WebSocket.
+ * with many open frames still uses one WebSocket. `WebSocketPolyfill` replaces the browser's
+ * WebSocket (tests).
  */
-export function createCollabConnection(url: string, rootDocId: string): CollabConnection {
-  const socket = new HocuspocusProviderWebsocket({ url });
+export function createCollabConnection(
+  url: string,
+  rootDocId: string,
+  options: { WebSocketPolyfill?: typeof WebSocket } = {},
+): CollabConnection {
+  const socket = new FramedSocket({ url, ...options });
   const root = openDocument(socket, rootDocId, canOpen);
   const subdocs = new Set<DocConnection>();
   let destroyed = false;

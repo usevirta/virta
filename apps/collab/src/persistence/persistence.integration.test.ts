@@ -3,7 +3,14 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from "@hocuspocus/provider";
-import { canOpen, createProjectDoc, CURRENT_SCHEMA_VERSION, documentName } from "@virta/schema";
+import { IncomingMessage, MessageType, OutgoingMessage, type Extension } from "@hocuspocus/server";
+import {
+  canOpen,
+  CollabPersistenceMessage,
+  createProjectDoc,
+  CURRENT_SCHEMA_VERSION,
+  documentName,
+} from "@virta/schema";
 import {
   createDb,
   docCheckpoints,
@@ -26,7 +33,15 @@ import { loadConfig, type Config } from "../config";
 import { createCollabServer, type CollabServer } from "../server";
 import { startTestAccess } from "../testing/test-access";
 import { startTestLocks } from "../testing/test-locks";
-import { createDocStore, createPersistence, type LogEntry, type Persistence } from ".";
+import {
+  createDocStore,
+  createPersistence,
+  hydrate,
+  type LogEntry,
+  type Persistence,
+  type PersistenceOptions,
+} from ".";
+import type { ConnectionContext } from "../auth";
 
 const root = resolve(import.meta.dirname, "../../../..");
 process.loadEnvFile(resolve(root, existsSync(resolve(root, ".env")) ? ".env" : ".env.example"));
@@ -74,6 +89,8 @@ describe("collab persistence", () => {
   let servers: CollabServer[] = [];
   let lockHandles: { stop(): Promise<void> }[] = [];
   let providers: HocuspocusProvider[] = [];
+  /** While set, every read and write of documents in Postgres fails, as during an outage. */
+  let databaseDown = false;
 
   const ids = {
     editor: randomUUID(),
@@ -83,21 +100,35 @@ describe("collab persistence", () => {
 
   async function startServer(
     flushIntervalMs: number,
+    limits: Pick<PersistenceOptions, "docLimit" | "maxBufferedBytes"> = {},
+    extensions: Extension<ConnectionContext>[] = [],
   ): Promise<{ server: CollabServer; url: string; persistence: Persistence }> {
     const store = createDocStore(db);
+    const reachable = () => {
+      if (databaseDown) throw new Error("connection refused");
+    };
     const persistence = createPersistence({
       db,
       store: {
-        ...store,
+        load: async (docId) => {
+          reachable();
+          return store.load(docId);
+        },
         append: async (docId, updates) => {
+          reachable();
           await store.append(docId, updates);
           appended.set(docId, [...(appended.get(docId) ?? []), updates.length]);
+        },
+        recordMigration: async (docId, migration, schemaVersion) => {
+          reachable();
+          await store.recordMigration(docId, migration, schemaVersion);
         },
       },
       flushIntervalMs,
       flushMaxUpdates: 100,
       retry: { initialDelayMs: 50, maxDelayMs: 200 },
       log: (entry) => logs.push(entry),
+      ...limits,
     });
     const testLocks = await startTestLocks(redis);
     lockHandles.push(testLocks);
@@ -109,7 +140,8 @@ describe("collab persistence", () => {
       redis,
       locks: testLocks.locks,
       access: testAccess.access,
-      extensions: [persistence],
+      extensions: [persistence, ...extensions],
+      refuseOnArrival: (data) => persistence.refusal(data),
     });
     servers.push(server);
     const { port } = await server.listen(0, "127.0.0.1");
@@ -120,7 +152,7 @@ describe("collab persistence", () => {
     url: string,
     docId: string,
     auth: { cookie: string } | { token: string },
-  ): Promise<{ provider: HocuspocusProvider; doc: Y.Doc }> {
+  ): Promise<{ provider: HocuspocusProvider; doc: Y.Doc; saves: CollabPersistenceMessage[] }> {
     const headers = "cookie" in auth ? { cookie: auth.cookie } : {};
     class HeaderWebSocket extends WebSocket {
       constructor(address: string) {
@@ -138,9 +170,18 @@ describe("collab persistence", () => {
       token: "token" in auth ? auth.token : null,
     });
     providers.push(provider);
+    // Persistence messages, in order. Like the web client, the provider sends what the server
+    // lacks again once it accepts updates again.
+    const saves: CollabPersistenceMessage[] = [];
+    provider.on("stateless", ({ payload }: { payload: string }) => {
+      const message = CollabPersistenceMessage.parse(JSON.parse(payload));
+      const resumed = saves.at(-1)?.accepting === false && message.accepting;
+      saves.push(message);
+      if (resumed) provider.forceSync();
+    });
     provider.attach();
     await waitFor(() => provider.isSynced, "initial sync");
-    return { provider, doc };
+    return { provider, doc, saves };
   }
 
   function disconnect(provider: HocuspocusProvider): void {
@@ -232,6 +273,8 @@ describe("collab persistence", () => {
   });
 
   afterEach(async () => {
+    // Closing a server flushes its buffers: Postgres must be reachable.
+    databaseDown = false;
     for (const provider of providers) disconnect(provider);
     providers = [];
     for (const server of servers) await server.close();
@@ -263,12 +306,16 @@ describe("collab persistence", () => {
     await waitFor(() => serverDoc()?.getMap("probe").size === 250, "server to apply all updates");
 
     // Only the size-triggered batches have been written; the last 50 stay buffered.
-    await waitFor(async () => (await rowsOf(docId)).length === 200, "size-triggered batches");
+    // (A batch is counted once its INSERT has returned, just after its rows are visible.)
+    const written = () => (appended.get(docId) ?? []).reduce((sum, size) => sum + size, 0);
+    await waitFor(() => written() === 200, "size-triggered batches");
+    expect(await rowsOf(docId)).toHaveLength(200);
     expect(appended.get(docId)).toEqual([100, 100]);
 
     disconnect(provider);
     providers = [];
-    await waitFor(async () => (await rowsOf(docId)).length === 250, "flush on last disconnect");
+    await waitFor(() => written() === 250, "flush on last disconnect");
+    expect(await rowsOf(docId)).toHaveLength(250);
     expect(appended.get(docId)).toEqual([100, 100, 50]);
   });
 
@@ -319,6 +366,278 @@ describe("collab persistence", () => {
     expect((await rowsOf(docId)).map(({ actorId, actorKind }) => ({ actorId, actorKind }))).toEqual(
       [{ actorId: ids.editor, actorKind: "user" }],
     );
+  });
+
+  describe("during a database outage", () => {
+    const LIMIT = 5;
+    const probeKeys = (doc: Y.Doc) => [...doc.getMap("probe").keys()].sort();
+    const expectedKeys = Array.from({ length: 20 }, (_, i) => `k${i}`).sort();
+
+    /** Opens a document, then edits it 20 times, one update each, while Postgres is down. */
+    async function fillDuringOutage() {
+      const docId = await seedProject();
+      const started = await startServer(50, { docLimit: { updates: LIMIT, bytes: 1024 * 1024 } });
+      const editor = await connect(started.url, docId, { cookie: editorCookie });
+      const messages = editor.saves;
+      databaseDown = true;
+      for (let i = 0; i < 20; i++) editor.doc.getMap("probe").set(`k${i}`, i);
+      await waitFor(() => messages.some(({ accepting }) => !accepting), "refusal");
+      // Every update has been answered: applied or refused, none is waiting on the server.
+      const serverDoc = () => started.server.hocuspocus.documents.get(documentName(docId));
+      await waitFor(
+        () => editor.provider.unsyncedChanges === 20 - (serverDoc()?.getMap("probe").size ?? 0),
+        "answers to every update",
+      );
+      return { ...started, docId, editor, messages, serverDoc };
+    }
+
+    it("keeps the buffer within its limit and tells clients the document is not saved", async () => {
+      const { persistence, url, docId, editor, messages, serverDoc } = await fillDuringOutage();
+
+      // The buffer stopped at the limit; later updates were refused, not buffered.
+      expect(persistence.pendingByDoc()).toEqual({ [docId]: LIMIT });
+      expect(serverDoc()?.getMap("probe").size).toBe(LIMIT);
+      expect(persistence.accepts(documentName(docId))).toBe(false);
+      // The client kept every edit and knows it is neither saved nor accepted.
+      expect(probeKeys(editor.doc)).toEqual(expectedKeys);
+      expect(editor.provider.hasUnsyncedChanges).toBe(true);
+      expect(messages[0]).toEqual({ type: "persistence", saved: true, accepting: true });
+      expect(messages).toContainEqual({ type: "persistence", saved: false, accepting: true });
+      expect(messages.at(-1)).toEqual({ type: "persistence", saved: false, accepting: false });
+
+      // A client opening the document meanwhile is told at once, and its edits are refused too.
+      const late = await connect(url, docId, { cookie: editorCookie });
+      // (Told again with each update it sends: its sync answer is refused on arrival too.)
+      expect(late.saves[0]).toEqual({ type: "persistence", saved: false, accepting: false });
+      expect(late.saves.every(({ accepting }) => !accepting)).toBe(true);
+      expect(late.doc.getMap("probe").size).toBe(LIMIT);
+      late.doc.getMap("probe").set("late", true);
+      await new Promise((r) => setTimeout(r, 100));
+      expect(serverDoc()?.getMap("probe").has("late")).toBe(false);
+      expect(persistence.pendingByDoc()).toEqual({ [docId]: LIMIT });
+      expect(late.provider.hasUnsyncedChanges).toBe(true);
+
+      databaseDown = false;
+      await waitFor(() => persistence.accepts(documentName(docId)), "recovery");
+      expect(logs).toContainEqual(
+        expect.objectContaining({ level: "warn", docId, pending: LIMIT }),
+      );
+      expect(logs).toContainEqual(
+        expect.objectContaining({
+          level: "error",
+          message: "Persisting document updates failed, retrying",
+        }),
+      );
+      logs.length = 0;
+    });
+
+    it("persists every accepted update once Postgres is back and reports the document saved", async () => {
+      const { persistence, docId, editor, messages, serverDoc } = await fillDuringOutage();
+      expect(await rowsOf(docId)).toHaveLength(0);
+
+      databaseDown = false;
+      // The buffer drains, the server accepts again and the client sends what it kept.
+      await waitFor(() => serverDoc()?.getMap("probe").size === 20, "resent edits");
+      // Confirmed edits: the client has also been told they are not saved yet (sent before).
+      await waitFor(() => !editor.provider.hasUnsyncedChanges, "resent edits confirmed");
+      await waitFor(
+        () => messages.at(-1)?.saved === true && messages.at(-1)?.accepting === true,
+        "saved again",
+      );
+      expect(persistence.pendingByDoc()).toEqual({});
+      expect(persistence.bufferedBytes()).toBe(0);
+
+      // Postgres holds every edit: a document rebuilt from it has all of them.
+      const stored = await createDocStore(db).load(docId);
+      if (stored === null) throw new Error("document row missing");
+      const rebuilt = new Y.Doc();
+      hydrate(rebuilt, stored);
+      expect(probeKeys(rebuilt)).toEqual(expectedKeys);
+      // The first LIMIT updates were written as buffered, the resent ones after them.
+      expect((await rowsOf(docId)).length).toBeGreaterThan(LIMIT);
+      logs.length = 0;
+    });
+
+    it("never buffers more bytes than the budget of all documents", async () => {
+      const busyId = await seedProject();
+      const quietId = await seedProject();
+      const budget = 300;
+      const { url, persistence, server } = await startServer(50, { maxBufferedBytes: budget });
+      const busy = await connect(url, busyId, { cookie: editorCookie });
+      const quiet = await connect(url, quietId, { cookie: editorCookie });
+      const quietMessages = quiet.saves;
+      databaseDown = true;
+
+      // About 120 bytes each: the third would pass the budget and is refused before it is applied.
+      for (let i = 0; i < 3; i++) busy.doc.getMap("probe").set(`filler${i}`, "x".repeat(100));
+      await waitFor(() => !persistence.accepts(documentName(quietId)), "budget exhausted");
+      expect(persistence.pendingByDoc()).toEqual({ [busyId]: 2 });
+      expect(persistence.bufferedBytes()).toBeLessThanOrEqual(budget);
+      await waitFor(() => quietMessages.at(-1)?.accepting === false, "quiet client told");
+      quiet.doc.getMap("probe").set("refused", true);
+      await new Promise((r) => setTimeout(r, 100));
+      const quietDoc = server.hocuspocus.documents.get(documentName(quietId));
+      expect(quietDoc?.getMap("probe").has("refused")).toBe(false);
+      expect(persistence.bufferedBytes()).toBeLessThanOrEqual(budget);
+
+      databaseDown = false;
+      await waitFor(() => quietDoc?.getMap("probe").get("refused") === true, "quiet edit resent");
+      await waitFor(() => quietMessages.at(-1)?.saved === true, "quiet edit saved");
+      const busyDoc = server.hocuspocus.documents.get(documentName(busyId));
+      await waitFor(() => busyDoc?.getMap("probe").size === 3, "busy edit resent");
+      expect(logs).toContainEqual(expect.objectContaining({ level: "warn", limit: budget }));
+      logs.length = 0;
+    });
+
+    it("refuses an update that waited in the hooks while the buffer filled", async () => {
+      const docId = await seedProject();
+      // Holds the next client update before it is applied, like a slow access re-validation.
+      let holdNext = false;
+      let release = () => undefined as void;
+      const released = new Promise<void>((resolveRelease) => {
+        release = resolveRelease;
+      });
+      let held = false;
+      const slow: Extension<ConnectionContext> = {
+        extensionName: "slow-revalidation",
+        async beforeSync({ type }) {
+          if (!holdNext || type !== 2) return;
+          holdNext = false;
+          held = true;
+          await released;
+        },
+      };
+      const { url, persistence, serverDoc } = await (async () => {
+        const started = await startServer(
+          50,
+          { docLimit: { updates: LIMIT, bytes: 1024 * 1024 } },
+          [slow],
+        );
+        return {
+          ...started,
+          serverDoc: () => started.server.hocuspocus.documents.get(documentName(docId)),
+        };
+      })();
+      const writer = await connect(url, docId, { cookie: editorCookie });
+      const waiting = await connect(url, docId, { cookie: editorCookie });
+      databaseDown = true;
+
+      holdNext = true;
+      waiting.doc.getMap("probe").set("waited", true);
+      await waitFor(() => held, "update held");
+      for (let i = 0; i < 10; i++) writer.doc.getMap("probe").set(`k${i}`, i);
+      await waitFor(() => !persistence.accepts(documentName(docId)), "buffer full");
+      expect(persistence.pendingByDoc()).toEqual({ [docId]: LIMIT });
+
+      release();
+      await waitFor(() => waiting.saves.at(-1)?.accepting === false, "waiting client told");
+      await new Promise((r) => setTimeout(r, 100));
+      expect(serverDoc()?.getMap("probe").has("waited")).toBe(false);
+      expect(writer.doc.getMap("probe").has("waited")).toBe(false);
+      expect(persistence.pendingByDoc()).toEqual({ [docId]: LIMIT });
+      expect(waiting.doc.getMap("probe").get("waited")).toBe(true);
+
+      databaseDown = false;
+      await waitFor(() => serverDoc()?.getMap("probe").get("waited") === true, "edit resent");
+      await waitFor(() => serverDoc()?.getMap("probe").size === 11, "every edit resent");
+      logs.length = 0;
+    });
+
+    it("answers an update arriving before authentication with the state first", async () => {
+      const { persistence, url, docId } = await fillDuringOutage();
+      const name = documentName(docId);
+      const peer = new Y.Doc();
+      peer.getMap("probe").set("early", true);
+      const update = new OutgoingMessage(name)
+        .createSyncMessage()
+        .writeUpdate(Y.encodeStateAsUpdate(peer))
+        .toUint8Array();
+      // No authentication message: the update arrives first.
+      const socket = new WebSocket(url, { headers: { cookie: editorCookie } });
+      const received: Uint8Array[] = [];
+      socket.on("message", (data: Buffer) => received.push(new Uint8Array(data)));
+      await new Promise((resolveOpen) => socket.once("open", resolveOpen));
+      socket.send(update);
+      await waitFor(() => received.length >= 2, "refusal");
+      socket.close();
+
+      const [state, status] = received.map((data) => {
+        const message = new IncomingMessage(data);
+        expect(message.readVarString()).toBe(name);
+        return message;
+      });
+      expect(state?.readVarUint()).toBe(MessageType.Stateless);
+      expect(JSON.parse(state?.readVarString() ?? "")).toEqual({
+        type: "persistence",
+        saved: false,
+        accepting: false,
+      });
+      expect(status?.readVarUint()).toBe(MessageType.SyncStatus);
+      expect(status?.readVarUint()).toBe(0);
+      expect(persistence.pendingByDoc()).toEqual({ [docId]: LIMIT });
+
+      databaseDown = false;
+      await waitFor(() => persistence.accepts(name), "recovery");
+      logs.length = 0;
+    });
+
+    it("lets a client reconnect during the outage and saves its edits once Postgres is back", async () => {
+      const { persistence, url, docId, editor, serverDoc } = await fillDuringOutage();
+      // The document stays loaded: a reader keeps it open while the editor reconnects.
+      const reader = await connect(url, docId, { cookie: viewerCookie });
+
+      // The editor leaves with unsaved and refused edits, edits offline, and comes back.
+      const doc = editor.doc;
+      disconnect(editor.provider);
+      doc.getMap("probe").set("offline", true);
+      const back = await (async () => {
+        const provider = new HocuspocusProvider({
+          websocketProvider: new HocuspocusProviderWebsocket({
+            url,
+            WebSocketPolyfill: class extends WebSocket {
+              constructor(address: string) {
+                super(address, { headers: { cookie: editorCookie } });
+              }
+            },
+          }),
+          name: documentName(docId),
+          document: doc,
+        });
+        providers.push(provider);
+        const saves: CollabPersistenceMessage[] = [];
+        provider.on("stateless", ({ payload }: { payload: string }) => {
+          const message = CollabPersistenceMessage.parse(JSON.parse(payload));
+          const resumed = saves.at(-1)?.accepting === false && message.accepting;
+          saves.push(message);
+          if (resumed) provider.forceSync();
+        });
+        provider.attach();
+        await waitFor(() => provider.isSynced, "reconnection");
+        return { provider, saves };
+      })();
+      // Told at once that nothing more is accepted; what it sent again is refused, not lost.
+      expect(back.saves[0]).toEqual({ type: "persistence", saved: false, accepting: false });
+      await new Promise((r) => setTimeout(r, 100));
+      expect(serverDoc()?.getMap("probe").has("offline")).toBe(false);
+      expect(persistence.pendingByDoc()).toEqual({ [docId]: LIMIT });
+      expect(back.provider.hasUnsyncedChanges).toBe(true);
+
+      databaseDown = false;
+      await waitFor(() => serverDoc()?.getMap("probe").size === 21, "edits resent");
+      // Confirmed edits: the client has also been told they are not saved yet (sent before).
+      await waitFor(() => !back.provider.hasUnsyncedChanges, "resent edits confirmed");
+      await waitFor(
+        () => back.saves.at(-1)?.saved === true && back.saves.at(-1)?.accepting === true,
+        "saved again",
+      );
+      expect(reader.doc.getMap("probe").get("offline")).toBe(true);
+      const stored = await createDocStore(db).load(docId);
+      if (stored === null) throw new Error("document row missing");
+      const rebuilt = new Y.Doc();
+      hydrate(rebuilt, stored);
+      expect(probeKeys(rebuilt)).toEqual([...expectedKeys, "offline"].sort());
+      logs.length = 0;
+    });
   });
 
   it("attributes every row to the actor of its connection", async () => {

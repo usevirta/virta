@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isRejectedUpdate, parseAccessMessage } from "./sync-status";
+import { isRejectedUpdate, parseAccessMessage, parsePersistenceMessage } from "./sync-status";
 
 /** A Hocuspocus frame: routing key (var string), message type (var uint), payload bytes. */
 function frame(key: string, type: number, ...payload: number[]): Uint8Array {
@@ -47,4 +47,21 @@ describe("parseAccessMessage", () => {
       expect(parseAccessMessage(payload)).toBeNull();
     },
   );
+});
+
+describe("parsePersistenceMessage", () => {
+  it("accepts the persistence message", () => {
+    expect(
+      parsePersistenceMessage('{"type":"persistence","saved":false,"accepting":true}'),
+    ).toEqual({ type: "persistence", saved: false, accepting: true });
+  });
+
+  it.each([
+    '{"type":"access","readOnly":true}',
+    '{"type":"persistence","saved":true}',
+    "not json",
+    "null",
+  ])("rejects %s", (payload) => {
+    expect(parsePersistenceMessage(payload)).toBeNull();
+  });
 });

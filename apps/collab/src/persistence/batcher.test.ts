@@ -153,4 +153,115 @@ describe("Batcher", () => {
     expect(exceeded).toEqual([5, 5]);
     batcher.dispose();
   });
+
+  describe("limit", () => {
+    /** Items are strings measured by their length; writes fail while `down`. */
+    function limited(limit: { items: number; bytes: number }) {
+      const state = { down: true, changes: [] as boolean[], batches: [] as string[][] };
+      const batcher = new Batcher<string>({
+        write: (items) => {
+          if (state.down) return Promise.reject(new Error("db down"));
+          state.batches.push([...items]);
+          return Promise.resolve();
+        },
+        maxItems: 2,
+        intervalMs: 2000,
+        retry: { initialDelayMs: 100, maxDelayMs: 100 },
+        onWriteError: () => undefined,
+        limit: {
+          ...limit,
+          sizeOf: (item) => item.length,
+          onFullChange: (f) => state.changes.push(f),
+        },
+      });
+      return { batcher, state };
+    }
+
+    /** Pushes an item if the batcher admits it. */
+    function offer(batcher: Batcher<string>, item: string): boolean {
+      if (!batcher.admit(item.length)) return false;
+      batcher.push(item);
+      return true;
+    }
+
+    it("refuses the item that would pass the item limit and admits again once drained to half", async () => {
+      const { batcher, state } = limited({ items: 4, bytes: 1000 });
+      for (const item of ["a", "b", "c", "d"]) expect(offer(batcher, item)).toBe(true);
+      expect(batcher.full).toBe(false);
+      expect(offer(batcher, "e")).toBe(false);
+      expect(batcher.full).toBe(true);
+      expect(state.changes).toEqual([true]);
+      expect(batcher.pending).toBe(4);
+
+      // Nothing is dropped while the writes fail, and nothing more is admitted.
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(batcher.pending).toBe(4);
+      expect(offer(batcher, "f")).toBe(false);
+      expect(state.changes).toEqual([true]);
+
+      state.down = false;
+      await vi.advanceTimersByTimeAsync(100);
+      await batcher.flush();
+      expect(state.batches.flat()).toEqual(["a", "b", "c", "d"]);
+      expect(state.changes).toEqual([true, false]);
+      expect(batcher.full).toBe(false);
+      expect(batcher.bytes).toBe(0);
+      expect(offer(batcher, "e")).toBe(true);
+      batcher.dispose();
+    });
+
+    it("refuses an item whose bytes would pass the limit, never holding more", async () => {
+      const { batcher, state } = limited({ items: 100, bytes: 10 });
+      expect(offer(batcher, "aaaa")).toBe(true);
+      expect(offer(batcher, "bbbb")).toBe(true);
+      // 8 + 3 > 10: refused before it is buffered.
+      expect(offer(batcher, "ccc")).toBe(false);
+      expect(batcher.bytes).toBe(8);
+      expect(state.changes).toEqual([true]);
+      // Full: even an item that would fit waits until the buffer has drained to half.
+      expect(offer(batcher, "d")).toBe(false);
+
+      state.down = false;
+      await vi.advanceTimersByTimeAsync(100);
+      expect(state.batches).toEqual([["aaaa", "bbbb"]]);
+      expect(batcher.bytes).toBe(0);
+      expect(state.changes).toEqual([true, false]);
+      expect(offer(batcher, "ccc")).toBe(true);
+      expect(batcher.bytes).toBe(3);
+      batcher.dispose();
+    });
+
+    it("admits an item larger than the limit into an empty buffer only, and holds it alone", async () => {
+      const { batcher, state } = limited({ items: 100, bytes: 10 });
+      expect(offer(batcher, "a")).toBe(true);
+      expect(offer(batcher, "x".repeat(25))).toBe(false);
+      expect(state.changes).toEqual([true]);
+
+      state.down = false;
+      await vi.advanceTimersByTimeAsync(100);
+      await batcher.flush();
+      expect(state.changes).toEqual([true, false]);
+      state.down = true;
+      // Refusing it in an empty buffer would refuse it forever.
+      expect(offer(batcher, "x".repeat(25))).toBe(true);
+      expect(batcher.bytes).toBe(25);
+      expect(offer(batcher, "b")).toBe(false);
+      expect(batcher.pending).toBe(1);
+
+      state.down = false;
+      await vi.advanceTimersByTimeAsync(100);
+      await batcher.flush();
+      expect(state.batches.flat()).toEqual(["a", "x".repeat(25)]);
+      expect(state.changes).toEqual([true, false, true, false]);
+    });
+
+    it("admits everything and counts no bytes without a limit", () => {
+      const { batcher } = setup();
+      batcher.push(1);
+      expect(batcher.admit(1_000_000)).toBe(true);
+      expect(batcher.full).toBe(false);
+      expect(batcher.bytes).toBe(0);
+      batcher.dispose();
+    });
+  });
 });

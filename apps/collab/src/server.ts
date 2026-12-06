@@ -41,6 +41,11 @@ export type CollabServerOptions = {
   locks: LockEnforcement;
   /** Re-authorization of open connections (access-revalidation.ts); always required. */
   access: AccessRevalidation;
+  /**
+   * Frames answering a client message on arrival instead of processing it, or null to process it
+   * (persistence backpressure: updates of a document that refuses them never reach Hocuspocus).
+   */
+  refuseOnArrival?: (data: Uint8Array) => Uint8Array[] | null;
 };
 
 export type CollabServer = {
@@ -130,7 +135,12 @@ export function createCollabServer(options: CollabServerOptions): CollabServer {
       defaults as ConnectionContext,
     );
     clients.set(gate, client);
-    ws.on("message", (data) => client.handleMessage(toBytes(data)));
+    ws.on("message", (data) => {
+      const bytes = toBytes(data);
+      const refusal = options.refuseOnArrival?.(bytes) ?? null;
+      if (refusal === null) client.handleMessage(bytes);
+      else for (const frame of refusal) gate.send(frame);
+    });
     ws.on("close", (code, reason) => {
       client.handleClose({ code, reason: reason.toString() });
     });

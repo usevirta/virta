@@ -68,6 +68,11 @@ async function bootstrap() {
     flushIntervalMs: config.COLLAB_PERSIST_FLUSH_INTERVAL_MS,
     flushMaxUpdates: config.COLLAB_PERSIST_FLUSH_MAX_UPDATES,
     backlogWarnThreshold: config.COLLAB_PERSIST_BACKLOG_WARN_THRESHOLD,
+    docLimit: {
+      updates: config.COLLAB_PERSIST_DOC_MAX_UPDATES,
+      bytes: config.COLLAB_PERSIST_DOC_MAX_BYTES,
+    },
+    maxBufferedBytes: config.COLLAB_PERSIST_MAX_BYTES,
   });
   // Lock and access events and flush requests need a dedicated connection: a subscribed ioredis
   // client accepts no other commands. The subscriptions share it.
@@ -129,6 +134,7 @@ async function bootstrap() {
     extensions: [persistence, holders.extension],
     locks,
     access,
+    refuseOnArrival: (data) => persistence.refusal(data),
   });
   await holders.start();
   const stopDocFlush = await startDocFlushResponder({

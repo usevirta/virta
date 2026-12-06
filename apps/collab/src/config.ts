@@ -33,6 +33,23 @@ const EnvFields = z.object({
   COLLAB_PERSIST_FLUSH_MAX_UPDATES: z.coerce.number().int().min(1).default(100),
   /** A warning is logged when a document has more unpersisted updates than this. */
   COLLAB_PERSIST_BACKLOG_WARN_THRESHOLD: z.coerce.number().int().min(1).default(10_000),
+  /**
+   * Backpressure: a client update that would take a document past this many unpersisted updates,
+   * or bytes, is refused, and so are later ones until its buffer has drained to half (database
+   * outage); clients keep their edits meanwhile.
+   */
+  COLLAB_PERSIST_DOC_MAX_UPDATES: z.coerce.number().int().min(1).default(50_000),
+  COLLAB_PERSIST_DOC_MAX_BYTES: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .default(64 * 1024 * 1024),
+  /** Likewise for every document, past this many unpersisted bytes of all documents together. */
+  COLLAB_PERSIST_MAX_BYTES: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .default(256 * 1024 * 1024),
   /** A checkpoint compaction is requested after this many persisted updates of a document (02 §3). */
   COLLAB_COMPACT_EVERY_UPDATES: z.coerce.number().int().min(1).default(500),
   /** ... or this long after the first persisted update not yet covered by a request. */
