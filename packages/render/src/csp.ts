@@ -79,3 +79,20 @@ export function buildFrameCsp({ renderOrigin, importOrigins }: FrameCspInput): s
     "form-action 'none'",
   ].join("; ");
 }
+
+/**
+ * Policy of the editor document itself, sent as a header by the Vite dev server, nginx and Caddy
+ * (one value for all three, checked by `scripts/editor-csp.test.ts`). It bounds where frames can
+ * go (14 · Security): a frame is loaded from `srcdoc`, which `frame-src` never blocks (Chromium,
+ * Firefox and WebKit load `about:srcdoc` under `frame-src 'none'`), while every later navigation
+ * of the frame (`location`, `<meta http-equiv="refresh">`, links, form submissions) is checked
+ * against this policy and blocked before any request is sent. No frame loads another document, so
+ * no source is allowed, not even the editor's own origin.
+ *
+ * - `child-src` repeats `frame-src` for browsers that only know the CSP Level 2 directive;
+ *   `worker-src` keeps the editor's own workers (Monaco, formatting), served from its origin,
+ *   which would otherwise fall back to `child-src`.
+ * - Nothing else: a `srcdoc` document inherits this policy on top of its own (`buildFrameCsp`),
+ *   so any further directive here would also constrain page code.
+ */
+export const EDITOR_CSP = "frame-src 'none'; child-src 'none'; worker-src 'self'";

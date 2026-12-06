@@ -1,5 +1,9 @@
+import { EDITOR_CSP } from "@virta/render/csp";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
+
+/** The editor document's policy (see `EDITOR_CSP`); nginx and Caddy send the same one. */
+const headers = { "Content-Security-Policy": EDITOR_CSP };
 
 export default defineConfig({
   plugins: [react()],
@@ -27,5 +31,6 @@ export default defineConfig({
     ],
   },
   worker: { format: "es" },
-  server: { port: 5180 },
+  server: { port: 5180, headers },
+  preview: { headers },
 });

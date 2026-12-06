@@ -6,7 +6,8 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./parts": "./src/parts.ts"
+    "./parts": "./src/parts.ts",
+    "./csp": "./src/csp.ts"
   },
   "scripts": {
     "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",

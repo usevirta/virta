@@ -19,8 +19,8 @@ export default tseslint.config(
       globals: globals.node,
       parserOptions: {
         projectService: {
+          // apps/web/vite.config.ts is part of the root project (scripts/editor-csp.test.ts).
           allowDefaultProject: [
-            "apps/*/vite.config.ts",
             "apps/*/vitest.config.ts",
             "apps/*/vitest.browser.config.ts",
             "packages/*/vite.config.ts",

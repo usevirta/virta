@@ -5,6 +5,13 @@
 }
 
 :80 {
+	# Editor document policy: EDITOR_CSP in packages/render/src/csp.ts (scripts/editor-csp.test.ts).
+	# Deferred, so it replaces the copy nginx sends instead of being added next to it.
+	header {
+		Content-Security-Policy "frame-src 'none'; child-src 'none'; worker-src 'self'"
+		defer
+	}
+
 	# API, mounted under /api (API_URL ends in /api)
 	handle_path /api/* {
 		reverse_proxy api:3001
