@@ -41,7 +41,7 @@ export const TOOLS: readonly ToolDef[] = [
   { id: "triangle", icon: "triangle", group: "shape", enabled: false },
   { id: "line", icon: "minus", key: "l", group: "shape", enabled: false },
   { id: "text", icon: "text", key: "t", enabled: false },
-  { id: "sticky", icon: "sticky", key: "n", enabled: false },
+  { id: "sticky", icon: "sticky", key: "n", enabled: true },
   { id: "wire", icon: "wireframe", key: "w", enabled: false },
   { id: "connector", icon: "connector", key: "x", enabled: false },
   { id: "pen", icon: "pen", key: "p", enabled: false },

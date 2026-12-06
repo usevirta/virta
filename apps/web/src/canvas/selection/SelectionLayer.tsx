@@ -16,6 +16,7 @@ import {
   type Rect,
 } from "../coords";
 import { useFrameModeState, type FrameModeStore } from "../frame/frame-mode";
+import { NODE_PREVIEW_EVENT } from "../nodes/node-preview";
 import { Guides } from "../snap/Guides";
 import { snapMove, snapResize, snapTargets, snapThreshold, type SnapGuides } from "../snap/snap";
 import {
@@ -100,6 +101,8 @@ type Props = {
    * under the pointer, and the active frame takes the pointer (the surface has a hole over it).
    */
   frameModes?: FrameModeStore | null;
+  /** Double click on a node: return true when it opened the node's text editor (whiteboard). */
+  onEditText?: (target: NodeId) => boolean;
 };
 
 type Gesture =
@@ -178,7 +181,12 @@ function localPoint(box: Geometry, point: Point): Point {
   };
 }
 
-function writeGeometry(element: HTMLElement, box: Geometry): void {
+function writeGeometry(element: Element, box: Geometry): void {
+  if (!(element instanceof HTMLElement)) {
+    // Whiteboard nodes are SVG groups: they draw the preview themselves (whiteboard/SvgLayers).
+    element.dispatchEvent(new CustomEvent(NODE_PREVIEW_EVENT, { detail: box }));
+    return;
+  }
   element.style.left = `${box.x}px`;
   element.style.top = `${box.y}px`;
   element.style.width = `${box.w}px`;
@@ -226,13 +234,14 @@ export function SelectionLayer({
   enabled = true,
   onContextMenu,
   frameModes = null,
+  onEditText,
 }: Props) {
   const camera = useCameraStore();
   const cam = useCamera(camera);
   const { mode, store: shell } = useShell();
   const surfaceRef = useRef<HTMLDivElement>(null);
   const gesture = useRef<Gesture | null>(null);
-  const elements = useRef(new Map<string, HTMLElement>());
+  const elements = useRef(new Map<string, Element>());
   const [preview, setPreview] = useState<GeometryMap | null>(null);
   const previewRef = useRef<GeometryMap | null>(null);
   const [marquee, setMarquee] = useState<Rect | null>(null);
@@ -325,7 +334,7 @@ export function SelectionLayer({
     elements.current.clear();
     const root = surfaceRef.current?.closest(".cv");
     for (const id of ids) {
-      const element = root?.querySelector<HTMLElement>(`[data-node-id="${CSS.escape(id)}"]`);
+      const element = root?.querySelector(`[data-node-id="${CSS.escape(id)}"]`);
       if (element) elements.current.set(id, element);
     }
   };
@@ -432,10 +441,14 @@ export function SelectionLayer({
   };
 
   const onSurfaceDoubleClick = (event: ReactMouseEvent<HTMLDivElement>) => {
-    if (!enabled || !frameModes || event.button !== 0) return;
+    if (!enabled || event.button !== 0) return;
     const hit = hitTest(hitItems(), toBoard(event.clientX, event.clientY));
     const node = hit === null ? undefined : indexRef.current.byId.get(hit);
-    if (node?.box.type !== "frame") return;
+    if (node && !readOnly && onEditText?.(node.id)) {
+      store.set([node.id]);
+      return;
+    }
+    if (!frameModes || node?.box.type !== "frame") return;
     const box = node.box;
     store.set([node.id]);
     frameModes.enter(node.id, "edit", localPoint(box, toBoard(event.clientX, event.clientY)));

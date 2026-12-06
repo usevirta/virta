@@ -142,7 +142,7 @@ describe("toolbar", () => {
 
   it("keeps the tools without a behaviour yet disabled", async () => {
     await setup();
-    for (const name of ["Section", "Text", "Sticky note", "Comment"]) {
+    for (const name of ["Section", "Text", "Comment"]) {
       await expect.element(toolButton(name)).toBeDisabled();
     }
     await expect.element(toolButton("Hand")).toBeEnabled();

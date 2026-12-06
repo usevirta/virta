@@ -9,6 +9,7 @@ import { EmptyState } from "../../ui";
 import { useLeftPanel } from "../left/left-context";
 import { FrameProperties } from "./FrameProperties";
 import { FrameTemplateData } from "./PageDatasets";
+import { StickyProperties } from "./WhiteboardProperties";
 import "./right.css";
 
 const NOBODY = () => () => undefined;
@@ -48,6 +49,16 @@ function DesignPanel() {
           readOnly={panel.readOnly}
         />
       </>
+    );
+  }
+  if (panel && boardId.success && only !== undefined && type === "sticky") {
+    return (
+      <StickyProperties
+        project={panel.project}
+        boardId={boardId.data}
+        nodeId={only}
+        readOnly={panel.readOnly}
+      />
     );
   }
   return (

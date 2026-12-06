@@ -45,6 +45,7 @@ import {
   Spacer,
   Stack,
   Swatch,
+  SwatchPicker,
   Tab,
   TabList,
   TabPanel,
@@ -470,6 +471,28 @@ function Showcase() {
               <Kbd>Cmd</Kbd>
               <Kbd>K</Kbd>
               <Kbd>Shift</Kbd>
+            </Wrap>
+            <Wrap>
+              <SwatchPicker
+                aria-label="Sticky color"
+                value="yellow"
+                onValueChange={() => undefined}
+                options={["yellow", "pink", "green", "blue", "violet"].map((color) => ({
+                  value: color,
+                  color: `var(--sticky-${color})`,
+                  label: color,
+                }))}
+              />
+              <SwatchPicker
+                aria-label="Disabled"
+                value="pink"
+                disabled
+                onValueChange={() => undefined}
+                options={[
+                  { value: "pink", color: "var(--sticky-pink)", label: "pink" },
+                  { value: "blue", color: "var(--sticky-blue)", label: "blue" },
+                ]}
+              />
             </Wrap>
           </Stack>
         </div>

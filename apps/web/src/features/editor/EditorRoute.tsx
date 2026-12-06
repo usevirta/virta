@@ -14,13 +14,15 @@ import { createPrototypeStore, PrototypeContext } from "../../canvas/prototype/p
 import { boundsOfNodes, readBoardNodes } from "../../canvas/selection/board-nodes";
 import { createSelectionStore } from "../../canvas/selection/selection-store";
 import { SelectionLayer } from "../../canvas/selection/SelectionLayer";
-import { TextLockContext } from "../../canvas/text-editing/cooperative-lock";
 import { EditShortcuts } from "../../canvas/tools/EditShortcuts";
 import { FrameToolLayer } from "../../canvas/tools/FrameToolLayer";
 import { useActiveTool, useToolShortcuts } from "../../canvas/tools/tool-hooks";
 import { createToolStore } from "../../canvas/tools/tool-store";
 import { Toolbar } from "../../canvas/tools/Toolbar";
+import { WHITEBOARD_TOOLS, WhiteboardToolLayer } from "../../canvas/tools/WhiteboardToolLayer";
 import { Viewport } from "../../canvas/Viewport";
+import { createTextEditStore, editNodeText } from "../../canvas/whiteboard/text-edit";
+import { TextEditOverlay } from "../../canvas/whiteboard/TextEditOverlay";
 import { ZoomPill } from "../../canvas/ZoomControls";
 import { useFollow } from "../../collab/follow";
 import {
@@ -33,7 +35,6 @@ import {
 import { AvatarBar } from "../../collab/ui/AvatarBar";
 import { BoardPresence } from "../../collab/ui/BoardPresence";
 import { SpotlightBanner } from "../../collab/ui/SpotlightBanner";
-import { SubdocPoolContext } from "../../collab/usePageSource";
 import { useProjectDoc } from "../../collab/useProjectDoc";
 import { useYValue } from "../../collab/useYValue";
 import { useDevHandle } from "../../dev/dev-handle";
@@ -75,6 +76,7 @@ import {
 } from "../notifications/useNotifications";
 import { TOKENS_PANEL, TOKENS_SHORTCUT } from "../tokens/tokens-panel";
 import { sameBoards } from "./boards";
+import { EditorContexts } from "./EditorContexts";
 import { FocusedPageLock } from "./FocusedPageLock";
 import { ReloadRequired } from "./ReloadRequired";
 import { SyncChip } from "./SyncChip";
@@ -119,6 +121,8 @@ export function EditorRoute({
   // The active tool is local view state too.
   const [tools] = useState(() => createToolStore());
   const tool = useActiveTool(tools);
+  // The whiteboard node whose text is edited in place is local too.
+  const [edits] = useState(() => createTextEditStore());
   // Prototype view state (arrows, selected flow, element rects) is local too.
   const [prototype] = useState(() => createPrototypeStore());
   // Deletes that take flows or starting points along wait for the user's confirmation.
@@ -233,7 +237,8 @@ export function EditorRoute({
     selection.clear();
     prototype.selectFlow(null);
     deletes.cancel();
-  }, [selection, prototype, deletes, activeId]);
+    edits.close();
+  }, [selection, prototype, deletes, edits, activeId]);
   useBoardUndo(doc.project, doc.readOnly);
   useToolShortcuts(tools);
   useDevHandle(doc.project);
@@ -325,13 +330,13 @@ export function EditorRoute({
     }),
     [chrome?.menu, t, formatShortcut],
   );
-  // Viewers cannot create frames: the tool goes back to select.
+  // Viewers cannot create nodes: the tool goes back to select.
   useEffect(() => {
-    if (doc.readOnly && tool === "frame") tools.reset();
+    if (doc.readOnly && tool !== "select" && tool !== "hand") tools.reset();
   }, [doc.readOnly, tool, tools]);
 
   return (
-    <SubdocPoolContext value={doc.subdocs}>
+    <EditorContexts subdocs={doc.subdocs} textLocks={textLocks} edits={edits}>
       <NotificationsContext value={notifications}>
         <PageLocksContext value={locksContext}>
           <LeftPanelProvider value={leftPanel}>
@@ -391,7 +396,26 @@ export function EditorRoute({
                               enabled={tool === "select"}
                               onContextMenu={onFrameMenu}
                               frameModes={frameModes}
+                              onEditText={(id) =>
+                                doc.project !== null &&
+                                editNodeText(doc.project, currentBoard.id, edits, id)
+                              }
                             />
+                            <WhiteboardToolLayer
+                              project={doc.project}
+                              boardId={currentBoard.id}
+                              selection={selection}
+                              tools={tools}
+                              edits={edits}
+                              tool={WHITEBOARD_TOOLS.has(tool) && !doc.readOnly ? tool : null}
+                            />
+                            {doc.readOnly ? null : (
+                              <TextEditOverlay
+                                project={doc.project}
+                                boardId={currentBoard.id}
+                                store={edits}
+                              />
+                            )}
                             <FlowArrows
                               project={doc.project}
                               boardId={currentBoard.id}
@@ -445,13 +469,10 @@ export function EditorRoute({
                     >
                       {currentBoard ? (
                         <ThumbnailScopeContext value={thumbnailScope}>
-                          {/* Text nodes read and announce cooperative text locks here. */}
-                          <TextLockContext value={textLocks}>
-                            {/* Frames report element rects for the prototype arrows. */}
-                            <PrototypeContext value={prototype}>
-                              <NodeLayer project={doc.project} boardId={currentBoard.id} />
-                            </PrototypeContext>
-                          </TextLockContext>
+                          {/* Frames report element rects for the prototype arrows. */}
+                          <PrototypeContext value={prototype}>
+                            <NodeLayer project={doc.project} boardId={currentBoard.id} />
+                          </PrototypeContext>
                         </ThumbnailScopeContext>
                       ) : null}
                     </Viewport>
@@ -506,6 +527,6 @@ export function EditorRoute({
           </LeftPanelProvider>
         </PageLocksContext>
       </NotificationsContext>
-    </SubdocPoolContext>
+    </EditorContexts>
   );
 }

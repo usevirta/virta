@@ -1,0 +1,59 @@
+import { readNodeText, stickyColorOf, type StickyColor } from "@virta/schema/ops";
+import { useYValue } from "../../../collab/useYValue";
+import { useT } from "../../../i18n/hooks";
+import { useAuthorName } from "../author";
+import { useNodeTextEdit } from "../text-edit";
+import type { NodeRendererProps } from "../../nodes/registry";
+import type * as Y from "yjs";
+
+type StickyView = { text: string; color: StickyColor; author: string | undefined };
+
+function readSticky(node: Y.Map<unknown>): StickyView {
+  const author: unknown = node.get("author");
+  return {
+    text: readNodeText(node),
+    color: stickyColorOf(node.get("color")),
+    author: typeof author === "string" ? author : undefined,
+  };
+}
+
+const sameSticky = (a: StickyView, b: StickyView) =>
+  a.text === b.text && a.color === b.color && a.author === b.author;
+
+/** The paper color of a sticky: the fixed palette, the same in both themes (16 · Colors). */
+export const stickyFill = (color: StickyColor) => `var(--sticky-${color})`;
+
+/**
+ * Sticky note (10 · Whiteboard): colored paper with its text and the author's name, drawn in the
+ * whiteboard SVG. While this client edits it the text overlay replaces the text drawn here.
+ */
+export function Sticky({ id, box, node }: NodeRendererProps) {
+  const t = useT("common");
+  const view = useYValue(node, () => readSticky(node), sameSticky);
+  const editing = useNodeTextEdit(id);
+  const author = useAuthorName(view?.author);
+  if (!view) return null;
+  return (
+    <>
+      <rect
+        className="wb-sticky__paper"
+        width={box.w}
+        height={box.h}
+        rx={10}
+        style={{ fill: stickyFill(view.color) }}
+      />
+      <foreignObject width={box.w} height={box.h}>
+        <div className="wb-sticky" data-color={view.color}>
+          <div className="wb-sticky__text">
+            {editing ? null : view.text ? (
+              view.text
+            ) : (
+              <span className="wb-sticky__empty">{t("whiteboard.sticky.placeholder")}</span>
+            )}
+          </div>
+          <div className="wb-sticky__foot">{author ? <span>{author}</span> : null}</div>
+        </div>
+      </foreignObject>
+    </>
+  );
+}

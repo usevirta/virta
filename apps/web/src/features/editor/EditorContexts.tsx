@@ -1,0 +1,25 @@
+import { TextLockContext, type TextLockScope } from "../../canvas/text-editing/cooperative-lock";
+import { TextEditContext, type TextEditStore } from "../../canvas/whiteboard/text-edit";
+import { SubdocPoolContext } from "../../collab/usePageSource";
+import type { ComponentProps, ReactNode } from "react";
+
+type Props = {
+  subdocs: ComponentProps<typeof SubdocPoolContext>["value"];
+  textLocks: TextLockScope | null;
+  edits: TextEditStore;
+  children: ReactNode;
+};
+
+/**
+ * Contexts of the open project for everything in the editor shell (board, panels): page source
+ * subdocuments, and the cooperative text locks and in-place text editor of whiteboard nodes.
+ */
+export function EditorContexts({ subdocs, textLocks, edits, children }: Props) {
+  return (
+    <SubdocPoolContext value={subdocs}>
+      <TextLockContext value={textLocks}>
+        <TextEditContext value={edits}>{children}</TextEditContext>
+      </TextLockContext>
+    </SubdocPoolContext>
+  );
+}

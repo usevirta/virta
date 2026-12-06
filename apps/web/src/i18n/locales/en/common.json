@@ -936,5 +936,22 @@
       "viewport": "Viewport",
       "present": "Present from here"
     }
+  },
+  "whiteboard": {
+    "editText": "Edit text",
+    "text": "Text",
+    "sticky": {
+      "title": "Sticky note",
+      "placeholder": "Type something…",
+      "color": "Color",
+      "author": "Added by {{name}}",
+      "colors": {
+        "yellow": "Yellow",
+        "pink": "Pink",
+        "green": "Green",
+        "blue": "Blue",
+        "violet": "Violet"
+      }
+    }
   }
 }

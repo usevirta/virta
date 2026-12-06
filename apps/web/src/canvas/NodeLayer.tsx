@@ -5,20 +5,20 @@ import { CameraContext } from "./camera-hooks";
 import { createVirtualizer, VirtualizerContext } from "./frame/virtualizer";
 import { readNodeBox, sameBox } from "./nodes/node-box";
 import { NodeContent } from "./nodes/registry";
-import type { BoardId, NodeId, ProjectDocAccessor } from "@virta/schema";
-import type * as Y from "yjs";
+import { SvgLayers, type LayerEntry } from "./whiteboard/SvgLayers";
+import type { BoardId, ProjectDocAccessor } from "@virta/schema";
 import "./nodes/nodes.css";
 
 type Props = { project: ProjectDocAccessor; boardId: BoardId };
 
-type Entry = { id: NodeId; source: Y.Map<unknown> };
+type Entry = LayerEntry;
 
 function sameEntries(a: readonly Entry[], b: readonly Entry[]): boolean {
   return a.length === b.length && a.every((entry, i) => sameEntry(entry, b[i]));
 }
 
 function sameEntry(a: Entry, b: Entry | undefined): boolean {
-  return b !== undefined && a.id === b.id && a.source === b.source;
+  return b !== undefined && a.id === b.id && a.source === b.source && a.type === b.type;
 }
 
 /** One node: subscribed to its own Y.Map only, so moving it re-renders nothing else. */
@@ -26,7 +26,7 @@ const NodeView = memo(function NodeView({
   id,
   source,
   project,
-}: Entry & { project: ProjectDocAccessor }) {
+}: Omit<Entry, "type"> & { project: ProjectDocAccessor }) {
   const box = useYValue(source, () => readNodeBox(source), sameBox);
   if (!box) return null;
   return (
@@ -49,7 +49,7 @@ const NodeView = memo(function NodeView({
 
 /**
  * Draws the nodes of a board in z-order (first = bottom), in board coordinates; it goes inside the
- * viewport layer. The list re-renders only when nodes appear, disappear or reorder.
+ * viewport layer. Frames are HTML; whiteboard nodes are SVG layers between them. The list re-renders only when nodes appear, disappear or reorder.
  */
 export function NodeLayer({ project, boardId }: Props) {
   // Decides which frames get a live iframe (03 · Rendering).
@@ -64,7 +64,7 @@ export function NodeLayer({ project, boardId }: Props) {
         const nodes = board?.record("nodes");
         return readZOrder(project, boardId).flatMap((id) => {
           const source = nodes?.at(id)?.y;
-          return source ? [{ id, source }] : [];
+          return source ? [{ id, source, type: source.get("type") }] : [];
         });
       },
       sameEntries,
@@ -72,9 +72,11 @@ export function NodeLayer({ project, boardId }: Props) {
   return (
     <VirtualizerContext value={virtualizer}>
       <div className="nd-layer">
-        {entries.map((entry) => (
-          <NodeView key={entry.id} id={entry.id} source={entry.source} project={project} />
-        ))}
+        <SvgLayers
+          entries={entries}
+          project={project}
+          renderHtml={(entry) => <NodeView id={entry.id} source={entry.source} project={project} />}
+        />
       </div>
     </VirtualizerContext>
   );

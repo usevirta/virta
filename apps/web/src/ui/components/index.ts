@@ -25,6 +25,7 @@ export { Popover, type PopoverProps } from "./Popover";
 export { RadialMenu, RADIAL_MAX_ITEMS, type RadialItem, type RadialMenuProps } from "./RadialMenu";
 export { Section, Prop, type PropProps, type SectionProps } from "./Section";
 export { Segmented, type SegmentedOption, type SegmentedProps } from "./Segmented";
+export { SwatchPicker, type SwatchOption, type SwatchPickerProps } from "./SwatchPicker";
 export { GroupRow, Table, type GroupRowProps } from "./Table";
 export { Tab, TabList, TabPanel, Tabs, type TabProps } from "./Tabs";
 export { Text, type TextProps, type TextVariant } from "./Typography";

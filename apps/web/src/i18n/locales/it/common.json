@@ -956,5 +956,22 @@
       "viewport": "Viewport",
       "present": "Presenta da qui"
     }
+  },
+  "whiteboard": {
+    "editText": "Modifica testo",
+    "text": "Testo",
+    "sticky": {
+      "title": "Post-it",
+      "placeholder": "Scrivi qualcosa…",
+      "color": "Colore",
+      "author": "Aggiunto da {{name}}",
+      "colors": {
+        "yellow": "Giallo",
+        "pink": "Rosa",
+        "green": "Verde",
+        "blue": "Blu",
+        "violet": "Viola"
+      }
+    }
   }
 }
