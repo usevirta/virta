@@ -43,6 +43,8 @@ export function transact(
  * - value:  stored as a plain value, replaced atomically (last writer wins)
  * - text:   Y.Text, merged character by character
  * - list:   Y.Array of plain values
+ * - objects: Y.Array of Y.Maps laid out by `of`, so each item keeps a stable
+ *           identity and its fields merge independently
  * - record: Y.Map keyed by id, each entry laid out by `of`
  * - object: Y.Map with one key per field, so fields merge independently;
  *           fields not listed in `fields` are plain values
@@ -64,7 +66,12 @@ export interface YObjectShape {
   readonly kind: "object";
   readonly fields: { readonly [field: string]: YShape };
 }
-export type YShape = YValueShape | YTextShape | YListShape | YRecordShape | YObjectShape;
+export interface YObjectListShape {
+  readonly kind: "objects";
+  readonly of: YObjectShape;
+}
+export type YShape =
+  YValueShape | YTextShape | YListShape | YRecordShape | YObjectShape | YObjectListShape;
 
 const VALUE: YValueShape = { kind: "value" };
 const TEXT: YTextShape = { kind: "text" };
@@ -81,6 +88,10 @@ export const yShape = {
   object: <F extends { readonly [field: string]: YShape }>(
     fields: F,
   ): { readonly kind: "object"; readonly fields: F } => ({ kind: "object", fields }),
+  objects: <S extends YObjectShape>(of: S): { readonly kind: "objects"; readonly of: S } => ({
+    kind: "objects",
+    of,
+  }),
 };
 
 type Key<T> = Extract<keyof T, string>;
@@ -101,9 +112,11 @@ export type Accessor<T, S extends YShape> = S extends YObjectShape
     ? RecordAccessor<T, S>
     : S extends YListShape
       ? ListAccessor<ItemOf<T>>
-      : S extends YTextShape
-        ? Y.Text
-        : never;
+      : S extends YObjectListShape
+        ? ObjectListAccessor<ItemOf<T>, S["of"]>
+        : S extends YTextShape
+          ? Y.Text
+          : never;
 
 /*
  * Trust boundary. The document is written only through `toY` with typed
@@ -123,6 +136,8 @@ function wrap<A>(raw: unknown, shape: YShape): A | undefined {
       return raw instanceof Y.Map ? trusted(new RecordAccessor(raw, shape)) : undefined;
     case "list":
       return raw instanceof Y.Array ? trusted(new ListAccessor(raw)) : undefined;
+    case "objects":
+      return raw instanceof Y.Array ? trusted(new ObjectListAccessor(raw, shape.of)) : undefined;
     case "text":
       return raw instanceof Y.Text ? trusted(raw) : undefined;
     case "value":
@@ -162,6 +177,13 @@ export function toY(value: unknown, shape: YShape): unknown {
       {
         const array = new Y.Array<unknown>();
         array.push(value.map(plain));
+        return array;
+      }
+    case "objects":
+      if (!Array.isArray(value)) throw new TypeError("Expected an array for an objects field");
+      {
+        const array = new Y.Array<unknown>();
+        array.push(value.map((item) => toY(item, shape.of)));
         return array;
       }
     case "record":
@@ -236,6 +258,14 @@ export class ObjectAccessor<T, S extends YObjectShape> {
   }
 
   list<K extends KeysOfKind<T, S, "list">>(key: K): ListAccessor<ItemOf<T[K]>> | undefined {
+    return wrap(this.y.get(key), this.fieldShape(key));
+  }
+
+  objects<K extends KeysOfKind<T, S, "objects">>(
+    key: K,
+  ):
+    | ObjectListAccessor<ItemOf<T[K]>, Extract<YFieldShape<S, K>, YObjectListShape>["of"]>
+    | undefined {
     return wrap(this.y.get(key), this.fieldShape(key));
   }
 
@@ -320,6 +350,56 @@ export class ListAccessor<I> {
   insert(index: number, items: readonly I[], origin: DocOrigin): void {
     transact(this.y, origin, () => {
       this.y.insert(index, items.map(plain));
+    });
+  }
+
+  delete(index: number, length: number, origin: DocOrigin): void {
+    transact(this.y, origin, () => {
+      this.y.delete(index, length);
+    });
+  }
+
+  toArray(): I[] {
+    return trusted(fromY(this.y));
+  }
+}
+
+/**
+ * Typed view over a Y.Array whose items are Y.Maps (`objects` shape). Items written by older
+ * schemas may still be plain values: `get` and `toArray` read both, `at` only returns shared items.
+ */
+export class ObjectListAccessor<I, S extends YObjectShape> {
+  constructor(
+    readonly y: Y.Array<unknown>,
+    private readonly shape: S,
+  ) {}
+
+  get length(): number {
+    return this.y.length;
+  }
+
+  get(index: number): I | undefined {
+    return index >= 0 && index < this.y.length ? trusted(fromY(this.y.get(index))) : undefined;
+  }
+
+  /** Accessor for the item at `index`; undefined when out of range or stored as a plain value. */
+  at(index: number): ObjectAccessor<I, S> | undefined {
+    if (index < 0 || index >= this.y.length) return undefined;
+    return wrap(this.y.get(index), this.shape);
+  }
+
+  push(items: readonly I[], origin: DocOrigin): void {
+    transact(this.y, origin, () => {
+      this.y.push(items.map((item) => toY(item, this.shape)));
+    });
+  }
+
+  insert(index: number, items: readonly I[], origin: DocOrigin): void {
+    transact(this.y, origin, () => {
+      this.y.insert(
+        index,
+        items.map((item) => toY(item, this.shape)),
+      );
     });
   }
 

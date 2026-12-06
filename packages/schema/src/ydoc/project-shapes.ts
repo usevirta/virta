@@ -1,6 +1,6 @@
 import { yShape } from "./accessors";
 
-const { value, list, record, object } = yShape;
+const { value, list, objects, record, object } = yShape;
 /** An object whose fields are all plain values, merged field by field. */
 const entity = object({});
 
@@ -8,9 +8,12 @@ const entity = object({});
  * Yjs layout of the project document (02 §2). Objects edited concurrently
  * field by field (nodes, flows, pages, styles, variables) are Y.Maps;
  * collections keyed by id are Y.Maps of entries; ordered lists (zOrder,
- * attachments, snapshot actions, modes, breakpoints) are Y.Arrays; small
- * nested values replaced as a whole (viewport, connector ends, wireframe
- * meta, page meta, timer, imports) are plain values.
+ * attachments, snapshot actions, breakpoints) are Y.Arrays; ordered lists
+ * whose items are edited in place (token modes, effects of an effect style)
+ * are Y.Arrays of Y.Maps, so a rename or a field edit never replaces the
+ * item (schema version 2); small nested values replaced as a whole
+ * (viewport, connector ends, wireframe meta, page meta, timer, imports) are
+ * plain values.
  */
 export const NodeYShape = entity;
 export const BoardYShape = object({
@@ -22,12 +25,15 @@ export const BoardYShape = object({
 });
 export const PageYShape = object({ attachments: list, datasets: record(value) });
 export const SnapshotYShape = object({ actions: list });
+export const CollectionYShape = object({
+  modes: objects(entity),
+  variables: record(object({ values: record(value) })),
+});
+export const EffectStyleYShape = object({ effects: objects(entity) });
 export const TokenSetYShape = object({
-  collections: record(
-    object({ modes: list, variables: record(object({ values: record(value) })) }),
-  ),
+  collections: record(CollectionYShape),
   textStyles: record(entity),
-  effectStyles: record(entity),
+  effectStyles: record(EffectStyleYShape),
   gridStyles: record(entity),
 });
 export const LibraryContentYShape = object({

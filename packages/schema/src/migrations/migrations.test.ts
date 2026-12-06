@@ -68,6 +68,97 @@ describe("schema migrations", () => {
     expect(projectDocToJSON(doc)).toEqual(before);
   });
 
+  it("version 2 turns token modes and effects into shared maps, keeping their content", () => {
+    const doc = versionZeroDoc();
+    migrateDoc(doc);
+    doc.getMap("meta").set("schemaVersion", 1);
+    const tokens = doc.getMap("tokens");
+    const collection = new Y.Map<unknown>([
+      ["id", "collection01"],
+      ["name", "Theme"],
+      ["defaultModeId", "modelight001"],
+      ["variables", new Y.Map()],
+    ]);
+    const modes = new Y.Array<unknown>();
+    modes.push([
+      { id: "modelight001", name: "Light" },
+      { id: "modedark0001", name: "Dark" },
+    ]);
+    collection.set("modes", modes);
+    (tokens.get("collections") as Y.Map<unknown>).set("collection01", collection);
+    const shadow = { type: "drop-shadow", x: 0, y: 1, blur: 2, spread: 0, color: "#000" };
+    (tokens.get("effectStyles") as Y.Map<unknown>).set(
+      "effectstyle1",
+      new Y.Map<unknown>([
+        ["id", "effectstyle1"],
+        ["name", "Shadow"],
+        ["effects", [shadow]],
+      ]),
+    );
+    const before = projectDocToJSON(doc).tokens;
+
+    migrateDoc(doc);
+    expect(getSchemaVersion(doc)).toBe(CURRENT_SCHEMA_VERSION);
+    expect(projectDocToJSON(doc).tokens).toEqual(before);
+    const project = projectDoc(doc);
+    const migratedModes = project.tokens.record("collections")?.at("collection01" as never);
+    expect(migratedModes?.objects("modes")?.at(1)?.get("name")).toBe("Dark");
+    const effects = project.tokens
+      .record("effectStyles")
+      ?.at("effectstyle1" as never)
+      ?.objects("effects");
+    expect(effects?.y.get(0)).toBeInstanceOf(Y.Map);
+    expect(effects?.get(0)).toEqual(shadow);
+  });
+
+  it("version 2 converts plain entries of a mixed list in place and keeps shared maps", () => {
+    const doc = versionZeroDoc();
+    migrateDoc(doc);
+    const collection = new Y.Map<unknown>([
+      ["id", "collection01"],
+      ["name", "Theme"],
+      ["defaultModeId", "modelight001"],
+      ["variables", new Y.Map()],
+    ]);
+    const modes = new Y.Array<unknown>();
+    const shared = new Y.Map<unknown>([
+      ["id", "modedark0001"],
+      ["name", "Dark"],
+    ]);
+    modes.push([
+      { id: "modelight001", name: "Light" },
+      shared,
+      { id: "modedim00001", name: "Dim" },
+    ]);
+    collection.set("modes", modes);
+    (doc.getMap("tokens").get("collections") as Y.Map<unknown>).set("collection01", collection);
+    const expected = [
+      { id: "modelight001", name: "Light" },
+      { id: "modedark0001", name: "Dark" },
+      { id: "modedim00001", name: "Dim" },
+    ];
+
+    for (let run = 0; run < 2; run += 1) {
+      doc.getMap("meta").set("schemaVersion", 1);
+      migrateDoc(doc);
+      expect(modes.toJSON()).toEqual(expected);
+      expect(modes.toArray().every((item) => item instanceof Y.Map)).toBe(true);
+      expect(modes.get(1)).toBe(shared);
+    }
+    const converted = modes.get(0);
+    doc.getMap("meta").set("schemaVersion", 1);
+    let transactionsWithChanges = 0;
+    doc.on("afterTransaction", (tx: Y.Transaction) => {
+      if (tx.changed.size > 0 && tx.changed.has(modes)) transactionsWithChanges += 1;
+    });
+    migrateDoc(doc);
+    expect(transactionsWithChanges).toBe(0);
+    expect(modes.get(0)).toBe(converted);
+    expect(projectDocToJSON(doc).tokens.collections["collection01" as never]?.modes).toEqual(
+      expected,
+    );
+  });
+
   it("refuses documents newer than the current version", () => {
     const doc = versionZeroDoc();
     doc.getMap("meta").set("schemaVersion", CURRENT_SCHEMA_VERSION + 1);

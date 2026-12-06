@@ -15,6 +15,7 @@ import { Node, NodeType } from "./nodes";
 import { Page, PageSource } from "./page";
 import { ProjectDoc } from "./project";
 import { Snapshot } from "./snapshot";
+import { EffectStyle, MAX_EFFECTS_PER_STYLE } from "./tokens";
 
 describe("Node", () => {
   it("has a fixture for every node type", () => {
@@ -108,5 +109,26 @@ describe("Board and ProjectDoc", () => {
   it("rejects a project without meta.schemaVersion", () => {
     const bad = { ...projectFixture, meta: { settings: projectFixture.meta.settings } };
     expect(ProjectDoc.safeParse(bad).success).toBe(false);
+  });
+});
+
+describe("EffectStyle", () => {
+  const blur = (radius: number) => ({ type: "layer-blur" as const, radius });
+
+  it("reads effects sorted by their stored order and drops the order field", () => {
+    const parsed = EffectStyle.parse({
+      id: "effectstyle1",
+      name: "E",
+      effects: [{ ...blur(1), order: 5 }, { ...blur(2), order: 0.5 }, blur(3)],
+    });
+    expect(parsed.effects).toEqual([blur(2), blur(3), blur(1)]);
+  });
+
+  it("caps the number of effects", () => {
+    const effects = Array.from({ length: MAX_EFFECTS_PER_STYLE + 1 }, (_, i) => blur(i));
+    expect(EffectStyle.safeParse({ id: "effectstyle1", name: "E", effects }).success).toBe(false);
+    expect(
+      EffectStyle.safeParse({ id: "effectstyle1", name: "E", effects: effects.slice(1) }).success,
+    ).toBe(true);
   });
 });

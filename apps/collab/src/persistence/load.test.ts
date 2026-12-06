@@ -30,7 +30,13 @@ function legacyProjectState(): Uint8Array {
 }
 
 function stored(partial: Partial<StoredDoc>): StoredDoc {
-  return { kind: "project", schemaVersion: 1, checkpoint: null, updates: [], ...partial };
+  return {
+    kind: "project",
+    schemaVersion: CURRENT_SCHEMA_VERSION,
+    checkpoint: null,
+    updates: [],
+    ...partial,
+  };
 }
 
 describe("hydrate", () => {

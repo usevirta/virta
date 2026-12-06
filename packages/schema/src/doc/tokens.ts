@@ -114,10 +114,37 @@ export const Effect = z.union([
 ]);
 export type Effect = z.infer<typeof Effect>;
 
+/** Most effects one effect style can hold; readers drop (and report) the extra ones. */
+export const MAX_EFFECTS_PER_STYLE = 64;
+
+/**
+ * Position of a stored effect: its numeric `order` field (fractional, so moving an effect
+ * rewrites only that field), or its index in the stored list when it has none.
+ */
+export function effectOrder(entry: unknown, index: number): number {
+  if (typeof entry === "object" && entry !== null && "order" in entry) {
+    const order: unknown = entry.order;
+    if (typeof order === "number" && Number.isFinite(order)) return order;
+  }
+  return index;
+}
+
+/** Stored effects in display order: by `order`, then by stored position. */
+export function sortEffects<T>(entries: readonly T[]): T[] {
+  return entries
+    .map((entry, index) => ({ entry, index, order: effectOrder(entry, index) }))
+    .sort((a, b) => a.order - b.order || a.index - b.index)
+    .map(({ entry }) => entry);
+}
+
 export const EffectStyle = z.object({
   id: StyleId,
   name: z.string(),
-  effects: z.array(Effect),
+  /** Stored entries also carry `order` (see `effectOrder`); reading sorts by it and drops it. */
+  effects: z.preprocess(
+    (value) => (Array.isArray(value) ? sortEffects(value) : value),
+    z.array(Effect).max(MAX_EFFECTS_PER_STYLE),
+  ),
 });
 export type EffectStyle = z.infer<typeof EffectStyle>;
 
