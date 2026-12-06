@@ -29,8 +29,8 @@ export const Board = z.object({
   id: BoardId,
   name: z.string(),
   order: z.number(),
+  /** Stacking order lives on the nodes (`Node.z`); see `readZOrder`. */
   nodes: z.record(NodeId, Node),
-  zOrder: z.array(NodeId),
   flows: z.record(FlowId, Flow),
   startingPoints: z.record(StartId, StartingPoint),
   voting: BoardVoting.optional(),

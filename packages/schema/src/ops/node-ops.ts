@@ -9,6 +9,7 @@ import {
   type NodeId,
   type ProjectDocAccessor,
 } from "../index";
+import { readZOrder, writeZKeys, zKeysFor } from "./z-order";
 
 /*
  * Node operations on the Yjs board. Every operation is one transaction with the `user` origin, so
@@ -145,7 +146,7 @@ function touches(value: unknown, frames: ReadonlySet<string>): boolean {
 
 /**
  * Internal cascade primitive, deliberately not exported: it removes nodes from a board together
- * with what hangs off them: their z-order entries, votes, the
+ * with what hangs off them (their stacking key goes with the node): votes, the
  * flows coming in or going out (and flows drawn by a removed connector) and the starting points
  * that use them (02 · Deletions). It performs no lock checks: callers decide which nodes may go.
  */
@@ -163,14 +164,6 @@ function removeNodesFromBoard(
     for (const id of removed) {
       nodes?.delete(id, "user");
       if (votes?.has(id)) votes.delete(id, "user");
-    }
-    const zOrder = board.list("zOrder");
-    if (zOrder) {
-      const items = zOrder.toArray();
-      for (let index = items.length - 1; index >= 0; index--) {
-        const item = items[index];
-        if (item !== undefined && gone.has(item)) zOrder.delete(index, 1, "user");
-      }
     }
     const flows = board.record("flows");
     for (const flowId of flows?.ids() ?? []) {
@@ -234,11 +227,10 @@ export function reorderNode(
   id: NodeId,
   move: ReorderMove,
 ): boolean {
-  const zOrder = project.boards.at(boardId)?.list("zOrder");
-  if (!zOrder) return false;
-  const from = zOrder.indexOf(id);
+  const order = readZOrder(project, boardId);
+  const from = order.indexOf(id);
   if (from === -1) return false;
-  const last = zOrder.length - 1;
+  const last = order.length - 1;
   const to = {
     forward: Math.min(from + 1, last),
     backward: Math.max(from - 1, 0),
@@ -246,9 +238,11 @@ export function reorderNode(
     back: 0,
   }[move];
   if (to === from) return false;
+  const next = order.filter((entry) => entry !== id);
+  next.splice(to, 0, id);
+  // Only the node's own key changes (plus tied neighbours it must pass, see `keysFor`).
   transact(project.doc, "user", () => {
-    zOrder.delete(from, 1, "user");
-    zOrder.insert(to, [id], "user");
+    writeZKeys(project, boardId, zKeysFor(project, boardId, next, new Set([id])), "user");
   });
   return true;
 }
@@ -277,12 +271,13 @@ export function duplicateNodes(
   offset: { x: number; y: number } = DUPLICATE_OFFSET,
 ): NodeId[] {
   const nodes = nodesOf(project, boardId);
-  const zOrder = project.boards.at(boardId)?.list("zOrder");
-  if (!nodes || !zOrder) return [];
+  if (!nodes) return [];
   const roots = topmost(project, boardId, ids);
   const members = subtree(project, boardId, roots);
   const copies = new Map<NodeId, NodeId>();
-  for (const id of zOrder.toArray()) if (members.has(id)) copies.set(id, newId<"NodeId">());
+  for (const id of readZOrder(project, boardId)) {
+    if (members.has(id)) copies.set(id, newId<"NodeId">());
+  }
   const created: Node[] = [];
   for (const [id, copyId] of copies) {
     const parsed = NodeSchema.safeParse(nodes.get(id));
@@ -360,15 +355,14 @@ export function groupNodes(
   ids: readonly NodeId[],
 ): NodeId | null {
   const nodes = nodesOf(project, boardId);
-  const zOrder = project.boards.at(boardId)?.list("zOrder");
-  if (!nodes || !zOrder) return null;
+  if (!nodes) return null;
   const candidates = topmost(project, boardId, ids)
     .filter((id) => !isLocked(project, boardId, id))
     .flatMap((id) => {
       const parsed = NodeSchema.safeParse(nodes.get(id));
       return parsed.success ? [parsed.data] : [];
     });
-  const order = zOrder.toArray();
+  const order = readZOrder(project, boardId);
   const top = [...candidates].sort((a, b) => order.indexOf(b.id) - order.indexOf(a.id))[0];
   if (!top) return null;
   const members = candidates.filter((node) => node.parentId === top.parentId);
@@ -383,10 +377,13 @@ export function groupNodes(
     locked: false,
     ...(top.parentId === undefined ? {} : { parentId: top.parentId }),
   });
+  // The group goes right below its lowest member.
   const at = Math.min(...members.map((node) => order.indexOf(node.id)));
+  const next = [...order.slice(0, at), groupId, ...order.slice(at)];
+  const keys = zKeysFor(project, boardId, next, new Set([groupId]));
   transact(project.doc, "user", () => {
-    nodes.set(groupId, group, "user");
-    zOrder.insert(at, [groupId], "user");
+    writeZKeys(project, boardId, keys, "user");
+    nodes.set(groupId, { ...group, z: keys.get(groupId) }, "user");
     for (const member of members) nodes.at(member.id)?.set("parentId", groupId, "user");
   });
   return groupId;

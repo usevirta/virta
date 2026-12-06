@@ -42,7 +42,6 @@ const emptyBoard = Board.parse({
   name: "Main",
   order: 0,
   nodes: {},
-  zOrder: [],
   flows: {},
   startingPoints: {},
 });
@@ -120,8 +119,10 @@ describe("project doc with board, frame and page", () => {
 
     const json = projectDocToJSON(doc);
     expect(ProjectDoc.safeParse(json).success).toBe(true);
-    expect(json.boards[boardId]?.nodes[frame.id]).toEqual(frame);
-    expect(json.boards[boardId]?.zOrder).toEqual([frame.id]);
+    expect(json.boards[boardId]?.nodes[frame.id]).toEqual({
+      ...frame,
+      z: expect.any(String) as string,
+    });
     expect(json.pages[PageId.parse(ids.page)]?.sourceDocId).toBe(ids.pageSourceDoc);
     expect(pageSourceToJSON(sourceDoc)).toEqual(pageSourceFixture);
   });
@@ -144,23 +145,27 @@ describe("project doc with board, frame and page", () => {
     expect(projectDocToJSON(clone(doc))).toEqual(fixture);
   });
 
-  it("stores nodes, zOrder, flows and votes as shared types", () => {
+  it("stores nodes, flows and votes as shared types", () => {
     const { project } = newProject();
     addBoard(project, Board.parse(boardFixture), "user");
     const board = project.boards.at(boardId);
     expect(board?.y.get("nodes")).toBeInstanceOf(Y.Map);
     expect(board?.record("nodes")?.at(frame.id)?.y).toBeInstanceOf(Y.Map);
-    expect(board?.y.get("zOrder")).toBeInstanceOf(Y.Array);
+    expect(board?.y.has("zOrder")).toBe(false);
     expect(board?.record("flows")?.at(Flow.parse(flowFixture).id)?.y).toBeInstanceOf(Y.Map);
     expect(board?.object("voting")?.record("votes")?.at(sticky.id)?.y).toBeInstanceOf(Y.Map);
   });
 
-  it("does not duplicate a node in zOrder when re-added", () => {
+  it("stacks added nodes on top, and a node added again keeps its place", () => {
     const { project } = newProject();
     addBoard(project, emptyBoard, "user");
     addNode(project, boardId, frame, "user");
+    const nodes = project.boards.at(boardId)?.record("nodes");
+    const first = nodes?.get(frame.id)?.z ?? "";
+    addNode(project, boardId, { ...sticky, z: "0V" }, "user");
     addNode(project, boardId, { ...frame, x: 99 }, "user");
-    expect(project.boards.at(boardId)?.list("zOrder")?.toArray()).toEqual([frame.id]);
+    expect(nodes?.get(frame.id)?.z).toBe(first);
+    expect((nodes?.get(sticky.id)?.z ?? "") > first).toBe(true);
     expect(project.boards.at(boardId)?.record("nodes")?.get(frame.id)?.x).toBe(99);
   });
 
@@ -198,7 +203,7 @@ describe("typed accessors", () => {
     node?.update({ y: 50, name: "Home" }, "user");
     node?.update({ name: undefined }, "user");
     expect(node?.get("x")).toBe(40);
-    expect(node?.toJSON()).toEqual({ ...frame, x: 40, y: 50 });
+    expect(node?.toJSON()).toEqual({ ...frame, x: 40, y: 50, z: expect.any(String) as string });
 
     project.meta
       .object("settings")
@@ -212,9 +217,7 @@ describe("typed accessors", () => {
 
     const board = project.boards.at(boardId);
     board?.record("nodes")?.delete(frame.id, "user");
-    board?.list("zOrder")?.delete(0, 1, "user");
     expect(board?.record("nodes")?.size).toBe(0);
-    expect(board?.list("zOrder")?.length).toBe(0);
   });
 
   it("returns copies, so mutating a read value does not change the doc", () => {
@@ -237,7 +240,6 @@ describe("typed accessors", () => {
     expectTypeOf(project.boards.ids()).toEqualTypeOf<BoardId[]>();
     expectTypeOf(nodes?.get(frame.id)).toEqualTypeOf<Node | undefined>();
     expectTypeOf(nodes?.ids()).toEqualTypeOf<NodeId[] | undefined>();
-    expectTypeOf(board?.list("zOrder")?.toArray()).toEqualTypeOf<NodeId[] | undefined>();
     expectTypeOf(board?.get("name")).toEqualTypeOf<string | undefined>();
     expectTypeOf(project.pages.at(pageId)?.toJSON()).toEqualTypeOf<Page | undefined>();
     expectTypeOf(project.snapshots.get(SnapshotId.parse(ids.snapshot))).toEqualTypeOf<
@@ -247,8 +249,8 @@ describe("typed accessors", () => {
       project.library.record("components")?.get(ComponentId.parse("comp00000001")),
     ).toEqualTypeOf<Component | undefined>();
     expectTypeOf(project.meta.get("schemaVersion")).toEqualTypeOf<number>();
-    // @ts-expect-error zOrder is a list, not a record
-    board?.record("zOrder");
+    // @ts-expect-error nodes is a record, not a list
+    board?.list("nodes");
     // @ts-expect-error name is a plain value, not a shared type
     board?.object("name");
     // @ts-expect-error values must match the field type
@@ -271,7 +273,7 @@ describe("transaction origin", () => {
       "restore",
     );
     project.boards.at(boardId)?.record("nodes")?.at(frame.id)?.set("x", 1, "migration");
-    project.boards.at(boardId)?.list("zOrder")?.push([sticky.id], "system");
+    project.boards.at(boardId)?.set("name", "Renamed", "system");
     expect(origins).toEqual(["user", "agent", "normalizer", "restore", "migration", "system"]);
   });
 
@@ -321,7 +323,9 @@ describe("convergence", () => {
     const board = ja.boards[boardId];
     expect(board?.nodes[frame.id]).toMatchObject({ x: 10, y: 20 });
     expect(Object.keys(board?.nodes ?? {}).sort()).toEqual([frame.id, sticky.id, ids.text].sort());
-    expect(board?.zOrder).toHaveLength(3);
+    expect(Object.values(board?.nodes ?? {}).every((node) => typeof node.z === "string")).toBe(
+      true,
+    );
     expect(board).toMatchObject({ name: "From A", order: 5 });
     expect(Object.keys(ja.pages)).toEqual([ids.page]);
   });

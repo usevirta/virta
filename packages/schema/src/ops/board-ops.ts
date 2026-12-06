@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { addBoard, BoardId, newId, transact, type NodeId, type ProjectDocAccessor } from "../index";
 import { readBoards } from "./boards";
+import { readZOrder, writeZKeys, zKeysFor } from "./z-order";
 
 /*
  * Board and layer operations on the project document. Each one is a single transaction with the
@@ -42,7 +43,6 @@ export function createBoard(project: ProjectDocAccessor, name?: string): BoardId
       name: cleanName(name ?? "") ?? nextBoardName(project),
       order: last === undefined ? 0 : Math.floor(last.order) + 1,
       nodes: {},
-      zOrder: [],
       flows: {},
       startingPoints: {},
     },
@@ -70,7 +70,6 @@ export function ensureBoard(project: ProjectDocAccessor): boolean {
       name: "Board 1",
       order: 0,
       nodes: {},
-      zOrder: [],
       flows: {},
       startingPoints: {},
     },
@@ -177,7 +176,7 @@ export function setNodeLocked(
 function blockOf(project: ProjectDocAccessor, boardId: BoardId, id: NodeId): NodeId[] {
   const board = project.boards.at(boardId);
   const nodes = board?.record("nodes");
-  const order = board?.list("zOrder")?.toArray() ?? [];
+  const order = readZOrder(project, boardId);
   const members = new Set<string>([id]);
   // One pass per level is enough: repeat until nothing new joins (z-order is not parent-first).
   for (let grew = true; grew;) {
@@ -207,16 +206,14 @@ export function moveLayer(
   targetId: NodeId,
   place: "above" | "below",
 ): boolean {
-  const board = project.boards.at(boardId);
-  const zOrder = board?.list("zOrder");
-  const nodes = board?.record("nodes");
-  if (!zOrder || !nodes || id === targetId) return false;
+  const nodes = project.boards.at(boardId)?.record("nodes");
+  if (!nodes || id === targetId) return false;
   const parentOf = (node: NodeId) => ParentId.parse(nodes.at(node)?.get("parentId"));
   if (!nodes.has(id) || !nodes.has(targetId) || parentOf(id) !== parentOf(targetId)) return false;
 
   const moving = blockOf(project, boardId, id);
   if (moving.includes(targetId)) return false;
-  const current = zOrder.toArray();
+  const current = readZOrder(project, boardId);
   const rest = current.filter((entry) => !moving.includes(entry));
   const targetBlock = blockOf(project, boardId, targetId).filter((entry) => rest.includes(entry));
   const anchor =
@@ -226,20 +223,9 @@ export function moveLayer(
   const next = [...rest.slice(0, anchor), ...moving, ...rest.slice(anchor)];
   if (next.every((entry, index) => entry === current[index])) return false;
 
-  // Only the moved entries are touched, so concurrent edits of other layers merge cleanly.
+  // Only the moved nodes get new keys, so concurrent edits of other layers merge cleanly.
   transact(project.doc, "user", () => {
-    for (let index = current.length - 1; index >= 0; index--) {
-      const entry = current[index];
-      if (entry !== undefined && moving.includes(entry)) zOrder.delete(index, 1, "user");
-    }
-    zOrder.insert(anchor, moving, "user");
-    // Concurrent moves of one layer can leave it listed twice: keep the first occurrence.
-    const after = zOrder.toArray();
-    for (let index = after.length - 1; index >= 0; index--) {
-      const entry = after[index];
-      if (entry === undefined) continue;
-      if (after.indexOf(entry) < index) zOrder.delete(index, 1, "user");
-    }
+    writeZKeys(project, boardId, zKeysFor(project, boardId, next, new Set(moving)), "user");
   });
   return true;
 }

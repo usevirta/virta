@@ -32,6 +32,7 @@ import {
   type PageOpsContext,
   type PageSourcesApi,
 } from "./page-ops";
+import { readZOrder } from "./z-order";
 
 const PROJECT_ID = "6f1c1b7e-3c55-4a8e-9a43-1b2f0f6f1a10";
 const MISSING = PageId.parse("missing00000");
@@ -77,7 +78,6 @@ function setup(role: ProjectRole = "editor") {
       name: "Board 1",
       order: 0,
       nodes: {},
-      zOrder: [],
       flows: {},
       startingPoints: {},
     },
@@ -288,7 +288,7 @@ describe("deletePage", () => {
 
     expect(project.pages.ids()).toEqual([kept.id]);
     expect(board?.record("nodes")?.ids()).toEqual(["framekept001"]);
-    expect(board?.list("zOrder")?.toArray()).toEqual(["framekept001"]);
+    expect(readZOrder(project, boardId)).toEqual(["framekept001"]);
     expect(board?.record("flows")?.ids()).toEqual(["flowkept0001"]);
     expect(board?.record("startingPoints")?.size).toBe(0);
     expect(board?.object("voting")?.record("votes")?.ids()).toEqual(["framekept001"]);
@@ -329,7 +329,7 @@ describe("deletePage", () => {
     }
     deletePage(context, doomed.id);
     expect(board?.record("nodes")?.ids()).toEqual([]);
-    expect(board?.list("zOrder")?.toArray()).toEqual([]);
+    expect(readZOrder(project, boardId)).toEqual([]);
   });
 
   it("returns null for a missing page", () => {

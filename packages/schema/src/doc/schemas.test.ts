@@ -3,6 +3,7 @@ import { Board } from "./board";
 import {
   boardFixture,
   flowFixture,
+  ids,
   nodeFixtures,
   omit,
   pageFixture,
@@ -101,7 +102,7 @@ describe("Board and ProjectDoc", () => {
   it("rejects a board with an invalid node inside", () => {
     const bad = {
       ...boardFixture,
-      nodes: { [boardFixture.zOrder[0] as string]: { type: "frame" } },
+      nodes: { [ids.frame]: { type: "frame" } },
     };
     expect(Board.safeParse(bad).success).toBe(false);
   });

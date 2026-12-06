@@ -11,6 +11,7 @@ import { readFrameNode } from "./frame-ops";
 import { testUndo, type TestUndo } from "./node-test-utils";
 import { BOARD, DESKTOP, MOBILE, projectWith, TABLET } from "./node-test-utils";
 import { createPage, type PageOpsContext } from "./page-ops";
+import { readZOrder } from "./z-order";
 
 const PROJECT_ID = "6f1c1b7e-3c55-4a8e-9a43-1b2f0f6f1a10";
 
@@ -55,7 +56,7 @@ describe("createFrameFromPage", () => {
     });
     expect(frame.h).toBe(AUTO_FRAME_HEIGHT);
     expect(readFrameNode(project, BOARD, frame.id)).toEqual(frame);
-    expect(project.boards.at(BOARD)?.list("zOrder")?.toArray()).toEqual([frame.id]);
+    expect(readZOrder(project, BOARD)).toEqual([frame.id]);
   });
 
   it("follows the default breakpoint of the project, with its height when it has one", async () => {

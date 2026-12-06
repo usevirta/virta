@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
 import { projectFixture } from "../doc/fixtures";
+import { BoardId, NodeId } from "../doc/ids";
+import { reorderNode } from "../ops/node-ops";
+import { readZOrder } from "../ops/z-order";
 import { transactionOrigin, type DocOrigin } from "../ydoc/accessors";
 import { createProjectDoc, projectDoc, projectDocToJSON } from "../ydoc/project-doc";
 import {
   canOpen,
   CURRENT_SCHEMA_VERSION,
+  followLegacyZOrder,
   getSchemaVersion,
   migrateDoc,
   UnsupportedSchemaVersionError,
@@ -218,6 +222,160 @@ describe("schema migrations", () => {
     expect(projectDocToJSON(doc).meta.settings.breakpoints).toEqual([
       { id: "desktop", name: "Desktop", width: 1280 },
     ]);
+  });
+
+  /** A version 3 board: nodes as shared maps without keys, and the old `zOrder` list. */
+  function versionThreeBoard(doc: Y.Doc, nodeIds: string[], zOrder: string[]) {
+    const nodes = new Y.Map<unknown>();
+    for (const id of nodeIds) {
+      nodes.set(
+        id,
+        new Y.Map<unknown>([
+          ["id", id],
+          ["type", "group"],
+          ["x", 0],
+          ["y", 0],
+          ["w", 10],
+          ["h", 10],
+          ["rotation", 0],
+          ["locked", false],
+        ]),
+      );
+    }
+    const board = new Y.Map<unknown>([
+      ["id", "board0000001"],
+      ["name", "Board 1"],
+      ["order", 0],
+      ["nodes", nodes],
+      ["zOrder", Y.Array.from(zOrder)],
+      ["flows", new Y.Map()],
+      ["startingPoints", new Y.Map()],
+    ]);
+    doc.getMap("boards").set("board0000001", board);
+    doc.getMap("meta").set("schemaVersion", 3);
+    return { board, nodes };
+  }
+
+  const zOf = (nodes: Y.Map<unknown>) =>
+    Object.fromEntries(
+      [...nodes.entries()].map(([id, node]) => [id, (node as Y.Map<unknown>).get("z")]),
+    );
+
+  it("version 4 turns the zOrder list into keys on the nodes, dropping duplicates and dangling ids", () => {
+    const doc = versionZeroDoc();
+    migrateDoc(doc);
+    const { board, nodes } = versionThreeBoard(
+      doc,
+      ["group000000a", "group000000b", "group000000c", "group000000d", "group000000e"],
+      // Duplicates left by concurrent moves, a deleted node, and two live nodes not listed.
+      [
+        "group000000c",
+        "group000000a",
+        "gone00000001",
+        "group000000c",
+        "group000000b",
+        "group000000a",
+      ],
+    );
+
+    migrateDoc(doc);
+    expect(getSchemaVersion(doc)).toBe(4);
+    // Kept for late writes of version 3 peers (followLegacyZOrder), never read for the order.
+    expect(board.has("zOrder")).toBe(true);
+    expect(zOf(nodes)).toEqual({
+      group000000c: "V0V",
+      group000000a: "V1V",
+      group000000b: "V2V",
+      group000000d: "V3V",
+      group000000e: "V4V",
+    });
+    const json = projectDocToJSON(doc);
+    expect(json.boards[BoardId.parse("board0000001")]).not.toHaveProperty("zOrder");
+    expect(readZOrder(projectDoc(doc), BoardId.parse("board0000001"))).toEqual([
+      "group000000c",
+      "group000000a",
+      "group000000b",
+      "group000000d",
+      "group000000e",
+    ]);
+  });
+
+  it("version 4 is idempotent and keys nodes a version 3 peer adds afterwards", () => {
+    const doc = versionZeroDoc();
+    migrateDoc(doc);
+    const { nodes } = versionThreeBoard(doc, ["group000000a", "group000000b"], ["group000000b"]);
+    migrateDoc(doc);
+    const keys = zOf(nodes);
+    expect(keys).toEqual({ group000000b: "V0V", group000000a: "V1V" });
+
+    doc.getMap("meta").set("schemaVersion", 3);
+    let changes = 0;
+    nodes.observeDeep(() => {
+      changes += 1;
+    });
+    migrateDoc(doc);
+    expect(changes).toBe(0);
+    expect(zOf(nodes)).toEqual(keys);
+
+    // A node written without a key (an old client) goes on top on the next run.
+    nodes.set("group000000c", new Y.Map<unknown>([["id", "group000000c"]]));
+    doc.getMap("meta").set("schemaVersion", 3);
+    migrateDoc(doc);
+    expect(zOf(nodes)).toEqual({ ...keys, group000000c: "lV" });
+    expect(readZOrder(projectDoc(doc), BoardId.parse("board0000001"))).toEqual([
+      "group000000b",
+      "group000000a",
+      "group000000c",
+    ]);
+  });
+
+  it("version 4 keeps the moves a version 3 peer sends after the migration", () => {
+    const [a, b, c, d, e] = ["a", "b", "c", "d", "e"].map((n) => NodeId.parse(`group000000${n}`));
+    if (!a || !b || !c || !d || !e) throw new Error("No ids");
+    const server = versionZeroDoc();
+    migrateDoc(server);
+    versionThreeBoard(server, [a, b, c, d], [a, b, c, d]);
+    // A version 3 peer goes offline before the server migrates the document.
+    const old = new Y.Doc();
+    Y.applyUpdate(old, Y.encodeStateAsUpdate(server));
+    const late: Uint8Array[] = [];
+    old.on("update", (update: Uint8Array) => late.push(update));
+
+    migrateDoc(server);
+    followLegacyZOrder(server);
+    const client = new Y.Doc();
+    Y.applyUpdate(client, Y.encodeStateAsUpdate(server));
+    const boardId = BoardId.parse("board0000001");
+    // A version 4 client brings B to the front meanwhile.
+    reorderNode(projectDoc(client), boardId, b, "front");
+    Y.applyUpdate(server, Y.encodeStateAsUpdate(client));
+    expect(readZOrder(projectDoc(server), boardId)).toEqual([a, c, d, b]);
+
+    // Offline, the version 3 peer brings A to the front, sends D to the back and adds E, the
+    // version 3 way: through the zOrder array.
+    const oldBoard = old.getMap("boards").get("board0000001") as Y.Map<unknown>;
+    const legacy = oldBoard.get("zOrder") as Y.Array<string>;
+    old.transact(() => {
+      legacy.delete(0, 1);
+      legacy.push([a]);
+    });
+    old.transact(() => {
+      legacy.delete(2, 1);
+      legacy.insert(0, [d]);
+    });
+    old.transact(() => {
+      const node = new Y.Map<unknown>([["id", e]]);
+      (oldBoard.get("nodes") as Y.Map<unknown>).set(e, node);
+      legacy.push([e]);
+    });
+    expect(legacy.toArray()).toEqual([d, b, c, a, e]);
+
+    // Its updates reach the server after the migration: each move lands on the keys.
+    for (const update of late) Y.applyUpdate(server, update);
+    expect(readZOrder(projectDoc(server), boardId)).toEqual([d, c, b, a, e]);
+    // And the keys the server wrote reach the version 4 clients.
+    Y.applyUpdate(client, Y.encodeStateAsUpdate(server, Y.encodeStateVector(client)));
+    expect(readZOrder(projectDoc(client), boardId)).toEqual([d, c, b, a, e]);
   });
 
   it("refuses documents newer than the current version", () => {

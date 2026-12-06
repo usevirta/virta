@@ -16,12 +16,12 @@ import {
 import { readBoards } from "./boards";
 import { createNode } from "./node-ops";
 import { BOARD, emptyProject, flow, frame, group, testUndo } from "./node-test-utils";
+import { readZOrder } from "./z-order";
 
 const nid = (value: string) => NodeId.parse(value);
 const names = (project: ReturnType<typeof emptyProject>) =>
   readBoards(project).map((board) => board.name);
-const zOrder = (project: ReturnType<typeof emptyProject>) =>
-  project.boards.at(BOARD)?.list("zOrder")?.toArray();
+const zOrder = (project: ReturnType<typeof emptyProject>) => readZOrder(project, BOARD);
 
 function withBoards(count: number) {
   const project = emptyProject();
@@ -177,7 +177,6 @@ describe("deleteBoard", () => {
         name: "Peer",
         order: 5,
         nodes: {},
-        zOrder: [],
         flows: {},
         startingPoints: {},
       },
@@ -238,14 +237,21 @@ describe("ensureBoard", () => {
 });
 
 describe("moveLayer", () => {
-  it("drops duplicate z-order entries left by concurrent moves", () => {
+  it("re-keys only the tied neighbours it must pass when equal keys leave no gap", () => {
     const project = emptyProject();
-    for (const n of ["a", "b", "c"]) createNode(project, BOARD, frame(`frame000000${n}`));
-    const list = project.boards.at(BOARD)?.list("zOrder");
-    list?.push([nid("frame000000a")], "system");
-    expect(zOrder(project)).toHaveLength(4);
-    moveLayer(project, BOARD, nid("frame000000b"), nid("frame000000c"), "above");
-    expect(zOrder(project)).toEqual(["frame000000a", "frame000000c", "frame000000b"]);
+    const [a, b, c, d] = ["a", "b", "c", "d"].map((n) => nid(`frame000000${n}`));
+    if (!a || !b || !c || !d) throw new Error("No ids");
+    for (const id of [a, b, c, d]) createNode(project, BOARD, frame(id));
+    const nodes = project.boards.at(BOARD)?.record("nodes");
+    for (const id of [a, b, c]) nodes?.at(id)?.set("z", "V", "system");
+    nodes?.at(d)?.set("z", "k", "system");
+    expect(zOrder(project)).toEqual([a, b, c, d]);
+    // A goes between B and C, whose keys tie: C is re-keyed with it, B and D keep theirs.
+    moveLayer(project, BOARD, a, b, "above");
+    expect(zOrder(project)).toEqual([b, a, c, d]);
+    expect(nodes?.at(b)?.get("z")).toBe("V");
+    expect(nodes?.at(d)?.get("z")).toBe("k");
+    expect(nodes?.at(c)?.get("z")).not.toBe("V");
   });
 
   function three() {

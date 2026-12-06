@@ -5,6 +5,7 @@ import { Node } from "../doc/nodes";
 import { Page } from "../doc/page";
 import { ProjectDoc, ProjectSettings } from "../doc/project";
 import { migrateDoc } from "../migrations/run";
+import { keysBetween, zOf, zTag } from "../ops/z-order";
 import { ObjectAccessor, RecordAccessor, transact, type DocOrigin } from "./accessors";
 import {
   BoardsYShape,
@@ -91,7 +92,17 @@ export function addBoard(project: ProjectDocAccessor, board: Board, origin: DocO
   return parsed;
 }
 
-/** Adds a node (validated) to a board and puts it on top of the board's z-order. */
+/** A stacking key above every node of the board, tagged by this peer (see `Node.z`). */
+function zOnTop(nodes: Y.Map<unknown>, tag: string): string {
+  let top = "";
+  for (const node of nodes.values()) if (zOf(node) > top) top = zOf(node);
+  return keysBetween(top, null, 1, tag)[0] ?? "V";
+}
+
+/**
+ * Adds a node (validated) to a board on top of the board's z-order: whatever `z` it carries (a
+ * copy of another node) is replaced by a key above every node. A node added again keeps its key.
+ */
 export function addNode(
   project: ProjectDocAccessor,
   boardId: BoardId,
@@ -101,11 +112,12 @@ export function addNode(
   const parsed = Node.parse(node);
   const board = project.boards.at(boardId);
   const nodes = board?.record("nodes");
-  const zOrder = board?.list("zOrder");
-  if (!nodes || !zOrder) throw new Error(`Board ${boardId} not found`);
+  if (!nodes) throw new Error(`Board ${boardId} not found`);
   transact(project.doc, origin, () => {
+    // A node added again (same id) keeps its place.
+    const kept = zOf(nodes.y.get(parsed.id));
+    parsed.z = kept === "" ? zOnTop(nodes.y, zTag(project.doc)) : kept;
     nodes.set(parsed.id, parsed, origin);
-    if (zOrder.indexOf(parsed.id) === -1) zOrder.push([parsed.id], origin);
   });
   return parsed;
 }

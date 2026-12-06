@@ -7,8 +7,9 @@ const entity = object({});
 /*
  * Yjs layout of the project document (02 §2). Objects edited concurrently
  * field by field (nodes, flows, pages, styles, variables) are Y.Maps;
- * collections keyed by id are Y.Maps of entries; ordered lists (zOrder,
- * attachments, snapshot actions) are Y.Arrays; ordered lists whose items are
+ * collections keyed by id are Y.Maps of entries; ordered lists (attachments,
+ * snapshot actions) are Y.Arrays; the stacking order of a board is a
+ * fractional key on each node (schema version 4); ordered lists whose items are
  * edited in place (token modes, effects of an effect style, breakpoints) are
  * Y.Arrays of Y.Maps, so a rename or a field edit never replaces the item
  * (schema versions 2 and 3); small nested values replaced as a whole
@@ -18,7 +19,6 @@ const entity = object({});
 export const NodeYShape = entity;
 export const BoardYShape = object({
   nodes: record(NodeYShape),
-  zOrder: list,
   flows: record(entity),
   startingPoints: record(entity),
   voting: object({ votes: record(record(value)) }),

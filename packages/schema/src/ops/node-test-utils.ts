@@ -38,7 +38,7 @@ export function emptyProject(breakpoints: Breakpoint[] = [DESKTOP]): ProjectDocA
   );
   addBoard(
     project,
-    { id: BOARD, name: "Board 1", order: 0, nodes: {}, zOrder: [], flows: {}, startingPoints: {} },
+    { id: BOARD, name: "Board 1", order: 0, nodes: {}, flows: {}, startingPoints: {} },
     "system",
   );
   return project;

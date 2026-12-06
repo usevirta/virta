@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { readNodeBox, type NodeBox } from "./geometry";
+import { readZOrder } from "./z-order";
 import type { BoardId, NodeId, ProjectDocAccessor } from "../index";
 
 /** One node of the board as selection sees it. */
@@ -17,11 +18,8 @@ const ParentId = z.string().optional().catch(undefined);
 export function readBoardNodes(project: ProjectDocAccessor, boardId: BoardId): BoardNode[] {
   const board = project.boards.at(boardId);
   const nodes = board?.record("nodes");
-  const seen = new Set<string>();
   const result: BoardNode[] = [];
-  for (const id of board?.list("zOrder")?.toArray() ?? []) {
-    if (seen.has(id)) continue;
-    seen.add(id);
+  for (const id of readZOrder(project, boardId)) {
     const source = nodes?.at(id)?.y;
     const box = source ? readNodeBox(source) : null;
     if (!source || !box) continue;

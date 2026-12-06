@@ -14,11 +14,11 @@ import {
   rotateNode,
 } from "./node-ops";
 import { BOARD, emptyProject, flow, frame, group, projectWith } from "./node-test-utils";
+import { readZOrder } from "./z-order";
 import type * as Y from "yjs";
 
 const id = (value: string) => NodeId.parse(value);
-const zOrder = (project: ReturnType<typeof emptyProject>) =>
-  project.boards.at(BOARD)?.list("zOrder")?.toArray();
+const zOrder = (project: ReturnType<typeof emptyProject>) => readZOrder(project, BOARD);
 const node = (project: ReturnType<typeof emptyProject>, nodeId: string) =>
   project.boards.at(BOARD)?.record("nodes")?.get(id(nodeId));
 

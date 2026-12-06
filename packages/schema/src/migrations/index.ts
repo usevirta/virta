@@ -1,2 +1,3 @@
 export { CURRENT_SCHEMA_VERSION, MIGRATIONS, type Migration } from "./registry";
 export { canOpen, getSchemaVersion, migrateDoc, UnsupportedSchemaVersionError } from "./run";
+export { followLegacyZOrder } from "./v4";

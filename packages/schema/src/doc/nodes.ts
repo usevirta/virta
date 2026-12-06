@@ -27,6 +27,12 @@ export const NodeType = z.enum([
 ]);
 export type NodeType = z.infer<typeof NodeType>;
 
+/**
+ * A stacking key: base-62 digits read as a fraction, compared as plain strings, never ending with
+ * the smallest digit (so a key always exists strictly between two different keys).
+ */
+export const ZKey = z.string().regex(/^[0-9A-Za-z]*[1-9A-Za-z]$/);
+
 export const NodeBase = z.object({
   id: NodeId,
   type: NodeType,
@@ -38,6 +44,12 @@ export const NodeBase = z.object({
   parentId: NodeId.optional(),
   locked: z.boolean(),
   name: z.string().optional(),
+  /**
+   * Fractional stacking key: the board's z-order is its nodes sorted by `(z, id)` (schema version
+   * 4). Assigned by the operations that add or move nodes. A key a peer wrote badly reads as
+   * missing (the node sorts at the bottom) instead of making the whole node invalid.
+   */
+  z: ZKey.optional().catch(undefined),
 });
 export type NodeBase = z.infer<typeof NodeBase>;
 

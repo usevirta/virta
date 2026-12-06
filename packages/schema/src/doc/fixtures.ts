@@ -152,7 +152,6 @@ export const boardFixture = {
   name: "Main",
   order: 0,
   nodes: { [ids.frame]: nodeFixtures.frame, [ids.sticky]: nodeFixtures.sticky },
-  zOrder: [ids.frame, ids.sticky],
   flows: { [ids.flow]: flowFixture },
   startingPoints: { [ids.start]: { id: ids.start, name: "Start", frameId: ids.frame } },
   voting: { active: true, votesPerUser: 3, votes: { [ids.sticky]: { [ids.user]: 2 } } },
@@ -322,7 +321,7 @@ export const libraryFixture = {
 
 export const projectFixture = {
   meta: {
-    schemaVersion: 3,
+    schemaVersion: 4,
     settings: {
       breakpoints: [{ id: "desktop", name: "Desktop", width: 1280 }],
       defaultBreakpointId: "desktop",

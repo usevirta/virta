@@ -303,7 +303,6 @@ export class ProjectsService {
         name: DEFAULT_BOARD_NAME,
         order: 0,
         nodes: {},
-        zOrder: [],
         flows: {},
         startingPoints: {},
       },
