@@ -1,4 +1,4 @@
-import { GUEST_PERMISSIONS, PROJECT_ROLES } from "@virta/schema";
+import { GUEST_PERMISSIONS, PROJECT_OVERRIDE_ROLES, PROJECT_ROLES } from "@virta/schema";
 import { z } from "zod";
 
 export const ProjectSchema = z.object({
@@ -32,3 +32,10 @@ export const GuestListSchema = z.array(GuestSchema);
 export function projectPath(projectId: string): string {
   return `/p/${projectId}`;
 }
+
+/** A per-project restriction of a workspace member (`GET /projects/:id/overrides`). */
+export const OverrideSchema = z.object({
+  userId: z.string(),
+  role: z.enum(PROJECT_OVERRIDE_ROLES),
+});
+export const OverrideListSchema = z.array(OverrideSchema);

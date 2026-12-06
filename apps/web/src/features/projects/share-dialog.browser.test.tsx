@@ -50,10 +50,11 @@ function project(role: string) {
 function routes(role: string, extra: Record<string, unknown> = {}) {
   return {
     "GET /auth/me": jsonResponse(ADA),
-    "GET /workspaces": jsonResponse([workspace(role === "admin" ? "admin" : role)]),
+    "GET /workspaces": jsonResponse([workspace(role)]),
     [`GET /projects/${PID}`]: jsonResponse(project(role)),
     [`GET /projects/${PID}/guests`]: jsonResponse([LENA]),
     [`GET /workspaces/${WS}/members`]: jsonResponse(MEMBERS),
+    [`GET /projects/${PID}/overrides`]: jsonResponse([]),
     ...extra,
   } as Parameters<typeof renderApp>[1];
 }
@@ -171,5 +172,95 @@ describe("share dialog", () => {
     });
     await expect.element(page.getByRole("heading", { level: 1, name: "Checkout" })).toBeVisible();
     await expect.element(page.getByRole("button", { name: "Share", exact: true })).toBeDisabled();
+  });
+});
+
+describe("member restrictions in the share dialog", () => {
+  const BOB = MEMBERS[1]?.userId ?? "";
+
+  it("shows each member's effective role and lets an admin restrict and lift", async () => {
+    let overrides: unknown[] = [];
+    const { calls } = await renderApp(
+      `/p/${PID}`,
+      routes("admin", {
+        [`GET /projects/${PID}/overrides`]: () => jsonResponse(overrides),
+        [`PUT /projects/${PID}/overrides/${BOB}`]: (call: FakeCall) => {
+          overrides = [{ userId: BOB, ...(call.body as object) }];
+          return jsonResponse(overrides[0]);
+        },
+        [`DELETE /projects/${PID}/overrides/${BOB}`]: () => {
+          overrides = [];
+          return new Response(null, { status: 204 });
+        },
+      }),
+    );
+    const dialog = await openShare();
+    const bob = dialog.getByRole("combobox", { name: "Access of Bob Stone on this project" });
+    await expect.element(bob).toHaveValue("editor");
+    await expect
+      .element(dialog.getByRole("combobox", { name: "Access of Ada Lovelace on this project" }))
+      .toHaveValue("admin");
+
+    await bob.selectOptions("viewer");
+    await expect
+      .element(page.getByText("Bob Stone is limited to Viewer on Checkout"))
+      .toBeVisible();
+    expect(calls.find((call) => call.method === "PUT")?.body).toEqual({ role: "viewer" });
+    await expect.element(dialog.getByText("Restricted")).toBeVisible();
+    await expect.element(dialog.getByText("Editor in the workspace")).toBeVisible();
+    await expect.element(bob).toHaveValue("viewer");
+
+    await bob.selectOptions("editor");
+    await expect.element(page.getByText("Restriction removed for Bob Stone")).toBeVisible();
+    expect(calls.some((call) => call.method === "DELETE")).toBe(true);
+    await expect.element(dialog.getByText("Restricted")).not.toBeInTheDocument();
+  });
+
+  it("explains that raising a role needs a guest invitation", async () => {
+    await renderApp(
+      `/p/${PID}`,
+      routes("admin", {
+        [`PUT /projects/${PID}/overrides/${BOB}`]: jsonResponse(
+          {
+            error: {
+              code: "validation",
+              message: "validation",
+              details: { issues: [{ path: ["role"], code: "override_not_lower", message: "x" }] },
+            },
+          },
+          { status: 400 },
+        ),
+      }),
+    );
+    const dialog = await openShare();
+    await dialog
+      .getByRole("combobox", { name: "Access of Bob Stone on this project" })
+      .selectOptions("viewer");
+    await expect
+      .element(
+        dialog.getByText(
+          "A restriction can only lower access. To give Bob Stone more access on this project, invite them as a guest.",
+        ),
+      )
+      .toBeVisible();
+  });
+
+  it("shows effective roles read-only to a non-admin", async () => {
+    await renderApp(
+      `/p/${PID}`,
+      routes("editor", {
+        [`GET /projects/${PID}/overrides`]: jsonResponse([{ userId: BOB, role: "viewer" }]),
+      }),
+    );
+    const dialog = await openShare();
+    await expect.element(dialog.getByText("Restricted")).toBeVisible();
+    await expect
+      .element(dialog.getByRole("combobox", { name: "Access of Bob Stone on this project" }))
+      .not.toBeInTheDocument();
+    await expect
+      .element(
+        dialog.getByRole("list", { name: "Workspace members on this project" }).getByText("Viewer"),
+      )
+      .toBeVisible();
   });
 });

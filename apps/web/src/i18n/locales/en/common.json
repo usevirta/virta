@@ -227,7 +227,15 @@
       "permissionChanged": "Permission set to {{permission}}",
       "remove": "Remove {{name}}",
       "removeTip": "Remove access",
-      "removed": "Access removed for {{name}}"
+      "removed": "Access removed for {{name}}",
+      "membersTitle": "Workspace members on this project",
+      "restrictHint": "Restrictions can only lower someone's access on this project. To give a person more access here, invite them as a guest.",
+      "accessOf": "Access of {{name}} on this project",
+      "restrictedBadge": "Restricted",
+      "workspaceRole": "{{role}} in the workspace",
+      "restricted": "{{name}} is limited to {{role}} on {{project}}",
+      "restrictionRemoved": "Restriction removed for {{name}}",
+      "cannotRaise": "A restriction can only lower access. To give {{name}} more access on this project, invite them as a guest."
     }
   },
   "editor": {

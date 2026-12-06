@@ -179,3 +179,17 @@
   background: var(--hover);
   color: var(--muted);
 }
+
+.share__note {
+  display: flex;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-2);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+}
+
+.share__note .ic {
+  flex: none;
+  margin-top: 1px;
+}

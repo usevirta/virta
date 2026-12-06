@@ -1,4 +1,12 @@
-import { GUEST_PERMISSIONS, can, type GuestPermission } from "@virta/schema";
+import {
+  GUEST_PERMISSIONS,
+  WORKSPACE_ROLES,
+  can,
+  resolveProjectRole,
+  type GuestPermission,
+  type ProjectOverrideRole,
+  type WorkspaceRole,
+} from "@virta/schema";
 import { useId, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
 import { z } from "zod";
@@ -8,14 +16,36 @@ import { initialsOf } from "../../app/layout/initials";
 import { useApiResource } from "../../app/use-api-resource";
 import { useErrorMessage } from "../../app/use-error-message";
 import { useT } from "../../i18n/hooks";
-import { Avatar, Button, Field, Icon, Modal, Select, useToast } from "../../ui";
+import {
+  Avatar,
+  Badge,
+  Button,
+  Field,
+  Icon,
+  Modal,
+  Select,
+  useToast,
+  type AvatarColor,
+} from "../../ui";
+import { useUser } from "../auth/auth-context";
 import { workspacePath } from "../workspaces/workspace-paths";
-import { MemberListSchema, type Workspace } from "../workspaces/workspace-schemas";
-import { GuestListSchema, GuestSchema, type Guest, type Project } from "./project-schemas";
+import { MemberListSchema, type Member, type Workspace } from "../workspaces/workspace-schemas";
+import {
+  GuestListSchema,
+  GuestSchema,
+  OverrideListSchema,
+  OverrideSchema,
+  type Guest,
+  type Project,
+} from "./project-schemas";
 import "../workspaces/workspaces.css";
 import "./projects.css";
 
 const EmailSchema = z.email().max(254);
+const AVATAR_COLORS: readonly AvatarColor[] = ["c1", "c2", "c3"];
+const ROLE_RANK: Record<WorkspaceRole, number> = { viewer: 0, editor: 1, admin: 2 };
+/** Validation issue code the API returns for an override that would not lower the role. */
+const OVERRIDE_NOT_LOWER = "override_not_lower";
 
 function isGuestPermission(value: string): value is GuestPermission {
   return (GUEST_PERMISSIONS as readonly string[]).includes(value);
@@ -171,6 +201,11 @@ export function ShareDialog({
             </p>
           ) : null}
         </section>
+        <MemberAccess
+          project={project}
+          workspace={workspace}
+          members={members.resource.status === "ready" ? members.resource.data : null}
+        />
       </div>
     </Modal>
   );
@@ -344,5 +379,154 @@ function GuestInviteForm({
         </p>
       )}
     </form>
+  );
+}
+
+function isOverrideNotLower(error: unknown): boolean {
+  if (!isApiError(error) || error.code !== "validation") return false;
+  const issues = (error.details as { issues?: { code: string }[] } | undefined)?.issues;
+  return issues?.some((issue) => issue.code === OVERRIDE_NOT_LOWER) ?? false;
+}
+
+/**
+ * Workspace members with their effective role on this project. Admins restrict a member here
+ * (a per-project override can only lower the workspace role); everyone else sees the result.
+ */
+function MemberAccess({
+  project,
+  workspace,
+  members,
+}: {
+  project: Project;
+  workspace: Workspace;
+  members: readonly Member[] | null;
+}) {
+  const t = useT("common");
+  const api = useApi();
+  const toast = useToast();
+  const me = useUser();
+  const errorMessage = useErrorMessage();
+  const overrides = useApiResource(`/projects/${project.id}/overrides`, OverrideListSchema);
+  const [failure, setFailure] = useState<string | null>(null);
+  const admin = can(workspace.role, "manageMembers");
+  const restricted = new Map(
+    overrides.resource.status === "ready"
+      ? overrides.resource.data.map((override) => [override.userId, override.role])
+      : [],
+  );
+
+  async function setAccess(member: Member, role: WorkspaceRole) {
+    setFailure(null);
+    const name = member.name || member.email;
+    try {
+      if (role === member.role) {
+        await api.send("DELETE", `/projects/${project.id}/overrides/${member.userId}`);
+        toast({ message: t("projects.share.restrictionRemoved", { name }), icon: "check" });
+      } else {
+        await api.json(
+          "PUT",
+          `/projects/${project.id}/overrides/${member.userId}`,
+          OverrideSchema,
+          { role },
+        );
+        toast({
+          message: t("projects.share.restricted", {
+            name,
+            role: t(`workspaces.role.${role}`),
+            project: project.name,
+          }),
+          icon: "lock",
+        });
+      }
+    } catch (error) {
+      setFailure(
+        isOverrideNotLower(error) ? t("projects.share.cannotRaise", { name }) : errorMessage(error),
+      );
+    }
+    overrides.reload();
+  }
+
+  return (
+    <section className="share__sec">
+      <h3 className="share__title">{t("projects.share.membersTitle")}</h3>
+      <p className="share__note">
+        <Icon name="info" />
+        <span>{t("projects.share.restrictHint")}</span>
+      </p>
+      <div role="alert">
+        {failure ? (
+          <p className="ws-form-error">
+            <Icon name="warning" />
+            <span>{failure}</span>
+          </p>
+        ) : null}
+      </div>
+      {members && overrides.resource.status === "ready" ? (
+        <ul className="share__people" aria-label={t("projects.share.membersTitle")}>
+          {members.map((member, index) => {
+            const name = member.name || member.email;
+            const override: ProjectOverrideRole | null = restricted.get(member.userId) ?? null;
+            const effective = resolveProjectRole(member.role, null, override) ?? member.role;
+            const isRestricted = effective !== member.role;
+            const isMe = member.userId === me.id;
+            return (
+              <li key={member.userId} className="share__row">
+                <Avatar
+                  name={name}
+                  initials={initialsOf(member.name, member.email)}
+                  color={isMe ? "me" : (AVATAR_COLORS[index % AVATAR_COLORS.length] ?? "c1")}
+                />
+                <div className="share__who">
+                  <div className="share__name">
+                    <span className="v-ellipsis">{name}</span>
+                    {isMe ? <Badge>{t("workspaces.members.you")}</Badge> : null}
+                    {isRestricted ? (
+                      <Badge tone="warning">
+                        <Icon name="lock" size="sm" />
+                        {t("projects.share.restrictedBadge")}
+                      </Badge>
+                    ) : null}
+                  </div>
+                  <div className="v-micro v-muted v-ellipsis">
+                    {isRestricted
+                      ? t("projects.share.workspaceRole", {
+                          role: t(`workspaces.role.${member.role}`),
+                        })
+                      : member.email}
+                  </div>
+                </div>
+                {admin && member.role !== "viewer" ? (
+                  <Select
+                    className="share__select"
+                    aria-label={t("projects.share.accessOf", { name })}
+                    value={effective}
+                    onChange={(event) => {
+                      const next = WORKSPACE_ROLES.find((role) => role === event.target.value);
+                      if (next && next !== effective) void setAccess(member, next);
+                    }}
+                  >
+                    {WORKSPACE_ROLES.filter(
+                      (role) => ROLE_RANK[role] <= ROLE_RANK[member.role],
+                    ).map((role) => (
+                      <option key={role} value={role}>
+                        {t(`workspaces.role.${role}`)}
+                      </option>
+                    ))}
+                  </Select>
+                ) : (
+                  <Badge>{t(`workspaces.role.${effective}`)}</Badge>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+      {overrides.resource.status === "error" ? (
+        <p role="alert" className="ws-form-error">
+          <Icon name="warning" />
+          <span>{errorMessage(overrides.resource.error)}</span>
+        </p>
+      ) : null}
+    </section>
   );
 }

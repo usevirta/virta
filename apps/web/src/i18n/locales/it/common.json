@@ -230,7 +230,15 @@
       "permissionChanged": "Permesso impostato su {{permission}}",
       "remove": "Rimuovi {{name}}",
       "removeTip": "Rimuovi accesso",
-      "removed": "Accesso rimosso per {{name}}"
+      "removed": "Accesso rimosso per {{name}}",
+      "membersTitle": "Membri dello spazio di lavoro su questo progetto",
+      "restrictHint": "Le restrizioni possono solo ridurre l'accesso di qualcuno a questo progetto. Per dare più accesso a una persona qui, invitala come ospite.",
+      "accessOf": "Accesso di {{name}} a questo progetto",
+      "restrictedBadge": "Limitato",
+      "workspaceRole": "{{role}} nello spazio di lavoro",
+      "restricted": "{{name}} è limitato a {{role}} su {{project}}",
+      "restrictionRemoved": "Restrizione rimossa per {{name}}",
+      "cannotRaise": "Una restrizione può solo ridurre l'accesso. Per dare a {{name}} più accesso a questo progetto, invitala come ospite."
     }
   },
   "editor": {
