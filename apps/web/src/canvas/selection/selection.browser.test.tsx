@@ -1,10 +1,10 @@
 import { NodeId } from "@virta/schema";
+import { BOARD, frame, projectWith } from "@virta/schema/ops/test-utils";
 import { useEffect } from "react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
-import { BOARD, frame, projectWith } from "../../doc/node-test-utils";
 import { createBoardUndo } from "../../doc/undo";
 import { Shell } from "../../shell/Shell";
 import { useShell, type ShellContextValue } from "../../shell/shell-context";

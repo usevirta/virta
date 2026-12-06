@@ -1,3 +1,4 @@
+import * as Y from "yjs";
 import {
   addBoard,
   addNode,
@@ -13,7 +14,7 @@ import {
   type FrameNode,
   type Node,
   type ProjectDocAccessor,
-} from "@virta/schema";
+} from "../index";
 
 export const BOARD = BoardId.parse("board0000001");
 
@@ -93,4 +94,31 @@ export function projectWith(nodes: Node[], breakpoints?: Breakpoint[]): ProjectD
   const project = emptyProject(breakpoints);
   for (const node of nodes) addNode(project, BOARD, node, "system");
   return project;
+}
+
+export type TestUndo = {
+  undo: () => boolean;
+  redo: () => boolean;
+  canUndo: () => boolean;
+  stopCapturing: () => void;
+  destroy: () => void;
+};
+
+/** Minimal undo of the "user" origin over the project, to assert an operation is one undo step. */
+export function testUndo(project: ProjectDocAccessor): TestUndo {
+  const manager = new Y.UndoManager(
+    [project.boards.y, project.pages.y, project.snapshots.y, project.meta.y],
+    { trackedOrigins: new Set(["user"]), captureTimeout: 500 },
+  );
+  return {
+    undo: () => manager.undo() !== null,
+    redo: () => manager.redo() !== null,
+    canUndo: () => manager.canUndo(),
+    stopCapturing: () => {
+      manager.stopCapturing();
+    },
+    destroy: () => {
+      manager.destroy();
+    },
+  };
 }

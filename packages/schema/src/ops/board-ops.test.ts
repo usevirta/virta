@@ -1,7 +1,6 @@
-import { addBoard, BoardId, NodeId, transactionOrigin } from "@virta/schema";
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
-import { readBoards } from "../features/editor/boards";
+import { addBoard, BoardId, NodeId, transactionOrigin } from "../index";
 import {
   createBoard,
   deleteBoard,
@@ -14,9 +13,9 @@ import {
   reorderBoard,
   setNodeLocked,
 } from "./board-ops";
+import { readBoards } from "./boards";
 import { createNode } from "./node-ops";
-import { BOARD, emptyProject, flow, frame, group } from "./node-test-utils";
-import { createBoardUndo } from "./undo";
+import { BOARD, emptyProject, flow, frame, group, testUndo } from "./node-test-utils";
 
 const nid = (value: string) => NodeId.parse(value);
 const names = (project: ReturnType<typeof emptyProject>) =>
@@ -54,7 +53,7 @@ describe("createBoard", () => {
 
   it("is undoable as one step", () => {
     const project = emptyProject();
-    const undo = createBoardUndo(project);
+    const undo = testUndo(project);
     createBoard(project, "Two");
     expect(names(project)).toEqual(["Board 1", "Two"]);
     undo.undo();
@@ -122,7 +121,7 @@ describe("reorderBoard", () => {
 
   it("is one undo step", () => {
     const project = withBoards(3);
-    const undo = createBoardUndo(project);
+    const undo = testUndo(project);
     const third = readBoards(project)[2];
     reorderBoard(project, third?.id as BoardId, 0);
     undo.undo();
@@ -145,7 +144,7 @@ describe("deleteBoard", () => {
         flow("flow00000001", "frame0000001", "frame0000002"),
         "system",
       );
-    const undo = createBoardUndo(project);
+    const undo = testUndo(project);
     expect(deleteBoard(project, BOARD)).toBe(true);
     expect(names(project)).toEqual(["Board 2"]);
     expect(project.boards.at(BOARD)).toBeUndefined();
@@ -308,7 +307,7 @@ describe("moveLayer", () => {
   it("reorders locked layers and is one undo step", () => {
     const project = three();
     setNodeLocked(project, BOARD, nid("frame000000a"), true);
-    const undo = createBoardUndo(project);
+    const undo = testUndo(project);
     undo.stopCapturing();
     expect(moveLayer(project, BOARD, nid("frame000000a"), nid("frame000000c"), "above")).toBe(true);
     undo.undo();

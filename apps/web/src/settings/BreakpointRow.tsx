@@ -1,9 +1,5 @@
+import { BREAKPOINT_NAME_MAX, type BreakpointError, type BreakpointPatch } from "@virta/schema/ops";
 import { useEffect, useRef, useState } from "react";
-import {
-  BREAKPOINT_NAME_MAX,
-  type BreakpointError,
-  type BreakpointPatch,
-} from "../doc/breakpoint-ops";
 import { useT } from "../i18n/hooks";
 import { NumberField } from "../panels/right/NumberField";
 import { Button, cx, Icon, Input } from "../ui";

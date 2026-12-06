@@ -5,9 +5,9 @@ import {
   type NodeId,
   type PageId,
   type ProjectDocAccessor,
-} from "@virta/schema";
-import { readBreakpointSettings } from "../../doc/breakpoint-ops";
-import { MAX_SIZE } from "../nodes/node-box";
+} from "../index";
+import { readBreakpointSettings } from "./breakpoint-ops";
+import { MAX_SIZE } from "./geometry";
 
 /** A frame as stored on the board, validated (nodes come from peers); null when missing or not a frame. */
 export function readFrameNode(

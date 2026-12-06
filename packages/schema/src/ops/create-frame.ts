@@ -9,13 +9,13 @@ import {
   type Page,
   type PageId,
   type ProjectDocAccessor,
-} from "@virta/schema";
+} from "../index";
 import {
   defaultBreakpointOf,
   readBreakpointSettings,
   type BreakpointSettings,
-} from "../../doc/breakpoint-ops";
-import { createPage, type PageOpsContext } from "../../doc/page-ops";
+} from "./breakpoint-ops";
+import { createPage, type PageOpsContext } from "./page-ops";
 
 /** Node height of an auto-height frame until its document has been measured. */
 export const AUTO_FRAME_HEIGHT = 900;
@@ -23,7 +23,7 @@ export const AUTO_FRAME_HEIGHT = 900;
 /** Used only when a project has no breakpoint at all (a corrupt document). */
 const FALLBACK_WIDTH = 1440;
 
-export type Point = { x: number; y: number };
+import type { Point } from "./geometry";
 export type FrameRect = Point & { w: number; h: number };
 
 type FrameSize = Pick<FrameNode, "viewport" | "w" | "h">;

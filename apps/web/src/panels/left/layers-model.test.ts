@@ -1,6 +1,6 @@
 import { NodeId } from "@virta/schema";
+import { BOARD, frame, group, projectWith } from "@virta/schema/ops/test-utils";
 import { describe, expect, it } from "vitest";
-import { BOARD, frame, group, projectWith } from "../../doc/node-test-utils";
 import {
   ancestorsOf,
   dropPlace,

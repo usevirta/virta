@@ -8,6 +8,9 @@ import {
   type ProjectDocAccessor,
   type ProjectRole,
 } from "@virta/schema";
+import { readBoards } from "@virta/schema/ops";
+import { createPage, type PageSourcesApi } from "@virta/schema/ops";
+import { BOARD, frame, group, projectWith } from "@virta/schema/ops/test-utils";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -17,9 +20,6 @@ import { NodeLayer } from "../../canvas/NodeLayer";
 import { createSelectionStore, type SelectionStore } from "../../canvas/selection/selection-store";
 import { SelectionLayer } from "../../canvas/selection/SelectionLayer";
 import { Viewport } from "../../canvas/Viewport";
-import { BOARD, frame, group, projectWith } from "../../doc/node-test-utils";
-import { createPage, type PageSourcesApi } from "../../doc/page-ops";
-import { readBoards } from "../../features/editor/boards";
 import { Shell } from "../../shell/Shell";
 import { MODE_STORAGE_KEY } from "../../shell/ui-prefs";
 import { UiPrefsProvider } from "../../shell/UiPrefsProvider";

@@ -13,6 +13,8 @@
     "./lock-registry": "./src/lock-registry/index.ts",
     "./locales": "./src/locales/index.ts",
     "./locks": "./src/locks.ts",
+    "./ops": "./src/ops/index.ts",
+    "./ops/test-utils": "./src/ops/node-test-utils.ts",
     "./queues": "./src/queues/index.ts",
     "./session": "./src/session/index.ts",
     "./signing": "./src/signing/index.ts",

@@ -1,15 +1,18 @@
 import { can, type BoardId, type NodeId, type ProjectDocAccessor } from "@virta/schema";
+import {
+  MAX_NAME_LENGTH,
+  deleteNodes,
+  duplicateFrameAsBreakpoints,
+  duplicateFramePage,
+  readFrameNode,
+} from "@virta/schema/ops";
+import { type PageOpsContext } from "@virta/schema/ops";
 import { useCallback } from "react";
 import { useErrorMessage } from "../../app/use-error-message";
-import { MAX_NAME_LENGTH } from "../../doc/board-ops";
-import { deleteNodes } from "../../doc/node-ops";
-import { type PageOpsContext } from "../../doc/page-ops";
 import { useT } from "../../i18n/hooks";
 import { openBoardMenu, type BoardMenuEntry } from "../../shell/context-menu";
 import { useShortcutFormat } from "../../shortcuts/useShortcut";
 import { useToast } from "../../ui";
-import { duplicateFrameAsBreakpoints, duplicateFramePage } from "./duplicate";
-import { readFrameNode } from "./frame-ops";
 import { readPageLabel } from "./frame-props";
 import type { SelectionStore } from "../selection/selection-store";
 

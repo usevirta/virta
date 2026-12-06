@@ -1,9 +1,6 @@
-import { DocId, ForbiddenError, NotFoundError, PageId, type ProjectRole } from "@virta/schema";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { updateBreakpoint, setDefaultBreakpoint } from "../../doc/breakpoint-ops";
-import { BOARD, DESKTOP, MOBILE, projectWith, TABLET } from "../../doc/node-test-utils";
-import { createPage, type PageOpsContext } from "../../doc/page-ops";
-import { createBoardUndo, type BoardUndo } from "../../doc/undo";
+import { DocId, ForbiddenError, NotFoundError, PageId, type ProjectRole } from "../index";
+import { updateBreakpoint, setDefaultBreakpoint } from "./breakpoint-ops";
 import {
   AUTO_FRAME_HEIGHT,
   createFrameFromPage,
@@ -11,10 +8,13 @@ import {
   frameSizeFor,
 } from "./create-frame";
 import { readFrameNode } from "./frame-ops";
+import { testUndo, type TestUndo } from "./node-test-utils";
+import { BOARD, DESKTOP, MOBILE, projectWith, TABLET } from "./node-test-utils";
+import { createPage, type PageOpsContext } from "./page-ops";
 
 const PROJECT_ID = "6f1c1b7e-3c55-4a8e-9a43-1b2f0f6f1a10";
 
-let undo: BoardUndo | null = null;
+let undo: TestUndo | null = null;
 afterEach(() => {
   undo?.destroy();
   undo = null;
@@ -87,7 +87,7 @@ describe("createFrameFromPage", () => {
   it("is one undo step", async () => {
     const { project, context } = setup();
     const page = await createPage(context, { name: "Home" });
-    undo = createBoardUndo(project);
+    undo = testUndo(project);
     createFrameFromPage(project, BOARD, { pageId: page.id, at: { x: 0, y: 0 } });
     expect(nodeCount(project)).toBe(1);
     undo.undo();
@@ -122,7 +122,7 @@ describe("createFrameWithNewPage", () => {
 
   it("adds the page and the frame in one transaction: one undo removes both", async () => {
     const { project, context } = setup();
-    undo = createBoardUndo(project);
+    undo = testUndo(project);
 
     const { page } = await createFrameWithNewPage(context, BOARD, { rect, pageName: "Page 1" });
     expect(nodeCount(project)).toBe(1);

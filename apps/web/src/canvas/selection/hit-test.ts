@@ -1,36 +1,9 @@
+import { centerOf, corners, rotatePoint, type HitBox } from "@virta/schema/ops";
 import type { Point, Rect } from "../coords";
 
-/** Geometry of a node as hit testing sees it: its box, rotated around its center (degrees). */
-export type HitBox = { x: number; y: number; w: number; h: number; rotation: number };
 export type HitItem<Id extends string = string> = { id: Id } & HitBox;
 
-const toRadians = (degrees: number) => (degrees * Math.PI) / 180;
-
-export function rotatePoint(point: Point, center: Point, degrees: number): Point {
-  const angle = toRadians(degrees);
-  const cos = Math.cos(angle);
-  const sin = Math.sin(angle);
-  const dx = point.x - center.x;
-  const dy = point.y - center.y;
-  return { x: center.x + dx * cos - dy * sin, y: center.y + dx * sin + dy * cos };
-}
-
-export function centerOf(box: HitBox): Point {
-  return { x: box.x + box.w / 2, y: box.y + box.h / 2 };
-}
-
-/** The four corners in board space, clockwise from the top left. */
-export function corners(box: HitBox): [Point, Point, Point, Point] {
-  const center = centerOf(box);
-  const raw: [Point, Point, Point, Point] = [
-    { x: box.x, y: box.y },
-    { x: box.x + box.w, y: box.y },
-    { x: box.x + box.w, y: box.y + box.h },
-    { x: box.x, y: box.y + box.h },
-  ];
-  if (box.rotation % 360 === 0) return raw;
-  return raw.map((corner) => rotatePoint(corner, center, box.rotation)) as typeof raw;
-}
+export { centerOf, corners, rotatePoint, type HitBox };
 
 /** Whether a board point is inside the (rotated) box; `slop` widens it, in board units. */
 export function containsPoint(box: HitBox, point: Point, slop = 0): boolean {

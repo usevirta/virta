@@ -9,13 +9,13 @@ import {
   type NodeId,
   type Page,
   type ProjectDocAccessor,
-} from "@virta/schema";
-import { readBreakpointSettings } from "../../doc/breakpoint-ops";
-import { duplicatePage, type PageOpsContext } from "../../doc/page-ops";
-import { type Rect } from "../coords";
-import { readBoardNodes } from "../selection/board-nodes";
-import { boundsOf } from "../selection/transform";
+} from "../index";
+import { readBoardNodes } from "./board-nodes";
+import { readBreakpointSettings } from "./breakpoint-ops";
 import { readFrameNode } from "./frame-ops";
+import { type Rect } from "./geometry";
+import { boundsOf } from "./geometry";
+import { duplicatePage, type PageOpsContext } from "./page-ops";
 
 /** Space left between a frame and the copies placed next to it, in board units. */
 export const FRAME_GAP = 160;

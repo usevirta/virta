@@ -1,7 +1,7 @@
+import { BOARD } from "@virta/schema/ops/test-utils";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { BOARD } from "../../doc/node-test-utils";
 import { Shell } from "../../shell/Shell";
 import { UiPrefsProvider } from "../../shell/UiPrefsProvider";
 import { ThemeProvider, ToastProvider } from "../../ui";

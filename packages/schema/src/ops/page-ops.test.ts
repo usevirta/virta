@@ -1,3 +1,5 @@
+import { describe, expect, it, vi } from "vitest";
+import * as Y from "yjs";
 import {
   addBoard,
   addNode,
@@ -20,15 +22,12 @@ import {
   type Flow,
   type FrameNode,
   type ProjectRole,
-} from "@virta/schema";
-import { describe, expect, it, vi } from "vitest";
-import * as Y from "yjs";
+} from "../index";
 import {
   createPage,
   deletePage,
   duplicatePage,
   pageDeletionImpact,
-  pageSourcesApi,
   renamePage,
   type PageOpsContext,
   type PageSourcesApi,
@@ -359,19 +358,5 @@ describe("permissions", () => {
   it.each<ProjectRole>(["admin", "editor", "guest-edit"])("allows %s", async (role) => {
     const { context } = setup(role);
     await expect(createPage(context, { name: "Home" })).resolves.toMatchObject({ name: "Home" });
-  });
-});
-
-describe("pageSourcesApi", () => {
-  it("posts to the page routes and returns the new doc id", async () => {
-    const sourceDocId = crypto.randomUUID();
-    const json = vi.fn(() => Promise.resolve({ sourceDocId }));
-    const api = pageSourcesApi({ json } as never);
-    await expect(api.create(PROJECT_ID)).resolves.toBe(sourceDocId);
-    await expect(api.duplicate(PROJECT_ID, DocId.parse(sourceDocId))).resolves.toBe(sourceDocId);
-    expect(json.mock.calls.map((call) => (call as unknown[]).slice(0, 2))).toEqual([
-      ["POST", `/projects/${PROJECT_ID}/pages`],
-      ["POST", `/projects/${PROJECT_ID}/pages/${sourceDocId}/duplicate`],
-    ]);
   });
 });

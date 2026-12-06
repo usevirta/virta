@@ -1,5 +1,9 @@
-import { defaultFrameSize, type FrameRect, type Point } from "../frame/create-frame";
-import type { BreakpointSettings } from "../../doc/breakpoint-ops";
+import {
+  defaultFrameSize,
+  type FrameRect,
+  type Point,
+  type BreakpointSettings,
+} from "@virta/schema/ops";
 
 /** A press that moves less than this (screen pixels) is a click, not a drag. */
 export const FRAME_DRAG_THRESHOLD = 4;

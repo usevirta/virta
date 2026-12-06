@@ -1,5 +1,5 @@
 import { transact, type BoardId, type NodeId, type ProjectDocAccessor } from "@virta/schema";
-import { moveNodes, resizeNode, rotateNode } from "../../doc/node-ops";
+import { moveNodes, resizeNode, rotateNode } from "@virta/schema/ops";
 import type { Geometry, GeometryMap } from "./transform";
 
 const round = (value: number) => Math.round(value * 100) / 100;

@@ -1,10 +1,11 @@
 import { addPage, DocId, NodeId, PageId, type ProjectDocAccessor } from "@virta/schema";
+import { type PageOpsContext } from "@virta/schema/ops";
+import { readFrameNode } from "@virta/schema/ops";
+import { BOARD, DESKTOP, frame, MOBILE, projectWith, TABLET } from "@virta/schema/ops/test-utils";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
-import { BOARD, DESKTOP, frame, MOBILE, projectWith, TABLET } from "../../doc/node-test-utils";
-import { type PageOpsContext } from "../../doc/page-ops";
 import { Shell } from "../../shell/Shell";
 import { UiPrefsProvider } from "../../shell/UiPrefsProvider";
 import { ThemeProvider, ToastProvider } from "../../ui";
@@ -12,7 +13,6 @@ import { createCameraStore } from "../camera";
 import { createSelectionStore, type SelectionStore } from "../selection/selection-store";
 import { SelectionLayer } from "../selection/SelectionLayer";
 import { Viewport } from "../Viewport";
-import { readFrameNode } from "./frame-ops";
 import { useFrameMenu } from "./use-frame-menu";
 
 const PAGE = PageId.parse("page00000001");

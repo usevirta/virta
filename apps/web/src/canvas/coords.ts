@@ -5,10 +5,10 @@
  * `screen = board * zoom + (x, y)`, with screen points measured from the canvas top-left corner.
  */
 
-export type Point = { x: number; y: number };
 export type Size = { width: number; height: number };
-/** A rectangle in board units. */
-export type Rect = { x: number; y: number; w: number; h: number };
+import type { Point, Rect } from "@virta/schema/ops";
+
+export type { Point, Rect };
 export type Camera = { x: number; y: number; zoom: number };
 
 export function boardToScreen(point: Point, camera: Camera): Point {

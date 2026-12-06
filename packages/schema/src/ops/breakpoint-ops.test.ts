@@ -1,5 +1,5 @@
-import { NodeId, PageId, type FrameNode } from "@virta/schema";
 import { afterEach, describe, expect, it } from "vitest";
+import { NodeId, PageId, type FrameNode } from "../index";
 import {
   addBreakpoint,
   defaultBreakpointOf,
@@ -9,7 +9,7 @@ import {
   updateBreakpoint,
 } from "./breakpoint-ops";
 import { BOARD, DESKTOP, frame, MOBILE, projectWith, TABLET } from "./node-test-utils";
-import { createBoardUndo, type BoardUndo } from "./undo";
+import { testUndo, type TestUndo } from "./node-test-utils";
 
 const id = (value: string) => NodeId.parse(value);
 
@@ -36,7 +36,7 @@ function setup() {
 const node = (project: ReturnType<typeof setup>, nodeId: string) =>
   project.boards.at(BOARD)?.record("nodes")?.get(id(nodeId));
 
-let undo: BoardUndo | null = null;
+let undo: TestUndo | null = null;
 afterEach(() => {
   undo?.destroy();
   undo = null;
@@ -61,7 +61,7 @@ describe("updateBreakpoint", () => {
 
   it("is one undo step covering the setting and the frames", () => {
     const project = setup();
-    undo = createBoardUndo(project);
+    undo = testUndo(project);
     updateBreakpoint(project, "tablet", { width: 820 });
 
     expect(undo.undo()).toBe(true);

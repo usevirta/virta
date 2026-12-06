@@ -1,5 +1,5 @@
 import { transact, type BoardId, type NodeId, type ProjectDocAccessor } from "@virta/schema";
-import { moveNodes } from "../doc/node-ops";
+import { moveNodes } from "@virta/schema/ops";
 import { indexNodes, isTransformable, readBoardNodes } from "./selection/board-nodes";
 import { boundsOf } from "./selection/transform";
 import type { Point, Rect } from "./coords";

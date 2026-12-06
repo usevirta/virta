@@ -1,9 +1,9 @@
 import { NodeId, PageId, type FrameNode } from "@virta/schema";
+import { readBreakpointSettings } from "@virta/schema/ops";
+import { BOARD, DESKTOP, frame, MOBILE, projectWith, TABLET } from "@virta/schema/ops/test-utils";
 import { describe, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
-import { readBreakpointSettings } from "../doc/breakpoint-ops";
-import { BOARD, DESKTOP, frame, MOBILE, projectWith, TABLET } from "../doc/node-test-utils";
 import { ThemeProvider, ToastProvider } from "../ui";
 import { BreakpointsSettings } from "./BreakpointsSettings";
 

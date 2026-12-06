@@ -1,8 +1,7 @@
 import { createContext, useContext } from "react";
 import type { SelectionStore } from "../../canvas/selection/selection-store";
-import type { PageOpsContext } from "../../doc/page-ops";
-import type { BoardSummary } from "../../features/editor/boards";
 import type { ProjectDocAccessor } from "@virta/schema";
+import type { PageOpsContext, BoardSummary } from "@virta/schema/ops";
 
 /** What the left panel needs from the editor: the document, the active board and the selection. */
 export type LeftPanelValue = {

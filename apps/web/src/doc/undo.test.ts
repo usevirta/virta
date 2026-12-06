@@ -1,8 +1,8 @@
 import { NodeId, type ProjectDocAccessor, projectDoc } from "@virta/schema";
+import { deleteNodes, moveNode } from "@virta/schema/ops";
+import { BOARD, frame, projectWith } from "@virta/schema/ops/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 import * as Y from "yjs";
-import { deleteNodes, moveNode } from "./node-ops";
-import { BOARD, frame, projectWith } from "./node-test-utils";
 import { createBoardUndo, type BoardUndo } from "./undo";
 
 const id = (value: string) => NodeId.parse(value);

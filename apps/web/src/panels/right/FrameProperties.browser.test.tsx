@@ -6,12 +6,11 @@ import {
   type Breakpoint,
   type ProjectDocAccessor,
 } from "@virta/schema";
+import { updateBreakpoint, readFrameNode } from "@virta/schema/ops";
+import { BOARD, DESKTOP, frame, MOBILE, projectWith, TABLET } from "@virta/schema/ops/test-utils";
 import { describe, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
-import { readFrameNode } from "../../canvas/frame/frame-ops";
-import { updateBreakpoint } from "../../doc/breakpoint-ops";
-import { BOARD, DESKTOP, frame, MOBILE, projectWith, TABLET } from "../../doc/node-test-utils";
 import { ThemeProvider } from "../../ui";
 import { FrameProperties } from "./FrameProperties";
 

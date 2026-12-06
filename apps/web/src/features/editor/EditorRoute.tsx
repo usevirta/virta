@@ -1,3 +1,4 @@
+import { ensureBoard, readBoards, type BoardSummary } from "@virta/schema/ops";
 import { useContext, useEffect, useMemo, useState } from "react";
 import { useApi } from "../../app/api-context";
 import { createCameraStore } from "../../canvas/camera";
@@ -20,10 +21,9 @@ import { SubdocPoolContext } from "../../collab/usePageSource";
 import { useProjectDoc } from "../../collab/useProjectDoc";
 import { useYValue } from "../../collab/useYValue";
 import { useDevHandle } from "../../dev/dev-handle";
-import { ensureBoard } from "../../doc/board-ops";
 // Defines the Code tab and the large code editor; Monaco itself loads only when one opens.
 import "../../editor/code/CodePanel";
-import { pageSourcesApi } from "../../doc/page-ops";
+import { pageSourcesApi } from "../../doc/page-sources-api";
 import { useBoardUndo } from "../../doc/use-board-undo";
 import { useT } from "../../i18n/hooks";
 import { createLockApi } from "../../locks/lock-api";
@@ -40,7 +40,7 @@ import { openPanel } from "../../shell/panels/registry";
 import { Shell } from "../../shell/Shell";
 import { Badge, Button, EmptyState, Icon, useToast } from "../../ui";
 import { AuthContext } from "../auth/auth-context";
-import { readBoards, sameBoards, type BoardSummary } from "./boards";
+import { sameBoards } from "./boards";
 import { FocusedPageLock } from "./FocusedPageLock";
 import { ReloadRequired } from "./ReloadRequired";
 import { SyncChip } from "./SyncChip";

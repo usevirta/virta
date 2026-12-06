@@ -1,8 +1,8 @@
 import { NodeId } from "@virta/schema";
+import { moveNode, createNode, deleteNodes, reorderNode } from "@virta/schema/ops";
+import { BOARD, frame, projectWith } from "@virta/schema/ops/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 import { render } from "vitest-browser-react";
-import { moveNode, createNode, deleteNodes, reorderNode } from "../doc/node-ops";
-import { BOARD, frame, projectWith } from "../doc/node-test-utils";
 import { NodeLayer } from "./NodeLayer";
 import { registerNodeRenderer, type NodeRendererProps } from "./nodes/registry";
 

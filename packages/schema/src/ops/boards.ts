@@ -1,0 +1,19 @@
+import { z } from "zod";
+import type { BoardId, ProjectDocAccessor } from "../index";
+
+export type BoardSummary = { id: BoardId; name: string; order: number };
+
+/** Boards come from peers, so each one is validated before it reaches the UI. */
+const BoardFields = z.object({ name: z.string(), order: z.number() });
+
+/** Boards of the document in display order; entries with an invalid shape are skipped. */
+export function readBoards(project: ProjectDocAccessor): BoardSummary[] {
+  const boards: BoardSummary[] = [];
+  for (const id of project.boards.ids()) {
+    const board = project.boards.at(id);
+    if (!board) continue;
+    const fields = BoardFields.safeParse({ name: board.get("name"), order: board.get("order") });
+    if (fields.success) boards.push({ id, ...fields.data });
+  }
+  return boards.sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
+}

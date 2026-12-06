@@ -1,7 +1,7 @@
 import { NodeId } from "@virta/schema";
+import { BOARD, frame, projectWith } from "@virta/schema/ops/test-utils";
 import { describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
-import { BOARD, frame, projectWith } from "../../doc/node-test-utils";
 import { autoHeightToWrite, writeAutoHeight } from "./auto-height";
 import { fetchRuntimeManifest, resolveRenderOrigin } from "./frame-env";
 import { readBreakpointName, readFrameProps } from "./frame-props";

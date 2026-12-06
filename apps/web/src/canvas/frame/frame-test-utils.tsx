@@ -7,10 +7,10 @@ import {
   type FrameNode,
   type ProjectDocAccessor,
 } from "@virta/schema";
+import { BOARD, frame, projectWith } from "@virta/schema/ops/test-utils";
 import { render } from "vitest-browser-react";
 import { createSubdocPool } from "../../collab/subdoc-pool";
 import { SubdocPoolContext } from "../../collab/usePageSource";
-import { BOARD, frame, projectWith } from "../../doc/node-test-utils";
 import { fakeCollab, projectFixture } from "../../test/fake-collab";
 import { NodeLayer } from "../NodeLayer";
 import { ThumbnailScopeContext, type ThumbnailScope } from "./thumbnail-cache";

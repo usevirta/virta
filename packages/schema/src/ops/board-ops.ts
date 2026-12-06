@@ -1,13 +1,6 @@
-import {
-  addBoard,
-  BoardId,
-  newId,
-  transact,
-  type NodeId,
-  type ProjectDocAccessor,
-} from "@virta/schema";
 import { z } from "zod";
-import { readBoards } from "../features/editor/boards";
+import { addBoard, BoardId, newId, transact, type NodeId, type ProjectDocAccessor } from "../index";
+import { readBoards } from "./boards";
 
 /*
  * Board and layer operations on the project document. Each one is a single transaction with the

@@ -1,3 +1,4 @@
+import { z } from "zod";
 import {
   Breakpoint,
   newId,
@@ -5,8 +6,7 @@ import {
   type BoardId,
   type NodeId,
   type ProjectDocAccessor,
-} from "@virta/schema";
-import { z } from "zod";
+} from "../index";
 
 /*
  * Project breakpoints (02 · ProjectSettings). Frames bound to a breakpoint follow later edits of

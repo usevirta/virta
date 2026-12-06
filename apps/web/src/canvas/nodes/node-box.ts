@@ -1,55 +1,7 @@
-import { NodeType, PageId } from "@virta/schema";
-import { z } from "zod";
+import { readNodeBox } from "@virta/schema/ops";
 import { unionRects, type Rect } from "../coords";
+import type { NodeBox } from "@virta/schema/ops";
 import type * as Y from "yjs";
-
-/** What every renderer needs to place a node: the NodeBase geometry plus type and name. */
-export const NodeBox = z.object({
-  type: NodeType,
-  x: z.number(),
-  y: z.number(),
-  w: z.number().nonnegative(),
-  h: z.number().nonnegative(),
-  rotation: z.number().catch(0),
-  name: z.string().optional().catch(undefined),
-  /** Frames: the page they show. */
-  pageId: PageId.optional().catch(undefined),
-});
-export type NodeBox = z.infer<typeof NodeBox>;
-
-/**
- * Render limits for peer geometry: finite but absurd values (a buggy or hostile peer) would break
- * layout and the camera fit. Coordinates are clamped to +-MAX_COORD, sizes to MAX_SIZE and the
- * rotation is folded into (-360, 360). Applies to rendering only; the document is untouched.
- */
-export const MAX_COORD = 1e6;
-export const MAX_SIZE = 1e5;
-
-const clamp = (value: number, limit: number) => Math.min(limit, Math.max(-limit, value));
-
-/** A node as stored by a peer: anything that does not validate is not drawn. */
-export function readNodeBox(node: Y.Map<unknown>): NodeBox | null {
-  const parsed = NodeBox.safeParse({
-    type: node.get("type"),
-    x: node.get("x"),
-    y: node.get("y"),
-    w: node.get("w"),
-    h: node.get("h"),
-    rotation: node.get("rotation"),
-    name: node.get("name"),
-    pageId: node.get("pageId"),
-  });
-  if (!parsed.success) return null;
-  const { x, y, w, h, rotation } = parsed.data;
-  return {
-    ...parsed.data,
-    x: clamp(x, MAX_COORD),
-    y: clamp(y, MAX_COORD),
-    w: Math.min(w, MAX_SIZE),
-    h: Math.min(h, MAX_SIZE),
-    rotation: rotation % 360,
-  };
-}
 
 export function sameBox(a: NodeBox | null, b: NodeBox | null): boolean {
   if (a === null || b === null) return a === b;
@@ -85,3 +37,5 @@ export function contentBounds(nodes: Iterable<Y.Map<unknown>>): Rect | null {
   }
   return unionRects(rects);
 }
+
+export { MAX_COORD, MAX_SIZE, NodeBox, readNodeBox } from "@virta/schema/ops";

@@ -1,13 +1,12 @@
+import { readBreakpointSettings } from "@virta/schema/ops";
+import { type PageOpsContext, createFrameWithNewPage, type FrameRect } from "@virta/schema/ops";
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { useErrorMessage } from "../../app/use-error-message";
-import { readBreakpointSettings } from "../../doc/breakpoint-ops";
-import { type PageOpsContext } from "../../doc/page-ops";
 import { useT } from "../../i18n/hooks";
 import { nextPageName, readPages } from "../../panels/left/pages-model";
 import { cx, Icon, useToast } from "../../ui";
 import { useCamera, useCameraStore } from "../camera-hooks";
 import { boardToScreen, clientToScreen, screenToBoard, type Point, type Rect } from "../coords";
-import { createFrameWithNewPage, type FrameRect } from "../frame/create-frame";
 import { frameToolRect } from "./frame-tool";
 import type { ToolStore } from "./tool-store";
 import type { SelectionStore } from "../selection/selection-store";

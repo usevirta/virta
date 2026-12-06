@@ -1,4 +1,5 @@
 import { BoardId, NodeId, type NodeType } from "@virta/schema";
+import { moveLayer, renameNode, setNodeLocked } from "@virta/schema/ops";
 import {
   useCallback,
   useEffect,
@@ -12,7 +13,6 @@ import {
   type MouseEvent,
 } from "react";
 import { useYValue } from "../../collab/useYValue";
-import { moveLayer, renameNode, setNodeLocked } from "../../doc/board-ops";
 import { useT } from "../../i18n/hooks";
 import { Button, EmptyState, Icon, Row, RowEnd, RowLabel, Tooltip, type IconName } from "../../ui";
 import { InlineName } from "./InlineName";

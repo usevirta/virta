@@ -1,46 +1,28 @@
+import { z } from "zod";
 import {
   addPage,
   can,
-  DocId,
   ForbiddenError,
   newId,
   NotFoundError,
   Page,
   transact,
   type BoardId,
+  type DocId,
   type NodeId,
   type PageId,
   type PageKind,
   type ProjectDocAccessor,
   type ProjectRole,
   type SnapshotId,
-} from "@virta/schema";
-import { z } from "zod";
+} from "../index";
 import { removeSubtreesBypassingLocks } from "./node-ops";
-import type { ApiClient } from "../app/api-client";
 
 /** Server side of page sources: the API creates the subdocument and returns its `docs.id`. */
 export type PageSourcesApi = {
   create: (projectId: string) => Promise<DocId>;
   duplicate: (projectId: string, sourceDocId: DocId) => Promise<DocId>;
 };
-
-const PageSourceResponse = z.object({ sourceDocId: DocId });
-
-export function pageSourcesApi(api: Pick<ApiClient, "json">): PageSourcesApi {
-  return {
-    create: async (projectId) =>
-      (await api.json("POST", `/projects/${projectId}/pages`, PageSourceResponse)).sourceDocId,
-    duplicate: async (projectId, sourceDocId) =>
-      (
-        await api.json(
-          "POST",
-          `/projects/${projectId}/pages/${sourceDocId}/duplicate`,
-          PageSourceResponse,
-        )
-      ).sourceDocId,
-  };
-}
 
 export type PageOpsContext = {
   projectId: string;

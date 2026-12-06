@@ -1,4 +1,5 @@
 import { addPage, BoardId, DocId, NodeId, PageId, projectDoc } from "@virta/schema";
+import { createNode } from "@virta/schema/ops";
 import { readUiPrefs } from "@virta/schema/ui-prefs";
 import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
@@ -8,8 +9,7 @@ import * as Y from "yjs";
 import { createSelectionStore } from "../../canvas/selection/selection-store";
 import { createSubdocPool } from "../../collab/subdoc-pool";
 import { SubdocPoolContext } from "../../collab/usePageSource";
-import { createNode } from "../../doc/node-ops";
-import { pageSourcesApi } from "../../doc/page-ops";
+import { pageSourcesApi } from "../../doc/page-sources-api";
 import { AuthContext } from "../../features/auth/auth-context";
 import { createLockApi } from "../../locks/lock-api";
 import { createPageLocks } from "../../locks/page-locks";

@@ -1,9 +1,5 @@
 import { can } from "@virta/schema";
-import { useMemo, useState, type KeyboardEvent } from "react";
-import { useErrorMessage } from "../../app/use-error-message";
-import { useYValue } from "../../collab/useYValue";
-import { MAX_NAME_LENGTH } from "../../doc/board-ops";
-import { setPageDrag } from "../../doc/page-drag";
+import { MAX_NAME_LENGTH } from "@virta/schema/ops";
 import {
   createPage,
   deletePage,
@@ -11,7 +7,11 @@ import {
   pageDeletionImpact,
   renamePage,
   type PageDeletionImpact,
-} from "../../doc/page-ops";
+} from "@virta/schema/ops";
+import { useMemo, useState, type KeyboardEvent } from "react";
+import { useErrorMessage } from "../../app/use-error-message";
+import { useYValue } from "../../collab/useYValue";
+import { setPageDrag } from "../../doc/page-drag";
 import { useT } from "../../i18n/hooks";
 import {
   Button,

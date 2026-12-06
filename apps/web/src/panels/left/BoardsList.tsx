@@ -1,6 +1,6 @@
 import { BoardId } from "@virta/schema";
+import { createBoard, deleteBoard, renameBoard, reorderBoard } from "@virta/schema/ops";
 import { useState, type DragEvent, type KeyboardEvent } from "react";
-import { createBoard, deleteBoard, renameBoard, reorderBoard } from "../../doc/board-ops";
 import { useT } from "../../i18n/hooks";
 import {
   Button,
@@ -20,7 +20,7 @@ import {
 import { InlineName } from "./InlineName";
 import { dropPlace } from "./layers-model";
 import { useLeftPanel, type LeftPanelValue } from "./left-context";
-import type { BoardSummary } from "../../features/editor/boards";
+import type { BoardSummary } from "@virta/schema/ops";
 import "./left.css";
 
 const DRAG_TYPE = "application/x-virta-board";

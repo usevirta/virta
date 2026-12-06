@@ -1,3 +1,4 @@
+import { z } from "zod";
 import {
   addNode,
   newId,
@@ -7,8 +8,7 @@ import {
   type Node,
   type NodeId,
   type ProjectDocAccessor,
-} from "@virta/schema";
-import { z } from "zod";
+} from "../index";
 
 /*
  * Node operations on the Yjs board. Every operation is one transaction with the `user` origin, so

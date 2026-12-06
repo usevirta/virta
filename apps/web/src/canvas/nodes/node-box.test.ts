@@ -1,6 +1,6 @@
 import { NodeId } from "@virta/schema";
+import { BOARD, frame, projectWith } from "@virta/schema/ops/test-utils";
 import { describe, expect, it } from "vitest";
-import { BOARD, frame, projectWith } from "../../doc/node-test-utils";
 import {
   contentBounds,
   MAX_COORD,

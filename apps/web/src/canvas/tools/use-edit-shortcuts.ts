@@ -1,4 +1,4 @@
-import { deleteNodes, duplicateNodes, groupNodes, ungroupNodes } from "../../doc/node-ops";
+import { deleteNodes, duplicateNodes, groupNodes, ungroupNodes } from "@virta/schema/ops";
 import { useShortcuts } from "../../shortcuts/useShortcut";
 import type { Shortcut } from "../../shortcuts/registry";
 import type { SelectionStore } from "../selection/selection-store";

@@ -1,13 +1,12 @@
 import { can, type BoardId, type ProjectDocAccessor } from "@virta/schema";
+import { readBreakpointSettings, createFrameFromPage, defaultFrameSize } from "@virta/schema/ops";
+import { type PageOpsContext } from "@virta/schema/ops";
 import { useEffect, useState } from "react";
 import { useErrorMessage } from "../../app/use-error-message";
-import { readBreakpointSettings } from "../../doc/breakpoint-ops";
 import { getPageDrag, hasPageDrag } from "../../doc/page-drag";
-import { type PageOpsContext } from "../../doc/page-ops";
 import { useToast } from "../../ui";
 import { useCamera, useCameraStore } from "../camera-hooks";
 import { boardToScreen, clientToScreen, screenToBoard, type Point } from "../coords";
-import { createFrameFromPage, defaultFrameSize } from "./create-frame";
 import type { SelectionStore } from "../selection/selection-store";
 import "./frame-layers.css";
 

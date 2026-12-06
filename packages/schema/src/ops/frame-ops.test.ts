@@ -1,6 +1,5 @@
-import { NodeId, PageId, DocId, addPage } from "@virta/schema";
 import { describe, expect, it } from "vitest";
-import { BOARD, DESKTOP, frame, MOBILE, projectWith, TABLET } from "../../doc/node-test-utils";
+import { NodeId, PageId, DocId, addPage } from "../index";
 import {
   readFrameNode,
   setFrameBreakpoint,
@@ -9,6 +8,7 @@ import {
   setFramePage,
   setFrameWidth,
 } from "./frame-ops";
+import { BOARD, DESKTOP, frame, MOBILE, projectWith, TABLET } from "./node-test-utils";
 
 const ID = NodeId.parse("frame0000001");
 

@@ -1,6 +1,6 @@
 import { NodeId } from "@virta/schema";
+import { frame } from "@virta/schema/ops/test-utils";
 import { describe, expect, inject, it, vi } from "vitest";
-import { frame } from "../../doc/node-test-utils";
 import { createCameraStore } from "../camera";
 import { CameraContext } from "../camera-hooks";
 import { inlineRuntimeDocument, PAGE, renderFrames } from "./frame-test-utils";

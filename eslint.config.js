@@ -82,6 +82,38 @@ export default tseslint.config(
     rules: { "i18next/no-literal-string": "off" },
   },
   {
+    // Packages are shared by every app and must never depend on one.
+    files: ["packages/*/src/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: [
+                "@virta/web",
+                "@virta/web/*",
+                "@virta/api",
+                "@virta/api/*",
+                "@virta/collab",
+                "@virta/collab/*",
+                "@virta/mcp",
+                "@virta/mcp/*",
+                "@virta/render-origin",
+                "@virta/render-origin/*",
+                "@virta/worker",
+                "@virta/worker/*",
+                "**/apps/*",
+                "**/apps/**",
+              ],
+              message: "Packages may not import from apps.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ["**/*.js", "**/*.mjs", "**/*.cjs"],
     ...tseslint.configs.disableTypeChecked,
     languageOptions: { globals: globals.node },

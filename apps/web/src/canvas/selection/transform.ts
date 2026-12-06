@@ -1,5 +1,6 @@
-import { unionRects, type Point, type Rect } from "../coords";
-import { centerOf, corners, rotatePoint, type HitBox } from "./hit-test";
+import { boundsOf, type HitBox } from "@virta/schema/ops";
+import { unionRects, type Point } from "../coords";
+import { centerOf, rotatePoint } from "./hit-test";
 
 /** Position, size and rotation of one node. */
 export type Geometry = HitBox;
@@ -10,15 +11,7 @@ export const MIN_SIZE = 1;
 export const SHIFT_STEP = 10;
 export const ROTATE_SNAP = 15;
 
-/** Axis-aligned bounds of a rotated box. */
-export function boundsOf(box: HitBox): Rect {
-  const points = corners(box);
-  const xs = points.map((p) => p.x);
-  const ys = points.map((p) => p.y);
-  const x = Math.min(...xs);
-  const y = Math.min(...ys);
-  return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
-}
+export { boundsOf };
 
 /**
  * The box the transform handles frame: a single node keeps its own (rotated) box, several nodes

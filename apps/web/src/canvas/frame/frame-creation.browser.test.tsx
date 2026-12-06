@@ -1,11 +1,12 @@
 import { addPage, DocId, PageId, type ProjectDocAccessor } from "@virta/schema";
+import { type PageOpsContext } from "@virta/schema/ops";
+import { readFrameNode } from "@virta/schema/ops";
+import { BOARD, DESKTOP, emptyProject, MOBILE, TABLET } from "@virta/schema/ops/test-utils";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
-import { BOARD, DESKTOP, emptyProject, MOBILE, TABLET } from "../../doc/node-test-utils";
 import { setPageDrag } from "../../doc/page-drag";
-import { type PageOpsContext } from "../../doc/page-ops";
 import { Shell } from "../../shell/Shell";
 import { UiPrefsProvider } from "../../shell/UiPrefsProvider";
 import { ThemeProvider, ToastProvider } from "../../ui";
@@ -15,7 +16,6 @@ import { FrameToolLayer } from "../tools/FrameToolLayer";
 import { useActiveTool, useToolShortcuts } from "../tools/tool-hooks";
 import { createToolStore, type ToolStore } from "../tools/tool-store";
 import { Viewport } from "../Viewport";
-import { readFrameNode } from "./frame-ops";
 import { FrameDropLayer } from "./FrameDropLayer";
 import type { SelectionStore } from "../selection/selection-store";
 

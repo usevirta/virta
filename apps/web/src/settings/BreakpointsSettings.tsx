@@ -1,5 +1,3 @@
-import { useState } from "react";
-import { useYValue } from "../collab/useYValue";
 import {
   addBreakpoint,
   readBreakpointSettings,
@@ -11,7 +9,9 @@ import {
   type BreakpointPatch,
   type BreakpointResult,
   type BreakpointSettings,
-} from "../doc/breakpoint-ops";
+} from "@virta/schema/ops";
+import { useState } from "react";
+import { useYValue } from "../collab/useYValue";
 import { useT } from "../i18n/hooks";
 import { Button, Icon, useToast } from "../ui";
 import { BreakpointRow } from "./BreakpointRow";

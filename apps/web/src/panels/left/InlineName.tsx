@@ -1,5 +1,5 @@
+import { MAX_NAME_LENGTH } from "@virta/schema/ops";
 import { useEffect, useRef, useState } from "react";
-import { MAX_NAME_LENGTH } from "../../doc/board-ops";
 import { Input } from "../../ui";
 
 type Props = {

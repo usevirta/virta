@@ -1,5 +1,5 @@
-import { NodeId, StartId, transactionOrigin } from "@virta/schema";
 import { describe, expect, it } from "vitest";
+import { NodeId, StartId, transactionOrigin } from "../index";
 import {
   createNode,
   deleteNodes,

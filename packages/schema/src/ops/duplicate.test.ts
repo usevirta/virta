@@ -1,3 +1,4 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   addPage,
   DocId,
@@ -8,21 +9,12 @@ import {
   SnapshotId,
   type FrameNode,
   type ProjectDocAccessor,
-} from "@virta/schema";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  BOARD,
-  DESKTOP,
-  frame,
-  group,
-  MOBILE,
-  projectWith,
-  TABLET,
-} from "../../doc/node-test-utils";
-import { type PageOpsContext } from "../../doc/page-ops";
-import { createBoardUndo, type BoardUndo } from "../../doc/undo";
+} from "../index";
 import { duplicateFrameAsBreakpoints, duplicateFramePage, FRAME_GAP } from "./duplicate";
 import { readFrameNode } from "./frame-ops";
+import { BOARD, DESKTOP, frame, group, MOBILE, projectWith, TABLET } from "./node-test-utils";
+import { testUndo, type TestUndo } from "./node-test-utils";
+import { type PageOpsContext } from "./page-ops";
 
 const PAGE = PageId.parse("page00000001");
 const SOURCE = NodeId.parse("frame0000001");
@@ -52,7 +44,7 @@ function expectNoOverlaps(list: FrameNode[]) {
   }
 }
 
-let undo: BoardUndo | null = null;
+let undo: TestUndo | null = null;
 afterEach(() => {
   undo?.destroy();
   undo = null;
@@ -194,7 +186,7 @@ describe("duplicateFrameAsBreakpoints", () => {
 
   it("is one undo step and ignores nodes that are not frames", () => {
     const project = projectWith([desktopFrame(), group("group0000001")], [DESKTOP, TABLET, MOBILE]);
-    undo = createBoardUndo(project);
+    undo = testUndo(project);
     duplicateFrameAsBreakpoints(project, BOARD, SOURCE);
     expect(frames(project)).toHaveLength(3);
     undo.undo();
@@ -243,7 +235,7 @@ describe("duplicateFramePage", () => {
 
   it("is one undo step: the fork and its frame go together", async () => {
     const { project, context } = setup();
-    undo = createBoardUndo(project);
+    undo = testUndo(project);
     const { page } = await duplicateFramePage(context, BOARD, SOURCE, "Home copy");
     undo.undo();
     expect(frames(project)).toHaveLength(1);

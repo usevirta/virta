@@ -1,20 +1,20 @@
 import { FrameNode, type BoardId, type NodeId, type ProjectDocAccessor } from "@virta/schema";
-import { useMemo } from "react";
 import {
+  readBreakpointSettings,
+  sameBreakpointSettings,
+  type BreakpointSettings,
+} from "@virta/schema/ops";
+import {
+  moveNode,
   setFrameBreakpoint,
   setFrameClip,
   setFrameHeight,
   setFramePage,
   setFrameWidth,
-} from "../../canvas/frame/frame-ops";
+} from "@virta/schema/ops";
+import { useMemo } from "react";
 import { MAX_SIZE } from "../../canvas/nodes/node-box";
 import { useYValue } from "../../collab/useYValue";
-import {
-  readBreakpointSettings,
-  sameBreakpointSettings,
-  type BreakpointSettings,
-} from "../../doc/breakpoint-ops";
-import { moveNode } from "../../doc/node-ops";
 import { useT } from "../../i18n/hooks";
 import { PROJECT_SETTINGS_PANEL } from "../../settings/settings-panel";
 import { openPanel } from "../../shell/panels/registry";
