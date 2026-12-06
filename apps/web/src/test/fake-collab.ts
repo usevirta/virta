@@ -63,6 +63,8 @@ export type FakeCollab = {
   subdocsOpen: () => string[];
   /** The document behind an open subdocument, to play the server's side of the sync. */
   subdoc: (docId: string) => Y.Doc | undefined;
+  /** The presence on the project document of the latest connection, to play other actors. */
+  awareness: () => Awareness | undefined;
   /** The presence of an open subdocument, to play other clients' cursors. */
   subdocAwareness: (docId: string) => Awareness | undefined;
   /** Changes what an open subdocument connection reports (offline, denied, read-only). */
@@ -79,6 +81,7 @@ export function fakeCollab(
   const subdocs = new Map<string, Y.Doc>();
   const awareness = new Map<string, Awareness>();
   const subdocStates = new Map<string, { snapshot: CollabSnapshot; listeners: Set<() => void> }>();
+  let rootAwareness: Awareness | undefined;
   let opened = 0;
   let destroyed = 0;
   let patch = initial;
@@ -100,8 +103,11 @@ export function fakeCollab(
     doc,
     connect: () => {
       opened += 1;
+      rootAwareness = new Awareness(doc);
+      const presence = rootAwareness;
       return {
         doc,
+        awareness: presence,
         getSnapshot: () => snapshot,
         subscribe: (listener) => {
           listeners.add(listener);
@@ -111,6 +117,7 @@ export function fakeCollab(
         },
         destroy: () => {
           destroyed += 1;
+          presence.destroy();
         },
         openSubdoc: (docId): DocConnection => {
           subdocsOpened.push(docId);
@@ -151,6 +158,7 @@ export function fakeCollab(
     destroyed: () => destroyed,
     subdocsOpened: () => [...subdocsOpened],
     subdocsOpen: () => [...subdocs.keys()],
+    awareness: () => rootAwareness,
     subdoc: (docId) => subdocs.get(docId),
     subdocAwareness: (docId) => awareness.get(docId),
     setSubdoc: (docId, next) => {

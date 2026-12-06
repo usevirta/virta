@@ -1,4 +1,14 @@
-import { addPage, CURRENT_SCHEMA_VERSION, DocId, newId, PageId, projectDoc } from "@virta/schema";
+import {
+  addPage,
+  CURRENT_SCHEMA_VERSION,
+  DocId,
+  newId,
+  PageId,
+  PRESENCE_FIELD,
+  projectDoc,
+} from "@virta/schema";
+import { readBoards } from "@virta/schema/ops";
+import { readUiPrefs } from "@virta/schema/ui-prefs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
@@ -10,7 +20,9 @@ import {
   projectFixture,
   type FakeCollab,
 } from "../../test/fake-collab";
+import { actor, playPeer, presenceOn } from "../../test/fake-presence";
 import { ThemeProvider, ToastProvider } from "../../ui";
+import { AuthContext } from "../auth/auth-context";
 import { EditorRoute } from "./EditorRoute";
 import type { Project } from "../projects/project-schemas";
 import type * as Y from "yjs";
@@ -254,5 +266,54 @@ describe("editor route", () => {
     expect(collab.opened()).toBeGreaterThan(0);
     await screen.unmount();
     expect(collab.destroyed()).toBe(collab.opened());
+  });
+
+  it("shows the people in the project and their cursors, and shares this user's presence", async () => {
+    const collab = fakeCollab(projectFixture(), { status: "synced" });
+    const user = {
+      id: "user-gabry",
+      email: "gabry@example.com",
+      name: "Gabry Rossi",
+      locale: null,
+      avatarAssetId: null,
+      uiPrefs: readUiPrefs(null),
+    };
+    await render(
+      <ThemeProvider>
+        <ToastProvider>
+          <UiPrefsProvider saved={null}>
+            <AuthContext
+              value={{
+                state: { status: "authenticated", user },
+                reload: () => undefined,
+                signOut: () => Promise.resolve(),
+              }}
+            >
+              <CollabContext value={{ connect: collab.connect }}>
+                <EditorRoute project={PROJECT} onLeave={() => undefined} />
+              </CollabContext>
+            </AuthContext>
+          </UiPrefsProvider>
+        </ToastProvider>
+      </ThemeProvider>,
+    );
+    await expect.element(boardButton(FIRST_BOARD_NAME)).toBeVisible();
+    const awareness = collab.awareness();
+    const boardId = readBoards(projectDoc(collab.doc))[0]?.id;
+    if (!awareness || !boardId) throw new Error("No presence or board");
+
+    const maya = playPeer(awareness);
+    maya.set(presenceOn(actor("user-maya", "Maya Lin"), boardId, { cursor: { x: 40, y: 40 } }));
+    const people = page.getByRole("group", { name: "People in this project" });
+    await expect.element(people.getByRole("img", { name: "Maya Lin" })).toBeVisible();
+    await expect.element(people.getByRole("img", { name: "Gabry Rossi (you)" })).toBeVisible();
+    await expect.element(page.getByTestId("remote-cursor")).toHaveTextContent("Maya");
+
+    await expect
+      .poll((): unknown => awareness.getLocalState()?.[PRESENCE_FIELD])
+      .toMatchObject({ actor: { id: "user-gabry", name: "Gabry Rossi" }, boardId });
+
+    maya.leave();
+    await expect.element(page.getByTestId("remote-cursor")).not.toBeInTheDocument();
   });
 });

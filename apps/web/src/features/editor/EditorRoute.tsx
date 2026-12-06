@@ -19,6 +19,14 @@ import { createToolStore } from "../../canvas/tools/tool-store";
 import { Toolbar } from "../../canvas/tools/Toolbar";
 import { Viewport } from "../../canvas/Viewport";
 import { ZoomPill } from "../../canvas/ZoomControls";
+import {
+  nodeSelectionSource,
+  useLocalPresence,
+  usePresencePeers,
+  userActor,
+} from "../../collab/presence";
+import { AvatarBar } from "../../collab/ui/AvatarBar";
+import { BoardPresence } from "../../collab/ui/BoardPresence";
 import { SubdocPoolContext } from "../../collab/usePageSource";
 import { useProjectDoc } from "../../collab/useProjectDoc";
 import { useYValue } from "../../collab/useYValue";
@@ -104,7 +112,13 @@ export function EditorRoute({
     },
   });
   const auth = useContext(AuthContext);
-  const selfId = auth?.state.status === "authenticated" ? auth.state.user.id : null;
+  const user = auth?.state.status === "authenticated" ? auth.state.user : null;
+  const selfId = user?.id ?? null;
+  // Presence on the project document (10 · Multiplayer): who is here, where and what they selected.
+  const actor = useMemo(() => (user ? userActor(user) : null), [user]);
+  const presence = useLocalPresence(doc.awareness, actor);
+  const peers = usePresencePeers(doc.awareness);
+  const presenceSelection = useMemo(() => nodeSelectionSource(selection), [selection]);
   // Page locks of this project (10 · Multiplayer); held only while the editor is mounted.
   const locks = useMemo(
     () => createPageLocks({ api: createLockApi(api, project.id), selfId }),
@@ -270,6 +284,7 @@ export function EditorRoute({
             onBoardChange={setActiveBoard}
             tools={showBoard ? <Toolbar store={tools} /> : null}
             zoom={showBoard ? <ZoomPill camera={camera} /> : null}
+            presence={ready ? <AvatarBar peers={peers} self={actor} /> : null}
             saveStatus={
               <>
                 <SyncChip status={doc.status} />
@@ -341,6 +356,14 @@ export function EditorRoute({
                             selection={selection}
                             modes={frameModes}
                             enabled={tool === "select"}
+                          />
+                          <BoardPresence
+                            project={doc.project}
+                            boardId={currentBoard.id}
+                            camera={camera}
+                            peers={peers}
+                            publisher={presence}
+                            selection={presenceSelection}
                           />
                         </>
                       ) : null

@@ -574,6 +574,12 @@
     "banner": "{{name}} is editing · view only",
     "discarded": "Your latest changes to this page were discarded because someone else is editing it."
   },
+  "presence": {
+    "people": "People in this project",
+    "you": "{{name}} (you)",
+    "more_one": "{{count}} more person",
+    "more_other": "{{count}} more people"
+  },
   "code": {
     "tabsLabel": "Page source",
     "tabs": {
