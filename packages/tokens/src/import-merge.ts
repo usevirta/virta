@@ -1,6 +1,7 @@
 import {
   newId,
   type Collection,
+  type CollectionId,
   type ModeId,
   type TokenSet,
   type Variable,
@@ -34,6 +35,8 @@ export type ImportPlan = {
   tokens: TokenSet;
   /** One entry per imported variable: the preview of additions and changes. */
   entries: PlanEntry[];
+  /** Collections the import creates; every other collection of `tokens` already exists. */
+  created: CollectionId[];
 };
 
 function clone<T>(value: T): T {
@@ -154,7 +157,7 @@ export function planImport(
     }
   }
   repairAliases(existing, tokens, touched);
-  return { tokens, entries };
+  return { tokens, entries, created: added.map((collection) => collection.id) };
 }
 
 /**

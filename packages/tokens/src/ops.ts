@@ -33,6 +33,7 @@ import { z } from "zod";
 import { collectionSlug, modeSlug, normalizeCssNameOverride, slugify } from "./names";
 import { readTokenSet } from "./normalize";
 import { createsAliasCycle, indexVariables, isAlias, resolveValue } from "./values";
+import type { ImportPlan } from "./import-merge";
 
 /*
  * Operations on `ProjectDoc.tokens`. Each one validates first, then mutates inside a single
@@ -388,6 +389,73 @@ export function duplicateCollection(
   });
   collectionsOf(project).set(copy.id, copy, origin);
   return copy.id;
+}
+
+function sameValue(a: Variable["values"][ModeId], b: Variable["values"][ModeId]): boolean {
+  if (a === b) return true;
+  return isAlias(a) && isAlias(b) && a.alias === b.alias;
+}
+
+function sameScopes(a: Variable["scopes"], b: Variable["scopes"]): boolean {
+  const left = a ?? [];
+  const right = b ?? [];
+  return left.length === right.length && left.every((scope, index) => scope === right[index]);
+}
+
+/**
+ * Writes the result of `planImport` into the project in one transaction: collections the import
+ * created are added whole, and so are new variables; for a variable that already exists only the
+ * mode values and fields that differ are written, one at a time, so a concurrent edit of another
+ * mode or field survives. New modes are appended and filled from the default mode like `addMode`
+ * does. `plan` must come from the current token set of the project; a matched collection that no
+ * longer exists is a `not_found` error and nothing is written.
+ */
+export function applyImportPlan(project: Project, plan: ImportPlan, origin: DocOrigin): void {
+  const current = snapshot(project);
+  const created = new Set<string>(plan.created);
+  for (const merged of Object.values(plan.tokens.collections)) {
+    if (!created.has(merged.id) && !current.collections[merged.id]) {
+      throw new NotFoundError(`Collection ${merged.id} not found`);
+    }
+  }
+  transact(project.doc, origin, () => {
+    for (const merged of Object.values(plan.tokens.collections)) {
+      const before = current.collections[merged.id];
+      if (!before) {
+        collectionsOf(project).set(merged.id, parse(Collection, merged), origin);
+        continue;
+      }
+      persistRepairs(project, before, origin);
+      const known = new Set(before.modes.map((mode) => mode.id));
+      const added = merged.modes.filter((mode) => !known.has(mode.id));
+      if (added.length > 0) modesOf(project, merged.id).push(added, origin);
+      for (const variable of Object.values(merged.variables)) {
+        const values = { ...variable.values };
+        const initial = values[merged.defaultModeId];
+        for (const mode of added) {
+          if (values[mode.id] === undefined && initial !== undefined) values[mode.id] = initial;
+        }
+        const previous = before.variables[variable.id];
+        if (!previous) {
+          variablesOf(project, merged.id).set(variable.id, { ...variable, values }, origin);
+          continue;
+        }
+        for (const [modeId, value] of Object.entries(values)) {
+          const old = previous.values[modeId as ModeId];
+          if (old === undefined || !sameValue(old, value)) {
+            writeValue(project, merged.id, previous, modeId as ModeId, value, origin);
+          }
+        }
+        const accessor = variableOf(project, merged.id, variable.id);
+        if (!sameScopes(previous.scopes, variable.scopes)) {
+          accessor.set("scopes", variable.scopes, origin);
+        }
+        for (const field of ["description", "cssName", "hiddenFromPublishing"] as const) {
+          if (previous[field] !== variable[field]) accessor.set(field, variable[field], origin);
+        }
+      }
+    }
+  });
 }
 
 /* Modes */
