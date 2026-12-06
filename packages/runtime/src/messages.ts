@@ -34,6 +34,38 @@ export const MAX_THUMBNAIL_PIXELS = 1024 * 4096;
  */
 export const THUMBNAIL_PREFIXES = ["data:image/webp;base64,", "data:image/png;base64,"] as const;
 
+/**
+ * Attribute of `<html>` carrying the `SnapshotConfig` (JSON) of the frame document. The runtime
+ * reads and removes it before any page script runs. Must match `SNAPSHOT_ATTRIBUTE` of
+ * `@virta/render`, which composes it.
+ */
+export const SNAPSHOT_ATTRIBUTE = "data-virta-snapshot";
+/** A `snapshotError` reason is truncated to this length. */
+export const MAX_SNAPSHOT_REASON_LENGTH = 2000;
+/** Repair proposals sent per replay; further ones are dropped. */
+export const MAX_SNAPSHOT_REPAIRS = 1000;
+
+/**
+ * The snapshot a frame document replays (05 · Execution), composed into the document by the host
+ * (`SNAPSHOT_ATTRIBUTE`) rather than sent as a message: determinism has to be installed before the
+ * first page script, which no message from the host can be sure to precede. A new snapshot or
+ * seed is a new document.
+ */
+export interface SnapshotConfig {
+  /** Seed of the page randomness: the snapshot id, or the page id for its default state. */
+  seed: string;
+  /** `Page.deterministic`. */
+  deterministic: boolean;
+  /** The snapshot actions (`Action[]` of `@virta/schema`), validated by the host. */
+  actions: unknown[];
+}
+
+/** A target found through a fallback on an element with its own vid (`Snapshot.repair`). */
+export interface SnapshotRepair {
+  actionIndex: number;
+  proposedVid: string;
+}
+
 interface Envelope {
   channel: typeof PROTOCOL_CHANNEL;
   v: typeof PROTOCOL_VERSION;
@@ -232,6 +264,28 @@ export interface EscapeMessage extends Envelope {
   frameId: string;
 }
 
+/** The snapshot of the document was replayed to its end. */
+export interface SnapshotReadyMessage extends Envelope {
+  type: "snapshotReady";
+  frameId: string;
+  /** Size of the document after the replay, as `size` reports it. */
+  size: { width: number; height: number };
+  repairs: SnapshotRepair[];
+}
+
+/**
+ * The replay stopped: the page keeps the state reached before the failing action. `actionIndex`
+ * is null when the replay failed outside any action.
+ */
+export interface SnapshotErrorMessage extends Envelope {
+  type: "snapshotError";
+  frameId: string;
+  actionIndex: number | null;
+  reason: string;
+  /** Repairs proposed by the actions that ran. */
+  repairs: SnapshotRepair[];
+}
+
 export type FrameMessage =
   | ReadyMessage
   | PongMessage
@@ -241,7 +295,9 @@ export type FrameMessage =
   | RectsMessage
   | ThumbnailMessage
   | ElementSelectedMessage
-  | EscapeMessage;
+  | EscapeMessage
+  | SnapshotReadyMessage
+  | SnapshotErrorMessage;
 
 type WithoutEnvelope<T> = T extends unknown ? Omit<T, keyof Envelope | "frameId"> : never;
 

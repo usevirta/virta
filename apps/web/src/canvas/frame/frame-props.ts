@@ -86,13 +86,13 @@ export function readBreakpointName(
 }
 
 /** Page metadata and source document of the frame's page; null when the page is missing. */
-export type FramePage = { sourceDocId: string; meta: Page["meta"] };
+export type FramePage = { sourceDocId: string; meta: Page["meta"]; deterministic: boolean };
 
 export function readFramePage(
   project: ProjectDocAccessor,
   pageId: PageId | undefined,
 ): FramePage | null {
-  const page = Page.pick({ sourceDocId: true, meta: true }).safeParse(
+  const page = Page.pick({ sourceDocId: true, meta: true, deterministic: true }).safeParse(
     pageId ? project.pages.get(pageId) : undefined,
   );
   return page.success ? page.data : null;
@@ -100,5 +100,32 @@ export function readFramePage(
 
 export function sameFramePage(a: FramePage | null, b: FramePage | null): boolean {
   if (a === null || b === null) return a === b;
-  return a.sourceDocId === b.sourceDocId && JSON.stringify(a.meta) === JSON.stringify(b.meta);
+  return (
+    a.sourceDocId === b.sourceDocId &&
+    a.deterministic === b.deterministic &&
+    JSON.stringify(a.meta) === JSON.stringify(b.meta)
+  );
+}
+
+const SnapshotReplay = Snapshot.pick({ pageId: true, actions: true, repair: true });
+/** What the frame replays of its snapshot, and the repairs stored for it. */
+export type SnapshotReplay = z.infer<typeof SnapshotReplay>;
+
+/**
+ * The snapshot the frame shows, when it exists and belongs to the frame's page; null for the
+ * page's default state.
+ */
+export function readSnapshotReplay(
+  project: ProjectDocAccessor,
+  snapshotId: SnapshotId | null,
+  pageId: PageId | undefined,
+): SnapshotReplay | null {
+  const snapshot = SnapshotReplay.safeParse(
+    snapshotId ? project.snapshots.get(snapshotId) : undefined,
+  );
+  return snapshot.success && snapshot.data.pageId === pageId ? snapshot.data : null;
+}
+
+export function sameSnapshotReplay(a: SnapshotReplay | null, b: SnapshotReplay | null): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
 }

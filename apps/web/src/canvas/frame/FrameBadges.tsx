@@ -16,6 +16,8 @@ type Props = {
   navigated?: boolean;
   /** The render origin could not be reached: frames cannot render. */
   unavailable?: boolean;
+  /** Where the snapshot replay stopped (`actionIndex` from 0, null outside any action). */
+  snapshotFailure?: { actionIndex: number | null; reason: string } | null;
 };
 
 /** Errors listed in the tooltip; the rest are counted. */
@@ -27,8 +29,8 @@ const shorten = (text: string) =>
   text.length > MESSAGE_CHARS ? `${text.slice(0, MESSAGE_CHARS - 1)}…` : text;
 
 /**
- * Badges of a frame label (03 · Frame): lock holder, page JS errors, blocked navigation, capped
- * auto height.
+ * Badges of a frame label (03 · Frame): lock holder, page JS errors, failed snapshot with the
+ * broken action, blocked navigation, capped auto height.
  */
 export function FrameBadges({
   lockedBy,
@@ -37,10 +39,12 @@ export function FrameBadges({
   capped,
   unavailable,
   navigated,
+  snapshotFailure,
 }: Props) {
   const t = useT("common");
   const total = errors.length + suppressed;
-  if (!lockedBy && total === 0 && !capped && !unavailable && !navigated) return null;
+  if (!lockedBy && total === 0 && !capped && !unavailable && !navigated && !snapshotFailure)
+    return null;
   const listed = errors.slice(-LISTED_ERRORS);
   const more = total - listed.length;
   return (
@@ -81,6 +85,7 @@ export function FrameBadges({
           </span>
         </Tooltip>
       ) : null}
+      {snapshotFailure ? <SnapshotFailureBadge failure={snapshotFailure} /> : null}
       {navigated ? (
         <Tooltip placement="top" content={t("canvas.frame.navigatedTip")}>
           <span
@@ -115,5 +120,32 @@ export function FrameBadges({
         </Tooltip>
       ) : null}
     </>
+  );
+}
+
+function SnapshotFailureBadge({
+  failure: { actionIndex, reason },
+}: {
+  failure: NonNullable<Props["snapshotFailure"]>;
+}) {
+  const t = useT("common");
+  // Actions are numbered from 1 for people.
+  const tip =
+    actionIndex === null
+      ? t("canvas.frame.snapshotFailedTip", { reason: shorten(reason) })
+      : t("canvas.frame.snapshotFailedAt", { index: actionIndex + 1, reason: shorten(reason) });
+  return (
+    <Tooltip placement="top" content={tip}>
+      <span
+        className="fr-badge fr-badge--error"
+        tabIndex={0}
+        role="img"
+        aria-label={tip}
+        data-testid="frame-snapshot-error"
+      >
+        <Icon name="error" />
+        <span className="fr-badge__t">{t("canvas.frame.snapshotFailed")}</span>
+      </span>
+    </Tooltip>
   );
 }

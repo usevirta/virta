@@ -3,12 +3,14 @@
  * content (M1-18). Everything here runs synchronously so storage and error hooks exist before the
  * first page script; work that needs the DOM must wait for `DOMContentLoaded`.
  */
+import { refreshPseudoRules } from "@virta/snapshot";
 import { createCapture } from "./capture";
 import { createChannel } from "./channel";
 import { installErrorReporting } from "./errors";
 import { createSizeReporter, observeLayout } from "./measure";
 import { createSelection, isFrameMode } from "./select";
 import { replaceSheet } from "./sheets";
+import { startSnapshot } from "./snapshot";
 import { installStorageShim } from "./storage-shim";
 import { createRectsReporter } from "./vid-rects";
 
@@ -31,9 +33,15 @@ function start(win: Window & { [STARTED]?: true }): void {
 
   const post = channel.post.bind(channel);
   const capture = createCapture(win, post);
+  // Started last, once the runtime's own clocks are bound (see the end of `start`).
+  let replayed: Promise<void> = Promise.resolve();
   channel.on("capture", (message) => {
     if (typeof message.seq === "number") {
-      capture.request(message.seq);
+      const seq = message.seq;
+      // Thumbnails show the snapshot state, never a replay half done.
+      void replayed.then(() => {
+        capture.request(seq);
+      });
     }
   });
   const rects = createRectsReporter(win, post);
@@ -61,8 +69,14 @@ function start(win: Window & { [STARTED]?: true }): void {
   channel.on("replaceSheet", (message) => {
     if (typeof message.id === "string" && typeof message.css === "string") {
       replaceSheet(win.document, message.id, message.css);
+      // Rules forced by a `forceState` follow the new sheet.
+      refreshPseudoRules(win.document);
     }
   });
+
+  // Still before any page script. The error reporter and the throttles above keep the native
+  // clocks they bound, so a deterministic page's virtual clock never delays them.
+  replayed = startSnapshot(win, post);
 
   // Measurement needs the body (M1-18: the runtime runs from <head>).
   const startMeasuring = (): void => {

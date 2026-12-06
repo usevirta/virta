@@ -90,6 +90,34 @@ describe("FrameBadges", () => {
     await expect.element(screen.getByText("Height capped")).toBeVisible();
   });
 
+  it("shows the failed snapshot with the broken action until the replay succeeds", async () => {
+    const { screen } = await renderFrame();
+    await expect.poll(() => hosts.emit).not.toBeNull();
+    const snapshot = { seed: "snap00000001", deterministic: false, actions: [] };
+    hosts.emit?.({
+      snapshot: {
+        snapshot,
+        repairs: [],
+        failure: { actionIndex: 2, reason: "target not found: zzzzzzzz" },
+      },
+    });
+    const badge = screen.getByRole("img", { name: "Action 3 failed: target not found: zzzzzzzz" });
+    await expect.element(badge).toBeVisible();
+    await expect.element(badge).toHaveTextContent("Snapshot failed");
+
+    hosts.emit?.({
+      snapshot: { snapshot, repairs: [], failure: { actionIndex: null, reason: "timed out" } },
+    });
+    await expect
+      .element(screen.getByRole("img", { name: "The snapshot could not be applied: timed out" }))
+      .toBeVisible();
+
+    hosts.emit?.({ snapshot: { snapshot, repairs: [] } });
+    await expect
+      .poll(() => document.querySelector("[data-testid=frame-snapshot-error]"))
+      .toBeNull();
+  });
+
   it("flags a page that navigated away from its document until the host clears it", async () => {
     const { screen } = await renderFrame();
     await expect.poll(() => hosts.emit).not.toBeNull();

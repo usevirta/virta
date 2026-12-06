@@ -3,6 +3,8 @@ import { isHostMessage } from "./messages";
 import {
   hostMessage,
   MAX_RECTS,
+  MAX_SNAPSHOT_REASON_LENGTH,
+  MAX_SNAPSHOT_REPAIRS,
   MAX_TAG_LENGTH,
   MAX_THUMBNAIL_LENGTH,
   MAX_VID_LENGTH,
@@ -214,6 +216,31 @@ describe("edit mode messages", () => {
     ["long tag", { ...selected, tag: "t".repeat(MAX_TAG_LENGTH + 1) }],
     ["negative size", { ...selected, rect: { x: 0, y: 0, width: -1, height: 1 } }],
     ["missing rect", { ...selected, rect: undefined }],
+  ])("rejects %s", (_label, data) => {
+    expect(read(data)).toBeNull();
+  });
+});
+
+describe("snapshot messages", () => {
+  const base = { channel: "virta", v: PROTOCOL_VERSION, frameId: "f1" };
+  const repairs = [{ actionIndex: 2, proposedVid: "a1b2c3d4" }];
+  const ready = { ...base, type: "snapshotReady", size: { width: 400, height: 900 }, repairs };
+  const failed = { ...base, type: "snapshotError", actionIndex: 3, reason: "target not found: x" };
+  const read = (data: unknown) => readFrameMessage({ source: frame, data }, filter);
+
+  it("accepts a finished replay and a failed one", () => {
+    expect(read(ready)).toEqual(ready);
+    expect(read({ ...failed, repairs })).toEqual({ ...failed, repairs });
+    expect(read({ ...failed, actionIndex: null, repairs: [] })).not.toBeNull();
+  });
+
+  it.each([
+    ["negative size", { ...ready, size: { width: -1, height: 0 } }],
+    ["fractional index", { ...failed, actionIndex: 1.5, repairs: [] }],
+    ["long reason", { ...failed, reason: "r".repeat(MAX_SNAPSHOT_REASON_LENGTH + 1), repairs: [] }],
+    ["empty vid", { ...ready, repairs: [{ actionIndex: 0, proposedVid: "" }] }],
+    ["too many repairs", { ...ready, repairs: Array(MAX_SNAPSHOT_REPAIRS + 1).fill(repairs[0]) }],
+    ["missing repairs", { ...failed }],
   ])("rejects %s", (_label, data) => {
     expect(read(data)).toBeNull();
   });

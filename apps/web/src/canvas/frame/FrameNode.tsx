@@ -15,13 +15,16 @@ import {
   readFrameProps,
   readPageLabel,
   readSnapshotName,
+  readSnapshotReplay,
   sameFramePage,
   sameFrameProps,
   samePageLabel,
+  sameSnapshotReplay,
 } from "./frame-props";
 import { FrameBadges } from "./FrameBadges";
 import { FrameLabel } from "./FrameLabel";
 import { FrameView } from "./FrameView";
+import { repairToWrite, writeSnapshotRepair } from "./snapshot-repair";
 import {
   thumbnailCache,
   useFrameThumbnail,
@@ -31,6 +34,7 @@ import {
 import { useFrameVirtualization } from "./virtualizer";
 import type { FrameDocumentInput, FrameHostState } from "./FrameHost";
 import type { NodeRendererProps } from "../nodes/registry";
+import type { FrameSnapshot } from "@virta/render/parts";
 import "./frame.css";
 
 const storeThumbnail = (slot: ThumbnailSlot, image: string, input: FrameDocumentInput) => {
@@ -139,6 +143,31 @@ export function FrameNode({ id, box, node, project }: NodeRendererProps) {
           },
     [scope, pageId, snapshotId, viewportWidth, viewportHeight, datasetName],
   );
+  // The snapshot replayed after every load (05 · Execution): the frame's own, or the default
+  // state's empty one on a deterministic page, seeded by the page.
+  const replay =
+    useYValue(
+      project.snapshots.y,
+      () => readSnapshotReplay(project, snapshotId, pageId),
+      sameSnapshotReplay,
+    ) ?? null;
+  const deterministic = page?.deterministic ?? false;
+  const replayActions = replay?.actions ?? null;
+  const snapshot = useMemo<FrameSnapshot | undefined>(() => {
+    if (snapshotId !== null && replayActions !== null)
+      return { seed: snapshotId, deterministic, actions: replayActions };
+    if (deterministic && pageId !== undefined) return { seed: pageId, deterministic, actions: [] };
+    return undefined;
+  }, [snapshotId, replayActions, deterministic, pageId]);
+
+  // Repairs found by the replay go to the snapshot, written by the lock holder only.
+  const snapshotResult = state.snapshot ?? null;
+  useEffect(() => {
+    if (!holdsLock || snapshotResult === null || snapshotId === null || replay === null) return;
+    const write = repairToWrite(snapshotResult, snapshotId, replay);
+    if (write) writeSnapshotRepair(project, snapshotId, write.repair);
+  }, [holdsLock, snapshotResult, snapshotId, replay, project]);
+
   // Loaded and kept in memory only while it is what the frame shows on screen.
   const thumbnail = useFrameThumbnail(visible && !live ? slot : null);
 
@@ -176,6 +205,7 @@ export function FrameNode({ id, box, node, project }: NodeRendererProps) {
           capped={auto && state.capped}
           unavailable={env === "failed"}
           navigated={state.navigated}
+          snapshotFailure={snapshotResult?.failure ?? null}
         />
       </FrameLabel>
       <div className={cx("nd-frame__body", !clip && "nd-frame__body--overflow")}>
@@ -185,6 +215,7 @@ export function FrameNode({ id, box, node, project }: NodeRendererProps) {
             sourceDocId={page.sourceDocId}
             meta={page.meta}
             dataset={dataset?.values ?? null}
+            snapshot={snapshot}
             width={viewport.width}
             height={iframeHeight}
             title={t("canvas.frame.title", { name: pageName })}

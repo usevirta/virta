@@ -13,6 +13,7 @@ import {
 import type { FrameEnv } from "./frame-env";
 import type { FrameMode, FrameModeState } from "./frame-mode";
 import type { ThumbnailSlot } from "./thumbnail-cache";
+import type { FrameSnapshot } from "@virta/render/parts";
 import type { Page } from "@virta/schema";
 
 /**
@@ -27,6 +28,8 @@ type Props = {
   meta: Page["meta"];
   /** Values for the placeholders of a template page (03 · Template pages); null for none. */
   dataset?: FrameDocumentInput["dataset"];
+  /** The snapshot replayed after every load; none for no replay. */
+  snapshot?: FrameSnapshot;
   /** Iframe size in board units: the viewport width and the rendered height. */
   width: number;
   height: number;
@@ -63,6 +66,7 @@ export function FrameView({
   sourceDocId,
   meta,
   dataset = null,
+  snapshot,
   width,
   height,
   title,
@@ -142,14 +146,14 @@ export function FrameView({
   useEffect(() => {
     if (!host || !source || openable !== true) return;
     const push = () => {
-      host.update({ source: source.toJSON(), meta, dataset }, sourceDocId);
+      host.update({ source: source.toJSON(), meta, dataset, snapshot }, sourceDocId);
     };
     push();
     source.doc.on("update", push);
     return () => {
       source.doc.off("update", push);
     };
-  }, [host, source, openable, meta, dataset, sourceDocId]);
+  }, [host, source, openable, meta, dataset, snapshot, sourceDocId]);
 
   return (
     <iframe

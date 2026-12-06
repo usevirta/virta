@@ -1,4 +1,10 @@
-import { PROTOCOL_CHANNEL, PROTOCOL_VERSION, type HostMessage } from "@virta/runtime/protocol";
+import { SNAPSHOT_ATTRIBUTE as COMPOSED_SNAPSHOT_ATTRIBUTE } from "@virta/render/parts";
+import {
+  PROTOCOL_CHANNEL,
+  PROTOCOL_VERSION,
+  SNAPSHOT_ATTRIBUTE,
+  type HostMessage,
+} from "@virta/runtime/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createFrameHost,
@@ -306,6 +312,101 @@ describe("FrameHost", () => {
     expect(frame.loads).toHaveLength(1);
     expect(frame.hasListener()).toBe(false);
     expect(frame.hasLoadListener()).toBe(false);
+  });
+
+  describe("snapshots", () => {
+    const checked = {
+      seed: "snap0001",
+      deterministic: false,
+      actions: [{ t: "check" as const, target: { vid: "a1b2c3d4" }, checked: true }],
+    };
+    const withSnapshot = (
+      snapshot: FrameDocumentInput["snapshot"],
+      patch: Partial<FrameDocumentInput["source"]> = {},
+    ): FrameDocumentInput => ({ ...source(patch), snapshot });
+    const repairs = [{ actionIndex: 0, proposedVid: "b1b2c3d4" }];
+
+    it("composes the snapshot where the runtime reads it", () => {
+      expect(COMPOSED_SNAPSHOT_ATTRIBUTE).toBe(SNAPSHOT_ATTRIBUTE);
+    });
+
+    it("reloads when the snapshot changes, never when it stays the same", () => {
+      const { frame, host } = setup();
+      host.update(withSnapshot(checked));
+      host.update(withSnapshot({ ...checked }));
+      vi.advanceTimersByTime(RELOAD_DEBOUNCE_MS);
+      expect(frame.loads).toHaveLength(1);
+      host.update(withSnapshot({ ...checked, actions: [] }));
+      vi.advanceTimersByTime(RELOAD_DEBOUNCE_MS);
+      expect(frame.loads).toHaveLength(2);
+      host.update(source());
+      vi.advanceTimersByTime(RELOAD_DEBOUNCE_MS);
+      expect(frame.loads).toHaveLength(3);
+    });
+
+    it("keeps the replay outcome with the snapshot it belongs to", () => {
+      const { frame, host } = setup();
+      host.update(withSnapshot(checked));
+      frame.fromFrame({ type: "ready", frameId: null });
+      expect(host.getState().snapshot ?? null).toBeNull();
+      frame.fromFrame({
+        type: "snapshotReady",
+        frameId: "id-1",
+        size: { width: 400, height: 300 },
+        repairs,
+      });
+      expect(host.getState().snapshot).toEqual({ snapshot: checked, repairs });
+
+      frame.fromFrame({
+        type: "snapshotError",
+        frameId: "id-1",
+        actionIndex: 0,
+        reason: "target not found: a1b2c3d4",
+        repairs: [],
+      });
+      expect(host.getState().snapshot).toEqual({
+        snapshot: checked,
+        repairs: [],
+        failure: { actionIndex: 0, reason: "target not found: a1b2c3d4" },
+      });
+    });
+
+    it("clears the outcome on reload and on every ready, the replay running again", () => {
+      const { frame, host } = setup();
+      const report = (frameId: string) => {
+        frame.fromFrame({ type: "snapshotReady", frameId, size: { width: 1, height: 1 }, repairs });
+      };
+      host.update(withSnapshot(checked));
+      frame.fromFrame({ type: "ready", frameId: null });
+      report("id-1");
+      expect(host.getState().snapshot).not.toBeNull();
+
+      // The page reloaded itself: its runtime replays again.
+      frame.fromFrame({ type: "ready", frameId: null });
+      expect(host.getState().snapshot).toBeNull();
+      report("id-1");
+      expect(host.getState().snapshot).toBeNull();
+      report("id-2");
+      expect(host.getState().snapshot).not.toBeNull();
+
+      host.update(withSnapshot(checked, { html: "<main>edited</main>" }));
+      vi.advanceTimersByTime(RELOAD_DEBOUNCE_MS);
+      expect(host.getState().snapshot).toBeNull();
+    });
+
+    it("ignores outcomes of a document loaded without a snapshot", () => {
+      const { frame, host } = setup();
+      host.update(source());
+      frame.fromFrame({ type: "ready", frameId: null });
+      frame.fromFrame({
+        type: "snapshotError",
+        frameId: "id-1",
+        actionIndex: null,
+        reason: "forged",
+        repairs: [],
+      });
+      expect(host.getState().snapshot ?? null).toBeNull();
+    });
   });
 
   describe("navigation away from the document", () => {

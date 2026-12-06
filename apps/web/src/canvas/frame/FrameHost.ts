@@ -1,4 +1,4 @@
-import { SHEET_IDS } from "@virta/render/parts";
+import { SHEET_IDS, type FrameSnapshot } from "@virta/render/parts";
 import {
   hostMessage,
   postToFrame,
@@ -6,6 +6,7 @@ import {
   type FrameErrorKind,
   type FrameMessage,
   type FrameMode,
+  type SnapshotRepair,
   type VidRect,
 } from "@virta/runtime/protocol";
 import type { Page, PageSource } from "@virta/schema";
@@ -56,6 +57,21 @@ export type FrameDocumentInput = {
   meta?: Page["meta"];
   /** Values for the placeholders of a template page; null or absent leaves them as written. */
   dataset?: Readonly<Record<string, unknown>> | null;
+  /** The snapshot the runtime replays after every load; none for no replay (05 · Execution). */
+  snapshot?: FrameSnapshot;
+};
+
+/** How the replay of the loaded document's snapshot ended, as the runtime reported it. */
+export type FrameSnapshotResult = {
+  /** The snapshot replayed: the one of the input the document was loaded from. */
+  snapshot: FrameSnapshot;
+  /** Targets found through a fallback on an element with its own vid (`Snapshot.repair`). */
+  repairs: readonly SnapshotRepair[];
+  /**
+   * Where the replay stopped, the page keeping the state reached before; absent when it ran to
+   * its end. `actionIndex` is null when it failed outside any action.
+   */
+  failure?: { actionIndex: number | null; reason: string };
 };
 
 /** A JS error reported by the page (uncaught exception, rejection or `console.error`). */
@@ -81,6 +97,8 @@ export type FrameHostState = {
   navigated: boolean;
   /** The rect map of the document, kept current in edit mode or while tracked; null otherwise. */
   rects: VidRectMap | null;
+  /** Outcome of the snapshot replay of the loaded document; absent or null until reported. */
+  snapshot?: FrameSnapshotResult | null;
 };
 
 /** The element selected inside a frame in edit mode, as the runtime reported it. */
@@ -174,8 +192,8 @@ const sheetsOf = (source: PageSource): Sheets => ({
 });
 
 /** What a reload is needed for: everything except the hot-swappable sheets. */
-const documentKey = ({ source, meta, dataset }: FrameDocumentInput) =>
-  JSON.stringify([source.html, source.js, meta ?? null, dataset ?? null]);
+const documentKey = ({ source, meta, dataset, snapshot }: FrameDocumentInput) =>
+  JSON.stringify([source.html, source.js, meta ?? null, dataset ?? null, snapshot ?? null]);
 
 const randomFrameId = () => crypto.randomUUID();
 
@@ -204,6 +222,9 @@ const defaultRequestFrame = (callback: () => void): (() => void) => {
  *   recompose and reload once, `reloadDelayMs` after the last one.
  * - Frame messages are untrusted data about this frame: sizes are capped, errors are bounded, and
  *   `size` messages are coalesced to one applied update per animation frame.
+ * - The input's snapshot is composed into the document, so a new snapshot reloads it. Its runtime
+ *   replays it after every load and reports the outcome (`snapshotReady` / `snapshotError`),
+ *   kept in the state with the snapshot it belongs to until the next load or `ready`.
  * - With `onThumbnail` and a capture target, a thumbnail is asked for after every load, sheet swap
  *   and target change, at most once per `CAPTURE_MIN_INTERVAL_MS`. Each request is bound to the
  *   target and input it was made for; only an answer to the latest one is passed on, once, and
@@ -301,6 +322,8 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
   const wantsRects = () => mode === "edit" || trackRects;
   /** A `selectAt` waiting for the runtime of the current document. */
   let pendingPick: { x: number; y: number } | null = null;
+  /** The snapshot composed into the loaded document, which its runtime replays. */
+  let loadedSnapshot: FrameSnapshot | null = null;
 
   const post = (body: Parameters<typeof hostMessage>[1]) => {
     const target = iframe.contentWindow;
@@ -342,6 +365,8 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
     if (state.errors.length > 0 || state.suppressed > 0 || state.rects !== null) {
       setState({ ...state, errors: [], suppressed: 0, rects: null });
     }
+    loadedSnapshot = input.snapshot ?? null;
+    if (state.snapshot) setState({ ...state, snapshot: null });
     iframe.srcdoc = compose(input);
   };
 
@@ -477,6 +502,8 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
     if (state.errors.length > 0 || state.suppressed > 0) {
       setState({ ...state, errors: [], suppressed: 0 });
     }
+    // Every start of the document replays its snapshot again.
+    if (state.snapshot) setState({ ...state, snapshot: null });
   };
 
   const onFrameMessage = (message: FrameMessage) => {
@@ -515,6 +542,18 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
         return;
       case "escape":
         if (mode !== "board") onEscape?.();
+        return;
+      case "snapshotReady":
+        if (loadedSnapshot) {
+          setState({ ...state, snapshot: { snapshot: loadedSnapshot, repairs: message.repairs } });
+        }
+        return;
+      case "snapshotError":
+        if (loadedSnapshot) {
+          const { actionIndex, reason, repairs } = message;
+          const failure = { actionIndex, reason };
+          setState({ ...state, snapshot: { snapshot: loadedSnapshot, repairs, failure } });
+        }
         return;
       default:
         return;

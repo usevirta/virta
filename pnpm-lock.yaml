@@ -545,6 +545,9 @@ importers:
 
   packages/runtime:
     dependencies:
+      '@virta/snapshot':
+        specifier: workspace:*
+        version: link:../snapshot
       zod:
         specifier: ^4.6.5
         version: 4.6.5

@@ -11,10 +11,12 @@ import {
   pageMetaElements,
   RESET_CSS,
   SHEET_IDS,
+  snapshotAttribute,
   styleElement,
 } from "./parts";
 import { renderTemplate, type TemplateData } from "./template";
 import type { AssetResolver } from "./assets";
+import type { FrameSnapshot } from "./parts";
 import type { Page, PageSource } from "@virta/schema";
 
 /** A linked library or external import contributing CSS and/or ES module bundles. */
@@ -58,6 +60,8 @@ export interface ComposeEditorFrameInput extends ComposeFrameCommon {
   runtimeVersion: string;
   /** Domains declared by the project imports; invalid entries are ignored. */
   importOrigins?: readonly string[];
+  /** The snapshot the runtime replays (`SNAPSHOT_ATTRIBUTE` on `<html>`); none for no replay. */
+  snapshot?: FrameSnapshot;
 }
 
 /** Export (13): no CSP, no runtime, no `data-vid` and no `data-virta-*` attributes. */
@@ -163,13 +167,15 @@ export function composeFrameDocument(input: ComposeFrameInput): string {
   const dataset = input.mode === "editor" || input.resolveDataset === true ? input.dataset : null;
   const page = dataset ? renderTemplate(source.html, dataset) : source.html;
   const html = rewriteHtml(page, { stripVids: !editor, resolveAsset });
+  const snapshot =
+    input.mode === "editor" && input.snapshot ? snapshotAttribute(input.snapshot) : "";
   const pageScript = source.js.trim() ? inlineModuleScript(source.js) : "";
 
   // Line breaks only where the parser drops them or keeps them out of `<body>`: whitespace after
   // `</body>` or `</html>` would become a text node at the end of the body.
   return [
     "<!doctype html>",
-    `<html${htmlElementAttributes(input.htmlAttributes)}>`,
+    `<html${htmlElementAttributes(input.htmlAttributes)}${snapshot}>`,
     "<head>",
     ...head,
     "</head>",

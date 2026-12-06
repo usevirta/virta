@@ -365,6 +365,16 @@ export async function captureDocument(
   await untilAborted(Promise.all(pending), signal);
   if (signal.aborted) return null;
   for (const element of Array.from(root.querySelectorAll(DROPPED))) element.remove();
+  // Adopted sheets, such as the rules `forceState` adds, are not in the DOM: copy them in, last.
+  const adopted = doc.createElement("style");
+  for (const sheet of doc.adoptedStyleSheets) {
+    try {
+      for (const rule of Array.from(sheet.cssRules)) adopted.append(rule.cssText, "\n");
+    } catch {
+      // An unreadable sheet only leaves its rules out.
+    }
+  }
+  root.append(adopted);
 
   const svg = doc.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("width", String(width));

@@ -1,4 +1,5 @@
 /** `captureDocument` on a plain same-origin frame, checking the limits it enforces. */
+import { forceState } from "@virta/snapshot";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CAPTURE_LIMITS, captureDocument, type CaptureLimits } from "./capture";
 import { thumbnailSize } from "./protocol";
@@ -116,5 +117,21 @@ describe("captureDocument limits", () => {
       expect(left).not.toBeNull();
       expect((await pixel(left!, 100, 50))[1]).toBeLessThan(200);
     }
+  });
+});
+
+describe("captureDocument styles", () => {
+  it("shows a state forced by a snapshot, whose rules live in an adopted sheet", async () => {
+    const win = await mount(
+      "<style>button { display: block; width: 200px; height: 100px; border: 0; background: rgb(0, 0, 255) }" +
+        " button:hover { background: rgb(255, 0, 0) }</style><button></button>",
+    );
+    forceState(win.document.querySelector("button")!, { states: ["hover"] });
+    const image = await capture(win);
+    const [red, green, blue] = await pixel(image!, 20, 20);
+    // Red, as the forced hover paints it, not the blue of the default state (lossy encoding).
+    expect(red).toBeGreaterThan(240);
+    expect(blue).toBeLessThan(20);
+    expect(green).toBeLessThan(20);
   });
 });

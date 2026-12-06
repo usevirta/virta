@@ -54,6 +54,21 @@ describe("thumbnail keys", () => {
       base,
     );
   });
+
+  it("hashes the snapshot actions and determinism", async () => {
+    const snapshot = { seed: "snap0001", deterministic: false, actions: [] };
+    const plain = await sourceHash(input("<p>a</p>"));
+    const replayed = await sourceHash({ ...input("<p>a</p>"), snapshot });
+    expect(replayed).not.toBe(plain);
+    const hashes = await Promise.all([
+      sourceHash({ ...input("<p>a</p>"), snapshot: { ...snapshot, deterministic: true } }),
+      sourceHash({
+        ...input("<p>a</p>"),
+        snapshot: { ...snapshot, actions: [{ t: "wait", ms: 10 }] },
+      }),
+    ]);
+    for (const hash of hashes) expect(hash).not.toBe(replayed);
+  });
 });
 
 describe("thumbnail cache in memory", () => {

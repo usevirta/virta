@@ -1,4 +1,4 @@
-import { RESET_CSS } from "@virta/render/parts";
+import { RESET_CSS, snapshotAttribute } from "@virta/render/parts";
 import {
   addPage,
   DocId,
@@ -28,10 +28,13 @@ export const TEST_SCOPE: ThumbnailScope = {
 };
 
 /** A frame document with the runtime inlined, laid out like `composeFrameDocument`'s. */
-export function inlineRuntimeDocument(runtime: string, { source }: FrameDocumentInput): string {
+export function inlineRuntimeDocument(
+  runtime: string,
+  { source, snapshot }: FrameDocumentInput,
+): string {
   const script = (code: string) => code.replace(/<\/(script)/gi, "<\\/$1");
   return [
-    "<!doctype html><html><head><meta charset='utf-8'>",
+    `<!doctype html><html${snapshot ? snapshotAttribute(snapshot) : ""}><head><meta charset='utf-8'>`,
     `<script>${script(runtime)}</script>`,
     `<style data-virta-sheet="reset">${RESET_CSS}</style>`,
     `<style data-virta-sheet="page">${source.css}</style>`,

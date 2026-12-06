@@ -445,7 +445,10 @@
       "capped": "Altezza limitata",
       "cappedTip": "La pagina è più alta di {{max}} px: il frame mostra i primi {{max}} px",
       "navigated": "Navigazione bloccata",
-      "navigatedTip": "La pagina ha provato a lasciare il proprio documento ed è stata ricaricata"
+      "navigatedTip": "La pagina ha provato a lasciare il proprio documento ed è stata ricaricata",
+      "snapshotFailed": "Snapshot non riuscito",
+      "snapshotFailedAt": "Azione {{index}} non riuscita: {{reason}}",
+      "snapshotFailedTip": "Impossibile applicare lo snapshot: {{reason}}"
     },
     "frameMode": {
       "interacting": "Stai interagendo con {{name}} · gli eventi vanno alla pagina",

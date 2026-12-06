@@ -438,7 +438,10 @@
       "capped": "Height capped",
       "cappedTip": "The page is taller than {{max}} px: the frame shows the first {{max}} px",
       "navigated": "Navigation blocked",
-      "navigatedTip": "The page tried to leave its document and was loaded again"
+      "navigatedTip": "The page tried to leave its document and was loaded again",
+      "snapshotFailed": "Snapshot failed",
+      "snapshotFailedAt": "Action {{index}} failed: {{reason}}",
+      "snapshotFailedTip": "The snapshot could not be applied: {{reason}}"
     },
     "frameMode": {
       "interacting": "Interacting with {{name}} · events go to the page",

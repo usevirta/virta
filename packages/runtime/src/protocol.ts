@@ -14,6 +14,8 @@ import {
   MAX_ERROR_STACK_LENGTH,
   MAX_FRAME_ID_LENGTH,
   MAX_RECTS,
+  MAX_SNAPSHOT_REASON_LENGTH,
+  MAX_SNAPSHOT_REPAIRS,
   MAX_TAG_LENGTH,
   MAX_THUMBNAIL_HEIGHT,
   MAX_THUMBNAIL_LENGTH,
@@ -32,6 +34,8 @@ export {
   MAX_ERROR_STACK_LENGTH,
   MAX_FRAME_ID_LENGTH,
   MAX_RECTS,
+  MAX_SNAPSHOT_REASON_LENGTH,
+  MAX_SNAPSHOT_REPAIRS,
   MAX_TAG_LENGTH,
   MAX_THUMBNAIL_HEIGHT,
   MAX_THUMBNAIL_LENGTH,
@@ -40,6 +44,7 @@ export {
   MAX_VID_LENGTH,
   PROTOCOL_CHANNEL,
   PROTOCOL_VERSION,
+  SNAPSHOT_ATTRIBUTE,
 } from "./messages";
 export type {
   CaptureMessage,
@@ -52,6 +57,7 @@ export type {
   RequestRectsMessage,
   SelectAtMessage,
   SetModeMessage,
+  SnapshotConfig,
   SubscribeRectsMessage,
 } from "./messages";
 
@@ -238,6 +244,33 @@ export const EscapeMessage = z.object({
 });
 export type EscapeMessage = z.infer<typeof EscapeMessage>;
 
+export const SnapshotRepair = z.object({
+  actionIndex: z.number().int().nonnegative(),
+  proposedVid: z.string().min(1).max(MAX_VID_LENGTH),
+});
+export type SnapshotRepair = z.infer<typeof SnapshotRepair>;
+
+const SnapshotRepairs = z.array(SnapshotRepair).max(MAX_SNAPSHOT_REPAIRS);
+
+export const SnapshotReadyMessage = z.object({
+  ...envelope,
+  type: z.literal("snapshotReady"),
+  frameId: FrameId,
+  size: z.object({ width: z.number().nonnegative(), height: z.number().nonnegative() }),
+  repairs: SnapshotRepairs,
+});
+export type SnapshotReadyMessage = z.infer<typeof SnapshotReadyMessage>;
+
+export const SnapshotErrorMessage = z.object({
+  ...envelope,
+  type: z.literal("snapshotError"),
+  frameId: FrameId,
+  actionIndex: z.number().int().nonnegative().nullable(),
+  reason: z.string().max(MAX_SNAPSHOT_REASON_LENGTH),
+  repairs: SnapshotRepairs,
+});
+export type SnapshotErrorMessage = z.infer<typeof SnapshotErrorMessage>;
+
 export const FrameMessage = z.discriminatedUnion("type", [
   ReadyMessage,
   PongMessage,
@@ -248,6 +281,8 @@ export const FrameMessage = z.discriminatedUnion("type", [
   ThumbnailMessage,
   ElementSelectedMessage,
   EscapeMessage,
+  SnapshotReadyMessage,
+  SnapshotErrorMessage,
 ]);
 export type FrameMessage = z.infer<typeof FrameMessage>;
 

@@ -42,9 +42,16 @@ function scrollSize(doc: Document): Size {
 export async function runSnapshot(
   doc: Document,
   snapshot: Pick<Snapshot, "actions">,
-  { clock, idleTimeout, fontsTimeout, measure = scrollSize, ...context }: RunOptions = {},
+  {
+    clock,
+    loadTimeout,
+    idleTimeout,
+    fontsTimeout,
+    measure = scrollSize,
+    ...context
+  }: RunOptions = {},
 ): Promise<RunResult> {
-  await waitForPage(doc, { idleTimeout, fontsTimeout });
+  await waitForPage(doc, { loadTimeout, idleTimeout, fontsTimeout });
   await settle(doc, clock);
   const enableTransitions = disableTransitions(doc);
   resetPointer(doc);

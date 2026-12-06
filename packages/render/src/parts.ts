@@ -6,7 +6,7 @@ import {
   escapeStyleContent,
 } from "./escape";
 import type { AssetResolver } from "./assets";
-import type { Page } from "@virta/schema";
+import type { Action, Page } from "@virta/schema";
 
 /**
  * Baseline reset shared by editor and export. Wrapped in `:where()` so it has zero specificity
@@ -99,4 +99,26 @@ export function htmlElementAttributes(
     .sort()
     .map((name) => ` ${name}="${escapeHtmlAttribute(attributes[name]!)}"`)
     .join("");
+}
+
+/**
+ * Attribute of `<html>` carrying the snapshot a frame replays, as JSON. Read and removed by the
+ * runtime before any page script runs (`SNAPSHOT_ATTRIBUTE` of the runtime protocol).
+ */
+export const SNAPSHOT_ATTRIBUTE = "data-virta-snapshot";
+
+/** The snapshot a frame document replays once loaded (05 · Execution). */
+export interface FrameSnapshot {
+  /** Seed of the page randomness: the snapshot id, or the page id for its default state. */
+  seed: string;
+  /** `Page.deterministic`. */
+  deterministic: boolean;
+  actions: readonly Action[];
+}
+
+/** The ` data-virta-snapshot="…"` attribute for `<html>`. */
+export function snapshotAttribute(snapshot: FrameSnapshot): string {
+  const { seed, deterministic, actions } = snapshot;
+  const json = JSON.stringify({ seed, deterministic, actions });
+  return ` ${SNAPSHOT_ATTRIBUTE}="${escapeHtmlAttribute(json)}"`;
 }

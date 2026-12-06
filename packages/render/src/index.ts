@@ -8,7 +8,15 @@ export type {
   FrameLibrary,
 } from "./compose";
 export { buildFrameCsp, normalizeImportOrigin, normalizeRenderOrigin } from "./csp";
-export { librarySheetId, RESET_CSS, SHEET_ATTRIBUTE, SHEET_IDS } from "./parts";
+export {
+  librarySheetId,
+  RESET_CSS,
+  SHEET_ATTRIBUTE,
+  SHEET_IDS,
+  SNAPSHOT_ATTRIBUTE,
+  snapshotAttribute,
+} from "./parts";
+export type { FrameSnapshot } from "./parts";
 export type { AssetReference, AssetResolver } from "./assets";
 export {
   escapeCss,

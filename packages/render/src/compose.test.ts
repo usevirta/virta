@@ -288,6 +288,17 @@ describe("composeFrameDocument", () => {
     expect(html).toContain("<style>.virta-a1b2c3d4 { color: red; }</style>");
   });
 
+  it("carries the snapshot to replay on <html>", () => {
+    const snapshot = {
+      seed: "snap0001",
+      deterministic: true,
+      actions: [{ t: "type" as const, target: { vid: "a1b2c3d4" }, text: '"</html> & <b>' }],
+    };
+    const [root] = elements(parse(composeFrameDocument({ ...minimal, snapshot })), "html");
+    expect(JSON.parse(attr(root!, "data-virta-snapshot") ?? "")).toEqual(snapshot);
+    expect(composeFrameDocument(minimal)).not.toContain("data-virta-snapshot");
+  });
+
   it("rejects an invalid runtime version or render origin", () => {
     expect(() => composeFrameDocument({ ...minimal, runtimeVersion: "../x" })).toThrow();
     expect(() => composeFrameDocument({ ...minimal, renderOrigin: "render.virta.test" })).toThrow();

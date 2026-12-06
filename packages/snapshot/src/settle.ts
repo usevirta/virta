@@ -11,6 +11,8 @@ function event(target: EventTarget, type: string): Promise<void> {
 }
 
 export interface PageWaitOptions {
+  /** Longest wait for `load` (images and other subresources) after `DOMContentLoaded`, in ms. */
+  loadTimeout?: number;
   /** Longest wait for the page to become idle, in ms. */
   idleTimeout?: number;
   /** Longest wait for fonts to load, in ms. */
@@ -18,15 +20,17 @@ export interface PageWaitOptions {
 }
 
 /**
- * Waits for `DOMContentLoaded`, then for idle and for fonts to load, together, each bounded by
- * its own timeout.
+ * Waits for `DOMContentLoaded` and `load`, so images are laid out, then for idle and for fonts
+ * to load, together. Every wait but `DOMContentLoaded` is bounded by its own timeout.
  */
 export async function waitForPage(
   doc: Document,
-  { idleTimeout = 2000, fontsTimeout = 5000 }: PageWaitOptions = {},
+  { loadTimeout = 5000, idleTimeout = 2000, fontsTimeout = 5000 }: PageWaitOptions = {},
 ): Promise<void> {
   if (doc.readyState === "loading") await event(doc, "DOMContentLoaded");
   const win = doc.defaultView;
+  if (win && doc.readyState !== "complete")
+    await Promise.race([event(win, "load"), sleep(loadTimeout)]);
   const idle = new Promise<void>((resolve) => {
     if (win) win.requestIdleCallback(() => resolve(), { timeout: idleTimeout });
     else resolve();
