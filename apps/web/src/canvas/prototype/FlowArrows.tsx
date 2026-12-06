@@ -1,12 +1,13 @@
-import { readFlows } from "@virta/schema/ops";
+import { readFlows, readStartingPoints } from "@virta/schema/ops";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { useYValue } from "../../collab/useYValue";
 import { useT } from "../../i18n/hooks";
 import { openPanel } from "../../shell/panels/registry";
 import { useShellState } from "../../shell/shell-context";
 import { activeTab } from "../../shell/shell-store";
-import { cx } from "../../ui";
+import { cx, Icon } from "../../ui";
 import { useCamera, useCameraStore } from "../camera-hooks";
+import { boardToScreen } from "../coords";
 import { readBoardNodes } from "../selection/board-nodes";
 import { layoutArrows, type FrameBox } from "./arrow-geometry";
 import { usePrototypeState, type PrototypeStore } from "./prototype-store";
@@ -41,8 +42,8 @@ function readFrames(project: ProjectDocAccessor, boardId: BoardId): [string, Fra
 /**
  * Prototype arrows of the open board (06 · Flows), drawn above the board while the Prototype tab is
  * open: blue curves from the source element to the nearest edge of the destination frame, their
- * labels. Clicking an arrow or its label selects the flow. Arrows of an element the frame no
- * longer has are dashed red.
+ * labels, and the starting point flags on frames. Clicking an arrow or its label selects the flow;
+ * a flag selects its frame. Arrows of an element the frame no longer has are dashed red.
  */
 export function FlowArrows({ project, boardId, selection, store }: Props) {
   const t = useT("common");
@@ -75,7 +76,9 @@ export function FlowArrows({ project, boardId, selection, store }: Props) {
 
   const board = project.boards.at(boardId);
   const flowsMap = board?.record("flows")?.y ?? null;
+  const startsMap = board?.record("startingPoints")?.y ?? null;
   const flows = useYValue(flowsMap, () => readFlows(project, boardId), sameJson) ?? [];
+  const starts = useYValue(startsMap, () => readStartingPoints(project, boardId), sameJson) ?? [];
   const frameList = useYValue(board?.y ?? null, () => readFrames(project, boardId), sameJson);
   const frames = useMemo(() => new Map(frameList ?? []), [frameList]);
   const camera = useCamera(useCameraStore());
@@ -144,6 +147,32 @@ export function FlowArrows({ project, boardId, selection, store }: Props) {
             }}
           >
             {t("prototype.arrowLabel", { trigger, animation })}
+          </button>
+        );
+      })}
+      {starts.map((start) => {
+        const frame = frames.get(start.frameId);
+        if (!frame) return null;
+        const at = boardToScreen(frame, camera);
+        return (
+          <button
+            key={start.id}
+            type="button"
+            className="pf-start"
+            style={{ left: at.x + 8, top: at.y + 8 }}
+            title={start.description}
+            aria-label={t("prototype.startFlag", { name: start.name })}
+            onPointerDown={(event) => {
+              event.stopPropagation();
+            }}
+            onClick={() => {
+              store.selectFlow(null);
+              selection.set([start.frameId]);
+              openPanel(PROTOTYPE_TAB);
+            }}
+          >
+            <Icon name="play" size="sm" />
+            <span className="v-ellipsis">{start.name}</span>
           </button>
         );
       })}

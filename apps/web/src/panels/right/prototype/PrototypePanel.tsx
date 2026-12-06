@@ -12,6 +12,7 @@ import { useT } from "../../../i18n/hooks";
 import { definePanel } from "../../../shell/panels/registry";
 import { Button, EmptyState, Icon, Prop, Section } from "../../../ui";
 import { useLeftPanel, type LeftPanelValue } from "../../left/left-context";
+import { FrameStartingPoint, StartingPointsList } from "./StartingPoints";
 import "./prototype-panel.css";
 
 const sameJson = <T,>(a: T, b: T) => JSON.stringify(a) === JSON.stringify(b);
@@ -24,7 +25,8 @@ type Context = {
 
 /**
  * The Prototype tab (06 · Flows, mock `inspector.prototype`): the selected flow, the prototype
- * sections of a selected frame (links, present), or the board's link count. While it is open the board shows the flow arrows (FlowArrows).
+ * sections of a selected frame (starting point, links, present), or the board's starting points
+ * and link count. While it is open the board shows the flow arrows (FlowArrows).
  */
 function PrototypePanel() {
   const t = useT("common");
@@ -64,6 +66,12 @@ function Prototype({ panel, boardId, store }: Context) {
     const incoming = flows.filter((entry) => flowTargetFrame(entry) === only).length;
     return (
       <>
+        <FrameStartingPoint
+          project={project}
+          boardId={boardId}
+          frameId={only}
+          readOnly={panel.readOnly}
+        />
         <FrameLinks context={{ panel, boardId, store }} outgoing={outgoing} incoming={incoming} />
         <FramePresent project={project} boardId={boardId} frameId={only} onPresent={onPresent} />
       </>
@@ -71,6 +79,12 @@ function Prototype({ panel, boardId, store }: Context) {
   }
   return (
     <>
+      <StartingPointsList
+        project={project}
+        boardId={boardId}
+        readOnly={panel.readOnly}
+        onPresent={onPresent}
+      />
       <BoardLinks count={flows.length} />
     </>
   );

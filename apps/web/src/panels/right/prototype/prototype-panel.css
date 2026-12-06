@@ -15,8 +15,37 @@
 }
 
 .pp-text + .pp-text,
+.v-list + .pp-text,
 .pp-card + .pp-text {
   margin-top: 8px;
+}
+
+.pp-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 32px;
+  margin-bottom: 6px;
+}
+
+.pp-toggle__label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pp-toggle__label .ic {
+  color: var(--muted);
+}
+
+.pp-description {
+  resize: vertical;
+}
+
+.pp-start .v-row__meta {
+  margin-left: auto;
+  padding-left: 8px;
 }
 
 .pp-route {

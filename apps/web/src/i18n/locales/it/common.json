@@ -827,8 +827,10 @@
     "untitledFrame": "Frame senza nome",
     "missingFrame": "Frame mancante",
     "element": "Elemento {{vid}}",
+    "present": "Presenta",
     "flowRoute": "{{from}} → {{to}}",
     "arrowLabel": "{{trigger}} · {{animation}}",
+    "startFlag": "Punto di partenza {{name}}",
     "trigger": {
       "click": "Al click",
       "hover": "In hover",
@@ -880,6 +882,22 @@
       "starts_many": "{{count}} punti di partenza",
       "startsLabel": "Punti di partenza che verranno eliminati",
       "confirm": "Elimina"
+    },
+    "starts": {
+      "title": "Punti di partenza",
+      "empty": "Nessun punto di partenza in questa board.",
+      "hint": "Seleziona un frame per far partire un flusso da lì.",
+      "rename": "Rinomina",
+      "nameLabel": "Nome del punto di partenza",
+      "moveUp": "Sposta su",
+      "moveDown": "Sposta giù",
+      "delete": "Elimina punto di partenza",
+      "frameTitle": "Punto di partenza del flusso",
+      "startHere": "Fai partire un flusso da qui",
+      "name": "Nome",
+      "description": "Descrizione",
+      "descriptionPlaceholder": "Cosa mostra questo flusso",
+      "flows": "Flussi"
     },
     "flow": {
       "interaction": "Interazione",

@@ -224,6 +224,65 @@ describe("prototype arrows", () => {
   });
 });
 
+describe("starting points", () => {
+  it("adds, names and describes a starting point from the selected frame, with a flag on it", async () => {
+    const board = await renderPrototype();
+    board.selection.set([A]);
+    openPanel(PROTOTYPE_TAB);
+    const toggle = page.getByRole("switch", { name: "Start a flow here" });
+    await toggle.click({ force: true });
+    await expect.element(toggle).toBeChecked();
+    expect(readStartingPoints(board.project, BOARD)).toMatchObject([
+      { name: "Flow 1", frameId: A },
+    ]);
+    await expect.element(page.getByRole("button", { name: "Starting point Flow 1" })).toBeVisible();
+
+    await page.getByLabelText("Name", { exact: true }).fill("Checkout");
+    await userEvent.keyboard("{Enter}");
+    await userEvent.fill(page.getByLabelText("Description"), "Card payment");
+    await userEvent.click(page.getByLabelText("Name", { exact: true }));
+    expect(readStartingPoints(board.project, BOARD)).toMatchObject([
+      { name: "Checkout", description: "Card payment" },
+    ]);
+    await expect
+      .element(page.getByRole("button", { name: "Starting point Checkout" }))
+      .toBeVisible();
+
+    await toggle.click({ force: true });
+    await expect.element(toggle).not.toBeChecked();
+    expect(readStartingPoints(board.project, BOARD)).toEqual([]);
+  });
+
+  it("lists several starting points of the board, renames, reorders and deletes them", async () => {
+    const board = await renderPrototype();
+    createStartingPoint(board.project, BOARD, { frameId: A, name: "Checkout" });
+    createStartingPoint(board.project, BOARD, { frameId: B, name: "Payment only" });
+    createStartingPoint(board.project, BOARD, { frameId: C, name: "Receipt" });
+    openPanel(PROTOTYPE_TAB);
+    const list = page.getByRole("region", { name: "Flows" });
+    const names = () => readStartingPoints(board.project, BOARD).map((start) => start.name);
+    await expect.element(list.getByText("Receipt")).toBeVisible();
+    expect(document.querySelectorAll(".pf-start")).toHaveLength(3);
+
+    await list.getByText("Payment only").dblClick();
+    await page.getByRole("textbox", { name: "Starting point name" }).fill("Card");
+    await userEvent.keyboard("{Enter}");
+    expect(names()).toEqual(["Checkout", "Card", "Receipt"]);
+
+    (list.getByText("Receipt").element().closest("button") as HTMLElement).focus();
+    await userEvent.keyboard("{Alt>}{ArrowUp}{/Alt}");
+    expect(names()).toEqual(["Checkout", "Receipt", "Card"]);
+
+    await userEvent.click(list.getByText("Checkout"), { button: "right" });
+    await userEvent.click(page.getByRole("menuitem", { name: "Move down" }));
+    expect(names()).toEqual(["Receipt", "Checkout", "Card"]);
+
+    await userEvent.click(list.getByText("Card"), { button: "right" });
+    await userEvent.click(page.getByRole("menuitem", { name: "Delete starting point" }));
+    expect(names()).toEqual(["Receipt", "Checkout"]);
+  });
+});
+
 describe("frame delete warning", () => {
   it("lists the flows and starting points that go with the frame and deletes on confirm", async () => {
     const board = await renderPrototype();
@@ -251,7 +310,7 @@ describe("frame delete warning", () => {
 });
 
 /**
- * `VITE_PROTOTYPE_SHOTS=1` saves the Prototype tab with arrows, a selected frame and the
+ * `VITE_PROTOTYPE_SHOTS=1` saves the Prototype tab with arrows and flags, a selected frame and the
  * delete warning in Classic and Focus, light and dark, for the visual check against the mock.
  */
 const SHOTS: unknown = import.meta.env.VITE_PROTOTYPE_SHOTS;

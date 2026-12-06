@@ -1,4 +1,4 @@
-/* Prototype arrows in screen space (mock board.css .bd-flows, prototype.css .pf-*). */
+/* Prototype arrows and starting point flags in screen space (mock board.css .bd-flows, prototype.css .pf-*). */
 
 .pf-layer {
   position: absolute;
@@ -72,7 +72,8 @@
   fill: var(--danger);
 }
 
-.pf-tag {
+.pf-tag,
+.pf-start {
   position: absolute;
   display: inline-flex;
   align-items: center;
@@ -98,11 +99,27 @@
   box-shadow: 0 0 0 3px var(--flow-soft);
 }
 
-.pf-tag:hover {
+.pf-start {
+  gap: 6px;
+  max-width: 220px;
+  height: 26px;
+  padding: 0 12px 0 9px;
+  font-size: var(--fs-sm);
+  box-shadow: var(--shadow-sm);
+}
+
+.pf-start .ic {
+  flex: none;
+  --ic-fill-op: 1;
+}
+
+.pf-tag:hover,
+.pf-start:hover {
   filter: brightness(1.1);
 }
 
-.pf-tag:focus-visible {
+.pf-tag:focus-visible,
+.pf-start:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }

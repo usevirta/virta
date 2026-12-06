@@ -814,8 +814,10 @@
     "untitledFrame": "Untitled frame",
     "missingFrame": "Missing frame",
     "element": "Element {{vid}}",
+    "present": "Present",
     "flowRoute": "{{from}} → {{to}}",
     "arrowLabel": "{{trigger}} · {{animation}}",
+    "startFlag": "Starting point {{name}}",
     "trigger": {
       "click": "On click",
       "hover": "While hovering",
@@ -863,6 +865,22 @@
       "starts_other": "{{count}} starting points",
       "startsLabel": "Starting points that will be deleted",
       "confirm": "Delete"
+    },
+    "starts": {
+      "title": "Starting points",
+      "empty": "No starting points on this board.",
+      "hint": "Select a frame to start a flow from it.",
+      "rename": "Rename",
+      "nameLabel": "Starting point name",
+      "moveUp": "Move up",
+      "moveDown": "Move down",
+      "delete": "Delete starting point",
+      "frameTitle": "Flow starting point",
+      "startHere": "Start a flow here",
+      "name": "Name",
+      "description": "Description",
+      "descriptionPlaceholder": "What this flow shows",
+      "flows": "Flows"
     },
     "flow": {
       "interaction": "Interaction",
