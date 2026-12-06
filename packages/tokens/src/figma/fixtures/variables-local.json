@@ -1,0 +1,153 @@
+{
+  "status": 200,
+  "error": false,
+  "meta": {
+    "variableCollections": {
+      "VariableCollectionId:1:1": {
+        "id": "VariableCollectionId:1:1",
+        "name": "Primitives",
+        "modes": [
+          {
+            "modeId": "1:0",
+            "name": "Value"
+          }
+        ],
+        "defaultModeId": "1:0",
+        "remote": false,
+        "hiddenFromPublishing": false,
+        "variableIds": ["VariableID:1:2", "VariableID:1:3"]
+      },
+      "VariableCollectionId:2:1": {
+        "id": "VariableCollectionId:2:1",
+        "name": "Theme",
+        "modes": [
+          {
+            "modeId": "2:0",
+            "name": "Light"
+          },
+          {
+            "modeId": "2:1",
+            "name": "Dark"
+          }
+        ],
+        "defaultModeId": "2:0",
+        "remote": false,
+        "variableIds": ["VariableID:2:2", "VariableID:2:3", "VariableID:2:4", "VariableID:2:5"]
+      },
+      "VariableCollectionId:9:1": {
+        "id": "VariableCollectionId:9:1",
+        "name": "Library",
+        "modes": [
+          {
+            "modeId": "9:0",
+            "name": "Mode 1"
+          }
+        ],
+        "defaultModeId": "9:0",
+        "remote": true
+      }
+    },
+    "variables": {
+      "VariableID:1:2": {
+        "id": "VariableID:1:2",
+        "name": "color/blue/500",
+        "variableCollectionId": "VariableCollectionId:1:1",
+        "resolvedType": "COLOR",
+        "valuesByMode": {
+          "1:0": {
+            "r": 0.1647,
+            "g": 0.3569,
+            "b": 0.8431,
+            "a": 1
+          }
+        },
+        "description": "Brand blue",
+        "scopes": ["ALL_SCOPES"]
+      },
+      "VariableID:1:3": {
+        "id": "VariableID:1:3",
+        "name": "space/4",
+        "variableCollectionId": "VariableCollectionId:1:1",
+        "resolvedType": "FLOAT",
+        "valuesByMode": {
+          "1:0": 16
+        },
+        "scopes": ["GAP", "WIDTH_HEIGHT"],
+        "hiddenFromPublishing": true
+      },
+      "VariableID:2:2": {
+        "id": "VariableID:2:2",
+        "name": "color/bg",
+        "variableCollectionId": "VariableCollectionId:2:1",
+        "resolvedType": "COLOR",
+        "valuesByMode": {
+          "2:0": {
+            "r": 1,
+            "g": 1,
+            "b": 1,
+            "a": 1
+          },
+          "2:1": {
+            "r": 0,
+            "g": 0,
+            "b": 0,
+            "a": 0.5
+          }
+        },
+        "scopes": ["FRAME_FILL", "SHAPE_FILL", "MADE_UP_SCOPE", "TEXT_CONTENT"]
+      },
+      "VariableID:2:3": {
+        "id": "VariableID:2:3",
+        "name": "color/accent",
+        "variableCollectionId": "VariableCollectionId:2:1",
+        "resolvedType": "COLOR",
+        "valuesByMode": {
+          "2:0": {
+            "type": "VARIABLE_ALIAS",
+            "id": "VariableID:1:2"
+          },
+          "2:1": {
+            "r": 1,
+            "g": 0,
+            "b": 0
+          }
+        }
+      },
+      "VariableID:2:4": {
+        "id": "VariableID:2:4",
+        "name": "flag/beta",
+        "variableCollectionId": "VariableCollectionId:2:1",
+        "resolvedType": "BOOLEAN",
+        "valuesByMode": {
+          "2:0": true,
+          "2:1": false
+        }
+      },
+      "VariableID:2:5": {
+        "id": "VariableID:2:5",
+        "name": "label/title",
+        "variableCollectionId": "VariableCollectionId:2:1",
+        "resolvedType": "STRING",
+        "valuesByMode": {
+          "2:0": "Hello",
+          "2:1": "Ciao"
+        }
+      },
+      "VariableID:9:2": {
+        "id": "VariableID:9:2",
+        "name": "lib/color",
+        "variableCollectionId": "VariableCollectionId:9:1",
+        "resolvedType": "COLOR",
+        "valuesByMode": {
+          "9:0": {
+            "r": 0,
+            "g": 0,
+            "b": 0,
+            "a": 1
+          }
+        },
+        "remote": true
+      }
+    }
+  }
+}
