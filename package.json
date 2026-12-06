@@ -11,7 +11,7 @@
     "build": "turbo run build",
     "dev": "turbo run dev",
     "test": "vitest run --exclude '**/*.integration.test.ts' --exclude '**/node_modules/**'",
-    "test:browser": "pnpm --filter @virta/web --filter @virta/render --filter @virta/runtime test:browser",
+    "test:browser": "pnpm --filter @virta/web --filter @virta/components --filter @virta/render --filter @virta/runtime test:browser",
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "dev:bootstrap": "tsx scripts/dev-bootstrap.ts",
     "typecheck": "turbo run typecheck && pnpm typecheck:root",
