@@ -16,6 +16,7 @@
     "./locks": "./src/locks.ts",
     "./ops": "./src/ops/index.ts",
     "./ops/test-utils": "./src/ops/node-test-utils.ts",
+    "./presence": "./src/presence.ts",
     "./queues": "./src/queues/index.ts",
     "./session": "./src/session/index.ts",
     "./signing": "./src/signing/index.ts",

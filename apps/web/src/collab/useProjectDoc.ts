@@ -7,6 +7,7 @@ import {
   type ConnectCollab,
 } from "./provider";
 import { createSubdocPool, type SubdocPool } from "./subdoc-pool";
+import type { Awareness } from "y-protocols/awareness";
 
 /**
  * Lets tests and tools swap the connection factory and the subdocument grace period. The value
@@ -21,9 +22,16 @@ export type ProjectDocState = CollabSnapshot & {
   project: ProjectDocAccessor | null;
   /** Page and component sources of this project, opened on demand; null without a connection. */
   subdocs: SubdocPool | null;
+  /** Presence of the project's actors (collab/presence); null without a connection. */
+  awareness: Awareness | null;
 };
 
-const IDLE: ProjectDocState = { ...INITIAL_SNAPSHOT, project: null, subdocs: null };
+const IDLE: ProjectDocState = {
+  ...INITIAL_SNAPSHOT,
+  project: null,
+  subdocs: null,
+  awareness: null,
+};
 
 type ProjectDocStore = {
   subscribe: (onChange: () => void) => () => void;
@@ -69,7 +77,12 @@ function createProjectDocStore(
       if (live === null) return IDLE;
       const snapshot = live.connection.getSnapshot();
       if (state.project !== live.project || source !== snapshot) {
-        state = { ...snapshot, project: live.project, subdocs: live.subdocs };
+        state = {
+          ...snapshot,
+          project: live.project,
+          subdocs: live.subdocs,
+          awareness: live.connection.awareness ?? null,
+        };
         source = snapshot;
       }
       return state;

@@ -40,7 +40,10 @@ export type CollabSnapshot = {
  */
 export type DocConnection = {
   readonly doc: Y.Doc;
-  /** Presence on this document (cursors in the code editor); absent where there is none. */
+  /**
+   * Presence on this document: board presence on the project document, cursors in the code editor
+   * on page sources; absent where there is none.
+   */
   readonly awareness?: Awareness;
   getSnapshot: () => CollabSnapshot;
   subscribe: (listener: () => void) => () => void;
@@ -234,6 +237,7 @@ export function createCollabConnection(url: string, rootDocId: string): CollabCo
 
   return {
     doc: root.doc,
+    awareness: root.awareness,
     getSnapshot: root.getSnapshot,
     subscribe: root.subscribe,
     openSubdoc: (docId) => {
