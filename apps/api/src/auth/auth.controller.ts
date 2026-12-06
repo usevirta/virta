@@ -51,7 +51,8 @@ export class AuthController {
 
   /**
    * Consumes the link, rotates the session (any session already on the cookie is destroyed) and
-   * redirects to the web app. The redirect target is fixed to WEB_URL, never taken from input.
+   * redirects to the web app. The redirect stays on WEB_URL: its path is the one the server stored
+   * with the link (e.g. the project of a guest invitation), never taken from input.
    */
   @Public()
   @Get("magic-link/verify")
@@ -62,9 +63,9 @@ export class AuthController {
   ): Promise<void> {
     res.setHeader("cache-control", "no-store");
     res.setHeader("referrer-policy", "no-referrer");
-    const user = await this.magicLinks.verify(query.token);
+    const { user, landing } = await this.magicLinks.verify(query.token);
     await this.sessions.signIn(req, res, user.id);
-    res.redirect(HttpStatus.SEE_OTHER, new URL("/", this.config.WEB_URL).toString());
+    res.redirect(HttpStatus.SEE_OTHER, new URL(landing, this.config.WEB_URL).toString());
   }
 
   @Get("me")

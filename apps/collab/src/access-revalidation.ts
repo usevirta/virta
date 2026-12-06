@@ -54,9 +54,8 @@ import type {
  *
  * Scope notes: archiving a project re-checks its connections, but the spec gives archived
  * projects no access rule of their own and the API keeps serving them, so archive does not change
- * access. Guest and override changes have no API endpoint yet: they are covered by the periodic
- * re-check until one publishes an event. Expiry (session TTL, absolute lifetime, a role that ends)
- * is enforced by the periodic re-check and the deadline, never by an event.
+ * access. Guest and override changes publish an event like membership changes. Expiry (session
+ * TTL, absolute lifetime, a role that ends) is enforced by the periodic re-check and the deadline, never by an event.
  *
  * Subdocuments are authorized against their root project or library, so they follow it. Service
  * connections have no session or role and are never re-checked.

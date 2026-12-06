@@ -194,6 +194,40 @@
     "archivedPage": {
       "title": "This project is archived",
       "body": "Restore it to keep working on it."
+    },
+    "share": {
+      "title": "Share {{name}}",
+      "lead": "Guests only see this project, never the rest of the workspace.",
+      "readOnly": "Viewers can't share this project. Ask an editor or an admin.",
+      "inviteTitle": "Invite guests",
+      "emailLabel": "Guest email address",
+      "emailPlaceholder": "name@company.com",
+      "permissionLabel": "Permission for the new guest",
+      "invite": "Invite",
+      "required": "Enter an email address.",
+      "invalid": "“{{email}}” is not a valid email address.",
+      "alreadyHasAccess": "{{email}} already has access.",
+      "invited": "Invitation sent to {{email}}",
+      "permission": {
+        "view": "View",
+        "comment": "Comment",
+        "edit": "Edit"
+      },
+      "permissionHint": {
+        "view": "Can see the board and the prototype",
+        "comment": "Can also leave comments and replies",
+        "edit": "Can also edit boards, pages and tokens"
+      },
+      "peopleTitle": "People with access",
+      "workspaceAccess_one": "{{count}} person · access follows their workspace role",
+      "workspaceAccess_other": "{{count}} people · access follows their workspace role",
+      "workspaceAccessShort": "Access follows the workspace role",
+      "manageMembers": "Manage",
+      "permissionOf": "Permission of {{name}}",
+      "permissionChanged": "Permission set to {{permission}}",
+      "remove": "Remove {{name}}",
+      "removeTip": "Remove access",
+      "removed": "Access removed for {{name}}"
     }
   },
   "editor": {

@@ -25,4 +25,16 @@ describe("renderInviteMail", () => {
     expect(mail.subject).toBe("Ada <b> ti ha invitato in Studio su Virta");
     expect(mail.text).toContain("Apri Virta");
   });
+
+  it("renders a guest invitation to a project with its permission", () => {
+    const project = { name: "Checkout", permission: "comment" as const };
+    const en = renderInviteMail(i18n, { ...base, locale: "en", project });
+    expect(en.subject).toBe("Ada <b> shared Checkout with you on Virta");
+    expect(en.text).toContain("as a guest to the project Checkout in Studio");
+    expect(en.text).toContain("view it and leave comments");
+    expect(en.text).toContain("Open the project");
+    const it = renderInviteMail(i18n, { ...base, locale: "it", project });
+    expect(it.subject).toBe("Ada <b> ha condiviso Checkout con te su Virta");
+    expect(it.text).toContain("lasciare commenti");
+  });
 });

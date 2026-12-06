@@ -196,6 +196,41 @@
     "archivedPage": {
       "title": "Questo progetto è archiviato",
       "body": "Ripristinalo per continuare a lavorarci."
+    },
+    "share": {
+      "title": "Condividi {{name}}",
+      "lead": "Gli ospiti vedono solo questo progetto, mai il resto dello spazio di lavoro.",
+      "readOnly": "I viewer non possono condividere questo progetto. Chiedi a un editor o a un admin.",
+      "inviteTitle": "Invita ospiti",
+      "emailLabel": "Indirizzo email dell'ospite",
+      "emailPlaceholder": "nome@azienda.com",
+      "permissionLabel": "Permesso del nuovo ospite",
+      "invite": "Invita",
+      "required": "Inserisci un indirizzo email.",
+      "invalid": "“{{email}}” non è un indirizzo email valido.",
+      "alreadyHasAccess": "{{email}} ha già accesso.",
+      "invited": "Invito inviato a {{email}}",
+      "permission": {
+        "view": "Visualizza",
+        "comment": "Commenta",
+        "edit": "Modifica"
+      },
+      "permissionHint": {
+        "view": "Può vedere la lavagna e il prototipo",
+        "comment": "Può anche lasciare commenti e risposte",
+        "edit": "Può anche modificare lavagne, pagine e token"
+      },
+      "peopleTitle": "Persone con accesso",
+      "workspaceAccess_one": "{{count}} persona · l'accesso segue il ruolo nello spazio di lavoro",
+      "workspaceAccess_many": "{{count}} persone · l'accesso segue il ruolo nello spazio di lavoro",
+      "workspaceAccess_other": "{{count}} persone · l'accesso segue il ruolo nello spazio di lavoro",
+      "workspaceAccessShort": "L'accesso segue il ruolo nello spazio di lavoro",
+      "manageMembers": "Gestisci",
+      "permissionOf": "Permesso di {{name}}",
+      "permissionChanged": "Permesso impostato su {{permission}}",
+      "remove": "Rimuovi {{name}}",
+      "removeTip": "Rimuovi accesso",
+      "removed": "Accesso rimosso per {{name}}"
     }
   },
   "editor": {

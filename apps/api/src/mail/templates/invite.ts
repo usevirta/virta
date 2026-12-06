@@ -1,4 +1,4 @@
-import { DEFAULT_LOCALE, isLocale } from "@virta/schema";
+import { DEFAULT_LOCALE, isLocale, type GuestPermission } from "@virta/schema";
 import { escapeHtml } from "./html";
 import type { I18nService } from "../../i18n/i18n.service";
 import type { OutgoingMail } from "../mailer.service";
@@ -9,16 +9,33 @@ export type InviteMailInput = {
   link: string;
   inviter: string;
   workspace: string;
+  /** Set for a guest invitation to a single project. */
+  project?: { name: string; permission: GuestPermission };
 };
 
-/** Builds the localized workspace invitation email; the link signs the invitee in. */
+/**
+ * Builds the localized invitation email, to a workspace or (with `project`) to a single project
+ * as a guest; the link signs the invitee in.
+ */
 export function renderInviteMail(i18n: I18nService, input: InviteMailInput): OutgoingMail {
   const locale = isLocale(input.locale) ? input.locale : DEFAULT_LOCALE;
-  const names = { inviter: input.inviter, workspace: input.workspace };
+  const { project } = input;
+  const names = {
+    inviter: input.inviter,
+    workspace: input.workspace,
+    ...(project
+      ? {
+          project: project.name,
+          permission: i18n.t(locale, `guestInvite.permission.${project.permission}`),
+        }
+      : {}),
+  };
   const t = (key: string) => i18n.t(locale, `invite.${key}`, names);
-  const subject = t("subject");
-  const body = t("body");
-  const action = t("action");
+  const own = (key: string) =>
+    i18n.t(locale, `${project ? "guestInvite" : "invite"}.${key}`, names);
+  const subject = own("subject");
+  const body = own("body");
+  const action = own("action");
   const expiry = t("expiry");
   const ignore = t("ignore");
   const signature = i18n.t(locale, "common.signature");

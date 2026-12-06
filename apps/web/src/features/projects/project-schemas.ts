@@ -1,4 +1,4 @@
-import { PROJECT_ROLES } from "@virta/schema";
+import { GUEST_PERMISSIONS, PROJECT_ROLES } from "@virta/schema";
 import { z } from "zod";
 
 export const ProjectSchema = z.object({
@@ -17,6 +17,17 @@ export type Project = z.infer<typeof ProjectSchema>;
 export const ProjectListSchema = z.array(ProjectSchema);
 
 export const PROJECT_NAME_MAX = 80;
+
+/** A guest of one project (`GET /projects/:id/guests`). */
+export const GuestSchema = z.object({
+  userId: z.string(),
+  email: z.string(),
+  name: z.string(),
+  avatarAssetId: z.string().nullable(),
+  permission: z.enum(GUEST_PERMISSIONS),
+});
+export type Guest = z.infer<typeof GuestSchema>;
+export const GuestListSchema = z.array(GuestSchema);
 
 export function projectPath(projectId: string): string {
   return `/p/${projectId}`;

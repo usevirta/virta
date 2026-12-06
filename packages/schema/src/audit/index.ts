@@ -17,6 +17,7 @@ export const AUDIT_ACTIONS = [
   "permission.project_override_set",
   "permission.project_override_clear",
   "permission.guest_invite",
+  "permission.guest_change",
   "permission.guest_revoke",
   "export.create",
   "git.connect",

@@ -48,6 +48,28 @@ type Invitation = {
   workspaceName: string;
 };
 
+/**
+ * The account of an invited email: the existing one, or a pending one (a users row that has never
+ * signed in) created for the invitation.
+ */
+export async function findOrCreatePendingUser(
+  tx: Tx,
+  email: string,
+): Promise<{ user: { id: string; locale: string | null }; created: boolean }> {
+  const created = await tx
+    .insert(users)
+    .values({ email, name: defaultNameFromEmail(email) })
+    .onConflictDoNothing({ target: users.email })
+    .returning({ id: users.id, locale: users.locale });
+  if (created[0]) return { user: created[0], created: true };
+  const [existing] = await tx
+    .select({ id: users.id, locale: users.locale })
+    .from(users)
+    .where(eq(users.email, email));
+  if (!existing) throw new Error("User vanished right after an email conflict");
+  return { user: existing, created: false };
+}
+
 @Injectable()
 export class MembersService {
   private readonly logger = new Logger(MembersService.name);
@@ -95,7 +117,7 @@ export class MembersService {
         .select({ name: users.name, locale: users.locale })
         .from(users)
         .where(eq(users.id, actorId));
-      const { user, created } = await this.findOrCreatePendingUser(tx, email);
+      const { user, created } = await findOrCreatePendingUser(tx, email);
 
       const inserted = await tx
         .insert(workspaceMembers)
@@ -217,24 +239,6 @@ export class MembersService {
       limit: this.config.INVITE_WORKSPACE_LIMIT,
       windowSeconds,
     });
-  }
-
-  private async findOrCreatePendingUser(
-    tx: Tx,
-    email: string,
-  ): Promise<{ user: { id: string; locale: string | null }; created: boolean }> {
-    const created = await tx
-      .insert(users)
-      .values({ email, name: defaultNameFromEmail(email) })
-      .onConflictDoNothing({ target: users.email })
-      .returning({ id: users.id, locale: users.locale });
-    if (created[0]) return { user: created[0], created: true };
-    const [existing] = await tx
-      .select({ id: users.id, locale: users.locale })
-      .from(users)
-      .where(eq(users.email, email));
-    if (!existing) throw new Error("User vanished right after an email conflict");
-    return { user: existing, created: false };
   }
 
   private async requireTargetRole(

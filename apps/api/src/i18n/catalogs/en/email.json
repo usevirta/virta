@@ -9,6 +9,16 @@
     "expiry": "This sign-in link works once. If it has expired, request a new one from the sign-in page.",
     "ignore": "If you weren't expecting this invitation, you can ignore this email."
   },
+  "guestInvite": {
+    "subject": "{{inviter}} shared {{project}} with you on Virta",
+    "body": "{{inviter}} invited you as a guest to the project {{project}} in {{workspace}}. You can {{permission}}.",
+    "permission": {
+      "view": "view its boards and prototype",
+      "comment": "view it and leave comments",
+      "edit": "view, comment and edit its boards, pages and tokens"
+    },
+    "action": "Open the project"
+  },
   "mention": {
     "subject_one": "You have {{count}} new mention in {{project}}",
     "subject_other": "You have {{count}} new mentions in {{project}}"

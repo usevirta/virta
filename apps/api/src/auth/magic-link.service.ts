@@ -12,7 +12,20 @@ import { RateLimiter } from "./rate-limiter";
 import { generateToken, hashToken } from "./tokens";
 import type { Redis } from "ioredis";
 
-const PendingLink = z.object({ email: z.string(), locale: z.string().nullable() });
+/**
+ * A web app path to open after signing in. Always built by the server (never taken from a
+ * request), and checked again on the way out: a same-origin absolute path only.
+ */
+const LandingPath = z
+  .string()
+  .max(512)
+  .regex(/^\/(?![/\\])[^\s\\]*$/);
+
+const PendingLink = z.object({
+  email: z.string(),
+  locale: z.string().nullable(),
+  landing: LandingPath.optional(),
+});
 
 const linkKey = (token: string) => `magic-link:${hashToken(token)}`;
 
@@ -69,12 +82,22 @@ export class MagicLinkService {
   /**
    * Stores a single-use sign-in token for an email and returns its verify URL, without sending
    * anything or rate limiting. For callers that deliver the link themselves (e.g. invitations).
+   * `landing` is the web app path the link opens after signing in (the home page by default).
    */
-  async issueLink(rawEmail: string, locale: Locale | null, ttlSeconds: number): Promise<string> {
+  async issueLink(
+    rawEmail: string,
+    locale: Locale | null,
+    ttlSeconds: number,
+    landing?: string,
+  ): Promise<string> {
     const token = generateToken();
     await this.redis.set(
       linkKey(token),
-      JSON.stringify({ email: normalizeEmail(rawEmail), locale }),
+      JSON.stringify({
+        email: normalizeEmail(rawEmail),
+        locale,
+        ...(landing === undefined ? {} : { landing: LandingPath.parse(landing) }),
+      }),
       "EX",
       ttlSeconds,
     );
@@ -83,8 +106,11 @@ export class MagicLinkService {
     return link.toString();
   }
 
-  /** Consumes a link atomically (GETDEL) and returns its user, creating the account on first use. */
-  async verify(token: string): Promise<UserProfile> {
+  /**
+   * Consumes a link atomically (GETDEL) and returns its user, creating the account on first use,
+   * with the web app path to open next.
+   */
+  async verify(token: string): Promise<{ user: UserProfile; landing: string }> {
     const raw = await this.redis.getdel(linkKey(token));
     if (raw === null) throw new UnauthenticatedError("Invalid or expired sign-in link");
     let value: unknown;
@@ -95,7 +121,8 @@ export class MagicLinkService {
     }
     const pending = PendingLink.safeParse(value);
     if (!pending.success) throw new UnauthenticatedError("Invalid or expired sign-in link");
-    const { email, locale } = pending.data;
-    return this.users.findOrCreateByEmail(email, isLocale(locale) ? locale : null);
+    const { email, locale, landing } = pending.data;
+    const user = await this.users.findOrCreateByEmail(email, isLocale(locale) ? locale : null);
+    return { user, landing: landing ?? "/" };
   }
 }

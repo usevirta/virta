@@ -9,6 +9,16 @@
     "expiry": "Questo link di accesso funziona una sola volta. Se è scaduto, richiedine uno nuovo dalla pagina di accesso.",
     "ignore": "Se non aspettavi questo invito, puoi ignorare questa email."
   },
+  "guestInvite": {
+    "subject": "{{inviter}} ha condiviso {{project}} con te su Virta",
+    "body": "{{inviter}} ti ha invitato come ospite nel progetto {{project}} di {{workspace}}. Puoi {{permission}}.",
+    "permission": {
+      "view": "vederne le lavagne e il prototipo",
+      "comment": "vederlo e lasciare commenti",
+      "edit": "vederlo, commentarlo e modificarne lavagne, pagine e token"
+    },
+    "action": "Apri il progetto"
+  },
   "mention": {
     "subject_one": "Hai {{count}} nuova menzione in {{project}}",
     "subject_many": "Hai {{count}} di nuove menzioni in {{project}}",

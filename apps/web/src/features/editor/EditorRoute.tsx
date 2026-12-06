@@ -80,8 +80,8 @@ type Props = {
   project: Project;
   /** Leaves the project (back to its workspace). */
   onLeave: () => void;
-  /** Workspace crumb and the app's main menu sections (workspace, project, account). */
-  chrome?: Pick<ShellProps, "workspace" | "menu">;
+  /** Workspace crumb, the app's main menu sections (workspace, project, account) and Share. */
+  chrome?: Pick<ShellProps, "workspace" | "menu" | "onShare">;
   /** How long the first sync may take before the editor offers a retry. */
   connectTimeoutMs?: number;
 };
@@ -325,6 +325,7 @@ export function EditorRoute({
               aria-label={t("editor.region")}
               workspace={chrome?.workspace ?? null}
               menu={menu}
+              {...(chrome?.onShare ? { onShare: chrome.onShare } : {})}
               projectName={project.name}
               boards={ready ? boards : []}
               boardId={currentBoard?.id ?? null}

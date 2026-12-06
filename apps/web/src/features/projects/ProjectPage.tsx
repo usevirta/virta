@@ -11,6 +11,7 @@ import { NameModal } from "../workspaces/NameModal";
 import { workspacePath } from "../workspaces/workspace-paths";
 import { useWorkspaces } from "../workspaces/workspaces-context";
 import { PROJECT_NAME_MAX, ProjectSchema } from "./project-schemas";
+import { ShareDialog } from "./ShareDialog";
 import { canManageProject, useProjectActions } from "./use-project-actions";
 import "./projects.css";
 
@@ -32,6 +33,7 @@ export function ProjectPage() {
   const actions = useProjectActions(reload);
   const { signOut } = useAuth();
   const [renaming, setRenaming] = useState(false);
+  const [sharing, setSharing] = useState(false);
 
   if (resource.status === "loading") {
     return (
@@ -172,8 +174,25 @@ export function ProjectPage() {
             ? { name: workspace.name, href: workspacePath(workspace.slug) }
             : null,
           menu,
+          // Guests are not workspace members: the workspace (and sharing) is not theirs to see.
+          ...(workspace
+            ? {
+                onShare: () => {
+                  setSharing(true);
+                },
+              }
+            : {}),
         }}
       />
+      {sharing && workspace ? (
+        <ShareDialog
+          project={project}
+          workspace={workspace}
+          onClose={() => {
+            setSharing(false);
+          }}
+        />
+      ) : null}
       {renaming ? (
         <NameModal
           title={t("projects.rename")}
