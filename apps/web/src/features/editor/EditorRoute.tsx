@@ -12,6 +12,7 @@ import { contentBounds } from "../../canvas/nodes/node-box";
 import { boundsOfNodes, readBoardNodes } from "../../canvas/selection/board-nodes";
 import { createSelectionStore } from "../../canvas/selection/selection-store";
 import { SelectionLayer } from "../../canvas/selection/SelectionLayer";
+import { TextLockContext } from "../../canvas/text-editing/cooperative-lock";
 import { EditShortcuts } from "../../canvas/tools/EditShortcuts";
 import { FrameToolLayer } from "../../canvas/tools/FrameToolLayer";
 import { useActiveTool, useToolShortcuts } from "../../canvas/tools/tool-hooks";
@@ -21,6 +22,7 @@ import { Viewport } from "../../canvas/Viewport";
 import { ZoomPill } from "../../canvas/ZoomControls";
 import { useFollow } from "../../collab/follow";
 import {
+  createPeerStore,
   nodeSelectionSource,
   useLocalPresence,
   usePresencePeers,
@@ -121,6 +123,11 @@ export function EditorRoute({
   const presence = useLocalPresence(doc.awareness, actor);
   const peers = usePresencePeers(doc.awareness);
   const presenceSelection = useMemo(() => nodeSelectionSource(selection), [selection]);
+  // Cooperative locks on node text: text editors read the peers and announce their own edits.
+  const textLocks = useMemo(
+    () => (doc.awareness ? { peers: createPeerStore(doc.awareness), publisher: presence } : null),
+    [doc.awareness, presence],
+  );
   // Follow an actor's view, or present this one (spotlight); following switches boards too.
   const follow = useFollow(doc.awareness, camera, presence, setActiveBoard);
   // Page locks of this project (10 · Multiplayer); held only while the editor is mounted.
@@ -376,7 +383,10 @@ export function EditorRoute({
                   >
                     {currentBoard ? (
                       <ThumbnailScopeContext value={thumbnailScope}>
-                        <NodeLayer project={doc.project} boardId={currentBoard.id} />
+                        {/* Text nodes read and announce cooperative text locks here. */}
+                        <TextLockContext value={textLocks}>
+                          <NodeLayer project={doc.project} boardId={currentBoard.id} />
+                        </TextLockContext>
                       </ThumbnailScopeContext>
                     ) : null}
                   </Viewport>

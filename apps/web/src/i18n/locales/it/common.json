@@ -598,6 +598,10 @@
     "stopSpotlight": "Interrompi lo spotlight",
     "spotlightOn": "Spotlight attivo: tutti vedono la tua vista"
   },
+  "textLock": {
+    "tag": "{{name}} sta modificando",
+    "hint": "{{name}} sta modificando questo testo"
+  },
   "code": {
     "tabsLabel": "Sorgente della pagina",
     "tabs": {

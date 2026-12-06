@@ -590,6 +590,10 @@
     "stopSpotlight": "Stop spotlight",
     "spotlightOn": "Spotlight on: everyone sees your view"
   },
+  "textLock": {
+    "tag": "{{name}} is editing",
+    "hint": "{{name}} is editing this text"
+  },
   "code": {
     "tabsLabel": "Page source",
     "tabs": {

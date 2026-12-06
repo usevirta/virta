@@ -2,6 +2,8 @@ import { useMemo } from "react";
 import { useCamera } from "../../canvas/camera-hooks";
 import { boardToScreen, type Camera, type Rect } from "../../canvas/coords";
 import { readBoardNodes, sameBoardNodes } from "../../canvas/selection/board-nodes";
+import { useT } from "../../i18n/hooks";
+import { Icon } from "../../ui";
 import { useYValue } from "../useYValue";
 import { actorColorVars, actorLabel } from "./peer-style";
 import type { CameraStore } from "../../canvas/camera";
@@ -27,7 +29,8 @@ type Props = {
 
 type Outline = {
   key: string;
-  kind: "node" | "element";
+  /** `editing`: the actor is editing the node's text (cooperative lock, canvas/text-editing). */
+  kind: "node" | "element" | "editing";
   box: Rect;
   rotation: number;
   peer: PeerPresence;
@@ -47,9 +50,11 @@ function screenStyle(box: Rect, rotation: number, camera: Camera): CSSProperties
 /**
  * Colored outlines of what the other actors on this board selected (mock board.css
  * `.bd-remote-sel`), each tagged with the actor's name. An element selected inside a frame is
- * outlined on its own rect from the frame's rect map.
+ * outlined on its own rect from the frame's rect map. A node whose text an actor is editing is
+ * tagged "is editing": its text editor does not open here meanwhile.
  */
 export function RemoteSelections({ project, boardId, peers, camera, elementRect }: Props) {
+  const t = useT("common");
   const cam = useCamera(camera);
   const board = project.boards.at(boardId);
   const nodes = useYValue(board?.y ?? null, () => readBoardNodes(project, boardId), sameBoardNodes);
@@ -58,10 +63,20 @@ export function RemoteSelections({ project, boardId, peers, camera, elementRect 
   const outlines: Outline[] = [];
   for (const peer of peers) {
     if (peer.boardId !== boardId) continue;
+    const editing = peer.editing?.kind === "node" ? byId.get(peer.editing.id) : undefined;
+    if (editing) {
+      outlines.push({
+        key: `${peer.clientId}:${editing.id}:editing`,
+        kind: "editing",
+        box: editing.box,
+        rotation: editing.box.rotation,
+        peer,
+      });
+    }
     const { nodeIds, vid } = peer.selection;
     for (const id of nodeIds) {
       const node = byId.get(id);
-      if (!node) continue;
+      if (!node || node === editing) continue;
       const element = vid === null ? null : (elementRect?.(id, vid) ?? null);
       if (element) {
         outlines.push({
@@ -96,7 +111,14 @@ export function RemoteSelections({ project, boardId, peers, camera, elementRect 
           data-testid="remote-selection"
           data-kind={outline.kind}
         >
-          <span className="pr-sel__tag">{actorLabel(outline.peer.actor)}</span>
+          {outline.kind === "editing" ? (
+            <span className="pr-sel__tag">
+              <Icon name="type" />
+              {t("textLock.tag", { name: actorLabel(outline.peer.actor) })}
+            </span>
+          ) : (
+            <span className="pr-sel__tag">{actorLabel(outline.peer.actor)}</span>
+          )}
         </div>
       ))}
     </div>
