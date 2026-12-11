@@ -159,6 +159,7 @@ export const ICON_PATHS = {
   textLeft: '<path d="M4 6h16M4 10h10M4 14h16M4 18h10"/>',
   textCenter: '<path d="M4 6h16M7 10h10M4 14h16M7 18h10"/>',
   textRight: '<path d="M4 6h16M10 10h10M4 14h16M10 18h10"/>',
+  textJustify: '<path d="M4 6h16M4 10h16M4 14h16M4 18h16"/>',
   wrapIn:
     '<rect x="3" y="3" width="18" height="18" rx="3" stroke-dasharray="3 2.5"/><rect class="f" x="7.5" y="7.5" width="9" height="9" rx="1.5"/>',
   detach: '<path class="f" d="M8 3.5l4 4-4 4-4-4z"/><path d="M14 13l6 6M20 13l-6 6"/>',

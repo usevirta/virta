@@ -26,7 +26,8 @@ export function tokenLabel(tokens: TokenSet, value: string): string {
 
 /** The variable type a property scope takes. */
 export function scopeType(scope: VariableScope): VariableType {
-  return scope === "fill" || scope === "stroke" || scope === "text" ? "color" : "number";
+  if (scope === "fill" || scope === "stroke" || scope === "text") return "color";
+  return scope === "font-family" ? "string" : "number";
 }
 
 /**

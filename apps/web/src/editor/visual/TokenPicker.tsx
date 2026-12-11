@@ -106,9 +106,9 @@ export function TokenPicker({ scope, type, label, current, disabled, onPick }: P
                 >
                   {color && typeof value === "string" ? (
                     <Swatch color={value} aria-hidden="true" />
-                  ) : (
+                  ) : typeof value === "number" ? (
                     <span className="vt-pick__num">{shown}</span>
-                  )}
+                  ) : null}
                   <span className="v-ellipsis">{variable.name}</span>
                   <code>{color ? shown.toUpperCase() : withUnit(shown)}</code>
                 </button>

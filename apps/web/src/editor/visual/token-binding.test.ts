@@ -18,6 +18,14 @@ function tokens() {
   );
   setValue(project, collectionId, radius.id, modeId, 12, "system");
   setScopes(project, collectionId, radius.id, ["radius"], "system");
+  const font = createVariable(
+    project,
+    collectionId,
+    { name: "font/body", type: "string" },
+    "system",
+  );
+  setValue(project, collectionId, font.id, modeId, "Inter, sans-serif", "system");
+  setScopes(project, collectionId, font.id, ["font-family"], "system");
   return readTokenSet(project).tokens;
 }
 
@@ -32,6 +40,9 @@ describe("token binding", () => {
     const fills = names(candidateVariables(set, "fill"));
     expect(fills).toContain("color/brand/500");
     expect(fills).not.toContain("spacing/sm");
+    // A font family is a string; a weight is a number.
+    expect(names(candidateVariables(set, "font-family"))).toEqual(["font/heading", "font/body"]);
+    expect(names(candidateVariables(set, "font-weight"))).not.toContain("font/body");
     expect(names(candidateVariables(set, "fill", "gray"))).toEqual(
       fills.filter((name) => name.includes("gray")),
     );

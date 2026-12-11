@@ -379,3 +379,14 @@
 .vd-shadow .v-grid4 {
   margin-bottom: 6px;
 }
+
+/* Typography (mock editor.js section Typography) */
+
+.vd-typo .v-field {
+  gap: 4px;
+  padding: 0 6px;
+}
+
+.vd-typo + .vd-color {
+  margin-top: 6px;
+}

@@ -1,13 +1,12 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { tokenLabel, varReference } from "../../../editor/visual/token-binding";
 import { TokenPicker, useProjectTokens } from "../../../editor/visual/TokenPicker";
 import { useT } from "../../../i18n/hooks";
-import { Button, Checkbox, ColorInput, Grid, Icon, Section, Segmented, Select } from "../../../ui";
+import { Button, Checkbox, Grid, Icon, Section, Segmented, Select } from "../../../ui";
 import {
   BORDER_STYLES,
   borderDecls,
   borderProperty,
-  colorToField,
   CORNERS,
   cornerDecls,
   declaredBorder,
@@ -22,75 +21,18 @@ import {
   readBorder,
   readOpacity,
   readRadius,
-  safeSwatch,
   shadowDecls,
   type BorderSide,
   type Shadow,
   type StyleDecls,
 } from "./appearance-mapping";
+import { ColorRow } from "./ColorRow";
 import { defineDesignSection, type DesignSectionProps } from "./design-sections";
 import { fieldToLength, lengthToField, plainDeclarations } from "./layout-mapping";
 import { useApply } from "./use-apply";
-import { useDraft } from "./use-draft";
 import { ValueField } from "./ValueField";
 import type { SegmentedOption } from "../../../ui";
 import type { TokenSet } from "@virta/schema";
-
-type ColorRowProps = {
-  label: string;
-  pickerLabel: string;
-  /** What is declared, or else rendered, for the property. */
-  value: string;
-  /** The rendered color, for the swatch. */
-  rendered: string;
-  tokens: TokenSet;
-  disabled: boolean;
-  onCommit: (value: string | null) => void;
-  after?: ReactNode;
-};
-
-/** A color property: swatch with the system picker, the value as text, a token picker. */
-function ColorRow({
-  label,
-  pickerLabel,
-  value,
-  rendered,
-  tokens,
-  disabled,
-  onCommit,
-  after,
-}: ColorRowProps) {
-  const t = useT("common");
-  const bound = varReference(value) !== null;
-  const shown = bound ? tokenLabel(tokens, value) : colorToField(value);
-  const draft = useDraft(
-    shown,
-    (next) => {
-      onCommit(fieldToValue(next));
-    },
-    disabled,
-  );
-  return (
-    <ColorInput
-      className="vd-color"
-      label={label}
-      aria-label={label}
-      pickerLabel={pickerLabel}
-      swatch={safeSwatch(rendered)}
-      bound={bound}
-      unboundTip={
-        !bound && shown !== "" && shown !== "transparent"
-          ? t("design.appearance.unbound")
-          : undefined
-      }
-      onPick={(hex) => {
-        if (!disabled) onCommit(hex);
-      }}
-      after={after}
-      {...draft}
-    />
-  );
-}
 
 /** Opacity slider (mock `.ed-opacity`): the value follows the thumb, written when released. */
 function OpacityRange({
