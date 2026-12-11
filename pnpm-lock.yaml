@@ -560,6 +560,9 @@ importers:
 
   packages/runtime:
     dependencies:
+      '@virta/schema':
+        specifier: workspace:*
+        version: link:../schema
       '@virta/snapshot':
         specifier: workspace:*
         version: link:../snapshot

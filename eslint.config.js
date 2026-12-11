@@ -24,6 +24,7 @@ export default tseslint.config(
             "apps/*/vitest.config.ts",
             "apps/*/vitest.browser.config.ts",
             "packages/*/vite.config.ts",
+            "packages/runtime/vite.engine.config.ts",
             "packages/*/vitest.config.ts",
             "packages/*/vitest.browser.config.ts",
             "packages/schema/drizzle.config.ts",

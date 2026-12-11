@@ -3,7 +3,6 @@
  * content (M1-18). Everything here runs synchronously so storage and error hooks exist before the
  * first page script; work that needs the DOM must wait for `DOMContentLoaded`.
  */
-import { refreshPseudoRules } from "@virta/snapshot";
 import { createCapture } from "./capture";
 import { createChannel } from "./channel";
 import { installErrorReporting } from "./errors";
@@ -11,7 +10,7 @@ import { getElementInfo } from "./inspect";
 import { createSizeReporter, observeLayout } from "./measure";
 import { createSelection, isFrameMode } from "./select";
 import { replaceSheet } from "./sheets";
-import { startSnapshot } from "./snapshot";
+import { snapshotEngine, startSnapshot } from "./snapshot";
 import { installStorageShim } from "./storage-shim";
 import { createRectsReporter } from "./vid-rects";
 
@@ -23,6 +22,8 @@ function start(win: Window & { [STARTED]?: true }): void {
   }
   Object.defineProperty(win, STARTED, { value: true });
 
+  // Taken before any page script can touch the window (the host composed it before the runtime).
+  const engine = snapshotEngine(win);
   installStorageShim(win);
   const channel = createChannel(win);
   installErrorReporting(win, (body) => channel.post(body));
@@ -80,14 +81,18 @@ function start(win: Window & { [STARTED]?: true }): void {
   channel.on("replaceSheet", (message) => {
     if (typeof message.id === "string" && typeof message.css === "string") {
       replaceSheet(win.document, message.id, message.css);
-      // Rules forced by a `forceState` follow the new sheet.
-      refreshPseudoRules(win.document);
+      // Rules forced by a `forceState` follow the new sheet (only a replay can force any).
+      engine?.refreshPseudoRules(win.document);
     }
   });
 
   // Still before any page script. The error reporter and the throttles above keep the native
   // clocks they bound, so a deterministic page's virtual clock never delays them.
-  replayed = startSnapshot(win, post);
+  const snapshot = startSnapshot(win, post, engine);
+  replayed = snapshot.replayed;
+  channel.on("stopRecording", () => {
+    snapshot.stopRecording();
+  });
 
   // Measurement needs the body (M1-18: the runtime runs from <head>).
   const startMeasuring = (): void => {

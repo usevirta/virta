@@ -6,14 +6,16 @@ declare module "vitest" {
   export interface ProvidedContext {
     /** The minified runtime bundle, built in memory from vite.config.ts. */
     runtimeBundle: string;
+    /** The minified snapshot engine bundle, built in memory from vite.engine.config.ts. */
+    snapshotEngineBundle: string;
   }
 }
 
-export default async function setup(project: TestProject): Promise<void> {
-  const packageDir = fileURLToPath(new URL("../..", import.meta.url));
+/** Builds one bundle of the runtime package in memory and returns its code. */
+async function bundle(packageDir: string, configFile: string): Promise<string> {
   const output = await build({
     root: packageDir,
-    configFile: `${packageDir}/vite.config.ts`,
+    configFile: `${packageDir}/${configFile}`,
     logLevel: "silent",
     build: { write: false },
   });
@@ -21,11 +23,18 @@ export default async function setup(project: TestProject): Promise<void> {
   for (const result of results) {
     if ("output" in result) {
       const chunk = result.output.find((item) => item.type === "chunk");
-      if (chunk) {
-        project.provide("runtimeBundle", chunk.code);
-        return;
-      }
+      if (chunk) return chunk.code;
     }
   }
-  throw new Error("Runtime bundle build produced no chunk");
+  throw new Error(`${configFile} produced no chunk`);
+}
+
+export default async function setup(project: TestProject): Promise<void> {
+  const packageDir = fileURLToPath(new URL("../..", import.meta.url));
+  const [runtime, engine] = await Promise.all([
+    bundle(packageDir, "vite.config.ts"),
+    bundle(packageDir, "vite.engine.config.ts"),
+  ]);
+  project.provide("runtimeBundle", runtime);
+  project.provide("snapshotEngineBundle", engine);
 }

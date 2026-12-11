@@ -1,13 +1,19 @@
 /**
- * Snapshot replay by the built runtime bundle in sandboxed srcdoc frames (M6-06): the snapshot
- * comes composed on `<html>`, the outcome goes back as `snapshotReady` or `snapshotError`.
+ * Snapshot replay by the built runtime and snapshot engine bundles in sandboxed srcdoc frames
+ * (M6-06, M6-08): the snapshot comes composed on `<html>`, the engine before the runtime, the
+ * outcome goes back as `snapshotReady` or `snapshotError`.
  */
+import { prepareSnapshot, refreshPseudoRules } from "@virta/snapshot";
 import { afterEach, describe, expect, inject, it, vi } from "vitest";
 import { hostMessage, postToFrame, readFrameMessage, SNAPSHOT_ATTRIBUTE } from "./protocol";
+import { createRecorder } from "./recorder";
 import { readSnapshotConfig, startSnapshot } from "./snapshot";
-import type { FrameMessage, SnapshotConfig } from "./protocol";
+import type { SnapshotEngine } from "./engine-api";
+import type { FrameMessage, HostMessageBody, SnapshotConfig } from "./protocol";
 
 const bundle = inject("runtimeBundle").replace(/<\/(script)/gi, "<\\/$1");
+const engineBundle = inject("snapshotEngineBundle").replace(/<\/(script)/gi, "<\\/$1");
+const engine: SnapshotEngine = { prepareSnapshot, refreshPseudoRules, createRecorder };
 const FRAME_ID = "frame-1";
 
 /** Page script answering `probe` messages with what `state()` returns. */
@@ -18,6 +24,7 @@ interface Frame {
   messages: FrameMessage[];
   probes: unknown[];
   probe(): void;
+  send(body: HostMessageBody): void;
 }
 
 const cleanups: (() => void)[] = [];
@@ -29,13 +36,17 @@ function escapeAttribute(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
 }
 
-function mount(body: string, config?: SnapshotConfig): Frame {
+/** Mounts a frame; with a config, the engine comes first unless `withEngine` is false. */
+function mount(body: string, config?: SnapshotConfig, withEngine = true): Frame {
   const iframe = document.createElement("iframe");
   iframe.setAttribute("sandbox", "allow-scripts allow-forms");
   const frame: Frame = {
     messages: [],
     probes: [],
     probe: () => iframe.contentWindow?.postMessage("probe", "*"),
+    send: (message) => {
+      postToFrame(iframe.contentWindow!, hostMessage(FRAME_ID, message));
+    },
   };
   const onMessage = (event: MessageEvent) => {
     if (event.source !== iframe.contentWindow) return;
@@ -54,7 +65,8 @@ function mount(body: string, config?: SnapshotConfig): Frame {
   const attribute = config
     ? ` ${SNAPSHOT_ATTRIBUTE}="${escapeAttribute(JSON.stringify(config))}"`
     : "";
-  iframe.srcdoc = `<!doctype html><html${attribute}><head><meta charset="utf-8"><script>${bundle}</script></head><body>${body}</body></html>`;
+  const engineScript = config && withEngine ? `<script>${engineBundle}</script>` : "";
+  iframe.srcdoc = `<!doctype html><html${attribute}><head><meta charset="utf-8">${engineScript}<script>${bundle}</script></head><body>${body}</body></html>`;
   document.body.append(iframe);
   cleanups.push(() => {
     window.removeEventListener("message", onMessage);
@@ -144,6 +156,79 @@ describe("snapshot replay in the frame", () => {
     expect(values[1]).toBe(values[0]);
   });
 
+  it("fails outside any action when the snapshot engine did not load", async () => {
+    const frame = mount(
+      '<input type="checkbox" data-vid="aaaaaaaa">',
+      {
+        seed: "snap0004",
+        deterministic: false,
+        actions: [{ t: "check", target: { vid: "aaaaaaaa" }, checked: true }],
+      },
+      false,
+    );
+    await vi.waitFor(() => expect(outcomes(frame)).toHaveLength(1));
+    expect(outcomes(frame)[0]).toMatchObject({
+      type: "snapshotError",
+      actionIndex: null,
+      reason: "The snapshot engine did not load",
+    });
+  });
+
+  it("records after the replay and sends the final scroll when recording stops", async () => {
+    const frame = mount(
+      '<div style="height: 3000px"></div>' +
+        '<script>addEventListener("message", (event) => { if (event.data === "scroll") scrollTo(0, 400); });</script>',
+      { seed: "snap0005", deterministic: false, actions: [], record: true },
+    );
+    await vi.waitFor(() =>
+      expect(frame.messages.filter((m) => m.type === "recording")).toHaveLength(1),
+    );
+    expect(frame.messages.find((m) => m.type === "recording")).toMatchObject({
+      recording: true,
+      count: 0,
+    });
+    // The ready outcome comes before the recording starts.
+    expect(frame.messages.findIndex((m) => m.type === "snapshotReady")).toBeLessThan(
+      frame.messages.findIndex((m) => m.type === "recording"),
+    );
+    // Scrolled by the page itself: the browser still reports a trusted scroll.
+    document.querySelector("iframe")?.contentWindow?.postMessage("scroll", "*");
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    frame.send({ type: "stopRecording" });
+    await vi.waitFor(() =>
+      expect(frame.messages.filter((m) => m.type === "recording")).toHaveLength(2),
+    );
+    expect(frame.messages.filter((m) => m.type === "recordedAction")).toEqual([
+      expect.objectContaining({ index: 0, action: { t: "scroll", x: 0, y: 400 } }),
+    ]);
+    expect(frame.messages.filter((m) => m.type === "recording").at(-1)).toMatchObject({
+      recording: false,
+      count: 1,
+      truncated: false,
+    });
+  });
+
+  it("records an independently scrolling body as its own target", async () => {
+    const frame = mount(
+      "<style>html { height: 100%; overflow: hidden } body { height: 100%; overflow: auto; margin: 0 }</style>" +
+        '<div style="height: 3000px"></div>' +
+        '<script>addEventListener("message", (event) => { if (event.data === "scroll") document.body.scrollTop = 300; });</script>',
+      { seed: "snap0006", deterministic: false, actions: [], record: true },
+    );
+    await vi.waitFor(() => expect(frame.messages.some((m) => m.type === "recording")).toBe(true));
+    document.querySelector("iframe")?.contentWindow?.postMessage("scroll", "*");
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    frame.send({ type: "stopRecording" });
+    await vi.waitFor(() =>
+      expect(frame.messages.filter((m) => m.type === "recording")).toHaveLength(2),
+    );
+    expect(frame.messages.filter((m) => m.type === "recordedAction")).toEqual([
+      expect.objectContaining({
+        action: { t: "scroll", target: { fallback: { css: "body:nth-of-type(1)" } }, x: 0, y: 300 },
+      }),
+    ]);
+  });
+
   it("replays nothing and reports nothing without a snapshot", async () => {
     const frame = mount(probe("document.readyState"));
     await vi.waitFor(() => expect(frame.messages.map((m) => m.type)).toContain("size"));
@@ -199,7 +284,7 @@ describe("startSnapshot", () => {
     const posted: unknown[] = [];
     let started: Promise<void> | undefined;
     expect(() => {
-      started = startSnapshot(win, (body) => posted.push(body));
+      started = startSnapshot(win, (body) => posted.push(body), engine).replayed;
     }).not.toThrow();
     await started;
     expect(posted).toHaveLength(1);

@@ -48,10 +48,42 @@ export const THUMBNAIL_PREFIXES = ["data:image/webp;base64,", "data:image/png;ba
  * `@virta/render`, which composes it.
  */
 export const SNAPSHOT_ATTRIBUTE = "data-virta-snapshot";
+/** The `snapshotError` reason when the snapshot engine is not there (not composed, or blocked). */
+export const SNAPSHOT_ENGINE_UNAVAILABLE = "The snapshot engine did not load";
 /** A `snapshotError` reason is truncated to this length. */
 export const MAX_SNAPSHOT_REASON_LENGTH = 2000;
 /** Repair proposals sent per replay; further ones are dropped. */
 export const MAX_SNAPSHOT_REPAIRS = 1000;
+/** Actions one recording may stream; the recorder stops sending further ones. */
+export const MAX_RECORDED_ACTIONS = 1000;
+/** Serialized size (UTF-8 bytes of the JSON) all actions of one recording may take together. */
+export const MAX_RECORDING_BYTES = 256 * 1024;
+
+/** UTF-8 length of a well-formed string (e.g. `JSON.stringify` output), without encoding it. */
+export function utf8Length(text: string): number {
+  let bytes = 0;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code < 0x80) bytes += 1;
+    else if (code < 0x800) bytes += 2;
+    else if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) {
+      // A surrogate pair: one code point of four bytes.
+      bytes += 4;
+      i++;
+    } else bytes += 3;
+  }
+  return bytes;
+}
+/** Longest text a recorded `type` or `setValue` carries, and longest selected value. */
+export const MAX_RECORDED_TEXT_LENGTH = 10_000;
+/** Most values a recorded `select` carries. */
+export const MAX_RECORDED_VALUES = 100;
+/** Longest key name of a recorded `press` (`AudioVolumeMute` and the like fit). */
+export const MAX_RECORDED_KEY_LENGTH = 32;
+/** Longest CSS selector fallback of a recorded target; a longer one is left out. */
+export const MAX_RECORDED_SELECTOR_LENGTH = 1000;
+/** Longest role, accessible name or text fallback of a recorded target. */
+export const MAX_RECORDED_FALLBACK_LENGTH = 200;
 
 /**
  * The snapshot a frame document replays (05 · Execution), composed into the document by the host
@@ -66,6 +98,12 @@ export interface SnapshotConfig {
   deterministic: boolean;
   /** The snapshot actions (`Action[]` of `@virta/schema`), validated by the host. */
   actions: unknown[];
+  /**
+   * Record the user's interactions once the replay is done (05 · Recorder): they stream to the
+   * host as `recordedAction` until `stopRecording`. Starting or ending a recording is a new
+   * document, so the recording always starts from the replayed state.
+   */
+  record?: boolean;
 }
 
 /** A target found through a fallback on an element with its own vid (`Snapshot.repair`). */
@@ -176,6 +214,12 @@ export interface GetElementInfoMessage extends Envelope {
   tokens?: boolean;
 }
 
+/** Ends the recording: the runtime sends the final scroll positions, then `recordingStopped`. */
+export interface StopRecordingMessage extends Envelope {
+  type: "stopRecording";
+  frameId: string;
+}
+
 export type HostMessage =
   | InitMessage
   | PingMessage
@@ -185,7 +229,8 @@ export type HostMessage =
   | CaptureMessage
   | SetModeMessage
   | SelectAtMessage
-  | GetElementInfoMessage;
+  | GetElementInfoMessage
+  | StopRecordingMessage;
 
 // Frame → host. `frameId` is null only on `ready`, sent before the host assigned one.
 
@@ -347,6 +392,31 @@ export interface SnapshotErrorMessage extends Envelope {
   repairs: SnapshotRepair[];
 }
 
+/**
+ * An action recorded from the user's interactions (`Action` of `@virta/schema`), at `index` of the
+ * recording: an index already sent replaces that action (typing that goes on in the same field).
+ */
+export interface RecordedActionMessage extends Envelope {
+  type: "recordedAction";
+  frameId: string;
+  index: number;
+  action: unknown;
+}
+
+/**
+ * The recording started (the replay is done), was truncated or ended: `recording` tells whether
+ * it goes on; `count` is the number of actions recorded so far; `truncated` that an interaction
+ * did not fit the limits (`MAX_RECORDED_*`, `MAX_RECORDING_BYTES`), after which nothing more is
+ * recorded.
+ */
+export interface RecordingMessage extends Envelope {
+  type: "recording";
+  frameId: string;
+  recording: boolean;
+  count: number;
+  truncated: boolean;
+}
+
 export type FrameMessage =
   | ReadyMessage
   | PongMessage
@@ -359,7 +429,9 @@ export type FrameMessage =
   | ElementInfoMessage
   | EscapeMessage
   | SnapshotReadyMessage
-  | SnapshotErrorMessage;
+  | SnapshotErrorMessage
+  | RecordedActionMessage
+  | RecordingMessage;
 
 type WithoutEnvelope<T> = T extends unknown ? Omit<T, keyof Envelope | "frameId"> : never;
 

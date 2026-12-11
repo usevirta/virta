@@ -5,6 +5,10 @@ import {
   MAX_INSPECTED_ATTRIBUTES,
   MAX_INSPECTED_LENGTH,
   MAX_INSPECTED_PROPERTIES,
+  MAX_RECORDED_KEY_LENGTH,
+  MAX_RECORDED_SELECTOR_LENGTH,
+  MAX_RECORDED_TEXT_LENGTH,
+  MAX_RECORDED_VALUES,
   MAX_RECTS,
   MAX_SNAPSHOT_REASON_LENGTH,
   MAX_SNAPSHOT_REPAIRS,
@@ -13,7 +17,9 @@ import {
   MAX_VID_LENGTH,
   PROTOCOL_VERSION,
   readFrameMessage,
+  RecordedAction,
   thumbnailSize,
+  utf8Length,
 } from "./protocol";
 import {
   pngHeader,
@@ -303,5 +309,54 @@ describe("snapshot messages", () => {
     ["missing repairs", { ...failed }],
   ])("rejects %s", (_label, data) => {
     expect(read(data)).toBeNull();
+  });
+});
+
+describe("recorded actions", () => {
+  const target = { vid: "a1b2c3d4" };
+  const ok = (action: unknown) => RecordedAction.safeParse(action).success;
+
+  it("takes what the recorder makes", () => {
+    expect(ok({ t: "click", target, count: 2 })).toBe(true);
+    expect(ok({ t: "click", target: { fallback: { css: "#x" } }, button: "right" })).toBe(true);
+    expect(
+      ok({ t: "type", target, text: "x".repeat(MAX_RECORDED_TEXT_LENGTH), replace: true }),
+    ).toBe(true);
+    expect(ok({ t: "press", key: "Escape" })).toBe(true);
+    expect(ok({ t: "scroll", x: 0, y: 400 })).toBe(true);
+    expect(ok({ t: "focus", target })).toBe(true);
+  });
+
+  it("refuses other kinds, extra fields and anything over the limits", () => {
+    expect(ok({ t: "eval", code: "alert(1)" })).toBe(false);
+    expect(ok({ t: "swipe", target })).toBe(false);
+    expect(ok({ t: "click", target, extra: "x".repeat(1_000_000) })).toBe(false);
+    expect(ok({ t: "click", target: { ...target, extra: 1 } })).toBe(false);
+    expect(
+      ok({ t: "type", target, text: "x".repeat(MAX_RECORDED_TEXT_LENGTH + 1), replace: true }),
+    ).toBe(false);
+    expect(ok({ t: "type", target, text: "x" })).toBe(false);
+    const values = Array.from({ length: MAX_RECORDED_VALUES + 1 }, () => "v");
+    expect(ok({ t: "select", target, values })).toBe(false);
+    expect(ok({ t: "press", key: "k".repeat(MAX_RECORDED_KEY_LENGTH + 1) })).toBe(false);
+    const css = "a".repeat(MAX_RECORDED_SELECTOR_LENGTH + 1);
+    expect(ok({ t: "click", target: { fallback: { css } } })).toBe(false);
+    expect(ok({ t: "click", target: { fallback: { name: "Save" } } })).toBe(false);
+    expect(ok({ t: "scroll", x: Number.POSITIVE_INFINITY, y: 0 })).toBe(false);
+  });
+});
+
+describe("utf8Length", () => {
+  it("matches the encoded length", () => {
+    for (const text of [
+      "",
+      "abc",
+      "é",
+      "字字",
+      "😀",
+      JSON.stringify({ t: "type", text: "a字😀\n" }),
+    ]) {
+      expect(utf8Length(text)).toBe(new TextEncoder().encode(text).length);
+    }
   });
 });
