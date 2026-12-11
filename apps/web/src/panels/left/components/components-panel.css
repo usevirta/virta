@@ -1,0 +1,163 @@
+/* Components tab (mock shell.css .sb-comps / .sb-comp): search, a section per library with its
+   components as cards in two columns, the footer actions. */
+
+.cp {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.cp-search {
+  padding: 2px var(--sp-3) 8px;
+}
+
+.cp-lib {
+  padding: 4px 0 10px;
+}
+
+.cp-lib + .cp-lib {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+
+.cp-lib__name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.cp-lib__name .ic {
+  color: var(--muted);
+}
+
+.cp-empty {
+  display: block;
+  padding: 0 var(--sp-3);
+}
+
+.cp-cat__name {
+  margin: 6px var(--sp-3) 4px;
+  color: var(--muted);
+  font-size: var(--fs-micro);
+  font-weight: 600;
+}
+
+.cp-comps {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 0;
+  padding: 0 var(--sp-3);
+  list-style: none;
+}
+
+.cp-comp {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  padding: 6px;
+  border-radius: var(--r-md);
+  transition: background var(--dur-fast);
+}
+
+.cp-comp:hover,
+.cp-comp:focus-within {
+  background: var(--hover);
+}
+
+.cp-comp__prev {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 58px;
+  overflow: hidden;
+  border-radius: 9px;
+  background: var(--sunken);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+/* The page renders larger and is scaled down to fit. */
+.cp-comp__frame.ce-frame {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc(100% / 0.7);
+  height: calc(100% / 0.7);
+  min-height: 0;
+  transform: scale(0.7);
+  transform-origin: 0 0;
+}
+
+/* Waiting for a live thumbnail (off screen, or past the cap of live frames). */
+.cp-comp__ph {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  color: var(--faint);
+}
+
+.cp-comp.is-conflict .cp-comp__prev {
+  box-shadow: inset 0 0 0 1.5px var(--warning);
+}
+
+.cp-comp__conflict.v-badge {
+  gap: 4px;
+  color: var(--warning);
+}
+
+.cp-comp__name {
+  max-width: 100%;
+  margin-top: 4px;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+
+.cp-comp__uses {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cp-comp__main {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--r-md);
+  cursor: pointer;
+}
+
+.cp-comp__main:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.cp-comp:active .cp-comp__prev {
+  transform: scale(0.97);
+}
+
+.cp-comp__edit.v-btn {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  opacity: 0;
+  background: var(--raised);
+}
+
+.cp-comp:hover .cp-comp__edit.v-btn,
+.cp-comp:focus-within .cp-comp__edit.v-btn {
+  opacity: 1;
+}
+
+.cp-foot {
+  display: flex;
+  gap: 6px;
+  margin-top: auto;
+  padding: 10px var(--sp-3);
+  border-top: 1px solid var(--line);
+}

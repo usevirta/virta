@@ -417,14 +417,40 @@
     "tabs": {
       "components": "Componenti",
       "assets": "Asset",
-      "componentsEmpty": {
-        "title": "Componenti",
-        "body": "Qui trovi i componenti delle tue librerie."
-      },
       "assetsEmpty": {
         "title": "Asset",
         "body": "Qui trovi immagini, icone e font del progetto."
       }
+    },
+    "components": {
+      "projectLibrary": "Libreria di progetto",
+      "search": "Cerca componenti",
+      "noMatch": {
+        "title": "Nessun componente trovato",
+        "body": "Prova con un altro nome, tag o categoria."
+      },
+      "scope": {
+        "project": "Progetto",
+        "linked": "Collegata",
+        "external": "Esterna"
+      },
+      "emptyLibrary": "Ancora nessun componente. Creane uno qui sotto.",
+      "uncategorized": "Altro",
+      "selectFirst": "Seleziona un elemento in un frame (doppio clic su un frame) per inserire “{{name}}”",
+      "insertTip": "Clic per inserire nell'elemento selezionato · trascina in un frame · doppio clic per modificare",
+      "selectTip": "Seleziona un elemento in un frame in modifica per inserire · doppio clic per modificare",
+      "insert": "Inserisci {{name}}",
+      "edit": "Modifica {{name}}",
+      "thumbnail": "Anteprima di {{name}}",
+      "uses_one": "{{count}} uso",
+      "uses_many": "{{count}} usi",
+      "uses_other": "{{count}} usi",
+      "new": "Nuovo componente",
+      "newName": "Componente {{count}}",
+      "dropHere": "Inserisci in <{{tag}}>",
+      "conflict": "Un altro componente usa <{{tag}}>, quindi nessuno dei due viene mostrato. Rinominane uno per inserirlo.",
+      "conflictBadge": "Tag in conflitto",
+      "viewOnly": "Puoi vedere questo progetto ma non modificarlo."
     }
   },
   "canvas": {

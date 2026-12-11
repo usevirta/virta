@@ -393,6 +393,133 @@ export async function countProjectInstances(
   return countComponentInstances(tag, [...texts, ...defaults]);
 }
 
+/** A component of the project as the batch instance count sees it (`projectInstanceSources`). */
+export type InstanceCountTarget = {
+  id: ComponentId;
+  /** The stored tag; null when the entry has none (nothing can be an instance of it). */
+  tag: string | null;
+  /** Its own source: instances inside it do not count for it. */
+  docId: string;
+  /** Its slot defaults, which do not count for it either. */
+  defaults: string[];
+};
+
+/**
+ * What a count of every component's instances reads (the same sources as
+ * `countProjectInstances`): every page source and every component source of the project held by
+ * `projectDocId`, plus the components with their own source and slot defaults. Throws
+ * `IncompleteInstanceCountError` for a page without a valid source id.
+ */
+export function projectInstanceSources(
+  project: ProjectDocAccessor,
+  projectDocId: string,
+): {
+  sources: { kind: "page" | "component"; docId: string }[];
+  components: InstanceCountTarget[];
+} {
+  const sources = new Map<string, { kind: "page" | "component"; docId: string }>();
+  for (const pageId of project.pages.ids()) {
+    const docId = DocId.safeParse(project.pages.get(pageId)?.sourceDocId);
+    if (!docId.success) throw new IncompleteInstanceCountError(`page ${pageId}`);
+    sources.set(docId.data, { kind: "page", docId: docId.data });
+  }
+  const record = project.library.record("components");
+  const components: InstanceCountTarget[] = [];
+  for (const other of record?.ids() ?? []) {
+    const entry: unknown = record?.get(other);
+    const id = ComponentId.safeParse(other);
+    if (!id.success || !isObject(entry)) continue;
+    const docId = componentSourceDocId(projectDocId, id.data);
+    sources.set(docId, { kind: "component", docId });
+    const tag =
+      readComponent(project, id.data)?.tag ?? storedTag(componentsMap(project)?.get(other));
+    components.push({
+      id: id.data,
+      tag: typeof tag === "string" ? tag : null,
+      docId,
+      defaults: slotDefaults(entry),
+    });
+  }
+  return { sources: [...sources.values()], components };
+}
+
+/**
+ * Reads `sources` through `readSource`, a few at a time (`INSTANCE_COUNT_CONCURRENCY`), into a
+ * map of document id to text; throws `IncompleteInstanceCountError` when one cannot be read.
+ */
+export async function readInstanceSources(
+  sources: readonly { kind: "page" | "component"; docId: string }[],
+  readSource: SourceReader,
+): Promise<Map<string, string>> {
+  const texts = await mapLimited(sources, INSTANCE_COUNT_CONCURRENCY, async (source) => {
+    const text = await readSource(source);
+    if (text === null) throw new IncompleteInstanceCountError(source.docId);
+    return text;
+  });
+  return new Map(sources.map((source, index) => [source.docId, texts[index] ?? ""]));
+}
+
+function countTagsIn(node: ParentNode, into: Map<string, number>): void {
+  for (const child of node.childNodes) {
+    if (!("tagName" in child)) continue;
+    into.set(child.tagName, (into.get(child.tagName) ?? 0) + 1);
+    countTagsIn(child, into);
+    if (child.tagName === "template" && "content" in child) countTagsIn(child.content, into);
+  }
+}
+
+/** Elements by tag in HTML sources. */
+function tagCounts(sources: Iterable<string>): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const source of sources) countTagsIn(parseFragment(source), counts);
+  return counts;
+}
+
+/**
+ * Instances of every component in one pass over the texts read (`readInstanceSources`): each
+ * source is parsed once, and a component's count is every element with its tag outside its own
+ * source and slot defaults, as `countProjectInstances` counts it for one component.
+ */
+export function countAllInstances(
+  components: readonly InstanceCountTarget[],
+  texts: ReadonlyMap<string, string>,
+): Record<string, number> {
+  const perSource = new Map<string, Map<string, number>>();
+  const total = new Map<string, number>();
+  const add = (counts: Map<string, number>) => {
+    for (const [tag, count] of counts) total.set(tag, (total.get(tag) ?? 0) + count);
+  };
+  for (const [docId, text] of texts) {
+    const counts = tagCounts([text]);
+    perSource.set(docId, counts);
+    add(counts);
+  }
+  const ownDefaults = components.map((component) => tagCounts(component.defaults));
+  for (const counts of ownDefaults) add(counts);
+  const result: Record<string, number> = {};
+  components.forEach((component, index) => {
+    const { tag } = component;
+    if (tag === null) {
+      result[component.id] = 0;
+      return;
+    }
+    const own =
+      (perSource.get(component.docId)?.get(tag) ?? 0) + (ownDefaults[index]?.get(tag) ?? 0);
+    result[component.id] = (total.get(tag) ?? 0) - own;
+  });
+  return result;
+}
+
+/** Every component's instances in the project, in one pass (see `countAllInstances`). */
+export async function countAllProjectInstances(
+  project: ProjectDocAccessor,
+  projectDocId: string,
+  readSource: SourceReader,
+): Promise<Record<string, number>> {
+  const { sources, components } = projectInstanceSources(project, projectDocId);
+  return countAllInstances(components, await readInstanceSources(sources, readSource));
+}
+
 /** In use: the result to return, or null to go on. */
 async function instancesCheck(
   project: ProjectDocAccessor,

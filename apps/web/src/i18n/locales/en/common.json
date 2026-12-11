@@ -412,14 +412,39 @@
     "tabs": {
       "components": "Components",
       "assets": "Assets",
-      "componentsEmpty": {
-        "title": "Components",
-        "body": "The components of your libraries are listed here."
-      },
       "assetsEmpty": {
         "title": "Assets",
         "body": "Images, icons and fonts of this project are listed here."
       }
+    },
+    "components": {
+      "projectLibrary": "Project library",
+      "search": "Search components",
+      "noMatch": {
+        "title": "No components found",
+        "body": "Try another name, tag or category."
+      },
+      "scope": {
+        "project": "Project",
+        "linked": "Linked",
+        "external": "External"
+      },
+      "emptyLibrary": "No components yet. Create one below.",
+      "uncategorized": "Other",
+      "selectFirst": "Select an element in a frame (double-click a frame) to insert “{{name}}”",
+      "insertTip": "Click to insert into the selected element · drag into a frame · double-click to edit",
+      "selectTip": "Select an element in a frame in edit mode to insert · double-click to edit",
+      "insert": "Insert {{name}}",
+      "edit": "Edit {{name}}",
+      "thumbnail": "Preview of {{name}}",
+      "uses_one": "{{count}} use",
+      "uses_other": "{{count}} uses",
+      "new": "New component",
+      "newName": "Component {{count}}",
+      "dropHere": "Insert into <{{tag}}>",
+      "conflict": "Another component uses <{{tag}}>, so neither renders. Rename one to insert it.",
+      "conflictBadge": "Tag conflict",
+      "viewOnly": "You can view this project but not edit it."
     }
   },
   "canvas": {

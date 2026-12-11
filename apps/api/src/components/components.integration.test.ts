@@ -312,6 +312,50 @@ describe("components", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ instances: 3 });
 
+    // Every component at once, the same counts, with an etag of the state counted.
+    const countsPath = `/projects/${project.id}/components/instance-counts`;
+    const all = await call(viewer.cookie, "GET", countsPath);
+    expect(all.status).toBe(200);
+    expect(await all.json()).toEqual({ [buttonId]: 3, [cardId]: 0 });
+    const etag = all.headers.get("etag") ?? "";
+    expect(etag).not.toBe("");
+    const again = await fetch(`${base}${countsPath}`, {
+      headers: { cookie: viewer.cookie, "if-none-match": etag },
+    });
+    expect(again.status).toBe(304);
+    // An edit of a source changes the etag and the counts.
+    await editStored(pageSource, owner.id, (doc) =>
+      pageSourceDoc(doc).replace(
+        "html",
+        `<main><${prefix}-button></${prefix}-button><${prefix}-card></${prefix}-card></main>`,
+        "user",
+      ),
+    );
+    const changed = await fetch(`${base}${countsPath}`, {
+      headers: { cookie: viewer.cookie, "if-none-match": etag },
+    });
+    expect(changed.status).toBe(200);
+    expect(changed.headers.get("etag")).not.toBe(etag);
+    expect(await changed.json()).toEqual({ [buttonId]: 3, [cardId]: 1 });
+    // Removing an instance is a delete only (the state vector stays): a new etag, a lower count.
+    const before = changed.headers.get("etag") ?? "";
+    await editStored(pageSource, owner.id, (doc) => {
+      const html = doc.getText("html");
+      const card = `<${prefix}-card></${prefix}-card>`;
+      html.delete(html.toJSON().indexOf(card), card.length);
+    });
+    const removed = await fetch(`${base}${countsPath}`, {
+      headers: { cookie: viewer.cookie, "if-none-match": `W/${before}` },
+    });
+    expect(removed.status).toBe(200);
+    expect(removed.headers.get("etag")).not.toBe(before);
+    expect(await removed.json()).toEqual({ [buttonId]: 3, [cardId]: 0 });
+    // A weak validator of the current etag still matches.
+    const weak = await fetch(`${base}${countsPath}`, {
+      headers: { cookie: viewer.cookie, "if-none-match": `W/${removed.headers.get("etag") ?? ""}` },
+    });
+    expect(weak.status).toBe(304);
+
     // A component whose source the API never created: its template cannot be read, so the
     // count fails rather than reporting what it could read.
     await editStored(project.rootDocId, owner.id, (doc) => {
@@ -328,8 +372,10 @@ describe("components", () => {
     expect(await errorCode(incomplete)).toBe("conflict");
 
     expect((await countOf(owner.cookie, project.id, "comp00000404")).status).toBe(404);
+    expect((await call(owner.cookie, "GET", countsPath)).status).toBe(409);
     const outsider = await signIn();
     expect((await countOf(outsider.cookie, project.id, buttonId)).status).toBe(403);
+    expect((await call(outsider.cookie, "GET", countsPath)).status).toBe(403);
   });
 
   it("fails the count when a page has no source of this project", async () => {

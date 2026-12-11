@@ -171,6 +171,36 @@ describe("applyVisualEdit", () => {
       return { source, target, updates };
     }
 
+    it("inserts into an element, or after it when it cannot take the markup", () => {
+      const { source, target } = list("l2l2l2l2");
+      const result = applyVisualEdit(target, {
+        type: "insertInto",
+        markup: "<app-tag>x</app-tag>",
+      });
+      const created = result.status === "applied" ? result.created![0]! : "";
+      expect(source.get("html")).toContain(`>Two<app-tag data-vid="${created}">x</app-tag></li>`);
+      // A list takes only items: the instance goes after the list.
+      expect(
+        applyVisualEdit(
+          { ...target, vid: "u1u1u1u1" },
+          { type: "insertInto", markup: "<app-tag>y</app-tag>" },
+        ),
+      ).toMatchObject({ status: "applied" });
+      expect(source.get("html")).toMatch(/<\/ul>\s*<app-tag data-vid="\w+">y<\/app-tag>$/);
+      const image = createPageSourceDoc(
+        { html: '<img data-vid="im1im1im" src="">', managedCss: "" },
+        "system",
+      );
+      const img = pageSourceDoc(image);
+      applyVisualEdit(
+        { ...target, source: img, vid: "im1im1im" },
+        { type: "insertInto", markup: "<app-tag></app-tag>" },
+      );
+      expect(img.get("html")).toMatch(
+        /^<img data-vid="im1im1im" src="">\s*<app-tag data-vid="\w+"><\/app-tag>$/,
+      );
+    });
+
     it("moves among siblings and to an index, keeping every vid", () => {
       const { source, target } = list();
       expect(applyVisualEdit(target, { type: "move", direction: "down" })).toEqual({

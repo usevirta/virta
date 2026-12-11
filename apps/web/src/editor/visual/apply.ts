@@ -77,6 +77,11 @@ export type VisualEdit =
   | { type: "attribute"; name: string; value: string | null }
   /** Inserts markup (complete elements, without vids) right after the element. */
   | { type: "insert"; markup: string }
+  /**
+   * Inserts markup as the last child of the element; after it when the element cannot take it
+   * (a void or text-only element, a parent whose content model refuses it).
+   */
+  | { type: "insertInto"; markup: string }
   /** Inserts a copy of the element right after it; the copy gets new vids. */
   | { type: "duplicate" }
   /** Removes the element with its content. */
@@ -130,6 +135,7 @@ export type ApplyResult =
 
 const STRUCTURE_EDITS: ReadonlySet<VisualEdit["type"]> = new Set([
   "insert",
+  "insertInto",
   "duplicate",
   "remove",
   "wrap",
@@ -259,6 +265,21 @@ function plan(target: VisualTarget, edit: VisualEdit): Plan {
     case "insert": {
       const { parent, index } = placementOf(html, vid);
       assertFits(tagOf(locate(html), parent), markupTag(edit.markup), "invalid-html");
+      return structural(insert(html, parent, index + 1, edit.markup));
+    }
+    case "insertInto": {
+      const tree = locate(html);
+      const element = tree.elements.get(vid);
+      const child = markupTag(edit.markup);
+      if (element && (child === null || fitsIn(element.tagName, child))) {
+        try {
+          return structural(insert(html, vid, element.children.length, edit.markup));
+        } catch (error) {
+          if (!(error instanceof HtmlOpError) || error.code !== "invalid-target") throw error;
+        }
+      }
+      const { parent, index } = placementOf(html, vid);
+      assertFits(tagOf(tree, parent), child, "invalid-html");
       return structural(insert(html, parent, index + 1, edit.markup));
     }
     case "duplicate":

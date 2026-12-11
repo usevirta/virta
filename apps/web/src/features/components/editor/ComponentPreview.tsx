@@ -36,6 +36,8 @@ type FrameProps = {
   /** Accessible name of the iframe. */
   title: string;
   className?: string;
+  /** `content`: as tall as what renders (the preview); `fill`: the size the css gives (thumbnails). */
+  fit?: "content" | "fill";
 };
 
 /** The document the preview frames reload for (their only document). */
@@ -50,7 +52,7 @@ const PREVIEW_DOCUMENT = "component-preview";
  * as its content. Its page takes the interface's color scheme, so it stays transparent over the
  * themed background around it and unstyled text reads in dark mode too.
  */
-export function PreviewFrame({ project, html, title, className }: FrameProps) {
+export function PreviewFrame({ project, html, title, className, fit = "content" }: FrameProps) {
   const env = useFrameEnv(true);
   const { resolvedTheme } = useTheme();
   // The markup lives in a local page source document, which `useComponentDefs` reads like a page.
@@ -121,7 +123,7 @@ export function PreviewFrame({ project, html, title, className }: FrameProps) {
       referrerPolicy={FRAME_REFERRER_POLICY}
       tabIndex={-1}
       inert
-      style={height === null ? undefined : { height }}
+      style={fit === "fill" || height === null ? undefined : { height }}
     />
   );
 }

@@ -12,7 +12,7 @@ import {
   type ComponentSourceField,
   type ProjectDocAccessor,
 } from "@virta/schema";
-import { lazy, Suspense, useContext, useEffect, useState } from "react";
+import { lazy, Suspense, useContext, useState } from "react";
 import { useApi } from "../../../app/api-context";
 import { ProjectDocIdContext, useComponentSource } from "../../../collab/usePageSource";
 import { useYValue } from "../../../collab/useYValue";
@@ -41,6 +41,7 @@ import {
   useToast,
 } from "../../../ui";
 import { componentsApi } from "../components-api";
+import { useInstanceCount } from "../useInstanceCount";
 import { ComponentPreviewSection } from "./ComponentPreview";
 import { PropsEditor } from "./PropsEditor";
 import { SlotsEditor } from "./SlotsEditor";
@@ -164,28 +165,6 @@ export function ComponentEditor({
       </div>
     </div>
   );
-}
-
-/** Instances of the component in the project, counted by the API; null while unknown. */
-function useInstanceCount(projectId: string, componentId: ComponentId, tag: string | null) {
-  const api = useApi();
-  const [count, setCount] = useState<{ tag: string; count: number } | null>(null);
-  useEffect(() => {
-    if (tag === null) return;
-    let live = true;
-    componentsApi(api)
-      .instances(projectId, componentId)
-      .then(
-        (instances) => {
-          if (live) setCount({ tag, count: instances });
-        },
-        () => undefined,
-      );
-    return () => {
-      live = false;
-    };
-  }, [api, projectId, componentId, tag]);
-  return count !== null && count.tag === tag ? count.count : null;
 }
 
 type IdentityProps = {

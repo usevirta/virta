@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useYValue } from "../../collab/useYValue";
 import { ElementDrag } from "../../editor/visual/ElementDrag";
 import { INSPECTED_PROPERTIES } from "../../editor/visual/inspected";
+import { InstanceDropLayer } from "../../editor/visual/InstanceDropLayer";
 import { useT } from "../../i18n/hooks";
 import { useHoldsPageLock, usePageLockHolder } from "../../locks/usePageLock";
 import { cx } from "../../ui";
@@ -270,6 +271,14 @@ export function FrameNode({ id, box, node, project }: NodeRendererProps) {
         ) : null}
         {spacing && spacingRect ? (
           <SpacingOverlay rect={spacingRect} styles={spacing.styles} />
+        ) : null}
+        {mode === "edit" && holdsLock && sourceDocId !== null ? (
+          <InstanceDropLayer
+            frameId={id}
+            project={project}
+            sourceDocId={sourceDocId}
+            rects={state.rects}
+          />
         ) : null}
         {mode === "edit" && element ? (
           holdsLock && element.vid !== null ? (

@@ -3,6 +3,7 @@ import "../../shell/panels/core-panels";
 import { useT } from "../../i18n/hooks";
 import { definePanel } from "../../shell/panels/registry";
 import { EmptyState, type IconName } from "../../ui";
+import { ComponentsPanel } from "./components/ComponentsPanel";
 import { LayersTree } from "./LayersTree";
 import { LeftPanelContext, type LeftPanelValue } from "./left-context";
 import { PagesList } from "./PagesList";
@@ -52,18 +53,16 @@ definePanel({
   component: LayersTree,
 });
 
-// Filled by the component libraries (M5) and the assets manager (M4), which keep these ids.
 definePanel({
   id: "sidebar.components",
   titleKey: "left.tabs.components",
   icon: "component",
   placement: "sidebar-tab",
   order: 30,
-  component: placeholder("component", (t) => ({
-    title: t("left.tabs.componentsEmpty.title"),
-    body: t("left.tabs.componentsEmpty.body"),
-  })),
+  component: ComponentsPanel,
 });
+
+// Filled by the assets manager (M4), which keeps this id.
 
 definePanel({
   id: "sidebar.assets",

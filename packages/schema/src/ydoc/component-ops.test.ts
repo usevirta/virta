@@ -19,6 +19,7 @@ import {
   moveComponentPreviewSnapshot,
   removeComponentPreviewSnapshot,
   renderableComponents,
+  countAllProjectInstances,
   countProjectInstances,
   IncompleteInstanceCountError,
   INSTANCE_COUNT_CONCURRENCY,
@@ -465,6 +466,45 @@ describe("component ops", () => {
       ok: false,
       error: "not_found",
     });
+  });
+
+  it("counts every component's instances in one pass over each source", async () => {
+    const project = newProject();
+    const id = create(project);
+    const loaded: string[] = [];
+    // The card's own template holds a button and a card: the card's own does not count for it.
+    const readSource = readerWith(
+      project,
+      {
+        page: "<main><v-button></v-button><v-card><v-button></v-button></v-card></main>",
+        card: "<div><v-button></v-button><v-card></v-card></div>",
+      },
+      loaded,
+    );
+    create(project, {
+      ...button,
+      id: CARD,
+      tag: "v-card",
+      name: "Card",
+      props: [],
+      variants: [],
+      slots: [{ name: "action", default: "<v-button></v-button><v-card></v-card>" }],
+    });
+    const counts = await countAllProjectInstances(project, PROJECT_DOC, readSource);
+    expect(counts).toEqual({ [id]: 4, [CARD]: 1 });
+    // Each source read once, and the same as the count for one component.
+    expect(loaded.sort()).toEqual(
+      [PAGE_SOURCE, CARD_SOURCE, componentSourceDocId(PROJECT_DOC, id)].sort(),
+    );
+    for (const component of [id, CARD]) {
+      expect(await countProjectInstances(project, PROJECT_DOC, component, readSource)).toBe(
+        counts[component],
+      );
+    }
+    const unreadable: SourceReader = () => Promise.resolve(null);
+    await expect(countAllProjectInstances(project, PROJECT_DOC, unreadable)).rejects.toThrow(
+      IncompleteInstanceCountError,
+    );
   });
 
   it("refuses to delete when a source cannot be read", async () => {

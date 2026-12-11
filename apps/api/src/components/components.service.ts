@@ -1,14 +1,18 @@
+import { createHash } from "node:crypto";
 import { Inject, Injectable, Logger, ServiceUnavailableException } from "@nestjs/common";
 import {
   can,
   ComponentId,
   componentSourceDoc,
   componentSourceDocId,
+  countAllInstances,
   countProjectInstances,
   createComponentSourceDoc,
   IncompleteInstanceCountError,
   pageSourceDoc,
   projectDoc,
+  projectInstanceSources,
+  readInstanceSources,
   type SourceReader,
 } from "@virta/schema";
 import { applyStoredDoc, docCheckpoints, docs, loadDocState, type Db } from "@virta/schema/db";
@@ -18,6 +22,12 @@ import * as Y from "yjs";
 import { DocFlushService } from "../collab/doc-flush.service";
 import { DB } from "../db/db.module";
 import { ProjectsService } from "../projects/projects.service";
+
+/** Instances of each component of a project, by component id, and the state they were counted at. */
+export type InstanceCountsDto = { etag: string; counts: Record<string, number> };
+
+/** Projects whose last batch count is kept, to answer again without parsing when nothing changed. */
+const COUNT_CACHE_SIZE = 200;
 
 export type ComponentSourceDto = {
   /** `docs.id` of the component's source subdocument (`componentSourceDocId`). */
@@ -37,6 +47,8 @@ export type ComponentSourceDto = {
 @Injectable()
 export class ComponentsService {
   private readonly logger = new Logger(ComponentsService.name);
+  /** Last batch count per project, keyed by the state of every document it read (its etag). */
+  private readonly countCache = new Map<string, InstanceCountsDto>();
 
   constructor(
     @Inject(DB) private readonly db: Db,
@@ -105,7 +117,61 @@ export class ComponentsService {
     if (!id.success || !project.library.record("components")?.has(id.data)) {
       throw new NotFoundError("Component not found in this project");
     }
-    const readSource: SourceReader = async ({ kind, docId }) => {
+    const readSource = this.sourceReader(projectId, rootDocId);
+    try {
+      return { instances: await countProjectInstances(project, rootDocId, id.data, readSource) };
+    } catch (error) {
+      if (!(error instanceof IncompleteInstanceCountError)) throw error;
+      throw new ConflictError(`Instances cannot be counted: ${error.message}`);
+    }
+  }
+
+  /**
+   * Instances of every component of the project in one pass (`countAllInstances`): each page and
+   * component source is read once, a few at a time, like a single count. The result is tagged with
+   * an etag hashed from the content counted (every text read, every component's tag, source and
+   * slot defaults); when it matches the last count of the project, that count is returned without
+   * parsing the sources again. Fails like `instances`
+   * (409 when a source cannot be established, 503 when one cannot be read live).
+   */
+  async instanceCounts(projectId: string, userId: string): Promise<InstanceCountsDto> {
+    const { rootDocId } = await this.projects.resolve(this.db, projectId, userId);
+    const root = await this.readLive(rootDocId);
+    const readSource = this.sourceReader(projectId, rootDocId);
+    try {
+      const { sources, components } = projectInstanceSources(projectDoc(root), rootDocId);
+      const texts = await readInstanceSources(sources, readSource);
+      // The etag covers everything the counts derive from: each text read and each component's
+      // tag, source and slot defaults. Content, not state vectors: a Yjs delete (an instance
+      // removed) leaves the state vector as it was.
+      const hash = createHash("sha256");
+      for (const docId of [...texts.keys()].sort()) {
+        hash.update(JSON.stringify([docId, texts.get(docId) ?? ""]));
+      }
+      hash.update(JSON.stringify(components));
+      const etag = `"${hash.digest("base64url")}"`;
+      const cached = this.countCache.get(projectId);
+      if (cached?.etag === etag) return cached;
+      const result = { etag, counts: countAllInstances(components, texts) };
+      this.countCache.delete(projectId);
+      this.countCache.set(projectId, result);
+      if (this.countCache.size > COUNT_CACHE_SIZE) {
+        const oldest = this.countCache.keys().next();
+        if (!oldest.done) this.countCache.delete(oldest.value);
+      }
+      return result;
+    } catch (error) {
+      if (!(error instanceof IncompleteInstanceCountError)) throw error;
+      throw new ConflictError(`Instances cannot be counted: ${error.message}`);
+    }
+  }
+
+  /**
+   * Reads the text a count looks into (page html, component template) from a source of this
+   * project, live; null for a document that is not one of its sources.
+   */
+  private sourceReader(projectId: string, rootDocId: string): SourceReader {
+    return async ({ kind, docId }) => {
       // Only sources of this project count; anything else a client wrote is not one of them.
       const [row] = await this.db
         .select({ id: docs.id })
@@ -124,12 +190,6 @@ export class ComponentsService {
         ? pageSourceDoc(source).get("html")
         : componentSourceDoc(source).get("template");
     };
-    try {
-      return { instances: await countProjectInstances(project, rootDocId, id.data, readSource) };
-    } catch (error) {
-      if (!(error instanceof IncompleteInstanceCountError)) throw error;
-      throw new ConflictError(`Instances cannot be counted: ${error.message}`);
-    }
   }
 
   /** A document as persisted once the collab servers flushed it (see `DocFlushService`). */

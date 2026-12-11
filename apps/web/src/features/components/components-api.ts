@@ -4,6 +4,7 @@ import type { ApiClient } from "../../app/api-client";
 
 const SourceResponse = z.object({ sourceDocId: DocId });
 const InstancesResponse = z.object({ instances: z.number().int().nonnegative() });
+const InstanceCountsResponse = z.record(z.string(), z.number().int().nonnegative());
 
 /** The component endpoints of the API (07 · Component). */
 export type ComponentsApi = {
@@ -14,6 +15,11 @@ export type ComponentsApi = {
   create: (projectId: string, componentId: ComponentId) => Promise<DocId>;
   /** Instances of the component across every page and component of the project. */
   instances: (projectId: string, componentId: ComponentId) => Promise<number>;
+  /**
+   * Instances of every component of the project, by component id, counted in one pass (the
+   * browser revalidates with the etag, so an unchanged project costs no recount).
+   */
+  instanceCounts: (projectId: string) => Promise<Record<string, number>>;
 };
 
 export function componentsApi(api: Pick<ApiClient, "json">): ComponentsApi {
@@ -32,5 +38,7 @@ export function componentsApi(api: Pick<ApiClient, "json">): ComponentsApi {
           InstancesResponse,
         )
       ).instances,
+    instanceCounts: (projectId) =>
+      api.json("GET", `/projects/${projectId}/components/instance-counts`, InstanceCountsResponse),
   };
 }

@@ -1,9 +1,10 @@
-import { Body, Controller, Get, HttpCode, Inject, Param, Post } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, Inject, Param, Post, Req, Res } from "@nestjs/common";
 import { ComponentId } from "@virta/schema";
 import { z } from "zod";
 import { CurrentUser } from "../auth/current-user";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import { ComponentsService, type ComponentSourceDto } from "./components.service";
+import type { Request, Response } from "express";
 
 export const ProjectIdParam = z.uuid();
 
@@ -26,6 +27,28 @@ export class ComponentsController {
     @CurrentUser() userId: string,
   ): Promise<ComponentSourceDto> {
     return this.components.create(projectId, body.componentId, userId);
+  }
+
+  /**
+   * Instances of every component of the project, by component id, in one pass over its sources:
+   * the counts the components panel shows. Sent with an etag of the state counted, so a client
+   * asking again with `If-None-Match` gets a 304 while nothing changed.
+   */
+  @Get("instance-counts")
+  async instanceCounts(
+    @Param("id", new ZodValidationPipe(ProjectIdParam)) projectId: string,
+    @CurrentUser() userId: string,
+    @Req() req: Request,
+    @Res() res: Response,
+  ): Promise<void> {
+    const { etag, counts } = await this.components.instanceCounts(projectId, userId);
+    res.setHeader("ETag", etag);
+    res.setHeader("Cache-Control", "private, no-cache");
+    // Compared weakly: a proxy that compresses the body may have marked it `W/`.
+    const strong = (tag: string) => tag.trim().replace(/^W\//, "");
+    const known = req.headers["if-none-match"]?.split(",").map(strong);
+    if (known?.includes(strong(etag))) res.status(304).end();
+    else res.json(counts);
   }
 
   /**

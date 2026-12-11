@@ -55,3 +55,32 @@
   outline-offset: calc(1px * var(--inv, 1));
   pointer-events: none;
 }
+
+/* A component dragged from the components panel: the layer takes the drag over the page and
+   outlines the element the instance goes into. */
+.fm-drop-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+}
+
+.fm-drop-target {
+  position: absolute;
+  pointer-events: none;
+  border: calc(2px * var(--inv, 1)) solid var(--accent);
+  border-radius: calc(4px * var(--inv, 1));
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.fm-drop-target__tag {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  padding: 0 calc(6px * var(--inv, 1));
+  border-radius: calc(4px * var(--inv, 1));
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: calc(var(--fs-micro) * var(--inv, 1));
+  line-height: 1.6;
+  white-space: nowrap;
+}

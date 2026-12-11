@@ -139,4 +139,5 @@ const PREVIEW_CSS = [
   ".pv-grid{display:flex;flex-wrap:wrap;gap:22px 28px;align-items:flex-start;padding:18px}",
   ".pv-cell{display:flex;flex-direction:column;gap:10px;align-items:flex-start}",
   ".pv-cap{font:500 11px/1 ui-monospace,Menlo,monospace;opacity:.6}",
+  ".pv-thumb{display:grid;place-items:center;height:100vh;padding:12px;overflow:hidden}",
 ].join("");
