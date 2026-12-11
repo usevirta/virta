@@ -5,6 +5,7 @@ import {
   createProjectDoc,
   CURRENT_SCHEMA_VERSION,
   getSchemaVersion,
+  PageId,
   projectDoc,
   readComponent,
 } from "@virta/schema";
@@ -261,6 +262,48 @@ describe("loadDocument", () => {
     const stored6 = (doc.getMap("library").get("components") as Y.Map<unknown>).get(id);
     expect((stored6 as Y.Map<unknown>).get("propItems")).toBeInstanceOf(Y.Map);
     expect(readComponent(projectDoc(doc), id)?.props.map((prop) => prop.name)).toEqual(["variant"]);
+  });
+
+  it("carries a version 6 peer's late page meta write over to the version 7 keys", async () => {
+    const source = createProjectDoc({ settings, libraryPrefix: "app" }, "system");
+    source.getMap("pages").set(
+      "page00000001",
+      new Y.Map<unknown>([
+        ["id", "page00000001"],
+        ["name", "Cart"],
+        ["sourceDocId", "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"],
+        ["meta", { title: "Cart", tags: [{ name: "robots", content: "noindex" }] }],
+        ["attachments", new Y.Array()],
+        ["datasets", new Y.Map()],
+        ["kind", "screen"],
+        ["deterministic", true],
+      ]),
+    );
+    source.getMap("meta").set("schemaVersion", CURRENT_SCHEMA_VERSION - 1);
+    const checkpoint = Y.encodeStateAsUpdate(source);
+    // The peer retitles the page offline, before the server migrates the document.
+    const old = new Y.Doc();
+    Y.applyUpdate(old, checkpoint);
+    const late: Uint8Array[] = [];
+    old.on("update", (update: Uint8Array) => late.push(update));
+    (old.getMap("pages").get("page00000001") as Y.Map<unknown>).set("meta", {
+      title: "Basket",
+      tags: [{ name: "robots", content: "noindex" }],
+    });
+
+    const doc = new Y.Doc();
+    const loaded = stored({ schemaVersion: CURRENT_SCHEMA_VERSION - 1, checkpoint });
+    await loadDocument(storeWith(loaded).store, "doc-1", doc);
+    const pageId = PageId.parse("page00000001");
+    expect(projectDoc(doc).pages.get(pageId)?.meta).toEqual({
+      title: "Cart",
+      tags: [{ id: "m0", name: "robots", content: "noindex" }],
+    });
+    for (const update of late) Y.applyUpdate(doc, update);
+    expect(projectDoc(doc).pages.get(pageId)?.meta).toEqual({
+      title: "Basket",
+      tags: [{ id: "m0", name: "robots", content: "noindex" }],
+    });
   });
 
   it("fails for a missing document", async () => {

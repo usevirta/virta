@@ -167,6 +167,8 @@ describe("duplicatePage", () => {
     const source = sources.get(original.sourceDocId);
     if (!source) throw new Error("source missing");
     Y.applyUpdate(source, Y.encodeStateAsUpdate(createPageSourceDoc(content, "user")));
+    // A page still in the version 6 layout: its meta is one plain value.
+    (project.pages.y.get(original.id) as Y.Map<unknown>).delete("metaTags");
     project.pages.at(original.id)?.update(
       {
         meta: { title: "Home", tags: [{ name: "description", content: "Landing" }] },
@@ -191,7 +193,7 @@ describe("duplicatePage", () => {
       id: copy.id,
       name: "Home copy",
       sourceDocId: copy.sourceDocId,
-      meta: { title: "Home", tags: [{ name: "description", content: "Landing" }] },
+      meta: { title: "Home", tags: [{ id: "m0", name: "description", content: "Landing" }] },
       attachments: [],
       datasets: { default: { user: "Ada" } },
       kind: "fragment",

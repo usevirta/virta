@@ -6,8 +6,9 @@ import { Page } from "../doc/page";
 import { ProjectDoc, ProjectSettings } from "../doc/project";
 import { migrateDoc } from "../migrations/run";
 import { keysBetween, zOf, zTag } from "../ops/z-order";
-import { ObjectAccessor, RecordAccessor, transact, type DocOrigin } from "./accessors";
+import { ObjectAccessor, RecordAccessor, toY, transact, type DocOrigin } from "./accessors";
 import { writeComponent } from "./component-ops";
+import { pageFromStored, pageToStored } from "./page-meta";
 import {
   BoardsYShape,
   ImportsYShape,
@@ -17,7 +18,7 @@ import {
   SnapshotsYShape,
   TokenSetYShape,
 } from "./project-shapes";
-import type { BoardId } from "../doc/ids";
+import type { BoardId, PageId } from "../doc/ids";
 import type { LibraryContent } from "../doc/library";
 import type { ProjectMeta } from "../doc/project";
 import type { TokenSet } from "../doc/tokens";
@@ -28,12 +29,35 @@ export type ProjectDocAccessor = {
   readonly doc: Y.Doc;
   readonly meta: ObjectAccessor<ProjectMeta, typeof ProjectMetaYShape>;
   readonly boards: RecordAccessor<ProjectDoc["boards"], typeof BoardsYShape>;
-  readonly pages: RecordAccessor<ProjectDoc["pages"], typeof PagesYShape>;
+  readonly pages: PagesAccessor;
   readonly snapshots: RecordAccessor<ProjectDoc["snapshots"], typeof SnapshotsYShape>;
   readonly tokens: ObjectAccessor<TokenSet, typeof TokenSetYShape>;
   readonly library: ObjectAccessor<LibraryContent, typeof LibraryContentYShape>;
   readonly imports: RecordAccessor<ProjectDoc["imports"], typeof ImportsYShape>;
 };
+
+/**
+ * The pages of a project. Reads give a page's meta in the `Page` form whatever its stored layout
+ * (see `pageFromStored`), and a page written whole stores its meta per field (`pageToStored`).
+ */
+export class PagesAccessor extends RecordAccessor<ProjectDoc["pages"], typeof PagesYShape> {
+  override get(id: PageId): Page | undefined {
+    const raw = super.get(id);
+    return raw === undefined ? undefined : (pageFromStored(raw) as Page);
+  }
+
+  override set(id: PageId, entry: Page, origin: DocOrigin): void {
+    transact(this.y, origin, () => {
+      this.y.set(id, toY(pageToStored(entry), PagesYShape.of));
+    });
+  }
+
+  override toJSON(): ProjectDoc["pages"] {
+    const pages: Record<string, unknown> = {};
+    for (const [id, page] of Object.entries(super.toJSON())) pages[id] = pageFromStored(page);
+    return pages as ProjectDoc["pages"];
+  }
+}
 
 /** Typed accessor over a project document (fresh from `createProjectDoc` or synced from the server). */
 export function projectDoc(doc: Y.Doc): ProjectDocAccessor {
@@ -41,7 +65,7 @@ export function projectDoc(doc: Y.Doc): ProjectDocAccessor {
     doc,
     meta: new ObjectAccessor(doc.getMap("meta"), ProjectMetaYShape),
     boards: new RecordAccessor(doc.getMap("boards"), BoardsYShape),
-    pages: new RecordAccessor(doc.getMap("pages"), PagesYShape),
+    pages: new PagesAccessor(doc.getMap("pages"), PagesYShape),
     snapshots: new RecordAccessor(doc.getMap("snapshots"), SnapshotsYShape),
     tokens: new ObjectAccessor(doc.getMap("tokens"), TokenSetYShape),
     library: new ObjectAccessor(doc.getMap("library"), LibraryContentYShape),

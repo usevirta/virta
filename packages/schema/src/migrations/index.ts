@@ -3,3 +3,4 @@ export { canOpen, getSchemaVersion, migrateDoc, UnsupportedSchemaVersionError } 
 export { followLegacyZOrder } from "./v4";
 export { followLegacyNodeText } from "./v5";
 export { followLegacyComponentItems } from "./v6";
+export { followLegacyPageMeta } from "./v7";

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
 import { ids, projectFixture } from "../doc/fixtures";
-import { BoardId, ComponentId, NodeId, SnapshotId } from "../doc/ids";
+import { BoardId, ComponentId, NodeId, PageId, SnapshotId } from "../doc/ids";
 import { reorderNode } from "../ops/node-ops";
 import { readZOrder } from "../ops/z-order";
 import { transactionOrigin, type DocOrigin } from "../ydoc/accessors";
@@ -17,6 +17,7 @@ import {
   CURRENT_SCHEMA_VERSION,
   followLegacyComponentItems,
   followLegacyNodeText,
+  followLegacyPageMeta,
   followLegacyZOrder,
   getSchemaVersion,
   migrateDoc,
@@ -568,7 +569,7 @@ describe("schema migrations", () => {
     doc.getMap("meta").set("schemaVersion", 5);
     versionFiveComponent(doc, "comp00000001", { previewSnapshotIds: [ids.snapshot] });
     migrateDoc(doc);
-    expect(getSchemaVersion(doc)).toBe(6);
+    expect(getSchemaVersion(doc)).toBe(CURRENT_SCHEMA_VERSION);
     const component = componentOf(doc, "comp00000001");
     for (const key of ["propItems", "slotItems", "variantItems", "previewSnapshots"]) {
       expect(component.get(key)).toBeInstanceOf(Y.Map);
@@ -750,6 +751,128 @@ describe("schema migrations", () => {
     expect([...(read ?? [])].sort()).toEqual(["disabled", "href", "size", "variant"]);
     expect(readButton(a)).toEqual(readButton(server));
     expect(readButton(b)).toEqual(readButton(server));
+  });
+
+  /** A page in the version 6 layout: the whole meta as one plain value. */
+  function versionSixPage(doc: Y.Doc, meta: unknown) {
+    doc.getMap("pages").set(
+      "page00000001",
+      new Y.Map<unknown>([
+        ["id", "page00000001"],
+        ["name", "Cart"],
+        ["sourceDocId", "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"],
+        ["meta", meta],
+        ["attachments", new Y.Array()],
+        ["datasets", new Y.Map()],
+        ["kind", "screen"],
+        ["deterministic", true],
+      ]),
+    );
+    doc.getMap("meta").set("schemaVersion", CURRENT_SCHEMA_VERSION - 1);
+  }
+  const pageOf = (doc: Y.Doc) => doc.getMap("pages").get("page00000001") as Y.Map<unknown>;
+  const metaOf = (doc: Y.Doc) => projectDoc(doc).pages.get(PageId.parse("page00000001"))?.meta;
+  const LEGACY = {
+    title: "Your cart",
+    tags: [
+      { name: "description", content: "Review your cart" },
+      { name: "robots", content: "noindex" },
+    ],
+  };
+
+  it("version 7 stores page meta per field, keeping the legacy value, idempotently", () => {
+    const doc = versionZeroDoc();
+    migrateDoc(doc);
+    versionSixPage(doc, LEGACY);
+    migrateDoc(doc);
+    expect(getSchemaVersion(doc)).toBe(CURRENT_SCHEMA_VERSION);
+    const page = pageOf(doc);
+    expect(page.get("title")).toBe("Your cart");
+    expect(page.get("metaTags")).toBeInstanceOf(Y.Map);
+    expect(page.get("meta")).toEqual(LEGACY);
+    expect(metaOf(doc)).toEqual({
+      title: "Your cart",
+      tags: [
+        { id: "m0", name: "description", content: "Review your cart" },
+        { id: "m1", name: "robots", content: "noindex" },
+      ],
+    });
+    expect(projectDocToJSON(doc).pages).toBeDefined();
+
+    const tags = page.get("metaTags");
+    doc.getMap("meta").set("schemaVersion", CURRENT_SCHEMA_VERSION - 1);
+    migrateDoc(doc);
+    expect(page.get("metaTags")).toBe(tags);
+    expect(metaOf(doc)?.tags).toHaveLength(2);
+  });
+
+  it("version 7 lays out a page without title or tags", () => {
+    const doc = versionZeroDoc();
+    migrateDoc(doc);
+    versionSixPage(doc, { tags: [] });
+    migrateDoc(doc);
+    expect(pageOf(doc).has("title")).toBe(false);
+    expect(metaOf(doc)).toEqual({ tags: [] });
+  });
+
+  it("version 7 converges when two servers migrate the same document at once", () => {
+    const doc = versionZeroDoc();
+    migrateDoc(doc);
+    versionSixPage(doc, LEGACY);
+    const [a, b] = clientsOf(doc);
+    migrateDoc(a);
+    migrateDoc(b);
+    syncAll(a, b);
+    expect(metaOf(a)).toEqual(metaOf(b));
+    expect(metaOf(a)?.tags.map((tag) => tag.id)).toEqual(["m0", "m1"]);
+    expect(metaOf(a)?.title).toBe("Your cart");
+  });
+
+  it("version 7 applies the page meta a version 6 peer writes after the migration", () => {
+    const server = versionZeroDoc();
+    migrateDoc(server);
+    versionSixPage(server, LEGACY);
+    // A version 6 peer goes offline before the server migrates the document.
+    const old = new Y.Doc();
+    Y.applyUpdate(old, Y.encodeStateAsUpdate(server));
+    migrateDoc(server);
+    followLegacyPageMeta(server);
+    const [client] = clientsOf(server);
+    // A current client edits the robots tag while the old peer, offline, retitles the page,
+    // edits the description and adds a tag, writing the whole legacy value.
+    const robots = (pageOf(client).get("metaTags") as Y.Map<Y.Map<unknown>>).get("m1");
+    robots?.set("content", "noindex, nofollow");
+    pageOf(old).set("meta", {
+      title: "Basket",
+      tags: [
+        { name: "description", content: "Your basket" },
+        { name: "robots", content: "noindex" },
+        { name: "author", content: "Acme" },
+      ],
+    });
+    syncAll(old, server, client);
+    for (const doc of [server, client]) {
+      expect(metaOf(doc)).toEqual({
+        title: "Basket",
+        tags: [
+          { id: expect.any(String) as string, name: "description", content: "Your basket" },
+          { id: "m1", name: "robots", content: "noindex, nofollow" },
+          { id: expect.any(String) as string, name: "author", content: "Acme" },
+        ],
+      });
+    }
+    // A page the old peer adds is laid out as the migration does.
+    old.getMap("pages").set(
+      "page00000002",
+      new Y.Map<unknown>([
+        ["id", "page00000002"],
+        ["meta", { title: "New", tags: [{ name: "a", content: "b" }] }],
+      ]),
+    );
+    syncAll(old, server, client);
+    const added = client.getMap("pages").get("page00000002") as Y.Map<unknown>;
+    expect(added.get("metaTags")).toBeInstanceOf(Y.Map);
+    expect(added.get("title")).toBe("New");
   });
 
   it("refuses documents newer than the current version", () => {

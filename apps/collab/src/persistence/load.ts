@@ -1,6 +1,7 @@
 import {
   followLegacyComponentItems,
   followLegacyNodeText,
+  followLegacyPageMeta,
   followLegacyZOrder,
   getSchemaVersion,
   migrateDoc,
@@ -65,7 +66,8 @@ export class DocNotFoundError extends Error {
  * over to the version 4 keys (`followLegacyZOrder`), and the plain node texts they write become
  * shared texts like the version 5 migration makes them (`followLegacyNodeText`). Component props,
  * slots and variant axes they write as lists are keyed like version 6 does
- * (`followLegacyComponentItems`).
+ * (`followLegacyComponentItems`), and the page meta they write as one value is applied to the
+ * version 7 keys (`followLegacyPageMeta`).
  */
 export async function loadDocument(store: DocStore, docId: string, doc: Y.Doc): Promise<void> {
   const stored = await store.load(docId);
@@ -75,6 +77,7 @@ export async function loadDocument(store: DocStore, docId: string, doc: Y.Doc): 
     followLegacyZOrder(doc);
     followLegacyNodeText(doc);
     followLegacyComponentItems(doc);
+    followLegacyPageMeta(doc);
   }
   if (migration !== null || schemaVersion !== null) {
     await store.recordMigration(

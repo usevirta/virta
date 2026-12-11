@@ -22,9 +22,15 @@ export const Page = z.object({
   id: PageId,
   name: z.string(),
   sourceDocId: DocId,
+  /**
+   * Document title and meta tags. Stored per field (schema version 7): the title is its own key
+   * and each tag its own entry with a fractional order key, so concurrent edits of the title and
+   * of different tags all survive. Reads list the tags in order and always give their `id`;
+   * a page written without ids gets new ones.
+   */
   meta: z.object({
     title: z.string().optional(),
-    tags: z.array(z.object({ name: z.string(), content: z.string() })),
+    tags: z.array(z.object({ id: z.string().optional(), name: z.string(), content: z.string() })),
   }),
   attachments: z.array(AssetId),
   datasets: z.record(z.string(), z.record(z.string(), z.unknown())),
