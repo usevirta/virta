@@ -385,7 +385,9 @@ describe("project member overrides", () => {
       providers.push(provider);
       const client = { provider, access: [] as CollabAccessMessage[], denied: [] as string[] };
       provider.on("stateless", ({ payload }: { payload: string }) => {
-        client.access.push(CollabAccessMessage.parse(JSON.parse(payload)));
+        // Other stateless messages (persistence status) share the channel.
+        const message = CollabAccessMessage.safeParse(JSON.parse(payload));
+        if (message.success) client.access.push(message.data);
       });
       provider.on("authenticationFailed", ({ reason }: { reason: string }) => {
         client.denied.push(reason);

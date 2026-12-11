@@ -195,7 +195,9 @@ describe("request control of a locked page", () => {
     });
     const access: { readOnly: boolean }[] = [];
     provider.on("stateless", ({ payload }: { payload: string }) => {
-      access.push(CollabAccessMessage.parse(JSON.parse(payload)));
+      // Other stateless messages (persistence status) share the channel.
+      const message = CollabAccessMessage.safeParse(JSON.parse(payload));
+      if (message.success) access.push(message.data);
     });
     providers.push(provider);
     provider.attach();
