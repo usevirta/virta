@@ -4,12 +4,57 @@ import { AssetId, ComponentId, DocId, IconSetId, SnapshotId } from "./ids";
 /** The `virta-` tag prefix is reserved for system components such as `<virta-icon>`. */
 export const RESERVED_TAG_PREFIX = "virta";
 
+/** Kebab-case custom element names: lowercase letters and digits in hyphen-separated words. */
+export const COMPONENT_TAG_PATTERN = /^[a-z][a-z0-9]*(-[a-z0-9]+)+$/;
+
+/** Hyphenated names the HTML standard reserves; they can never be custom element names. */
+export const RESERVED_ELEMENT_NAMES: ReadonlySet<string> = new Set([
+  "annotation-xml",
+  "color-profile",
+  "font-face",
+  "font-face-src",
+  "font-face-uri",
+  "font-face-format",
+  "font-face-name",
+  "missing-glyph",
+]);
+
 const customElementTag = z
   .string()
-  .regex(
-    /^[a-z][a-z0-9]*(-[a-z0-9]+)+$/,
-    "must be a valid custom element name (lowercase, with a hyphen)",
+  .regex(COMPONENT_TAG_PATTERN, "must be a valid custom element name (lowercase, with a hyphen)")
+  .refine((tag) => !RESERVED_ELEMENT_NAMES.has(tag), "is a name reserved by HTML");
+
+/** A component tag: a custom element name outside the reserved `virta-` prefix. */
+export const ComponentTag = customElementTag.refine(
+  (tag) => !tag.startsWith(`${RESERVED_TAG_PREFIX}-`),
+  "the virta- tag prefix is reserved for system components",
+);
+
+/** Prop and variant axis names: lowercase attribute names, so HTML parsing never changes them. */
+export const COMPONENT_ATTRIBUTE_PATTERN = /^[a-z_][a-z0-9_.-]*$/;
+
+/**
+ * Attributes of the host that keep their HTML meaning (identity, styling, slotting, vid) or are
+ * reserved for Virta, so they cannot be props or variant axes.
+ */
+export function isReservedAttributeName(name: string): boolean {
+  return (
+    /^on/.test(name) ||
+    name === "class" ||
+    name === "id" ||
+    name === "is" ||
+    name === "slot" ||
+    name === "style" ||
+    name === "data-vid" ||
+    name.startsWith("data-virta-")
   );
+}
+
+/** A prop or variant axis name the engine accepts (see `COMPONENT_ATTRIBUTE_PATTERN`). */
+export const ComponentAttributeName = z
+  .string()
+  .regex(COMPONENT_ATTRIBUTE_PATTERN, "must be a lowercase attribute name")
+  .refine((name) => !isReservedAttributeName(name), "is a reserved attribute name");
 
 export const LibraryPrefix = z
   .string()
@@ -43,10 +88,7 @@ export type ComponentSlot = z.infer<typeof ComponentSlot>;
  */
 export const Component = z.object({
   id: ComponentId,
-  tag: customElementTag.refine(
-    (tag) => !tag.startsWith(`${RESERVED_TAG_PREFIX}-`),
-    "the virta- tag prefix is reserved for system components",
-  ),
+  tag: ComponentTag,
   name: z.string(),
   description: z.string().optional(),
   category: z.string().optional(),

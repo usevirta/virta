@@ -10,10 +10,7 @@ import type { PropDef, VariantAxis } from "@virta/schema";
  */
 export type PropValue = string | number | boolean | null;
 
-/** Prop and variant names: lowercase attribute names, so HTML parsing never changes them. */
-export const PROP_NAME = /^[a-z_][a-z0-9_.-]*$/;
-
-/** `{{ name }}`; the name follows `PROP_NAME`. */
+/** `{{ name }}`; the name follows `COMPONENT_ATTRIBUTE_PATTERN` (prop and variant names). */
 const PLACEHOLDER = /\{\{\s*([a-z_][a-z0-9_.-]*)\s*\}\}/g;
 
 /** A piece of interpolated text: literal text or the value of a prop/variant. */

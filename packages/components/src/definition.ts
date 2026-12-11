@@ -1,32 +1,15 @@
-import { Component, ComponentSlot, PropDef, VariantAxis } from "@virta/schema";
+import {
+  ComponentAttributeName as AttributeName,
+  ComponentSlot,
+  ComponentTag,
+  PropDef,
+  VariantAxis,
+} from "@virta/schema";
 import { z } from "zod";
 import { LIMITS } from "./diagnostics";
-import { PROP_NAME } from "./props";
 import { compileTemplate } from "./template";
 import type { Diagnostic, DiagnosticReporter } from "./diagnostics";
 import type { CompiledTemplate } from "./template";
-
-/**
- * Attributes of the host that keep their HTML meaning (identity, styling, slotting, vid) or are
- * reserved for Virta, so they cannot be props or variant axes.
- */
-function isReservedName(name: string): boolean {
-  return (
-    /^on/.test(name) ||
-    name === "class" ||
-    name === "id" ||
-    name === "is" ||
-    name === "slot" ||
-    name === "style" ||
-    name === "data-vid" ||
-    name.startsWith("data-virta-")
-  );
-}
-
-const AttributeName = z
-  .string()
-  .regex(PROP_NAME, "must be a lowercase attribute name")
-  .refine((name) => !isReservedName(name), "is a reserved attribute name");
 
 /**
  * What the engine needs to render a component: its library metadata (07) plus the template and
@@ -35,7 +18,7 @@ const AttributeName = z
  */
 export const ComponentDefinition = z
   .object({
-    tag: Component.shape.tag,
+    tag: ComponentTag,
     props: z.array(PropDef.extend({ name: AttributeName })).default([]),
     slots: z
       .array(ComponentSlot.extend({ default: z.string().max(LIMITS.maxTemplateLength).optional() }))
