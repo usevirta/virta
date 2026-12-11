@@ -8,6 +8,7 @@ import {
   type FrameDocumentInput,
   type FrameHost,
   type FrameHostState,
+  type InspectTarget,
   type SelectedElement,
 } from "./FrameHost";
 import { useComponentDefs } from "./useComponentDefs";
@@ -55,6 +56,8 @@ type Props = {
   onEscape?: () => void;
   /** Keep the rect map in the state current in every mode (prototype arrows). */
   trackRects?: boolean;
+  /** The element whose rendered state is kept in the state (`inspected`); null for none. */
+  inspect?: InspectTarget | null;
 };
 
 /**
@@ -82,6 +85,7 @@ export function FrameView({
   onElementSelected,
   onEscape,
   trackRects = false,
+  inspect = null,
 }: Props) {
   const { source, openable } = usePageSource(sourceDocId);
   // Null while the sources of the components the page uses sync: the document waits for them.
@@ -147,6 +151,10 @@ export function FrameView({
   useEffect(() => {
     host?.setTrackRects(trackRects);
   }, [host, trackRects]);
+
+  useEffect(() => {
+    host?.inspect(inspect);
+  }, [host, inspect]);
 
   // An edit that starts using a component schedules a reload before its source is known to be
   // loading: drop it, the reload with the definition follows once the source syncs.

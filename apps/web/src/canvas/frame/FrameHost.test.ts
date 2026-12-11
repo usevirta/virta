@@ -863,4 +863,94 @@ describe("FrameHost", () => {
       expect(escapes).toBe(1);
     });
   });
+
+  describe("inspection", () => {
+    const PROPS = ["display", "padding-top"] as const;
+    const info = (vid: string, display = "flex") => ({
+      vid,
+      tag: "div",
+      attributes: [],
+      text: "",
+      textOnly: true,
+      styles: { display, "padding-top": "8px" },
+      rect: { x: 0, y: 0, width: 100, height: 40 },
+      parent: null,
+    });
+    const requests = (posted: HostMessage[]) =>
+      posted.filter(
+        (message): message is Extract<HostMessage, { type: "getElementInfo" }> =>
+          message.type === "getElementInfo",
+      );
+
+    it("asks for the target once the runtime runs and keeps the answer", () => {
+      const { frame, host } = setup();
+      host.update(source());
+      const target = { vid: "a1b2c3d4", properties: PROPS };
+      host.inspect(target);
+      expect(requests(frame.posted)).toEqual([]);
+      frame.fromFrame({ type: "ready", frameId: null });
+      expect(requests(frame.posted)).toEqual([
+        expect.objectContaining({ frameId: "id-1", vid: "a1b2c3d4", properties: [...PROPS] }),
+      ]);
+      const seq = requests(frame.posted)[0]!.seq;
+      frame.fromFrame({ type: "elementInfo", frameId: "id-1", seq, info: info("a1b2c3d4") });
+      expect(host.getState().inspected).toEqual({ vid: "a1b2c3d4", info: info("a1b2c3d4") });
+      // A repeated answer changes nothing.
+      frame.fromFrame({ type: "elementInfo", frameId: "id-1", seq, info: info("a1b2c3d4", "x") });
+      expect(host.getState().inspected?.info?.styles.display).toBe("flex");
+    });
+
+    it("asks again after sheet swaps, layout changes and reloads, one request at a time", () => {
+      const { frame, host } = setup();
+      host.update(source());
+      frame.fromFrame({ type: "ready", frameId: null });
+      host.setMode("edit");
+      host.inspect({ vid: "a1b2c3d4", properties: PROPS });
+      expect(requests(frame.posted)).toHaveLength(1);
+      // In flight: the swap and the layout change wait for its answer, then ask once.
+      host.update(source({ managedCss: ".virta-a1b2c3d4{display:grid}" }));
+      frame.fromFrame({ type: "rects", frameId: "id-1", seq: null, rects: {}, truncated: false });
+      expect(requests(frame.posted)).toHaveLength(1);
+      const first = requests(frame.posted)[0]!.seq;
+      frame.fromFrame({ type: "elementInfo", frameId: "id-1", seq: first, info: info("a1b2c3d4") });
+      expect(requests(frame.posted)).toHaveLength(2);
+      const second = requests(frame.posted)[1]!.seq;
+      const grid = info("a1b2c3d4", "grid");
+      frame.fromFrame({ type: "elementInfo", frameId: "id-1", seq: second, info: grid });
+      expect(host.getState().inspected?.info).toEqual(grid);
+      expect(requests(frame.posted)).toHaveLength(2);
+
+      host.update(source({ html: "<p>new</p>" }));
+      vi.advanceTimersByTime(RELOAD_DEBOUNCE_MS);
+      frame.fromFrame({ type: "ready", frameId: null });
+      expect(requests(frame.posted).at(-1)).toMatchObject({ frameId: "id-2" });
+    });
+
+    it("drops answers for an earlier target or another vid, and clears on null", () => {
+      const { frame, host } = setup();
+      host.update(source());
+      frame.fromFrame({ type: "ready", frameId: null });
+      host.inspect({ vid: "a1b2c3d4", properties: PROPS });
+      host.inspect({ vid: "b2c3d4e5", properties: PROPS });
+      const first = requests(frame.posted)[0]!.seq;
+      frame.fromFrame({ type: "elementInfo", frameId: "id-1", seq: first, info: info("a1b2c3d4") });
+      expect(host.getState().inspected ?? null).toBeNull();
+      const second = requests(frame.posted).at(-1)!;
+      expect(second.vid).toBe("b2c3d4e5");
+      // The page forged an answer for another element.
+      frame.fromFrame({
+        type: "elementInfo",
+        frameId: "id-1",
+        seq: second.seq,
+        info: info("a1b2c3d4"),
+      });
+      expect(host.getState().inspected).toEqual({ vid: "b2c3d4e5", info: null });
+
+      host.inspect(null);
+      expect(host.getState().inspected ?? null).toBeNull();
+      const count = requests(frame.posted).length;
+      host.update(source({ managedCss: ".x{}" }));
+      expect(requests(frame.posted)).toHaveLength(count);
+    });
+  });
 });

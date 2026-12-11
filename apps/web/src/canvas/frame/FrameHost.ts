@@ -3,6 +3,7 @@ import {
   hostMessage,
   postToFrame,
   readFrameMessage,
+  type ElementInfo,
   type FrameErrorKind,
   type FrameMessage,
   type FrameMode,
@@ -102,7 +103,18 @@ export type FrameHostState = {
   rects: VidRectMap | null;
   /** Outcome of the snapshot replay of the loaded document; absent or null until reported. */
   snapshot?: FrameSnapshotResult | null;
+  /**
+   * The rendered state of the element `inspect` asked for, kept current; absent or null until the
+   * runtime answered for the current target.
+   */
+  inspected?: InspectedElement | null;
 };
+
+/** What to keep inspected: the element carrying `vid` and the computed properties to read. */
+export type InspectTarget = { vid: string; properties: readonly string[] };
+
+/** The runtime's answer for an inspected vid; `info` is null when no element carries it. */
+export type InspectedElement = { vid: string; info: ElementInfo | null };
 
 /** The element selected inside a frame in edit mode, as the runtime reported it. */
 export type SelectedElement = {
@@ -177,6 +189,13 @@ export type FrameHost<Target extends CaptureTarget = CaptureTarget> = {
   setTrackRects: (track: boolean) => void;
   /** In edit mode, selects the element at a viewport point (CSS pixels), once the runtime runs. */
   selectAt: (point: { x: number; y: number }) => void;
+  /**
+   * Keeps `state.inspected` current for `target` (null stops and clears it): the runtime is asked
+   * now, after every load, sheet swap and, while rects are kept current, layout change. At most
+   * one request is in flight; changes meanwhile ask once more when it is answered. Targets are
+   * compared by identity.
+   */
+  inspect: (target: InspectTarget | null) => void;
   getState: () => FrameHostState;
   subscribe: (listener: () => void) => () => void;
   /** Stops listening and cancels a pending reload; the iframe is left as it is. */
@@ -311,6 +330,7 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
     const target = iframe.contentWindow;
     if (frameId === null || !target) return;
     postToFrame(target, hostMessage(frameId, { type: "replaceSheet", id, css }));
+    requestInspect();
   };
 
   /** The latest capture request, until answered; answers to anything else are dropped. */
@@ -339,6 +359,11 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
   let pendingPick: { x: number; y: number } | null = null;
   /** The snapshot composed into the loaded document, which its runtime replays. */
   let loadedSnapshot: FrameSnapshot | null = null;
+  let inspectTarget: InspectTarget | null = null;
+  let inspectSeq = 0;
+  /** The request in flight (null: none), and whether something changed since it was sent. */
+  let inspectPending: { seq: number; target: InspectTarget } | null = null;
+  let inspectStale = false;
 
   const post = (body: Parameters<typeof hostMessage>[1]) => {
     const target = iframe.contentWindow;
@@ -357,6 +382,35 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
     }
   };
 
+  /** Asks for the inspected element, or marks the request in flight stale. */
+  const requestInspect = () => {
+    if (inspectTarget === null) return;
+    if (inspectPending !== null) {
+      inspectStale = true;
+      return;
+    }
+    inspectSeq += 1;
+    const { vid, properties } = inspectTarget;
+    if (post({ type: "getElementInfo", seq: inspectSeq, vid, properties: [...properties] })) {
+      inspectPending = { seq: inspectSeq, target: inspectTarget };
+      inspectStale = false;
+    }
+  };
+
+  const onElementInfo = (seq: number, info: ElementInfo | null) => {
+    const request = inspectPending;
+    if (request?.seq !== seq) return;
+    inspectPending = null;
+    if (request.target !== inspectTarget) {
+      requestInspect();
+      return;
+    }
+    // An answer for another vid (forged by the page) is no answer.
+    const answer = info === null || info.vid === request.target.vid ? info : null;
+    setState({ ...state, inspected: { vid: request.target.vid, info: answer } });
+    if (inspectStale) requestInspect();
+  };
+
   const cancelCheck = () => {
     if (checkTimer !== null) clearTimeout(checkTimer);
     checkTimer = null;
@@ -367,6 +421,7 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
     cancelCheck();
     frameId = null;
     pendingCapture = null;
+    inspectPending = null;
     awaitingReady = true;
     loadEvents = 0;
     unmatchedLoad = null;
@@ -505,6 +560,8 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
   const onReady = () => {
     dropPendingSize();
     frameId = createFrameId();
+    // Requests to the previous channel get no answer.
+    inspectPending = null;
     const target = iframe.contentWindow;
     if (!target) return;
     postToFrame(target, hostMessage(frameId, { type: "init" }));
@@ -514,6 +571,7 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
       if (composedSheets[id] !== css) sendSheet(id, css);
     }
     requestCapture();
+    requestInspect();
     if (state.errors.length > 0 || state.suppressed > 0) {
       setState({ ...state, errors: [], suppressed: 0 });
     }
@@ -548,7 +606,14 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
         setState({ ...state, suppressed: state.suppressed + message.count });
         return;
       case "rects":
-        if (wantsRects()) setState({ ...state, rects: message.rects });
+        if (wantsRects()) {
+          setState({ ...state, rects: message.rects });
+          // Layout changed: computed sizes may have too.
+          requestInspect();
+        }
+        return;
+      case "elementInfo":
+        onElementInfo(message.seq, message.info);
         return;
       case "elementSelected":
         if (mode === "edit") {
@@ -647,6 +712,17 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
       if (disposed) return;
       pendingPick = { x: point.x, y: point.y };
       if (mode === "edit") sendMode();
+    },
+    inspect(target) {
+      if (disposed || target === inspectTarget) return;
+      inspectTarget = target;
+      inspectStale = false;
+      if (state.inspected) setState({ ...state, inspected: null });
+      if (target === null) {
+        inspectPending = null;
+        return;
+      }
+      if (inspectPending === null) requestInspect();
     },
     getState: () => state,
     subscribe(listener) {

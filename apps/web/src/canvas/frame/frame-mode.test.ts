@@ -50,6 +50,29 @@ describe("frame mode store", () => {
     expect(store.getSnapshot()).toMatchObject({ frameId: B, element: null });
   });
 
+  it("keeps the inspected state of the selected element only", () => {
+    const store = createFrameModeStore();
+    const inspected = { vid: "a1b2c3d4", info: null };
+    store.enter(A, "edit");
+    store.setInspected(A, inspected);
+    expect(store.getSnapshot().inspected).toBeNull();
+    store.selectElement(A, element);
+    store.setInspected(B, inspected);
+    store.setInspected(A, { vid: "ffffffff", info: null });
+    expect(store.getSnapshot().inspected).toBeNull();
+    store.setInspected(A, inspected);
+    expect(store.getSnapshot().inspected).toBe(inspected);
+    // Reselecting the same element keeps it; another element or leaving edit mode drops it.
+    store.selectElement(A, { ...element });
+    expect(store.getSnapshot().inspected).toBe(inspected);
+    store.selectElement(A, { ...element, vid: "b2c3d4e5" });
+    expect(store.getSnapshot().inspected).toBeNull();
+    store.selectElement(A, element);
+    store.setInspected(A, inspected);
+    store.enter(A, "interact");
+    expect(store.getSnapshot().inspected).toBeNull();
+  });
+
   it("notifies only on changes", () => {
     const store = createFrameModeStore();
     let calls = 0;

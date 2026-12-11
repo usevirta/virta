@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useSyncExternalStore } from "react";
 import { setFrameInteraction } from "../../shortcuts/registry";
-import type { SelectedElement } from "./FrameHost";
+import type { InspectedElement, SelectedElement } from "./FrameHost";
 import type { SelectionStore } from "../selection/selection-store";
 import type { FrameMode } from "@virta/runtime/protocol";
 import type { NodeId } from "@virta/schema";
@@ -26,6 +26,11 @@ export type FrameModeState = {
   /** The element selected in edit mode. */
   element: SelectedElement | null;
   /**
+   * The rendered state of the selected element (computed styles, attributes, parent layout) as
+   * the frame's runtime reports it, kept current while the frame is live; null until known.
+   */
+  inspected: InspectedElement | null;
+  /**
    * A point in frame document pixels whose element edit mode should select once the runtime
    * runs (the double click that entered it); null when there is none.
    */
@@ -41,12 +46,15 @@ export type FrameModeStore = {
   exit: () => void;
   /** Stores the element selected in the active frame; ignored outside edit mode. */
   selectElement: (frameId: NodeId, element: SelectedElement | null) => void;
+  /** Stores what the active frame's runtime reports of the selected element; others are ignored. */
+  setInspected: (frameId: NodeId, inspected: InspectedElement | null) => void;
 };
 
 export const BOARD_MODE: FrameModeState = {
   frameId: null,
   mode: "board",
   element: null,
+  inspected: null,
   pick: null,
 };
 
@@ -78,6 +86,7 @@ export function createFrameModeStore(): FrameModeStore {
         mode,
         // The selected element stays while edit mode does.
         element: same && mode === "edit" && state.mode === "edit" ? state.element : null,
+        inspected: same && mode === "edit" && state.mode === "edit" ? state.inspected : null,
         pick: mode === "edit" ? (pick ?? null) : null,
       });
     },
@@ -86,7 +95,15 @@ export function createFrameModeStore(): FrameModeStore {
     },
     selectElement(frameId, element) {
       if (state.mode !== "edit" || state.frameId !== frameId) return;
-      set({ ...state, element, pick: null });
+      const inspected = element?.vid != null && element.vid === state.inspected?.vid;
+      set({ ...state, element, inspected: inspected ? state.inspected : null, pick: null });
+    },
+    setInspected(frameId, inspected) {
+      if (state.mode !== "edit" || state.frameId !== frameId) return;
+      const vid = state.element?.vid ?? null;
+      const next = inspected !== null && inspected.vid === vid ? inspected : null;
+      if (next === state.inspected) return;
+      set({ ...state, inspected: next });
     },
   };
 }

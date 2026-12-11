@@ -1,6 +1,7 @@
 import { frameDataset, readPageDatasets, type PageDataset } from "@virta/schema/ops";
 import { useEffect, useMemo, useState } from "react";
 import { useYValue } from "../../collab/useYValue";
+import { INSPECTED_PROPERTIES } from "../../editor/visual/inspected";
 import { useT } from "../../i18n/hooks";
 import { useHoldsPageLock, usePageLockHolder } from "../../locks/usePageLock";
 import { cx } from "../../ui";
@@ -32,7 +33,7 @@ import {
   type ThumbnailSlot,
 } from "./thumbnail-cache";
 import { useFrameVirtualization } from "./virtualizer";
-import type { FrameDocumentInput, FrameHostState } from "./FrameHost";
+import type { FrameDocumentInput, FrameHostState, InspectTarget } from "./FrameHost";
 import type { NodeRendererProps } from "../nodes/registry";
 import type { FrameSnapshot } from "@virta/render/parts";
 import "./frame.css";
@@ -92,6 +93,16 @@ export function FrameNode({ id, box, node, project }: NodeRendererProps) {
   const holdsLock = useHoldsPageLock(sourceDocId);
   const [state, setState] = useState<FrameHostState>(INITIAL_STATE);
   const { store: modes, mode, element, pick } = useFrameModeOf(id);
+  // The selected element's rendered state feeds the Design tab panels (editor/visual).
+  const inspectVid = mode === "edit" ? (element?.vid ?? null) : null;
+  const inspect = useMemo<InspectTarget | null>(
+    () => (inspectVid === null ? null : { vid: inspectVid, properties: INSPECTED_PROPERTIES }),
+    [inspectVid],
+  );
+  const inspected = state.inspected ?? null;
+  useEffect(() => {
+    if (inspected !== null) modes?.setInspected(id, inspected);
+  }, [modes, id, inspected]);
   // The Prototype tab draws arrows from elements: their rects are kept and reported while it is open.
   const prototype = usePrototype();
   const rects = state.rects;
@@ -228,6 +239,7 @@ export function FrameNode({ id, box, node, project }: NodeRendererProps) {
             onElementSelected={(selected) => modes?.selectElement(id, selected)}
             onEscape={() => modes?.exit()}
             trackRects={prototype.state.active}
+            inspect={inspect}
           />
         ) : thumbnail && viewport ? (
           <img
