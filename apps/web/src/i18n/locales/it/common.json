@@ -1549,5 +1549,114 @@
       "lock": "Prendere lock",
       "wireframe": "Proporre wireframe"
     }
+  },
+  "components": {
+    "editor": {
+      "title": "Editor componente",
+      "projectLibrary": "Libreria di progetto",
+      "instances_one": "{{count}} istanza in questo progetto",
+      "instances_other": "{{count}} istanze in questo progetto",
+      "instances_many": "{{count}} istanze in questo progetto",
+      "missing": {
+        "title": "Componente non trovato",
+        "body": "È stato eliminato o non è nella libreria di questo progetto."
+      },
+      "readOnly": {
+        "role": "Sola lettura: puoi vedere questo componente",
+        "waiting": "Sola lettura finché il lock del componente non è tuo",
+        "locked": "Sola lettura: {{name}} sta modificando questo componente"
+      },
+      "countFailed": "Impossibile contare le istanze di questo componente. Riprova.",
+      "renameTitle": "Cambiare il tag?",
+      "renameBody_one": "{{count}} istanza usa <{{from}}>. Mantiene quel tag e non viene più renderizzata finché non diventa <{{to}}>.",
+      "renameBody_other": "{{count}} istanze usano <{{from}}>. Mantengono quel tag e non vengono più renderizzate finché non diventano <{{to}}>.",
+      "renameBody_many": "{{count}} istanze usano <{{from}}>. Mantengono quel tag e non vengono più renderizzate finché non diventano <{{to}}>.",
+      "renameConfirm": "Cambia tag",
+      "errors": {
+        "invalid": "Usa lettere minuscole, cifre e almeno un trattino",
+        "reserved": "Il prefisso virta- è riservato ai componenti di sistema",
+        "prefix": "I tag di questa libreria iniziano con \"{{prefix}}-\"",
+        "taken": "Un altro componente usa questo tag",
+        "not_found": "Questo componente non esiste più",
+        "invalid_content": "Questo valore non è valido qui",
+        "name_taken": "Un altro prop, asse di variante o slot usa questo nome",
+        "exists": "Esiste già un componente con questo id",
+        "in_use": "Questo componente è ancora usato da istanze"
+      },
+      "identity": {
+        "title": "Identità",
+        "tag": "Tag",
+        "name": "Nome",
+        "category": "Categoria",
+        "description": "Descrizione",
+        "library": "Libreria",
+        "prefix": "· prefisso {{prefix}}-",
+        "rendering": "Rendering",
+        "light": "Light DOM",
+        "shadow": "Shadow DOM",
+        "lightHint": "Il template si espande nel light DOM, così CSS della pagina, Tailwind e token valgono anche dentro il componente.",
+        "shadowHint": "Il template viene renderizzato in uno shadow root. I token passano comunque come custom property."
+      },
+      "source": {
+        "title": "Sorgente",
+        "template": "Template",
+        "css": "CSS",
+        "js": "JS",
+        "editor": "{{tab}} di {{name}}"
+      },
+      "preview": {
+        "title": "Anteprima live",
+        "variants_one": "{{count}} variante",
+        "variants_other": "{{count}} varianti",
+        "variants_many": "{{count}} varianti",
+        "frame": "Anteprima di <{{tag}}>",
+        "playground": "Playground",
+        "allValues": "Tutti i valori",
+        "defaultCaption": "predefinito"
+      },
+      "variants": {
+        "title": "Assi di variante",
+        "add": "Asse",
+        "empty": "Nessun asse di variante. Il componente ha un solo stato.",
+        "axis": "Asse {{name}}",
+        "name": "Nome dell'asse",
+        "removeValue": "Rimuovi {{value}}",
+        "addValue": "Aggiungi un valore a {{name}}",
+        "valuePlaceholder": "+ valore",
+        "remove": "Rimuovi l'asse {{name}}"
+      },
+      "props": {
+        "title": "Prop",
+        "add": "Prop",
+        "empty": "Ancora nessun prop.",
+        "name": "Nome",
+        "type": "Tipo",
+        "default": "Predefinito",
+        "options": "Opzioni",
+        "actions": "Azioni",
+        "nameFor": "Nome di {{name}}",
+        "typeFor": "Tipo di {{name}}",
+        "defaultFor": "Predefinito di {{name}}",
+        "optionsFor": "Opzioni di {{name}}",
+        "removeFor": "Rimuovi il prop {{name}}",
+        "tokenPlaceholder": "--nome-token",
+        "assetPlaceholder": "asset://alias",
+        "optionsPlaceholder": "a, b, c",
+        "notApplicable": "n/d",
+        "true": "vero",
+        "false": "falso"
+      },
+      "slots": {
+        "title": "Slot",
+        "add": "Slot",
+        "empty": "Nessuno slot. Le istanze non possono sostituire il contenuto interno.",
+        "defaultSlot": "(slot predefinito)",
+        "nameFor": "Nome dello slot {{name}}",
+        "defaultFor": "Contenuto predefinito di {{name}}",
+        "defaultPlaceholder": "Contenuto predefinito",
+        "remove": "Rimuovi lo slot {{name}}",
+        "invalidName": "I nomi degli slot usano lettere minuscole, cifre, _ . o -, e iniziano con una lettera o _"
+      }
+    }
   }
 }

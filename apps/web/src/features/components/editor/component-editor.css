@@ -1,0 +1,227 @@
+/* Component editor page (mock components.css .cl-ed): a bar, the identity and sources on the
+   left, the preview, variant axes, props and slots as cards on the right. */
+
+.ce {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.ce-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 20px;
+  background: var(--chrome);
+  border-bottom: 1px solid var(--line);
+}
+
+.ce-tag.v-chip {
+  height: 28px;
+  padding: 0 12px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+
+.ce-spacer {
+  flex: 1;
+}
+
+.ce-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(380px, 5fr) minmax(460px, 7fr);
+}
+
+.ce-col {
+  min-height: 0;
+  overflow: auto;
+  background: var(--raised);
+}
+
+.ce-col--l {
+  border-right: 1px solid var(--line);
+}
+
+.ce-col--r {
+  background: var(--chrome);
+}
+
+.ce-col--r .v-section {
+  margin: 12px;
+  border-bottom: 0;
+  border-radius: var(--r-lg);
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.ce-col .v-prop {
+  grid-template-columns: 86px 1fr;
+}
+
+.ce-prop--top {
+  align-items: start;
+}
+
+.ce-prop--top > label {
+  padding-top: 6px;
+}
+
+.ce-muted {
+  color: var(--muted);
+}
+
+.ce-faint {
+  color: var(--faint);
+}
+
+.ce-hint {
+  display: block;
+  margin-top: 2px;
+}
+
+.ce-err {
+  margin: 3px 0 0;
+  color: var(--danger);
+  font-size: var(--fs-micro);
+}
+
+/* Sources: the tabs over a Monaco editor as tall as the column allows. */
+.ce-code .v-tabs {
+  margin-bottom: 8px;
+}
+
+/* A column, so the code editor (flex: 1) fills it. */
+.ce-code__area {
+  display: flex;
+  flex-direction: column;
+  height: 44vh;
+  min-height: 300px;
+  border-radius: var(--r-md);
+  overflow: hidden;
+  background: var(--sunken);
+}
+
+/* Preview: the frame on the page's own background, the playground under it. */
+.ce-pv {
+  overflow: hidden;
+  min-height: 120px;
+  background: var(--raised);
+  border-radius: var(--r-md);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.ce-frame {
+  display: block;
+  width: 100%;
+  min-height: 120px;
+  border: 0;
+  pointer-events: none;
+}
+
+.ce-play {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: 10px;
+}
+
+.ce-play__item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+/* Variant axes: name, value chips with the add field, remove. */
+.ce-axis {
+  display: grid;
+  grid-template-columns: 110px 1fr 28px;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.ce-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.ce-chip.v-chip {
+  gap: 2px;
+  padding-right: 3px;
+}
+
+/* Design-system parts sized to sit inside a chip. */
+.ce-chip__remove.v-btn {
+  width: 16px;
+  height: 16px;
+  min-width: 0;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--muted);
+}
+
+.ce-chip__remove.v-btn:disabled {
+  opacity: 0.4;
+}
+
+.ce-chipin.v-input {
+  width: 76px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: var(--r-pill);
+}
+
+/* Props table and slot rows. */
+.ce-table {
+  width: 100%;
+}
+
+.ce-table td {
+  height: 36px;
+  padding: 4px 6px;
+}
+
+.ce-table th {
+  padding: 7px 6px;
+  text-align: left;
+}
+
+.ce-table input:not([type="checkbox"]),
+.ce-table select {
+  width: 100%;
+  min-width: 0;
+}
+
+.ce-na {
+  color: var(--faint);
+  font-size: var(--fs-sm);
+}
+
+.ce-slot {
+  display: grid;
+  grid-template-columns: 1fr 1.6fr 28px;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.ce-slot__err {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+@media (max-width: 1100px) {
+  .ce-grid {
+    grid-template-columns: 1fr;
+    overflow: auto;
+  }
+}

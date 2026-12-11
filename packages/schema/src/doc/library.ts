@@ -58,6 +58,14 @@ export const ComponentAttributeName = z
   .regex(COMPONENT_ATTRIBUTE_PATTERN, "must be a lowercase attribute name")
   .refine((name) => !isReservedAttributeName(name), "is a reserved attribute name");
 
+/**
+ * A slot name the ops accept: "" (the default slot) or a name under the attribute rules, so it is
+ * written as a `slot="..."` value and matched by `<slot name="...">` without any escaping.
+ */
+export function isComponentSlotName(name: string): boolean {
+  return name === "" || COMPONENT_ATTRIBUTE_PATTERN.test(name);
+}
+
 export const LibraryPrefix = z
   .string()
   .regex(/^[a-z][a-z0-9]*$/, "must be lowercase alphanumeric")

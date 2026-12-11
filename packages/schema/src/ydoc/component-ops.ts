@@ -10,6 +10,7 @@ import {
   COMPONENT_ITEM_SCHEMAS,
   COMPONENT_PREVIEW_KEY,
   COMPONENT_TAG_PATTERN,
+  isComponentSlotName,
   itemOrderOf,
   orderKeyOf,
   RESERVED_ELEMENT_NAMES,
@@ -217,6 +218,7 @@ function checkItems(input: NewComponent): ComponentError | null {
     for (const item of input[kind] ?? []) {
       const parsed = COMPONENT_ITEM_SCHEMAS[kind].safeParse(item);
       if (!parsed.success) return "invalid_content";
+      if (kind === "slots" && !isComponentSlotName(parsed.data.name)) return "invalid_content";
       if (names.has(parsed.data.name)) return "name_taken";
       names.add(parsed.data.name);
     }
@@ -552,6 +554,12 @@ function checkItem(
 ): Item | ComponentError {
   const parsed = COMPONENT_ITEM_SCHEMAS[kind].safeParse({ ...value, id: itemId });
   if (!parsed.success) return "invalid_content";
+  // Slot names are written into markup by the ops' callers: held to the attribute name rules
+  // when set or changed. A stored name from before the rule keeps the slot editable as it is.
+  const previous = component.slots.find((slot) => slot.id === itemId)?.name;
+  if (kind === "slots" && parsed.data.name !== previous && !isComponentSlotName(parsed.data.name)) {
+    return "invalid_content";
+  }
   return namesTaken(component, kind, itemId).has(parsed.data.name) ? "name_taken" : parsed.data;
 }
 

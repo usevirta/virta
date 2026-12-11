@@ -1519,5 +1519,111 @@
       "lock": "Acquire locks",
       "wireframe": "Propose wireframes"
     }
+  },
+  "components": {
+    "editor": {
+      "title": "Component editor",
+      "projectLibrary": "Project library",
+      "instances_one": "{{count}} instance in this project",
+      "instances_other": "{{count}} instances in this project",
+      "missing": {
+        "title": "Component not found",
+        "body": "It was deleted or is not in this project's library."
+      },
+      "readOnly": {
+        "role": "Read only: you can view this component",
+        "waiting": "Read only until the component lock is yours",
+        "locked": "Read only: {{name}} is editing this component"
+      },
+      "countFailed": "Could not count the instances of this component. Try again.",
+      "renameTitle": "Change the tag?",
+      "renameBody_one": "{{count}} instance uses <{{from}}>. It keeps that tag and stops rendering until it is changed to <{{to}}>.",
+      "renameBody_other": "{{count}} instances use <{{from}}>. They keep that tag and stop rendering until they are changed to <{{to}}>.",
+      "renameConfirm": "Change tag",
+      "errors": {
+        "invalid": "Use lowercase letters, digits and at least one hyphen",
+        "reserved": "The virta- prefix is reserved for system components",
+        "prefix": "Tags in this library start with \"{{prefix}}-\"",
+        "taken": "Another component uses this tag",
+        "not_found": "This component no longer exists",
+        "invalid_content": "This value is not valid here",
+        "name_taken": "Another prop, variant axis or slot uses this name",
+        "exists": "A component with this id exists already",
+        "in_use": "This component is still used by instances"
+      },
+      "identity": {
+        "title": "Identity",
+        "tag": "Tag",
+        "name": "Name",
+        "category": "Category",
+        "description": "Description",
+        "library": "Library",
+        "prefix": "· prefix {{prefix}}-",
+        "rendering": "Rendering",
+        "light": "Light DOM",
+        "shadow": "Shadow DOM",
+        "lightHint": "Template expands in the light DOM, so page CSS, Tailwind and tokens apply inside the component.",
+        "shadowHint": "Template renders in a shadow root. Tokens still pass through as custom properties."
+      },
+      "source": {
+        "title": "Source",
+        "template": "Template",
+        "css": "CSS",
+        "js": "JS",
+        "editor": "{{tab}} of {{name}}"
+      },
+      "preview": {
+        "title": "Live preview",
+        "variants_one": "{{count}} variant",
+        "variants_other": "{{count}} variants",
+        "frame": "Preview of <{{tag}}>",
+        "playground": "Playground",
+        "allValues": "All values",
+        "defaultCaption": "default"
+      },
+      "variants": {
+        "title": "Variant axes",
+        "add": "Axis",
+        "empty": "No variant axes. The component renders as a single state.",
+        "axis": "Axis {{name}}",
+        "name": "Axis name",
+        "removeValue": "Remove {{value}}",
+        "addValue": "Add a value to {{name}}",
+        "valuePlaceholder": "+ value",
+        "remove": "Remove axis {{name}}"
+      },
+      "props": {
+        "title": "Props",
+        "add": "Prop",
+        "empty": "No props yet.",
+        "name": "Name",
+        "type": "Type",
+        "default": "Default",
+        "options": "Options",
+        "actions": "Actions",
+        "nameFor": "Name of {{name}}",
+        "typeFor": "Type of {{name}}",
+        "defaultFor": "Default of {{name}}",
+        "optionsFor": "Options of {{name}}",
+        "removeFor": "Remove prop {{name}}",
+        "tokenPlaceholder": "--token-name",
+        "assetPlaceholder": "asset://alias",
+        "optionsPlaceholder": "a, b, c",
+        "notApplicable": "n/a",
+        "true": "true",
+        "false": "false"
+      },
+      "slots": {
+        "title": "Slots",
+        "add": "Slot",
+        "empty": "No slots. Instances cannot override inner content.",
+        "defaultSlot": "(default slot)",
+        "nameFor": "Name of slot {{name}}",
+        "defaultFor": "Default content of {{name}}",
+        "defaultPlaceholder": "Default content",
+        "remove": "Remove slot {{name}}",
+        "invalidName": "Slot names use lowercase letters, digits, _ . or -, and start with a letter or _"
+      }
+    }
   }
 }

@@ -199,6 +199,10 @@ describe("component ops", () => {
       ok: false,
       error: "name_taken",
     });
+    expect(bad({ slots: [{ name: 'x" onclick="alert(1)' }] })).toEqual({
+      ok: false,
+      error: "invalid_content",
+    });
     expect(readComponents(project)).toEqual([]);
   });
 
@@ -347,6 +351,40 @@ describe("component ops", () => {
     expect(slot.ok && axis.ok).toBe(true);
     expect(names(project, id, "slots")).toEqual(["label", "icon"]);
     expect(names(project, id, "variants")).toEqual(["size", "tone"]);
+
+    // Slot names follow the attribute name rules: they are written into markup.
+    for (const name of ['x" onclick="alert(1)', "two words", "<b>", "Icon"]) {
+      expect(addComponentItem(project, id, "slots", { name }, "user")).toEqual({
+        ok: false,
+        error: "invalid_content",
+      });
+    }
+    if (!slot.ok) throw new Error(slot.error);
+    expect(updateComponentItem(project, id, "slots", slot.itemId, { name: 'a"b' }, "user")).toEqual(
+      { ok: false, error: "invalid_content" },
+    );
+    expect(addComponentItem(project, id, "slots", { name: "" }, "user").ok).toBe(true);
+
+    // A name stored before the rule (written by an older peer) stays editable as it is.
+    const stored = project.library.record("components")?.at(id)?.y.get("slotItems");
+    if (!(stored instanceof Y.Map)) throw new Error("no keyed slots");
+    const legacy: unknown = stored.get(slot.itemId);
+    if (!(legacy instanceof Y.Map)) throw new Error("no stored slot");
+    legacy.set("name", "Main Content");
+    expect(
+      updateComponentItem(project, id, "slots", slot.itemId, { default: "Hello" }, "user"),
+    ).toEqual({ ok: true });
+    expect(readComponent(project, id)?.slots.find((item) => item.id === slot.itemId)).toEqual({
+      id: slot.itemId,
+      name: "Main Content",
+      default: "Hello",
+    });
+    expect(
+      updateComponentItem(project, id, "slots", slot.itemId, { name: "Other Name" }, "user"),
+    ).toEqual({ ok: false, error: "invalid_content" });
+    expect(
+      updateComponentItem(project, id, "slots", slot.itemId, { name: "main" }, "user").ok,
+    ).toBe(true);
   });
 
   it("keeps prop and variant names unique and valid", () => {

@@ -1,4 +1,9 @@
-import { pageSourceDoc, type PageSourceDocAccessor } from "@virta/schema";
+import {
+  componentSourceDoc,
+  pageSourceDoc,
+  type ComponentSourceDocAccessor,
+  type PageSourceDocAccessor,
+} from "@virta/schema";
 import { createContext, useContext, useMemo, useSyncExternalStore } from "react";
 import { INITIAL_SNAPSHOT, type CollabSnapshot } from "./provider";
 import type { SubdocPool } from "./subdoc-pool";
@@ -24,27 +29,37 @@ export type PageSourceState = CollabSnapshot & {
   awareness: Awareness | null;
 };
 
-const IDLE: PageSourceState = { ...INITIAL_SNAPSHOT, source: null, awareness: null };
+/** A source subdocument's connection state with typed accessors (`A`) over its texts. */
+type SourceState<A> = CollabSnapshot & { source: A | null; awareness: Awareness | null };
 
-type PageSourceStore = {
+/** The sources of a component master (template, css, js), like `PageSourceState` for a page. */
+export type ComponentSourceState = SourceState<ComponentSourceDocAccessor>;
+
+const IDLE: SourceState<never> = { ...INITIAL_SNAPSHOT, source: null, awareness: null };
+
+type SourceStore<A> = {
   subscribe: (onChange: () => void) => () => void;
-  getSnapshot: () => PageSourceState;
+  getSnapshot: () => SourceState<A>;
 };
 
 /** Holds a pool claim exactly while subscribed, like the project document store. */
-function createPageSourceStore(pool: SubdocPool, docId: string): PageSourceStore {
+function createSourceStore<A>(
+  pool: SubdocPool,
+  docId: string,
+  accessorOf: (doc: Y.Doc) => A,
+): SourceStore<A> {
   let live: {
     handle: ReturnType<SubdocPool["acquire"]>;
     doc: Y.Doc;
-    source: PageSourceDocAccessor;
+    source: A;
   } | null = null;
-  let state = IDLE;
+  let state: SourceState<A> = IDLE;
   let seen: CollabSnapshot | null = null;
 
   return {
     subscribe: (onChange) => {
       const handle = pool.acquire(docId);
-      live = { handle, doc: handle.doc, source: pageSourceDoc(handle.doc) };
+      live = { handle, doc: handle.doc, source: accessorOf(handle.doc) };
       const unsubscribe = handle.connection.subscribe(onChange);
       onChange();
       return () => {
@@ -60,7 +75,7 @@ function createPageSourceStore(pool: SubdocPool, docId: string): PageSourceStore
       // The pool reopens a document whose local edits the server rejected: follow the new one.
       if (live.doc !== live.handle.doc) {
         live.doc = live.handle.doc;
-        live.source = pageSourceDoc(live.doc);
+        live.source = accessorOf(live.doc);
       }
       const snapshot = live.handle.connection.getSnapshot();
       if (state.source !== live.source || seen !== snapshot) {
@@ -75,20 +90,35 @@ function createPageSourceStore(pool: SubdocPool, docId: string): PageSourceStore
 const NO_SUBSCRIPTION = () => () => undefined;
 const IDLE_SNAPSHOT = () => IDLE;
 
-/**
- * Opens a page's source subdocument while the component is mounted (a visible live frame, an
- * open code editor). Consumers of the same page share one connection through the pool; it closes
- * a grace period after the last one unmounts. A null `sourceDocId` opens nothing.
- */
-export function usePageSource(sourceDocId: string | null): PageSourceState {
+function useSource<A>(sourceDocId: string | null, accessorOf: (doc: Y.Doc) => A): SourceState<A> {
   const pool = useContext(SubdocPoolContext);
   const store = useMemo(
-    () => (pool === null || sourceDocId === null ? null : createPageSourceStore(pool, sourceDocId)),
-    [pool, sourceDocId],
+    () =>
+      pool === null || sourceDocId === null
+        ? null
+        : createSourceStore(pool, sourceDocId, accessorOf),
+    [pool, sourceDocId, accessorOf],
   );
   return useSyncExternalStore(
     store?.subscribe ?? NO_SUBSCRIPTION,
     store?.getSnapshot ?? IDLE_SNAPSHOT,
     store?.getSnapshot ?? IDLE_SNAPSHOT,
   );
+}
+
+/**
+ * Opens a page's source subdocument while the component is mounted (a visible live frame, an
+ * open code editor). Consumers of the same page share one connection through the pool; it closes
+ * a grace period after the last one unmounts. A null `sourceDocId` opens nothing.
+ */
+export function usePageSource(sourceDocId: string | null): PageSourceState {
+  return useSource(sourceDocId, pageSourceDoc);
+}
+
+/**
+ * Opens a component master's source subdocument (template, css, js) while mounted, through the
+ * pool like `usePageSource`: the component editor and the frames using the master share it.
+ */
+export function useComponentSource(sourceDocId: string | null): ComponentSourceState {
+  return useSource(sourceDocId, componentSourceDoc);
 }
