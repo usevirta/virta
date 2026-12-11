@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
+import { DEVELOPMENT_SIGNING_SECRET, PUBLISHED_SIGNING_SECRETS } from "@virta/schema/signing";
 import { describe, expect, it } from "vitest";
 import { apiUrl, ConfigError, loadConfig } from "./config";
 
@@ -15,6 +16,7 @@ const valid = {
   S3_ACCESS_KEY_ID: "key",
   S3_SECRET_ACCESS_KEY: "secret",
   S3_BUCKET: "virta-assets",
+  RENDER_SIGNING_SECRET: "k".repeat(32),
 };
 
 describe("loadConfig", () => {
@@ -73,7 +75,87 @@ describe("loadConfig", () => {
   });
 });
 
+describe("asset URL signing settings", () => {
+  const secret = "s".repeat(32);
+  const production = {
+    ...valid,
+    NODE_ENV: "production",
+    RENDER_ORIGIN_URL: "https://render.example",
+    RENDER_SIGNING_SECRET: secret,
+  };
+
+  it("falls back to the local render origin, and to the development secret with the opt-in", () => {
+    expect(
+      loadConfig({ ...valid, RENDER_SIGNING_SECRET: "", VIRTA_DEV_SIGNING_KEY: "1" }),
+    ).toMatchObject({
+      RENDER_ORIGIN_URL: "http://localhost:3105",
+      RENDER_SIGNING_SECRET: DEVELOPMENT_SIGNING_SECRET,
+      RENDER_SIGNING_KEY_ID: "k1",
+      ASSET_URL_TTL_SECONDS: 86_400,
+    });
+    expect(loadConfig(production)).toMatchObject({
+      RENDER_ORIGIN_URL: "https://render.example",
+      RENDER_SIGNING_SECRET: secret,
+    });
+  });
+
+  it("requires a deployment-specific secret and the render origin URL in production", () => {
+    expect(() => loadConfig({ ...production, RENDER_SIGNING_SECRET: "" })).toThrow(
+      /RENDER_SIGNING_SECRET: is required: set a deployment-specific secret/,
+    );
+    expect(() => loadConfig({ ...production, VIRTA_DEV_SIGNING_KEY: "1" })).toThrow(
+      /VIRTA_DEV_SIGNING_KEY: must not be set in production/,
+    );
+    expect(() => loadConfig({ ...production, RENDER_ORIGIN_URL: undefined })).toThrow(
+      /RENDER_ORIGIN_URL: must be set in production/,
+    );
+    const published = PUBLISHED_SIGNING_SECRETS[0];
+    let message = "";
+    try {
+      loadConfig({ ...production, RENDER_SIGNING_SECRET: published });
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(message).toMatch(/RENDER_SIGNING_SECRET: is a published development default/);
+    expect(message).not.toContain(published);
+  });
+
+  it("fails closed without NODE_ENV: no key, or the published one, without the opt-in", () => {
+    expect(() => loadConfig({ ...valid, RENDER_SIGNING_SECRET: undefined })).toThrow(
+      /RENDER_SIGNING_SECRET: is required: set a deployment-specific secret \(or VIRTA_DEV_SIGNING_KEY=1/,
+    );
+    expect(() =>
+      loadConfig({ ...valid, RENDER_SIGNING_SECRET: undefined, VIRTA_DEV_SIGNING_KEY: "0" }),
+    ).toThrow(/RENDER_SIGNING_SECRET: is required/);
+    expect(() =>
+      loadConfig({ ...valid, RENDER_SIGNING_SECRET: PUBLISHED_SIGNING_SECRETS[0] }),
+    ).toThrow(/RENDER_SIGNING_SECRET: is a published development default/);
+  });
+
+  it("rejects weak secrets and lifetimes the render origin would refuse", () => {
+    expect(() => loadConfig({ ...valid, RENDER_SIGNING_SECRET: "short" })).toThrow(
+      /RENDER_SIGNING_SECRET: must be at least 32 characters/,
+    );
+    expect(() => loadConfig({ ...valid, ASSET_URL_TTL_SECONDS: String(7 * 86_400) })).toThrow(
+      /ASSET_URL_TTL_SECONDS/,
+    );
+  });
+});
+
 describe("startup", () => {
+  it("exits non-zero without a signing key, NODE_ENV unset", () => {
+    const env: Record<string, string | undefined> = { ...valid, RENDER_SIGNING_SECRET: undefined };
+    const result = spawnSync(process.execPath, ["--import", "tsx", "src/main.ts"], {
+      cwd: resolve(import.meta.dirname, "../.."),
+      env: { PATH: process.env["PATH"] ?? "", ...env },
+      encoding: "utf8",
+      timeout: 30_000,
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("RENDER_SIGNING_SECRET: is required");
+    expect(result.stderr).not.toContain("    at ");
+  }, 30_000);
+
   it("exits non-zero with a readable message when a required variable is missing", () => {
     const result = spawnSync(process.execPath, ["--import", "tsx", "src/main.ts"], {
       cwd: resolve(import.meta.dirname, "../.."),

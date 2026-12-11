@@ -1,8 +1,13 @@
 import { verifyAsset, type SigningKeyring, type VerifyResult } from "@virta/schema/signing";
 import { z } from "zod";
 import type { Config } from "./config";
+import type { AssetVariant } from "@virta/schema/storage/keys";
 
-export type AssetVerifier = (assetId: string, query: URLSearchParams) => VerifiedAsset | undefined;
+export type AssetVerifier = (
+  assetId: string,
+  query: URLSearchParams,
+  variant?: AssetVariant,
+) => VerifiedAsset | undefined;
 
 /**
  * Workspace the asset was signed for, once the signature and expiry have been checked, and the
@@ -38,7 +43,7 @@ export function createAssetVerifier(options: {
   maxTtlSeconds: number;
   now?: () => number;
 }): AssetVerifier {
-  return (assetId, query) => {
+  return (assetId, query, variant) => {
     const parsed = SignedQuery.safeParse({
       ws: query.get("ws"),
       exp: query.get("exp"),
@@ -50,6 +55,7 @@ export function createAssetVerifier(options: {
       keyring: options.keyring,
       maxTtlSeconds: options.maxTtlSeconds,
       now: options.now?.(),
+      ...(variant ? { variant } : {}),
     });
     return result.ok
       ? { workspaceId: parsed.data.ws, expiresAt: Number(parsed.data.exp) }

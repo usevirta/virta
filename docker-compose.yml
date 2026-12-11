@@ -102,6 +102,10 @@ services:
       ASSET_MAX_BYTES_STYLE: ${ASSET_MAX_BYTES_STYLE:-5242880}
       ASSET_UPLOAD_URL_TTL_SECONDS: ${ASSET_UPLOAD_URL_TTL_SECONDS:-900}
       ASSET_OUTBOX_SWEEP_INTERVAL_MS: ${ASSET_OUTBOX_SWEEP_INTERVAL_MS:-30000}
+      # Signs render origin asset URLs: the same key as the render-origin service below.
+      RENDER_SIGNING_KEY_ID: ${RENDER_SIGNING_KEY_ID:-k1}
+      RENDER_SIGNING_SECRET: ${RENDER_SIGNING_SECRET:-}
+      ASSET_URL_TTL_SECONDS: ${ASSET_URL_TTL_SECONDS:-86400}
     ports:
       - "127.0.0.1:${API_HOST_PORT:-3101}:3001"
     depends_on:
@@ -227,7 +231,7 @@ services:
       <<: *app-env
       RENDER_ORIGIN_PORT: "3005"
       # Asset URL signing key, deployment-specific with no default: set RENDER_SIGNING_SECRET in .env
-      # (openssl rand -hex 32). In production the render origin refuses to start without it. Not
+      # (openssl rand -hex 32). In production the API and render origin refuse to start without it. Not
       # `:?` here: that would also break `docker compose up` of the infrastructure services alone.
       RENDER_SIGNING_KEY_ID: ${RENDER_SIGNING_KEY_ID:-k1}
       RENDER_SIGNING_SECRET: ${RENDER_SIGNING_SECRET:-}

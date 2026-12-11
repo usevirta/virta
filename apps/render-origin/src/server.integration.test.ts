@@ -6,6 +6,7 @@ import { resolve } from "node:path";
 import { DeleteObjectCommand, HeadBucketCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { assets, createDb, users, workspaces, type Db } from "@virta/schema/db";
 import { signAssetUrl } from "@virta/schema/signing";
+import { assetVariantKey } from "@virta/schema/storage/keys";
 import { eq } from "drizzle-orm";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -173,6 +174,27 @@ describe("render origin against Postgres and Garage", () => {
     expect(second.storeFetches).toBe(first.storeFetches);
     expect(second.assetCache.hits).toBe(first.assetCache.hits + 1);
     expect(second.assetCache.entries).toBeGreaterThanOrEqual(1);
+  });
+
+  it("serves a rendered variant from its own key, with the variant type", async () => {
+    const webp = Buffer.from(`RIFF0000WEBP${ids.asset}`);
+    const key = assetVariantKey(ids.workspace, sha256, "webp");
+    await s3.send(new PutObjectCommand({ Bucket: config.S3_BUCKET, Key: key, Body: webp }));
+    keys.push(key);
+    const url = signAssetUrl({
+      baseUrl: base,
+      assetId: ids.asset,
+      variant: "webp",
+      workspaceId: ids.workspace,
+      key: { kid: config.RENDER_SIGNING_KEY_ID, secret: SECRET },
+      ttlSeconds: 600,
+    });
+    const res = await fetch(url);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("image/webp");
+    expect(res.headers.get("etag")).toBe(`"${sha256}-webp"`);
+    expect(Buffer.from(await res.arrayBuffer())).toEqual(webp);
+    expect(Buffer.from(await (await fetch(signed(ids.asset))).arrayBuffer())).toEqual(PNG);
   });
 
   it("refuses invalid and expired signatures with 403", async () => {

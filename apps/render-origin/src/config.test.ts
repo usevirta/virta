@@ -1,4 +1,6 @@
-import { PUBLISHED_SIGNING_SECRETS } from "@virta/schema/signing";
+import { spawnSync } from "node:child_process";
+import { resolve } from "node:path";
+import { DEVELOPMENT_SIGNING_SECRET, PUBLISHED_SIGNING_SECRETS } from "@virta/schema/signing";
 import { describe, expect, it, vi } from "vitest";
 import { ConfigError, loadConfig } from "./config";
 
@@ -69,10 +71,10 @@ describe("render origin config", () => {
   it("requires a long enough signing secret in production", () => {
     const production = { ...base, NODE_ENV: "production" };
     expect(() => loadConfig({ ...production, RENDER_SIGNING_SECRET: undefined })).toThrow(
-      /RENDER_SIGNING_SECRET: is required but not set/,
+      /RENDER_SIGNING_SECRET: is required: set a deployment-specific secret/,
     );
     expect(() => loadConfig({ ...production, RENDER_SIGNING_SECRET: "" })).toThrow(
-      /RENDER_SIGNING_SECRET: is required but not set/,
+      /RENDER_SIGNING_SECRET: is required: set a deployment-specific secret/,
     );
     expect(() => loadConfig({ ...production, RENDER_SIGNING_SECRET: "x".repeat(31) })).toThrow(
       /RENDER_SIGNING_SECRET: must be at least 32 characters/,
@@ -80,14 +82,37 @@ describe("render origin config", () => {
     expect(loadConfig(production).RENDER_SIGNING_SECRET).toBe("x".repeat(32));
   });
 
-  it("generates a random per-process secret with a warning outside production", () => {
+  it("fails closed without NODE_ENV: no key, or the published one, without the opt-in", () => {
+    const [published] = PUBLISHED_SIGNING_SECRETS;
+    expect(() => loadConfig({ ...base, RENDER_SIGNING_SECRET: undefined })).toThrow(
+      /RENDER_SIGNING_SECRET: is required: set a deployment-specific secret \(or VIRTA_DEV_SIGNING_KEY=1/,
+    );
+    expect(() => loadConfig({ ...base, RENDER_SIGNING_SECRET: published })).toThrow(
+      /RENDER_SIGNING_SECRET: is a published development default/,
+    );
+    expect(() =>
+      loadConfig({
+        ...base,
+        RENDER_SIGNING_PREVIOUS_KEY_ID: "k0",
+        RENDER_SIGNING_PREVIOUS_SECRET: published,
+      }),
+    ).toThrow(/RENDER_SIGNING_PREVIOUS_SECRET: is a published development default/);
+    expect(() =>
+      loadConfig({ ...base, RENDER_SIGNING_SECRET: undefined, VIRTA_DEV_SIGNING_KEY: "0" }),
+    ).toThrow(/RENDER_SIGNING_SECRET: is required/);
+    expect(() =>
+      loadConfig({ ...base, NODE_ENV: "production", VIRTA_DEV_SIGNING_KEY: "1" }),
+    ).toThrow(/VIRTA_DEV_SIGNING_KEY: must not be set in production/);
+  });
+
+  it("falls back to the development secret the API also uses only with the opt-in, with a warning", () => {
     const stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
     try {
-      const first = loadConfig({ ...base, RENDER_SIGNING_SECRET: "" });
-      const second = loadConfig({ ...base, NODE_ENV: "test", RENDER_SIGNING_SECRET: undefined });
-      expect(first.RENDER_SIGNING_SECRET).toMatch(/^[0-9a-f]{64}$/);
-      expect(second.RENDER_SIGNING_SECRET).toMatch(/^[0-9a-f]{64}$/);
-      expect(first.RENDER_SIGNING_SECRET).not.toBe(second.RENDER_SIGNING_SECRET);
+      const optIn = { ...base, VIRTA_DEV_SIGNING_KEY: "1" };
+      const first = loadConfig({ ...optIn, RENDER_SIGNING_SECRET: "" });
+      const second = loadConfig({ ...optIn, NODE_ENV: "test", RENDER_SIGNING_SECRET: undefined });
+      expect(first.RENDER_SIGNING_SECRET).toBe(DEVELOPMENT_SIGNING_SECRET);
+      expect(second.RENDER_SIGNING_SECRET).toBe(DEVELOPMENT_SIGNING_SECRET);
       expect(stderr).toHaveBeenCalledTimes(2);
       expect(String(stderr.mock.calls[0]?.[0])).toContain("RENDER_SIGNING_SECRET is not set");
       expect(String(stderr.mock.calls[0]?.[0])).not.toContain(first.RENDER_SIGNING_SECRET);
@@ -95,4 +120,19 @@ describe("render origin config", () => {
       stderr.mockRestore();
     }
   });
+});
+
+describe("render origin startup", () => {
+  it("exits non-zero without a signing key, NODE_ENV unset", () => {
+    const env: Record<string, string | undefined> = { ...base, RENDER_SIGNING_SECRET: undefined };
+    const result = spawnSync(process.execPath, ["--import", "tsx", "src/main.ts"], {
+      cwd: resolve(import.meta.dirname, ".."),
+      env: { PATH: process.env["PATH"] ?? "", ...env },
+      encoding: "utf8",
+      timeout: 30_000,
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("RENDER_SIGNING_SECRET: is required");
+    expect(result.stderr).not.toContain("    at ");
+  }, 30_000);
 });

@@ -375,12 +375,7 @@ export class AssetsService {
     userId: string,
   ): Promise<boolean> {
     if (row.sha256 !== sha256 || row.size !== size || row.status === "rejected") return false;
-    try {
-      await this.resolveScope(ownerOf(row), userId, "view");
-    } catch (error) {
-      if (error instanceof ForbiddenError) return false;
-      throw error;
-    }
+    if (!(await this.canView(row, userId))) return false;
     const head = await this.storage.head(row.storageKey);
     return head !== undefined && head.size === size && (head.sha256 ?? sha256) === sha256;
   }
@@ -398,6 +393,16 @@ export class AssetsService {
    * project of a project library) and `editGlobalLibrary` for a workspace library; `view` needs
    * `view`. A missing project or library is `forbidden`, so existence is never revealed.
    */
+  /** Whether `userId` may view the project or library an asset row belongs to. */
+  async canView(row: Pick<AssetRow, "projectId" | "libraryId">, userId: string): Promise<boolean> {
+    try {
+      await this.resolveScope(ownerOf(row), userId, "view");
+      return true;
+    } catch (error) {
+      if (error instanceof ForbiddenError) return false;
+      throw error;
+    }
+  }
   private async resolveScope(owner: AssetOwner, userId: string, access: Access): Promise<Scope> {
     if (owner.projectId !== undefined) {
       const { project } = await this.projectAccess(owner.projectId, userId, access);

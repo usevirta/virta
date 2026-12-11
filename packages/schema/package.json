@@ -23,6 +23,7 @@
     "./session": "./src/session/index.ts",
     "./signing": "./src/signing/index.ts",
     "./storage": "./src/storage/index.ts",
+    "./storage/keys": "./src/storage/keys.ts",
     "./ui-prefs": "./src/ui-prefs/index.ts",
     "./vid": "./src/vid/index.ts"
   },

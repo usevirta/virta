@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import type { AssetVariant } from "../storage/keys";
 
 /**
  * Signed asset URLs for the render origin (09 · Storage). The API signs, the render origin
@@ -24,6 +25,53 @@ export const PUBLISHED_SIGNING_SECRETS: readonly string[] = [
   "ebefb08656bcd519f43344351aea0c19e4e715e17de5e8d4d29cb6c4f9816956",
 ];
 
+/**
+ * Secret the API and the render origin both fall back to for local development, so URLs signed by
+ * one verify on the other without configuration. Published, hence accepted only with the explicit
+ * `VIRTA_DEV_SIGNING_KEY=1` opt-in outside production (`signingKeyIssues`).
+ */
+export const DEVELOPMENT_SIGNING_SECRET = PUBLISHED_SIGNING_SECRETS[0] as string;
+
+/** Environment variable opting a local deployment into `DEVELOPMENT_SIGNING_SECRET`. */
+export const DEV_SIGNING_KEY_OPT_IN = "VIRTA_DEV_SIGNING_KEY";
+
+export type SigningKeyEnv = {
+  production: boolean;
+  /** `VIRTA_DEV_SIGNING_KEY=1`: the published development key may be used (never in production). */
+  devKey: boolean;
+  /** Variable name and value of each configured secret; the first one is required. */
+  secrets: readonly [name: string, value: string | undefined][];
+};
+
+/**
+ * What is wrong with a signing key configuration, by variable. Signing keys fail closed: a
+ * missing or published secret is refused unless the deployment explicitly opted into the
+ * development key, which production refuses too. Messages never echo a secret.
+ */
+export function signingKeyIssues(env: SigningKeyEnv): { path: string; message: string }[] {
+  const issues: { path: string; message: string }[] = [];
+  if (env.production && env.devKey) {
+    issues.push({ path: DEV_SIGNING_KEY_OPT_IN, message: "must not be set in production" });
+  }
+  const allowDevelopment = env.devKey && !env.production;
+  env.secrets.forEach(([name, value], index) => {
+    if (value === undefined) {
+      if (index === 0 && !allowDevelopment) {
+        issues.push({
+          path: name,
+          message: `is required: set a deployment-specific secret (or ${DEV_SIGNING_KEY_OPT_IN}=1 for local development)`,
+        });
+      }
+    } else if (PUBLISHED_SIGNING_SECRETS.includes(value) && !allowDevelopment) {
+      issues.push({
+        path: name,
+        message: "is a published development default; set a deployment-specific secret",
+      });
+    }
+  });
+  return issues;
+}
+
 /** Key ids are short opaque labels that select the secret during rotation. */
 export const SIGNING_KEY_ID_PATTERN = /^[A-Za-z0-9_-]{1,32}$/;
 
@@ -40,6 +88,8 @@ export type SigningKeyring = { current: SigningKey; previous?: SigningKey[] };
 
 export type AssetSignatureParams = {
   assetId: string;
+  /** A rendition of the asset; the signature then grants that rendition only. */
+  variant?: AssetVariant;
   workspaceId: string;
   /** Expiry as Unix time in seconds. */
   exp: number;
@@ -58,9 +108,14 @@ function assertKey(key: SigningKey): void {
   }
 }
 
-/** Canonical string covered by the signature; versioned so the format can change later. */
+/**
+ * Canonical string covered by the signature; versioned so the format can change later. A variant
+ * is part of the signed resource (`<assetId>/<variant>`), so a signature for one rendition does
+ * not grant another.
+ */
 export function canonicalAssetString(params: AssetSignatureParams, kid: string): string {
-  return ["virta-asset-v1", kid, params.assetId, params.workspaceId, String(params.exp)].join("|");
+  const resource = params.variant ? `${params.assetId}/${params.variant}` : params.assetId;
+  return ["virta-asset-v1", kid, resource, params.workspaceId, String(params.exp)].join("|");
 }
 
 function digest(secret: string, payload: string): Buffer {
@@ -79,6 +134,7 @@ export type SignAssetUrlOptions = {
   /** Public base URL of the render origin, e.g. `https://render.example.com`. */
   baseUrl: string;
   assetId: string;
+  variant?: AssetVariant;
   workspaceId: string;
   key: SigningKey;
   ttlSeconds?: number;
@@ -92,13 +148,16 @@ export function signAssetUrl(options: SignAssetUrlOptions): string {
   const ttl = options.ttlSeconds ?? DEFAULT_ASSET_URL_TTL_SECONDS;
   const exp = Math.floor(now / 1000) + ttl;
   const query = signAsset(
-    { assetId: options.assetId, workspaceId: options.workspaceId, exp },
+    {
+      assetId: options.assetId,
+      workspaceId: options.workspaceId,
+      exp,
+      ...(options.variant ? { variant: options.variant } : {}),
+    },
     options.key,
   );
-  const url = new URL(
-    `a/${encodeURIComponent(options.assetId)}`,
-    withTrailingSlash(options.baseUrl),
-  );
+  const path = `a/${encodeURIComponent(options.assetId)}${options.variant ? `/${options.variant}` : ""}`;
+  const url = new URL(path, withTrailingSlash(options.baseUrl));
   for (const [name, value] of Object.entries(query)) url.searchParams.set(name, value);
   return url.toString();
 }
@@ -109,6 +168,8 @@ function withTrailingSlash(url: string): string {
 
 export type VerifyAssetOptions = {
   keyring: SigningKeyring;
+  /** The rendition requested; the signature must have been made for it. */
+  variant?: AssetVariant;
   /** Current time in milliseconds; injectable for tests. */
   now?: number;
   maxTtlSeconds?: number;
@@ -133,7 +194,15 @@ export function verifyAsset(
   const exp = Number(query.exp);
   const expected = digest(
     key.secret,
-    canonicalAssetString({ assetId, workspaceId: query.ws, exp }, key.kid),
+    canonicalAssetString(
+      {
+        assetId,
+        workspaceId: query.ws,
+        exp,
+        ...(options.variant ? { variant: options.variant } : {}),
+      },
+      key.kid,
+    ),
   );
   const given = Buffer.from(query.sig, "base64url");
   if (given.length !== expected.length || !timingSafeEqual(given, expected)) {

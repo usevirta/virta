@@ -25,6 +25,9 @@ export function assetStorageKey(workspaceId: string, sha256: string): string {
 export const ASSET_VARIANTS = ["256", "1024", "webp"] as const;
 export type AssetVariant = (typeof ASSET_VARIANTS)[number];
 
+/** Project asset aliases (`asset://@<alias>`, 09 · References) the signing endpoint accepts. */
+export const ASSET_ALIAS_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
+
 /** Key of a variant, derived from the source object's key: `ws/<ws>/<sha256>/v/<variant>`. */
 export function assetVariantKey(
   workspaceId: string,

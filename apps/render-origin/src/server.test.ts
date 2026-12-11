@@ -3,9 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { signAsset } from "@virta/schema/signing";
+import { assetVariantKey, type AssetVariant } from "@virta/schema/storage/keys";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AssetCache } from "./cache";
 import { signedCacheControl } from "./http";
+import { fallbackCacheControl } from "./routes/asset";
 import {
   bundleIntegrity,
   RuntimeBundle,
@@ -77,6 +79,11 @@ const records: Record<string, AssetRecord & { content: string }> = {
   },
 };
 
+/** Renditions the worker has written: the PNG has a 256 px thumbnail and nothing else yet. */
+const renditions: Record<string, string> = {
+  [assetVariantKey(WS, "a".repeat(64), "256")]: "thumb",
+};
+
 describe("render origin", () => {
   let dir: string;
   let origin: RenderOrigin;
@@ -91,12 +98,12 @@ describe("render origin", () => {
       lookup: (id) => Promise.resolve(records[id]),
       store: {
         get: (key) => {
-          const record = Object.values(records).find((r) => r.storageKey === key);
+          const content =
+            renditions[key] ?? Object.values(records).find((r) => r.storageKey === key)?.content;
           return Promise.resolve(
-            record && {
-              body: Readable.from([Buffer.from(record.content)]),
-              contentLength: record.size,
-            },
+            content === undefined
+              ? undefined
+              : { body: Readable.from([Buffer.from(content)]), contentLength: content.length },
           );
         },
       },
@@ -121,6 +128,14 @@ describe("render origin", () => {
     const exp = Math.floor(Date.now() / 1000) + ttl;
     const query = new URLSearchParams(signAsset({ assetId, workspaceId: ws, exp }, KEY));
     return `${base}/a/${assetId}?${query.toString()}`;
+  }
+
+  function variantUrl(assetId: string, variant: AssetVariant, signed: AssetVariant = variant) {
+    const exp = Math.floor(Date.now() / 1000) + 600;
+    const query = new URLSearchParams(
+      signAsset({ assetId, variant: signed, workspaceId: WS, exp }, KEY),
+    );
+    return `${base}/a/${assetId}/${variant}?${query.toString()}`;
   }
 
   it("answers 200 on /health", async () => {
@@ -231,6 +246,61 @@ describe("render origin", () => {
     expect(await pending.json()).toMatchObject({ error: { code: "conflict" } });
     expect((await fetch(assetUrl(PENDING), { method: "HEAD" })).status).toBe(409);
     expect((await fetch(assetUrl(REJECTED))).status).toBe(404);
+  });
+
+  it("serves a rendered variant with its own ETag and cache entry", async () => {
+    const res = await fetch(variantUrl(PNG, "256"));
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe("thumb");
+    expect(res.headers.get("content-type")).toBe("image/png");
+    expect(res.headers.get("etag")).toBe(`"${"a".repeat(64)}-256"`);
+    expect(res.headers.get("cache-control")).toMatch(/immutable/);
+    expect(await (await fetch(variantUrl(PNG, "256"))).text()).toBe("thumb");
+    expect(await (await fetch(assetUrl(PNG))).text()).toBe("png");
+    const revalidated = await fetch(variantUrl(PNG, "256"), {
+      headers: { "if-none-match": `"${"a".repeat(64)}"` },
+    });
+    expect(revalidated.status).toBe(200);
+  });
+
+  it("serves the original, briefly cached, until a variant is rendered", async () => {
+    const res = await fetch(variantUrl(PNG, "webp"));
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe("png");
+    expect(res.headers.get("content-type")).toBe("image/png");
+    expect(res.headers.get("cache-control")).toBe("public, max-age=60");
+  });
+
+  it("caps the fallback's freshness at the signature's remaining lifetime", async () => {
+    expect(fallbackCacheControl(1000, 990_000)).toBe("public, max-age=10");
+    expect(fallbackCacheControl(1000, 999_500)).toBe("public, max-age=0");
+    expect(fallbackCacheControl(1000, 2_000_000)).toBe("public, max-age=0");
+    expect(fallbackCacheControl(10_000, 1_000_000)).toBe("public, max-age=60");
+    const exp = Math.floor(Date.now() / 1000) + 5;
+    const query = new URLSearchParams(
+      signAsset({ assetId: PNG, variant: "webp", workspaceId: WS, exp }, KEY),
+    );
+    for (let i = 0; i < 2; i++) {
+      // First streamed from storage, then from the cache: capped both times.
+      const res = await fetch(`${base}/a/${PNG}/webp?${query.toString()}`);
+      expect(await res.text()).toBe("png");
+      expect(res.headers.get("cache-control")).toMatch(/^public, max-age=[0-5]$/);
+    }
+  });
+
+  it("serves the original for a variant of an asset without renditions", async () => {
+    const res = await fetch(variantUrl(SVG, "256"));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("image/svg+xml");
+    expect(await res.text()).toBe("<svg>");
+  });
+
+  it("refuses a variant signed for another rendition, and unknown variants", async () => {
+    expect((await fetch(variantUrl(PNG, "1024", "256"))).status).toBe(403);
+    const original = new URL(assetUrl(PNG));
+    expect((await fetch(`${base}/a/${PNG}/256${original.search}`)).status).toBe(403);
+    expect((await fetch(`${base}/a/${PNG}/2048${original.search}`)).status).toBe(404);
+    expect((await fetch(variantUrl(PENDING, "256"))).status).toBe(409);
   });
 
   it("answers 404 for a validly signed missing asset", async () => {

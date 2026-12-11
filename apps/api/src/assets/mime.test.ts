@@ -16,6 +16,7 @@ const env = {
   S3_ACCESS_KEY_ID: "key",
   S3_SECRET_ACCESS_KEY: "secret",
   S3_BUCKET: "virta-assets",
+  RENDER_SIGNING_SECRET: "k".repeat(32),
 };
 
 describe("asset types", () => {

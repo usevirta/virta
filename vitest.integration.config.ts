@@ -6,5 +6,7 @@ export default defineConfig({
     testTimeout: 30_000,
     hookTimeout: 60_000,
     fileParallelism: false,
+    // Services under test sign asset URLs with the published development key unless a test sets one.
+    env: { VIRTA_DEV_SIGNING_KEY: "1" },
   },
 });

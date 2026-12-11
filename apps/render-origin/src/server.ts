@@ -24,7 +24,8 @@ export type RenderOriginMetrics = { assetCache: CacheStats; storeFetches: number
 
 export type RenderOrigin = { server: Server; metrics(): RenderOriginMetrics };
 
-const ASSET_PATH = /^\/a\/([^/]+)$/;
+/** `/a/<assetId>` (the original) or `/a/<assetId>/<variant>` (a rendition). */
+const ASSET_PATH = /^\/a\/([^/]+)(?:\/([^/]+))?$/;
 const RUNTIME_PATH = /^\/runtime\/([^/]+)\.js$/;
 const SNAPSHOT_ENGINE_PATH = /^\/runtime\/snapshot\/([^/]+)\.js$/;
 const RUNTIME_MANIFEST_PATH = "/runtime/manifest.json";
@@ -69,7 +70,7 @@ export function createRenderOrigin(deps: RenderOriginDeps): RenderOrigin {
     }
 
     const handled = asset
-      ? handleAsset(req, res, decodeSegment(asset[1] ?? ""), url.searchParams, assetDeps)
+      ? handleAsset(req, res, decodeSegment(asset[1] ?? ""), url.searchParams, assetDeps, asset[2])
       : manifest
         ? handleRuntimeManifest(req, res, deps.runtime, deps.snapshotEngine)
         : engine

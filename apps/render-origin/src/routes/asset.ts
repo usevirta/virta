@@ -1,5 +1,6 @@
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { ASSET_VARIANTS, assetVariantKey, type AssetVariant } from "@virta/schema/storage/keys";
 import { z } from "zod";
 import { BASE_HEADERS, sendError, signedCacheControl, writeLog } from "../http";
 import type { AssetCache } from "../cache";
@@ -34,6 +35,9 @@ const DOCUMENT_TYPES = new Set([
   "text/xml",
 ]);
 
+/** What one response serves: the original or a rendition of it. */
+type Served = { mime: string; etag: string; storageKey: string; cacheKey: string; size?: number };
+
 /**
  * Response headers of an asset, except `cache-control`. Content is addressed by sha256, so it never
  * changes, but the signature is what grants access: `cache-control` keeps the response fresh (and
@@ -43,14 +47,14 @@ const DOCUMENT_TYPES = new Set([
  * active content, and document-like types are served as attachments (subresource loads ignore
  * both headers).
  */
-export function assetHeaders(asset: AssetRecord): OutgoingHttpHeaders {
-  const mime = MIME_PATTERN.test(asset.mime)
-    ? asset.mime.toLowerCase()
+export function assetHeaders(served: Pick<Served, "mime" | "etag">): OutgoingHttpHeaders {
+  const mime = MIME_PATTERN.test(served.mime)
+    ? served.mime.toLowerCase()
     : "application/octet-stream";
   const headers: OutgoingHttpHeaders = {
     ...BASE_HEADERS,
     "content-type": mime,
-    etag: `"${asset.sha256}"`,
+    etag: `"${served.etag}"`,
     "accept-ranges": "none",
   };
   if (!INERT_TYPES.has(mime)) headers["content-security-policy"] = "default-src 'none'; sandbox";
@@ -58,19 +62,52 @@ export function assetHeaders(asset: AssetRecord): OutgoingHttpHeaders {
   return headers;
 }
 
-function matchesEtag(req: IncomingMessage, sha256: string): boolean {
+function matchesEtag(req: IncomingMessage, etag: string): boolean {
   const header = req.headers["if-none-match"];
   if (!header) return false;
   return header
     .split(",")
     .map((tag) => tag.trim().replace(/^W\//, ""))
-    .some((tag) => tag === "*" || tag === `"${sha256}"`);
+    .some((tag) => tag === "*" || tag === `"${etag}"`);
+}
+
+function original(assetId: string, asset: AssetRecord): Served {
+  return {
+    mime: asset.mime,
+    etag: asset.sha256,
+    storageKey: asset.storageKey,
+    cacheKey: assetId,
+    size: asset.size,
+  };
+}
+
+/** Renditions exist for raster images only (the worker skips everything else). */
+function rendition(assetId: string, asset: AssetRecord, variant: AssetVariant): Served {
+  return {
+    mime: variant === "webp" ? "image/webp" : asset.mime,
+    etag: `${asset.sha256}-${variant}`,
+    storageKey: assetVariantKey(asset.workspaceId, asset.sha256, variant),
+    cacheKey: `${assetId}/${variant}`,
+  };
 }
 
 /**
- * `GET|HEAD /a/<assetId>?ws&exp&kid&sig`. Order of checks: signature and expiry (403), asset
- * exists (404), asset belongs to the signed workspace (403), asset is servable (409 while an SVG
- * awaits sanitization, 404 once rejected), then cache or storage.
+ * Until the worker has rendered a variant, its URL serves the original, cacheable briefly and
+ * never past the signature's expiry.
+ */
+const FALLBACK_MAX_AGE_SECONDS = 60;
+
+export function fallbackCacheControl(expiresAt: number, nowMs: number): string {
+  const remaining = Math.max(0, expiresAt - Math.ceil(nowMs / 1000));
+  return `public, max-age=${Math.min(FALLBACK_MAX_AGE_SECONDS, remaining)}`;
+}
+
+/**
+ * `GET|HEAD /a/<assetId>[/<variant>]?ws&exp&kid&sig`. Order of checks: variant name (404),
+ * signature and expiry for that asset and variant (403), asset exists (404), asset belongs to the
+ * signed workspace (403), asset is servable (409 while an SVG awaits sanitization, 404 once
+ * rejected), then cache or storage. A variant of a non-raster asset, or one the worker has not
+ * rendered yet, serves the original.
  */
 export async function handleAsset(
   req: IncomingMessage,
@@ -78,8 +115,14 @@ export async function handleAsset(
   rawAssetId: string,
   query: URLSearchParams,
   deps: AssetRouteDeps,
+  rawVariant?: string,
 ): Promise<void> {
-  const verified = deps.verify(rawAssetId, query);
+  const variant = ASSET_VARIANTS.find((name) => name === rawVariant);
+  if (rawVariant !== undefined && variant === undefined) {
+    sendError(res, 404, "not_found", "Unknown variant");
+    return;
+  }
+  const verified = deps.verify(rawAssetId, query, variant);
   if (!verified) {
     sendError(res, 403, "forbidden", "Invalid or expired signature");
     return;
@@ -105,37 +148,73 @@ export async function handleAsset(
   }
 
   const now = deps.now ?? Date.now;
-  const assetOnly = assetHeaders(asset);
-  /** Headers at the moment they are written. */
-  const headersNow = (): OutgoingHttpHeaders => ({
-    ...assetOnly,
-    "cache-control": signedCacheControl(verified.expiresAt, now()),
-  });
-  if (matchesEtag(req, asset.sha256)) {
-    res.writeHead(304, headersNow()).end();
+  const fallback = original(rawAssetId, asset);
+  let served =
+    variant && INERT_TYPES.has(asset.mime.toLowerCase())
+      ? rendition(rawAssetId, asset, variant)
+      : fallback;
+  let cacheControl = () => signedCacheControl(verified.expiresAt, now());
+
+  if (matchesEtag(req, served.etag)) {
+    res.writeHead(304, { ...assetHeaders(served), "cache-control": cacheControl() }).end();
     return;
   }
-  const cacheKey = rawAssetId;
-  const cached = deps.cache.get(cacheKey);
+  const cached = deps.cache.get(served.cacheKey);
   if (cached) {
-    res.writeHead(200, { ...headersNow(), "content-length": cached.body.length });
+    res.writeHead(200, {
+      ...assetHeaders(served),
+      "cache-control": cacheControl(),
+      "content-length": cached.body.length,
+    });
     res.end(req.method === "HEAD" ? undefined : cached.body);
     return;
   }
-  if (req.method === "HEAD") {
-    res.writeHead(200, { ...headersNow(), "content-length": asset.size }).end();
+  if (req.method === "HEAD" && served.size !== undefined) {
+    res
+      .writeHead(200, {
+        ...assetHeaders(served),
+        "cache-control": cacheControl(),
+        "content-length": served.size,
+      })
+      .end();
     return;
   }
 
-  const object = await deps.store.get(asset.storageKey);
+  let object = await deps.store.get(served.storageKey);
   deps.onStoreFetch?.();
+  if (!object && served !== fallback) {
+    served = fallback;
+    cacheControl = () => fallbackCacheControl(verified.expiresAt, now());
+    const cachedOriginal = deps.cache.get(served.cacheKey);
+    if (cachedOriginal) {
+      res.writeHead(200, {
+        ...assetHeaders(served),
+        "cache-control": cacheControl(),
+        "content-length": cachedOriginal.body.length,
+      });
+      res.end(req.method === "HEAD" ? undefined : cachedOriginal.body);
+      return;
+    }
+    object = await deps.store.get(served.storageKey);
+    deps.onStoreFetch?.();
+  }
   if (!object) {
     writeLog({ level: "error", message: "Asset object missing from storage", assetId: rawAssetId });
     sendError(res, 404, "not_found", "Asset not found");
     return;
   }
-  const length = object.contentLength ?? asset.size;
-  const cacheable = deps.cache.accepts(length);
+  const length = object.contentLength ?? served.size;
+  const headers = {
+    ...assetHeaders(served),
+    "cache-control": cacheControl(),
+    ...(length === undefined ? {} : { "content-length": length }),
+  };
+  if (req.method === "HEAD") {
+    object.body.destroy();
+    res.writeHead(200, headers).end();
+    return;
+  }
+  const cacheable = length !== undefined && deps.cache.accepts(length);
   const chunks: Buffer[] = [];
   const tap = new Transform({
     transform(chunk: Buffer, _encoding, callback) {
@@ -143,7 +222,7 @@ export async function handleAsset(
       callback(null, chunk);
     },
   });
-  res.writeHead(200, { ...headersNow(), "content-length": length });
+  res.writeHead(200, headers);
   try {
     await pipeline(object.body, tap, res);
   } catch (error) {
@@ -157,6 +236,6 @@ export async function handleAsset(
   }
   if (cacheable) {
     const body = Buffer.concat(chunks);
-    if (body.length === length) deps.cache.set(cacheKey, { body });
+    if (body.length === length) deps.cache.set(served.cacheKey, { body });
   }
 }

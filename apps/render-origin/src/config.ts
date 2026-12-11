@@ -1,10 +1,10 @@
-import { randomBytes } from "node:crypto";
 import { resolve } from "node:path";
 import {
   DEFAULT_MAX_ASSET_URL_TTL_SECONDS,
+  DEVELOPMENT_SIGNING_SECRET,
   MIN_SIGNING_SECRET_LENGTH,
-  PUBLISHED_SIGNING_SECRETS,
   SIGNING_KEY_ID_PATTERN,
+  signingKeyIssues,
 } from "@virta/schema/signing";
 import { z } from "zod";
 import { writeLog } from "./http";
@@ -35,14 +35,16 @@ const EnvSchema = z
     S3_BUCKET: z.string().min(1),
     S3_FORCE_PATH_STYLE: z.stringbool().default(false),
     /**
-     * Shared with the API, which signs asset URLs. Never logged. Required in production; outside
-     * production a missing value is replaced by a random one per process (see `loadConfig`).
+     * Shared with the API, which signs asset URLs. Never logged. Required unless
+     * `VIRTA_DEV_SIGNING_KEY` opts a local deployment into the published development secret.
      */
     RENDER_SIGNING_SECRET: optional(
       z
         .string()
         .min(MIN_SIGNING_SECRET_LENGTH, `must be at least ${MIN_SIGNING_SECRET_LENGTH} characters`),
     ),
+    /** Local development only: accept the published development key (refused in production). */
+    VIRTA_DEV_SIGNING_KEY: optional(z.stringbool()),
     /** Id of the current key; sent in every signed URL so keys can be rotated. */
     RENDER_SIGNING_KEY_ID: z.string().regex(SIGNING_KEY_ID_PATTERN).default("k1"),
     /** Previous key, still accepted while URLs signed with it have not expired. */
@@ -95,24 +97,15 @@ const EnvSchema = z
     message: "must differ from RENDER_SIGNING_KEY_ID",
   })
   .superRefine((env, ctx) => {
-    if (env.NODE_ENV !== "production") return;
-    if (env.RENDER_SIGNING_SECRET === undefined) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["RENDER_SIGNING_SECRET"],
-        message: "must be set in production",
-      });
-    }
-    for (const name of ["RENDER_SIGNING_SECRET", "RENDER_SIGNING_PREVIOUS_SECRET"] as const) {
-      const secret = env[name];
-      if (secret !== undefined && PUBLISHED_SIGNING_SECRETS.includes(secret)) {
-        ctx.addIssue({
-          code: "custom",
-          path: [name],
-          message: "is a published development default; set a deployment-specific secret",
-        });
-      }
-    }
+    const issues = signingKeyIssues({
+      production: env.NODE_ENV === "production",
+      devKey: env.VIRTA_DEV_SIGNING_KEY === true,
+      secrets: [
+        ["RENDER_SIGNING_SECRET", env.RENDER_SIGNING_SECRET],
+        ["RENDER_SIGNING_PREVIOUS_SECRET", env.RENDER_SIGNING_PREVIOUS_SECRET],
+      ],
+    });
+    for (const { path, message } of issues) ctx.addIssue({ code: "custom", path: [path], message });
   });
 
 export type Config = Omit<z.infer<typeof EnvSchema>, "RENDER_SIGNING_SECRET"> & {
@@ -127,9 +120,9 @@ export class ConfigError extends Error {
 }
 
 /**
- * Parses the environment; error messages name the variables but never echo their values. Outside
- * production a missing signing secret is replaced by a random one for this process only, so
- * development works without configuration; URLs signed elsewhere then fail verification.
+ * Parses the environment; error messages name the variables but never echo their values. With
+ * the `VIRTA_DEV_SIGNING_KEY=1` opt-in (local development, never production) a missing signing
+ * secret falls back to `DEVELOPMENT_SIGNING_SECRET`, which the API uses too.
  */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const result = EnvSchema.safeParse(env);
@@ -139,13 +132,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     writeLog({
       level: "warn",
       message:
-        "RENDER_SIGNING_SECRET is not set; using a random secret for this process. Set a shared secret to verify URLs signed by the API.",
+        "RENDER_SIGNING_SECRET is not set; using the published development secret. Never do this in production.",
     });
-    return { ...config, RENDER_SIGNING_SECRET: randomBytes(32).toString("hex") };
+    return { ...config, RENDER_SIGNING_SECRET: DEVELOPMENT_SIGNING_SECRET };
   }
   const lines = result.error.issues.map((issue) => {
     const name = issue.path.join(".");
-    const missing = env[name] === undefined || env[name] === "";
+    const missing = issue.code !== "custom" && (env[name] === undefined || env[name] === "");
     return `  ${name}: ${missing ? "is required but not set" : issue.message}`;
   });
   throw new ConfigError(`Invalid environment configuration:\n${lines.join("\n")}`);

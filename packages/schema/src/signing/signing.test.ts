@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   canonicalAssetString,
+  DEVELOPMENT_SIGNING_SECRET,
+  signingKeyIssues,
   DEFAULT_MAX_ASSET_URL_TTL_SECONDS,
   signAsset,
   signAssetUrl,
@@ -104,6 +106,35 @@ describe("asset URL signing", () => {
     expect(verifyAsset(ASSET, query, { keyring, now: NOW })).toEqual({ ok: true });
   });
 
+  it("binds a variant: a signature grants that rendition only", () => {
+    expect(
+      canonicalAssetString({ assetId: ASSET, variant: "256", workspaceId: WS, exp: 5 }, "k2"),
+    ).toBe(`virta-asset-v1|k2|${ASSET}/256|${WS}|5`);
+    const thumb = signAsset({ assetId: ASSET, variant: "256", workspaceId: WS, exp }, current);
+    expect(verifyAsset(ASSET, thumb, { keyring, now: NOW, variant: "256" })).toEqual({ ok: true });
+    for (const variant of [undefined, "1024", "webp"] as const) {
+      expect(verifyAsset(ASSET, thumb, { keyring, now: NOW, variant })).toEqual({
+        ok: false,
+        reason: "bad_signature",
+      });
+    }
+    expect(verifyAsset(ASSET, signed(), { keyring, now: NOW, variant: "webp" })).toEqual({
+      ok: false,
+      reason: "bad_signature",
+    });
+    const url = new URL(
+      signAssetUrl({
+        baseUrl: "https://render.example.com/",
+        assetId: ASSET,
+        variant: "webp",
+        workspaceId: WS,
+        key: current,
+        now: NOW,
+      }),
+    );
+    expect(url.pathname).toBe(`/a/${ASSET}/webp`);
+  });
+
   it("refuses weak keys", () => {
     expect(() =>
       signAsset({ assetId: ASSET, workspaceId: WS, exp }, { kid: "k", secret: "short" }),
@@ -114,5 +145,48 @@ describe("asset URL signing", () => {
         { kid: "bad kid", secret: current.secret },
       ),
     ).toThrow();
+  });
+});
+
+describe("signing key configuration", () => {
+  const real = "r".repeat(32);
+  const paths = (env: Parameters<typeof signingKeyIssues>[0]) =>
+    signingKeyIssues(env).map((issue) => issue.path);
+
+  it("fails closed: a missing or published key needs the explicit development opt-in", () => {
+    const secrets = (current?: string, previous?: string) =>
+      [
+        ["SECRET", current],
+        ["PREVIOUS", previous],
+      ] as [string, string | undefined][];
+    expect(paths({ production: false, devKey: false, secrets: secrets() })).toEqual(["SECRET"]);
+    expect(
+      paths({
+        production: false,
+        devKey: false,
+        secrets: secrets(DEVELOPMENT_SIGNING_SECRET, DEVELOPMENT_SIGNING_SECRET),
+      }),
+    ).toEqual(["SECRET", "PREVIOUS"]);
+    expect(paths({ production: false, devKey: false, secrets: secrets(real) })).toEqual([]);
+    expect(
+      paths({
+        production: false,
+        devKey: true,
+        secrets: secrets(undefined, DEVELOPMENT_SIGNING_SECRET),
+      }),
+    ).toEqual([]);
+    expect(
+      paths({ production: true, devKey: true, secrets: secrets(DEVELOPMENT_SIGNING_SECRET) }),
+    ).toEqual(["VIRTA_DEV_SIGNING_KEY", "SECRET"]);
+    expect(paths({ production: true, devKey: false, secrets: secrets(real) })).toEqual([]);
+  });
+
+  it("never echoes a secret", () => {
+    const issues = signingKeyIssues({
+      production: true,
+      devKey: false,
+      secrets: [["SECRET", DEVELOPMENT_SIGNING_SECRET]],
+    });
+    expect(JSON.stringify(issues)).not.toContain(DEVELOPMENT_SIGNING_SECRET);
   });
 });

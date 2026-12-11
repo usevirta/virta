@@ -4,6 +4,13 @@ import {
   DEFAULT_SESSION_ABSOLUTE_TTL_SECONDS,
   DEFAULT_SESSION_TTL_SECONDS,
 } from "@virta/schema/session";
+import {
+  DEFAULT_MAX_ASSET_URL_TTL_SECONDS,
+  DEVELOPMENT_SIGNING_SECRET,
+  MIN_SIGNING_SECRET_LENGTH,
+  SIGNING_KEY_ID_PATTERN,
+  signingKeyIssues,
+} from "@virta/schema/signing";
 import { storageEnvShape } from "@virta/schema/storage";
 import { z } from "zod";
 
@@ -159,9 +166,60 @@ const EnvSchema = z.object({
     .min(60)
     .max(7 * 24 * 60 * 60)
     .default(15 * 60),
+  /**
+   * Public base URL of the render origin that serves signed asset URLs (09 · Storage). Required in
+   * production; the local render origin otherwise.
+   */
+  RENDER_ORIGIN_URL: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.url({ protocol: /^https?$/ }).optional(),
+  ),
+  /**
+   * Key asset URLs are signed with, shared with the render origin. Required unless
+   * `VIRTA_DEV_SIGNING_KEY` opts a local deployment into the published development secret.
+   */
+  RENDER_SIGNING_SECRET: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z
+      .string()
+      .min(MIN_SIGNING_SECRET_LENGTH, `must be at least ${MIN_SIGNING_SECRET_LENGTH} characters`)
+      .optional(),
+  ),
+  RENDER_SIGNING_KEY_ID: z.string().regex(SIGNING_KEY_ID_PATTERN).default("k1"),
+  /** Local development only: sign with the published development key (refused in production). */
+  VIRTA_DEV_SIGNING_KEY: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.stringbool().optional(),
+  ),
+  /**
+   * Lifetime of a signed asset URL. Expiries are rounded up to the next hour so that repeated
+   * signing returns the same URL and caches keep working, hence the hour of margin below the
+   * render origin's maximum.
+   */
+  ASSET_URL_TTL_SECONDS: z.coerce
+    .number()
+    .int()
+    .min(60)
+    .max(DEFAULT_MAX_ASSET_URL_TTL_SECONDS - 60 * 60)
+    .default(24 * 60 * 60),
 });
 
+const DEVELOPMENT_RENDER_ORIGIN_URL = "http://localhost:3105";
+
 const ConfigSchema = EnvSchema.superRefine((env, ctx) => {
+  if (env.NODE_ENV === "production" && env.RENDER_ORIGIN_URL === undefined) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["RENDER_ORIGIN_URL"],
+      message: "must be set in production",
+    });
+  }
+  const signing = signingKeyIssues({
+    production: env.NODE_ENV === "production",
+    devKey: env.VIRTA_DEV_SIGNING_KEY === true,
+    secrets: [["RENDER_SIGNING_SECRET", env.RENDER_SIGNING_SECRET]],
+  });
+  for (const { path, message } of signing) ctx.addIssue({ code: "custom", path: [path], message });
   for (const [id, secret] of OAUTH_CREDENTIAL_PAIRS) {
     if ((env[id] === undefined) !== (env[secret] === undefined)) {
       const missing = env[id] === undefined ? id : secret;
@@ -174,7 +232,10 @@ const ConfigSchema = EnvSchema.superRefine((env, ctx) => {
   }
 });
 
-export type Config = z.infer<typeof EnvSchema>;
+export type Config = Omit<
+  z.infer<typeof EnvSchema>,
+  "RENDER_ORIGIN_URL" | "RENDER_SIGNING_SECRET"
+> & { RENDER_ORIGIN_URL: string; RENDER_SIGNING_SECRET: string };
 
 export class ConfigError extends Error {
   constructor(message: string) {
@@ -185,7 +246,14 @@ export class ConfigError extends Error {
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const result = ConfigSchema.safeParse(env);
-  if (result.success) return result.data;
+  if (result.success) {
+    const { RENDER_ORIGIN_URL, RENDER_SIGNING_SECRET, ...config } = result.data;
+    return {
+      ...config,
+      RENDER_ORIGIN_URL: RENDER_ORIGIN_URL ?? DEVELOPMENT_RENDER_ORIGIN_URL,
+      RENDER_SIGNING_SECRET: RENDER_SIGNING_SECRET ?? DEVELOPMENT_SIGNING_SECRET,
+    };
+  }
   const lines = result.error.issues.map((issue) => {
     const name = issue.path.join(".");
     const missing = issue.code !== "custom" && (env[name] === undefined || env[name] === "");
