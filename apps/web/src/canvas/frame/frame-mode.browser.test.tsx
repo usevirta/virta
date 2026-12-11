@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router";
 import { describe, expect, inject, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { applyVisualEdit } from "../../editor/visual/apply";
+import { pageUndoLive } from "../../editor/visual/useVisualUndo";
 import { createLockApi } from "../../locks/lock-api";
 import { createPageLocks } from "../../locks/page-locks";
 import { PageLocksContext } from "../../locks/usePageLock";
@@ -283,6 +284,35 @@ describe("frame modes", () => {
     await expect.poll(() => source.get("managedCss")).toContain("color: red;");
 
     // Back on the board, the board undo has the key again.
+    board.modes.exit();
+    await expect.poll(() => board.modes.getSnapshot().mode).toBe("board");
+    await userEvent.keyboard(`{${mod}>}z{/${mod}}`);
+    await expect.poll(() => boardUndo.mock.calls.length).toBe(1);
+    removeBoardUndo();
+  });
+
+  it("keeps Cmd/Ctrl+Z off the board in edit mode without the lock", async () => {
+    const boardUndo = vi.fn();
+    // As the editor's board undo: paused while a page owns the keys.
+    const removeBoardUndo = registerShortcut({
+      id: "edit.undo",
+      combo: "mod+z",
+      group: "edit",
+      labelKey: "edit.undo",
+      when: () => !pageUndoLive(),
+      run: boardUndo,
+    });
+    const board = await renderBoard({ locked: true });
+    await enterEditAt(board, 20, 20);
+    await expect
+      .poll(() => board.calls.some((call) => call.method === "POST" && call.url === LOCK_PATH))
+      .toBe(true);
+    await expect.poll(() => board.collab.subdoc(SOURCE) !== undefined).toBe(true);
+    board.surface()?.focus();
+    const mod = IS_MAC ? "Meta" : "Control";
+    await userEvent.keyboard(`{${mod}>}z{/${mod}}`);
+    expect(boardUndo).not.toHaveBeenCalled();
+
     board.modes.exit();
     await expect.poll(() => board.modes.getSnapshot().mode).toBe("board");
     await userEvent.keyboard(`{${mod}>}z{/${mod}}`);

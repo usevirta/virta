@@ -44,6 +44,7 @@ import { FrameDeleteDialog } from "../../doc/FrameDeleteDialog";
 import { createDeleteRequests } from "../../doc/node-ops";
 import { pageSourcesApi } from "../../doc/page-sources-api";
 import { useBoardUndo } from "../../doc/use-board-undo";
+import { pageUndoLive } from "../../editor/visual/useVisualUndo";
 import { useT } from "../../i18n/hooks";
 import { createLockApi } from "../../locks/lock-api";
 import { createLockRequestApi } from "../../locks/lock-requests-api";
@@ -240,7 +241,7 @@ export function EditorRoute({
     deletes.cancel();
     edits.close();
   }, [selection, prototype, deletes, edits, activeId]);
-  useBoardUndo(doc.project, doc.readOnly);
+  useBoardUndo(doc.project, doc.readOnly, pageUndoLive);
   useToolShortcuts(tools);
   useDevHandle(doc.project);
 
