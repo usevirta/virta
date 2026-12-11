@@ -22,6 +22,13 @@ export interface NormalizeVidsResult {
   edits: TextEdit[];
 }
 
+/** Every vid written as a `data-vid` value anywhere in the text, comments and templates included. */
+export function vidsInText(html: string): Set<string> {
+  const vids = new Set<string>();
+  for (const match of html.matchAll(VID_IN_TEXT)) vids.add(match[1]!.toLowerCase());
+  return vids;
+}
+
 export function isValidVid(value: string): boolean {
   return VID_PATTERN.test(value);
 }
@@ -133,6 +140,26 @@ function pickKeeper(
 }
 
 /**
+ * The minimal edit giving an editable element the vid `vid`: insert the attribute right after the
+ * tag name, add a missing `=` part, or replace only the value span. Null when it already has it.
+ */
+export function setVidEdit(element: VidElement, vid: string): TextEdit | null {
+  const attribute = element.attribute;
+  if (attribute === null) {
+    return { index: element.nameEnd, deleteCount: 0, insert: ` ${VID_ATTRIBUTE}="${vid}"` };
+  }
+  if (attribute.value === vid) return null;
+  if (attribute.valueStart === null || attribute.valueEnd === null) {
+    return { index: attribute.nameEnd, deleteCount: 0, insert: `="${vid}"` };
+  }
+  return {
+    index: attribute.valueStart,
+    deleteCount: attribute.valueEnd - attribute.valueStart,
+    insert: vid,
+  };
+}
+
+/**
  * Ensures every element of a page's `html` (body content) carries a unique, valid `data-vid`.
  *
  * Existing valid vids are kept wherever the element moved to. Missing vids are inserted right
@@ -168,7 +195,7 @@ export function normalizeVids(
   let reservedFromPrevious = false;
   const nextVid = (): string => {
     if (!reservedFromPrevious && previousHtml !== undefined) {
-      for (const match of previousHtml.matchAll(VID_IN_TEXT)) used.add(match[1]!.toLowerCase());
+      for (const vid of vidsInText(previousHtml)) used.add(vid);
       reservedFromPrevious = true;
     }
     for (let attempt = 0; attempt < MAX_GENERATION_ATTEMPTS; attempt++) {
@@ -208,21 +235,8 @@ export function normalizeVids(
   const edits: TextEdit[] = [];
   elements.forEach((element, index) => {
     if (!element.editable) return;
-    const vid = assigned[index] ?? nextVid();
-    const attribute = element.attribute;
-    if (attribute === null) {
-      edits.push({ index: element.nameEnd, deleteCount: 0, insert: ` ${VID_ATTRIBUTE}="${vid}"` });
-    } else if (attribute.value !== vid) {
-      if (attribute.valueStart === null || attribute.valueEnd === null) {
-        edits.push({ index: attribute.nameEnd, deleteCount: 0, insert: `="${vid}"` });
-      } else {
-        edits.push({
-          index: attribute.valueStart,
-          deleteCount: attribute.valueEnd - attribute.valueStart,
-          insert: vid,
-        });
-      }
-    }
+    const edit = setVidEdit(element, assigned[index] ?? nextVid());
+    if (edit) edits.push(edit);
   });
   edits.sort((a, b) => a.index - b.index);
 

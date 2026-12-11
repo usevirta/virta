@@ -62,6 +62,12 @@ export interface VidElement {
   previousSibling: number;
   nextSibling: number;
   siblingIndex: number;
+  /** The `id` attribute, or null when absent or empty. */
+  idAttribute: string | null;
+  /** The class names of the `class` attribute, in source order. */
+  classNames: string[];
+  /** The element's own text (direct text children), whitespace collapsed and trimmed. */
+  ownText: string;
 }
 
 type Element = DefaultTreeAdapterTypes.Element;
@@ -69,6 +75,23 @@ type ParentNode = DefaultTreeAdapterTypes.ParentNode;
 
 function isElement(node: DefaultTreeAdapterTypes.ChildNode): node is Element {
   return "tagName" in node;
+}
+
+/** Longest own text kept per element: enough to tell elements apart, bounded for large pages. */
+const MAX_OWN_TEXT = 200;
+const WHITESPACE_RUN = /\s+/g;
+
+function attributeValue(element: Element, name: string): string | undefined {
+  return element.attrs.find((a) => a.name === name && !a.prefix)?.value;
+}
+
+function ownTextOf(element: Element): string {
+  let text = "";
+  for (const child of element.childNodes) {
+    if (child.nodeName === "#text") text += (child as DefaultTreeAdapterTypes.TextNode).value;
+    if (text.length > MAX_OWN_TEXT * 4) break;
+  }
+  return text.replace(WHITESPACE_RUN, " ").trim().slice(0, MAX_OWN_TEXT);
 }
 
 function isExcluded(element: Element): boolean {
@@ -259,6 +282,9 @@ export function collectVidElements(html: string): VidElement[] {
         previousSibling: frame.previous,
         nextSibling: -1,
         siblingIndex: frame.siblingIndex++,
+        idAttribute: attributeValue(child, "id") || null,
+        classNames: (attributeValue(child, "class") ?? "").split(WHITESPACE_RUN).filter(Boolean),
+        ownText: ownTextOf(child),
       });
       if (frame.previous !== -1) elements[frame.previous]!.nextSibling = self;
       frame.previous = self;

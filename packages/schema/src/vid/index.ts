@@ -1,6 +1,8 @@
 export * from "./edits";
-export { normalizeVids, isValidVid } from "./normalize";
+export { normalizeVids, isValidVid, setVidEdit, vidsInText } from "./normalize";
 export type { NormalizeVidsOptions, NormalizeVidsResult } from "./normalize";
+export { reconcileVids, RECONCILE_THRESHOLD } from "./reconcile";
+export type { ReconcileVidsOptions, ReconcileVidsResult, VidMatch } from "./reconcile";
 export { collectVidElements, VID_ATTRIBUTE } from "./parse";
 export type { VidAttributeSpan, VidElement } from "./parse";
 export { createOrphanRegistry } from "./orphans";
