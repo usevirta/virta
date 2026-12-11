@@ -5,8 +5,25 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { Test } from "@nestjs/testing";
-import { componentSourceDocId, componentSourceToJSON, newId } from "@virta/schema";
-import { applyStoredDoc, createDb, docs, loadDocState, type Db } from "@virta/schema/db";
+import {
+  addPage,
+  componentSourceDoc,
+  componentSourceDocId,
+  componentSourceToJSON,
+  createComponent,
+  newId,
+  pageSourceDoc,
+  projectDoc,
+  type DocId,
+} from "@virta/schema";
+import {
+  applyStoredDoc,
+  createDb,
+  docs,
+  docUpdates,
+  loadDocState,
+  type Db,
+} from "@virta/schema/db";
 import { eq } from "drizzle-orm";
 import { Redis } from "ioredis";
 import postgres from "postgres";
@@ -194,6 +211,161 @@ describe("components", () => {
     expect(lock.status).toBe(200);
     const other = await call(viewer.cookie, "POST", `/projects/${project.id}/locks/${sourceDocId}`);
     expect(other.status).toBe(403);
+  });
+
+  /** Applies `edit` to the persisted state of `docId` and stores the update, as collab would. */
+  const editStored = async (docId: string, actorId: string, edit: (doc: Y.Doc) => void) => {
+    const stored = await loadDocState(db, docId);
+    if (!stored) throw new Error(`Doc ${docId} not found`);
+    const doc = new Y.Doc();
+    applyStoredDoc(doc, stored);
+    const updates: Uint8Array[] = [];
+    doc.on("update", (update: Uint8Array) => updates.push(update));
+    edit(doc);
+    for (const update of updates) {
+      await db
+        .insert(docUpdates)
+        .values({ docId, update: Buffer.from(update), actorId, actorKind: "user" });
+    }
+  };
+
+  const createSource = async (
+    cookie: string,
+    projectId: string,
+    kind: "pages" | "components",
+    body?: unknown,
+  ) => {
+    const res = await call(cookie, "POST", `/projects/${projectId}/${kind}`, body);
+    expect(res.status).toBe(201);
+    return ((await res.json()) as { sourceDocId: string }).sourceDocId;
+  };
+
+  const countOf = (cookie: string, projectId: string, componentId: string) =>
+    call(cookie, "GET", `/projects/${projectId}/components/${componentId}/instances`);
+
+  it("counts instances in sources nobody has open, across pages and components", async () => {
+    const { owner, viewer, project } = await setup();
+    const buttonId = newId<"ComponentId">();
+    const cardId = newId<"ComponentId">();
+    await createSource(owner.cookie, project.id, "components", { componentId: buttonId });
+    const cardSource = await createSource(owner.cookie, project.id, "components", {
+      componentId: cardId,
+    });
+    const pageSource = await createSource(owner.cookie, project.id, "pages");
+    let prefix = "";
+    await editStored(project.rootDocId, owner.id, (doc) => {
+      const accessor = projectDoc(doc);
+      prefix = String(accessor.library.get("prefix"));
+      const button = createComponent(
+        accessor,
+        { id: buttonId, tag: `${prefix}-button`, name: "Button" },
+        {},
+        "user",
+      );
+      if (!button.ok) throw new Error(button.error);
+      const card = createComponent(
+        accessor,
+        {
+          id: cardId,
+          tag: `${prefix}-card`,
+          name: "Card",
+          slots: [{ name: "action", default: `<${prefix}-button></${prefix}-button>` }],
+        },
+        {},
+        "user",
+      );
+      if (!card.ok) throw new Error(card.error);
+      // A client naming another document as the card's source changes nothing.
+      accessor.library.record("components")?.at(cardId)?.y.set("sourceDocId", pageSource);
+      addPage(
+        accessor,
+        {
+          id: newId<"PageId">(),
+          name: "Home",
+          sourceDocId: pageSource as DocId,
+          meta: { tags: [] },
+          attachments: [],
+          datasets: {},
+          kind: "screen",
+          deterministic: true,
+        },
+        "user",
+      );
+    });
+    // Instances only in persisted sources: a page and another component's template.
+    await editStored(pageSource, owner.id, (doc) =>
+      pageSourceDoc(doc).replace(
+        "html",
+        `<main><${prefix}-button></${prefix}-button></main>`,
+        "user",
+      ),
+    );
+    await editStored(cardSource, owner.id, (doc) =>
+      componentSourceDoc(doc).replace(
+        "template",
+        `<div><${prefix}-button></${prefix}-button><slot></slot></div>`,
+        "user",
+      ),
+    );
+
+    const res = await countOf(viewer.cookie, project.id, buttonId);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ instances: 3 });
+
+    // A component whose source the API never created: its template cannot be read, so the
+    // count fails rather than reporting what it could read.
+    await editStored(project.rootDocId, owner.id, (doc) => {
+      const created = createComponent(
+        projectDoc(doc),
+        { id: newId<"ComponentId">(), tag: `${prefix}-ghost`, name: "Ghost" },
+        {},
+        "user",
+      );
+      if (!created.ok) throw new Error(created.error);
+    });
+    const incomplete = await countOf(viewer.cookie, project.id, buttonId);
+    expect(incomplete.status).toBe(409);
+    expect(await errorCode(incomplete)).toBe("conflict");
+
+    expect((await countOf(owner.cookie, project.id, "comp00000404")).status).toBe(404);
+    const outsider = await signIn();
+    expect((await countOf(outsider.cookie, project.id, buttonId)).status).toBe(403);
+  });
+
+  it("fails the count when a page has no source of this project", async () => {
+    const { owner, project } = await setup();
+    const buttonId = newId<"ComponentId">();
+    await createSource(owner.cookie, project.id, "components", { componentId: buttonId });
+    // Another project's page source: not a source of this project.
+    const other = await setup();
+    const foreign = await createSource(other.owner.cookie, other.project.id, "pages");
+    await editStored(project.rootDocId, owner.id, (doc) => {
+      const accessor = projectDoc(doc);
+      const prefix = String(accessor.library.get("prefix"));
+      const button = createComponent(
+        accessor,
+        { id: buttonId, tag: `${prefix}-button`, name: "Button" },
+        {},
+        "user",
+      );
+      if (!button.ok) throw new Error(button.error);
+      addPage(
+        accessor,
+        {
+          id: newId<"PageId">(),
+          name: "Elsewhere",
+          sourceDocId: foreign as DocId,
+          meta: { tags: [] },
+          attachments: [],
+          datasets: {},
+          kind: "screen",
+          deterministic: true,
+        },
+        "user",
+      );
+    });
+    const res = await countOf(owner.cookie, project.id, buttonId);
+    expect(res.status).toBe(409);
   });
 
   it("allows only roles with editProject", async () => {

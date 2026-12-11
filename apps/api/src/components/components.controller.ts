@@ -1,4 +1,4 @@
-import { Body, Controller, HttpCode, Inject, Param, Post } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, Inject, Param, Post } from "@nestjs/common";
 import { ComponentId } from "@virta/schema";
 import { z } from "zod";
 import { CurrentUser } from "../auth/current-user";
@@ -26,5 +26,18 @@ export class ComponentsController {
     @CurrentUser() userId: string,
   ): Promise<ComponentSourceDto> {
     return this.components.create(projectId, body.componentId, userId);
+  }
+
+  /**
+   * Instances of a component across every page and component of the project, opened or not: the
+   * count to show before deleting or renaming it (07 · Component).
+   */
+  @Get(":componentId/instances")
+  instances(
+    @Param("id", new ZodValidationPipe(ProjectIdParam)) projectId: string,
+    @Param("componentId") componentId: string,
+    @CurrentUser() userId: string,
+  ): Promise<{ instances: number }> {
+    return this.components.instances(projectId, componentId, userId);
   }
 }

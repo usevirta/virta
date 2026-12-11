@@ -1,14 +1,21 @@
-import { Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable, Logger, ServiceUnavailableException } from "@nestjs/common";
 import {
   can,
+  ComponentId,
+  componentSourceDoc,
   componentSourceDocId,
+  countProjectInstances,
   createComponentSourceDoc,
-  type ComponentId,
+  IncompleteInstanceCountError,
+  pageSourceDoc,
+  projectDoc,
+  type SourceReader,
 } from "@virta/schema";
-import { docCheckpoints, docs, type Db } from "@virta/schema/db";
-import { ConflictError, ForbiddenError } from "@virta/schema/errors";
-import { eq } from "drizzle-orm";
+import { applyStoredDoc, docCheckpoints, docs, loadDocState, type Db } from "@virta/schema/db";
+import { ConflictError, ForbiddenError, NotFoundError } from "@virta/schema/errors";
+import { and, eq } from "drizzle-orm";
 import * as Y from "yjs";
+import { DocFlushService } from "../collab/doc-flush.service";
 import { DB } from "../db/db.module";
 import { ProjectsService } from "../projects/projects.service";
 
@@ -29,9 +36,12 @@ export type ComponentSourceDto = {
  */
 @Injectable()
 export class ComponentsService {
+  private readonly logger = new Logger(ComponentsService.name);
+
   constructor(
     @Inject(DB) private readonly db: Db,
     @Inject(ProjectsService) private readonly projects: ProjectsService,
+    @Inject(DocFlushService) private readonly docFlush: DocFlushService,
   ) {}
 
   /**
@@ -73,5 +83,69 @@ export class ComponentsService {
       }
       return { sourceDocId: id };
     });
+  }
+
+  /**
+   * Every instance of a component of the project, counted before it is deleted or renamed: in the
+   * html of every page and in the template and slot defaults of every other component, whether or
+   * not anyone has them open (`countProjectInstances`, which reads each document once and a few at
+   * a time). Each document is read after the collab servers persisted their buffered edits, so the
+   * count includes every applied edit. A source that cannot be read that way fails the count
+   * (retryable 503); one that cannot be established (a page without a source id, a source that is
+   * not a document of this project) fails it too (409), rather than undercounting.
+   */
+  async instances(
+    projectId: string,
+    componentId: string,
+    userId: string,
+  ): Promise<{ instances: number }> {
+    const { rootDocId } = await this.projects.resolve(this.db, projectId, userId);
+    const id = ComponentId.safeParse(componentId);
+    const project = projectDoc(await this.readLive(rootDocId));
+    if (!id.success || !project.library.record("components")?.has(id.data)) {
+      throw new NotFoundError("Component not found in this project");
+    }
+    const readSource: SourceReader = async ({ kind, docId }) => {
+      // Only sources of this project count; anything else a client wrote is not one of them.
+      const [row] = await this.db
+        .select({ id: docs.id })
+        .from(docs)
+        .where(
+          and(
+            eq(docs.id, docId),
+            eq(docs.kind, kind),
+            eq(docs.ownerId, projectId),
+            eq(docs.parentDocId, rootDocId),
+          ),
+        );
+      if (!row) return null;
+      const source = await this.readLive(row.id);
+      return kind === "page"
+        ? pageSourceDoc(source).get("html")
+        : componentSourceDoc(source).get("template");
+    };
+    try {
+      return { instances: await countProjectInstances(project, rootDocId, id.data, readSource) };
+    } catch (error) {
+      if (!(error instanceof IncompleteInstanceCountError)) throw error;
+      throw new ConflictError(`Instances cannot be counted: ${error.message}`);
+    }
+  }
+
+  /** A document as persisted once the collab servers flushed it (see `DocFlushService`). */
+  private async readLive(docId: string): Promise<Y.Doc> {
+    try {
+      await this.docFlush.flush(docId);
+    } catch (error) {
+      this.logger.warn(
+        `Counting component instances refused, ${docId} is unavailable: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      throw new ServiceUnavailableException("Live document state unavailable, retry");
+    }
+    const stored = await loadDocState(this.db, docId);
+    if (!stored) throw new NotFoundError("Document not found");
+    const doc = new Y.Doc();
+    applyStoredDoc(doc, stored);
+    return doc;
   }
 }
