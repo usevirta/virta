@@ -1,4 +1,5 @@
-import { readDeclarations } from "@virta/render/managed-css";
+import { locate } from "@virta/render/html-ops";
+import { MANAGED_CLASS_PREFIX, readDeclarations } from "@virta/render/managed-css";
 import { BoardId, type NodeId, type PageId } from "@virta/schema";
 import { readBreakpointSettings, sameBreakpointSettings } from "@virta/schema/ops";
 import { useCallback, useContext } from "react";
@@ -42,6 +43,13 @@ export type VisualElement = {
    * computed. Null when `managedCss` does not parse (it must be fixed in the code editor first).
    */
   declarations: Readonly<Record<string, string>> | null;
+  /**
+   * Up to `MAX_ANCESTORS` nearest ancestors carrying a vid in the page source, outermost first
+   * (breadcrumbs); empty for an element not in the source or a source that does not parse.
+   */
+  ancestors: readonly ElementLabel[];
+  /** Selects another element of the frame by vid (breadcrumbs, structure actions). */
+  selectElement: (target: { vid: string; tag: string }) => void;
   /** Where style edits go; null only in a project without breakpoints. */
   breakpoint: ActiveBreakpoint | null;
   /** The page lock: `canWrite` gates every edit, `lockedBy` names who else holds it. */
@@ -51,6 +59,47 @@ export type VisualElement = {
   /** Writes a panel edit for this element (see `applyVisualEdit`); never throws on bad input. */
   apply: (edit: VisualEdit) => ApplyResult;
 };
+
+/** An element of the page source: tag and first class that is not the managed one. */
+export type ElementLabel = { vid: string; tag: string; className: string | null };
+
+/** How many ancestors the breadcrumbs show. */
+export const MAX_ANCESTORS = 3;
+
+/** An element picked by vid has no rect until the frame's rect map places it. */
+const NO_RECT = { x: 0, y: 0, width: 0, height: 0 };
+
+const NO_ANCESTORS: readonly ElementLabel[] = [];
+
+const sameLabels = (a: readonly ElementLabel[], b: readonly ElementLabel[]): boolean =>
+  a.length === b.length &&
+  a.every(
+    (label, i) =>
+      label.vid === b[i]?.vid && label.tag === b[i]?.tag && label.className === b[i]?.className,
+  );
+
+/** The nearest ancestors of `vid` addressed by a vid, outermost first. */
+export function readAncestors(html: string, vid: string): readonly ElementLabel[] {
+  let tree: ReturnType<typeof locate>;
+  try {
+    tree = locate(html);
+  } catch {
+    return NO_ANCESTORS;
+  }
+  const labels: ElementLabel[] = [];
+  let parent = tree.elements.get(vid)?.parent ?? null;
+  while (parent !== null && labels.length < MAX_ANCESTORS) {
+    const element = tree.elements.get(parent);
+    if (!element) break;
+    const classes = element.node.attrs.find((attr) => attr.name === "class")?.value ?? "";
+    const className =
+      classes.split(/\s+/).find((name) => name !== "" && !name.startsWith(MANAGED_CLASS_PREFIX)) ??
+      null;
+    labels.unshift({ vid: parent, tag: element.tagName, className });
+    parent = element.parent;
+  }
+  return labels.length === 0 ? NO_ANCESTORS : labels;
+}
 
 /** What the Design tab shows for the active frame in edit mode. */
 export type VisualSelection =
@@ -128,6 +177,20 @@ export function useSelectedElement(): VisualSelection {
   );
   const declarations = declared === undefined ? EMPTY : declared;
 
+  const html = vid === null ? null : (source?.text("html") ?? null);
+  const ancestors =
+    useYValue(
+      html,
+      () => (html && vid !== null ? readAncestors(html.toJSON(), vid) : NO_ANCESTORS),
+      sameLabels,
+    ) ?? NO_ANCESTORS;
+  const selectElement = useCallback(
+    (target: { vid: string; tag: string }) => {
+      if (modes && frameId !== null) modes.selectElement(frameId, { ...target, rect: NO_RECT });
+    },
+    [modes, frameId],
+  );
+
   const canWrite = lock.canWrite;
   const apply = useCallback(
     (edit: VisualEdit): ApplyResult => {
@@ -153,6 +216,8 @@ export function useSelectedElement(): VisualSelection {
       computed: inspected?.info ?? null,
       missing: inspected !== null && inspected.info === null,
       declarations,
+      ancestors,
+      selectElement,
       breakpoint,
       lock,
       editable: vid !== null && canWrite && source !== null && breakpoint !== null,

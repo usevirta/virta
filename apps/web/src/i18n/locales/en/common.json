@@ -1068,5 +1068,24 @@
       "count_one": "{{count}} item inside",
       "count_other": "{{count}} items inside"
     }
+  },
+  "design": {
+    "element": {
+      "pickTitle": "Pick an element",
+      "pickBody": "Click any element in the page to edit its content, layout and style.",
+      "ancestors": "Parent elements",
+      "selectAncestor": "Select {{label}}",
+      "vidTip": "Stable element id (data-vid)",
+      "lockedByYou": "Locked by you",
+      "viewOnly": "View only",
+      "allSizes": "all sizes",
+      "appliesToBase": "Styles apply to {{name}} (base)",
+      "appliesTo": "Styles apply to {{name}}",
+      "heldBy": "{{name}} holds the lock on this page.",
+      "notInSource": "Created by page script: this element is not in the page source and cannot be edited.",
+      "notRendered": "This element is not in the current render.",
+      "sheetInvalid": "The managed CSS has errors. Fix them in the code editor to edit styles.",
+      "viewInCode": "View in code"
+    }
   }
 }

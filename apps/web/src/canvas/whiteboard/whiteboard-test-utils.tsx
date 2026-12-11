@@ -8,7 +8,7 @@ import { createPeerStore, usePresencePeers } from "../../collab/presence";
 import { RemoteSelections } from "../../collab/ui/RemoteSelections";
 import { LeftPanelContext, type LeftPanelValue } from "../../panels/left/left-context";
 // Registers the Design tab of the inspector.
-import "../../panels/right/DesignPanel";
+import "../../panels/right/design/DesignTab";
 import { Shell } from "../../shell/Shell";
 import { UiPrefsProvider } from "../../shell/UiPrefsProvider";
 import { actor, playPeer } from "../../test/fake-presence";

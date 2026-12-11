@@ -1093,5 +1093,24 @@
       "count_many": "{{count}} di elementi all'interno",
       "count_other": "{{count}} elementi all'interno"
     }
+  },
+  "design": {
+    "element": {
+      "pickTitle": "Scegli un elemento",
+      "pickBody": "Fai clic su un elemento della pagina per modificarne contenuto, layout e stile.",
+      "ancestors": "Elementi genitori",
+      "selectAncestor": "Seleziona {{label}}",
+      "vidTip": "Id stabile dell'elemento (data-vid)",
+      "lockedByYou": "Bloccata da te",
+      "viewOnly": "Sola lettura",
+      "allSizes": "tutte le dimensioni",
+      "appliesToBase": "Gli stili valgono per {{name}} (base)",
+      "appliesTo": "Gli stili valgono per {{name}}",
+      "heldBy": "{{name}} ha il blocco su questa pagina.",
+      "notInSource": "Creato da uno script della pagina: l'elemento non è nel sorgente e non si può modificare.",
+      "notRendered": "L'elemento non è nel render attuale.",
+      "sheetInvalid": "Il CSS gestito contiene errori. Correggili nell'editor di codice per modificare gli stili.",
+      "viewInCode": "Vedi nel codice"
+    }
   }
 }

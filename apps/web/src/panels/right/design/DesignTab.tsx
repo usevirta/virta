@@ -1,34 +1,40 @@
 // The core tabs are defined first: the design tab below replaces the shell's placeholder.
-import "../../shell/panels/core-panels";
+import "../../../shell/panels/core-panels";
 import { BoardId } from "@virta/schema";
 import { useSyncExternalStore } from "react";
-import { useYValue } from "../../collab/useYValue";
-import { useT } from "../../i18n/hooks";
-import { definePanel } from "../../shell/panels/registry";
-import { EmptyState } from "../../ui";
-import { useLeftPanel } from "../left/left-context";
-import { FrameProperties } from "./FrameProperties";
-import { FrameSnapshot } from "./FrameSnapshot";
-import { GroupProperties } from "./GroupProperties";
-import { FrameTemplateData } from "./PageDatasets";
+import { useYValue } from "../../../collab/useYValue";
+import { useSelectedElement } from "../../../editor/visual/useSelectedElement";
+import { useT } from "../../../i18n/hooks";
+import { definePanel } from "../../../shell/panels/registry";
+import { EmptyState } from "../../../ui";
+import { useLeftPanel } from "../../left/left-context";
+import { FrameProperties } from "../FrameProperties";
+import { FrameSnapshot } from "../FrameSnapshot";
+import { GroupProperties } from "../GroupProperties";
+import { FrameTemplateData } from "../PageDatasets";
 import {
   ConnectorProperties,
   SectionProperties,
   ShapeProperties,
   StickyProperties,
   TextProperties,
-} from "./WhiteboardProperties";
-import "./right.css";
+} from "../WhiteboardProperties";
+import { ElementDesign } from "./ElementDesign";
+import "../right.css";
+import "./design.css";
 
 const NOBODY = () => () => undefined;
 const NONE: readonly never[] = [];
 
 /**
  * The Design tab: the properties of the selected node. A single frame shows its frame properties;
- * other node types fill this tab with their own sections as they land.
+ * other node types fill this tab with their own sections as they land. While a frame is in edit
+ * mode the tab is the visual editor (04 · Visual editor): the property panels of the element
+ * selected in the frame, or an invitation to pick one.
  */
-function DesignPanel() {
+export function DesignTab() {
   const t = useT("common");
+  const visual = useSelectedElement();
   const panel = useLeftPanel();
   const ids = useSyncExternalStore(
     panel?.selection.subscribe ?? NOBODY,
@@ -41,6 +47,19 @@ function DesignPanel() {
       ? (panel.project.boards.at(boardId.data)?.record("nodes")?.at(only)?.y ?? null)
       : null;
   const type = useYValue(node, () => (node ? node.get("type") : null));
+  if (visual.status === "element") return <ElementDesign element={visual.element} />;
+  if (visual.status === "pick") {
+    return (
+      <EmptyState
+        icon="target"
+        title={t("design.element.pickTitle")}
+        className="shell-tab-empty"
+        data-testid="design-pick"
+      >
+        {t("design.element.pickBody")}
+      </EmptyState>
+    );
+  }
   if (panel && boardId.success && only !== undefined && type === "frame") {
     return (
       <>
@@ -102,5 +121,5 @@ definePanel({
   icon: "design",
   placement: "inspector-tab",
   order: 10,
-  component: DesignPanel,
+  component: DesignTab,
 });

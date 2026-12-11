@@ -52,8 +52,8 @@ import { LockRequestPrompts } from "../../locks/RequestControl";
 import { PageLocksContext } from "../../locks/usePageLock";
 import { BoardsList } from "../../panels/left/BoardsList";
 import { LeftPanelProvider } from "../../panels/left/LeftPanel";
-// Defines the Design tab; frames show their properties there.
-import "../../panels/right/DesignPanel";
+// Defines the Design tab: node properties, and the visual editor in frame edit mode.
+import "../../panels/right/design/DesignTab";
 // Defines the Prototype tab; the board shows flow arrows while it is open.
 import "../../panels/right/prototype/PrototypePanel";
 // Defines the project settings dialog (breakpoints).

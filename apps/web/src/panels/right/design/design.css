@@ -1,0 +1,120 @@
+/* Design tab in frame edit mode: the element header and its notices (mock editor.css .ed-elhead). */
+
+.vd-head {
+  padding: 12px 14px 10px;
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(var(--accent-soft), transparent 140%);
+}
+
+.vd-crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1px;
+  margin-bottom: 6px;
+  color: var(--faint);
+}
+
+.vd-crumbs__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+}
+
+.vd-crumbs button {
+  padding: 1px 4px;
+  border-radius: 4px;
+  font: 500 var(--fs-micro) var(--font-mono);
+  color: var(--muted);
+}
+
+.vd-crumbs button:hover,
+.vd-crumbs button:focus-visible {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.vd-crumbs .ic {
+  width: 10px;
+  height: 10px;
+}
+
+.vd-head__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.vd-tag {
+  font: 600 var(--fs-sm) var(--font-mono);
+  color: var(--accent);
+}
+
+.vd-vid {
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--hover);
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  color: var(--muted);
+}
+
+.vd-head__row .v-badge {
+  margin-left: auto;
+}
+
+.vd-bp {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: var(--fs-micro);
+  color: var(--muted);
+}
+
+.vd-bp b {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.vd-bp__media {
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+}
+
+.vd-ro {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: var(--r-md);
+  background: var(--warning-soft);
+  font-size: var(--fs-sm);
+}
+
+.vd-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 10px 14px 0;
+  padding: 8px 10px;
+  border-radius: var(--r-md);
+  background: var(--warning-soft);
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+
+.vd-notice .ic {
+  flex: none;
+  margin-top: 1px;
+  color: var(--warning);
+}
+
+.vd-foot {
+  display: flex;
+  gap: 6px;
+  padding: 12px 14px 16px;
+}
