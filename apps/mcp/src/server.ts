@@ -1,13 +1,51 @@
 import { createServer as createHttpServer } from "node:http";
+import { ToolRegistry } from "./tools/registry";
+import { createMcpTransport, type Authenticate } from "./transport";
 import type { Server } from "node:http";
 
-export function createServer(): Server {
-  return createHttpServer((req, res) => {
-    if (req.url === "/health") {
+export const MCP_PATH = "/mcp";
+const LOCAL_HOSTS = ["localhost", "127.0.0.1", "[::1]"];
+
+export type McpServerOptions = {
+  registry?: ToolRegistry;
+  authenticate?: Authenticate;
+  allowedHosts?: string[];
+  version?: string;
+};
+
+/** HTTP server of the MCP service: `/health` for probes and the MCP endpoint at `/mcp`. */
+export function createServer(options: McpServerOptions = {}): Server {
+  const onError = (error: Error) => {
+    process.stderr.write(
+      `${JSON.stringify({ level: "error", msg: "mcp request failed", err: error.message })}\n`,
+    );
+  };
+  const transport = createMcpTransport({
+    registry: options.registry ?? new ToolRegistry(),
+    authenticate: options.authenticate ?? (() => Promise.resolve(null)),
+    allowedHosts: options.allowedHosts ?? LOCAL_HOSTS,
+    version: options.version ?? "0.0.0",
+    onError,
+  });
+  const server = createHttpServer((req, res) => {
+    const path = (req.url ?? "/").split("?")[0];
+    if (path === "/health") {
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify({ status: "ok" }));
       return;
     }
+    if (path === MCP_PATH) {
+      transport.handle(req, res).catch((error: unknown) => {
+        onError(error instanceof Error ? error : new Error(String(error)));
+        if (!res.headersSent) res.writeHead(500, { "content-type": "application/json" });
+        res.end(JSON.stringify({ error: { code: "internal", message: "Internal error" } }));
+      });
+      return;
+    }
     res.writeHead(404).end();
   });
+  server.on("close", () => {
+    void transport.close();
+  });
+  return server;
 }
