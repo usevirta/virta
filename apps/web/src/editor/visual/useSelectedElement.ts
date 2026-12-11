@@ -1,4 +1,4 @@
-import { locate } from "@virta/render/html-ops";
+import { locate, TEXT_ONLY_ELEMENTS, VOID_ELEMENTS } from "@virta/render/html-ops";
 import { MANAGED_CLASS_PREFIX, readDeclarations } from "@virta/render/managed-css";
 import { BoardId, type NodeId, type PageId } from "@virta/schema";
 import { readBreakpointSettings, sameBreakpointSettings } from "@virta/schema/ops";
@@ -12,6 +12,7 @@ import { usePageLock, type PageLockState } from "../../locks/usePageLock";
 import { useLeftPanel } from "../../panels/left/left-context";
 import { applyVisualEdit, type ApplyResult, type VisualEdit } from "./apply";
 import { activeBreakpoint, type ActiveBreakpoint } from "./breakpoint";
+import type { LocatedElement } from "@virta/render/html-ops";
 import type { ElementInfo } from "@virta/runtime/protocol";
 
 /**
@@ -48,6 +49,11 @@ export type VisualElement = {
    */
   declarations: Readonly<Record<string, string>> | null;
   /**
+   * The element as the page `html` writes it (what `text` and `attribute` edits change); null for
+   * an element not in the source or a source that does not parse.
+   */
+  written: WrittenElement | null;
+  /**
    * Up to `MAX_ANCESTORS` nearest ancestors carrying a vid in the page source, outermost first
    * (breadcrumbs); empty for an element not in the source or a source that does not parse.
    */
@@ -65,6 +71,17 @@ export type VisualElement = {
    * lock is checked when it is called, not when the panel rendered.
    */
   apply: (edit: VisualEdit) => ApplyResult;
+};
+
+/** An element as written in the page source. */
+export type WrittenElement = {
+  /** Attributes in source order, names as written, values unescaped. */
+  attributes: readonly { name: string; value: string }[];
+  /**
+   * The text of an element whose content is only text (no child element or comment, not a void
+   * or raw text element such as `img` or `script`); null otherwise, so it is not text-editable.
+   */
+  text: string | null;
 };
 
 /** An element of the page source: tag and first class that is not the managed one. */
@@ -85,28 +102,66 @@ const sameLabels = (a: readonly ElementLabel[], b: readonly ElementLabel[]): boo
       label.vid === b[i]?.vid && label.tag === b[i]?.tag && label.className === b[i]?.className,
   );
 
-/** The nearest ancestors of `vid` addressed by a vid, outermost first. */
-export function readAncestors(html: string, vid: string): readonly ElementLabel[] {
+/** What the page source says of `vid`: the element as written and its nearest ancestors. */
+export type SourceElement = { written: WrittenElement | null; ancestors: readonly ElementLabel[] };
+
+const NOT_IN_SOURCE: SourceElement = { written: null, ancestors: NO_ANCESTORS };
+
+function readWritten(element: LocatedElement): WrittenElement {
+  const { node, tagName } = element;
+  const attributes = node.attrs.map((attr) => ({
+    name: attr.prefix ? `${attr.prefix}:${attr.name}` : attr.name,
+    value: attr.value,
+  }));
+  const textual =
+    !VOID_ELEMENTS.has(tagName) &&
+    !TEXT_ONLY_ELEMENTS.has(tagName) &&
+    node.childNodes.every((child) => child.nodeName === "#text");
+  const text = textual
+    ? node.childNodes.map((child) => ("value" in child ? child.value : "")).join("")
+    : null;
+  return { attributes, text };
+}
+
+/**
+ * The element carrying `vid` as the page source writes it, and its up to `MAX_ANCESTORS`
+ * nearest ancestors addressed by a vid, outermost first.
+ */
+export function readSourceElement(html: string, vid: string): SourceElement {
   let tree: ReturnType<typeof locate>;
   try {
     tree = locate(html);
   } catch {
-    return NO_ANCESTORS;
+    return NOT_IN_SOURCE;
   }
+  const element = tree.elements.get(vid);
+  if (!element) return NOT_IN_SOURCE;
   const labels: ElementLabel[] = [];
-  let parent = tree.elements.get(vid)?.parent ?? null;
+  let parent = element.parent;
   while (parent !== null && labels.length < MAX_ANCESTORS) {
-    const element = tree.elements.get(parent);
-    if (!element) break;
-    const classes = element.node.attrs.find((attr) => attr.name === "class")?.value ?? "";
+    const ancestor = tree.elements.get(parent);
+    if (!ancestor) break;
+    const classes = ancestor.node.attrs.find((attr) => attr.name === "class")?.value ?? "";
     const className =
       classes.split(/\s+/).find((name) => name !== "" && !name.startsWith(MANAGED_CLASS_PREFIX)) ??
       null;
-    labels.unshift({ vid: parent, tag: element.tagName, className });
-    parent = element.parent;
+    labels.unshift({ vid: parent, tag: ancestor.tagName, className });
+    parent = ancestor.parent;
   }
-  return labels.length === 0 ? NO_ANCESTORS : labels;
+  return { written: readWritten(element), ancestors: labels.length === 0 ? NO_ANCESTORS : labels };
 }
+
+const sameWritten = (a: WrittenElement | null, b: WrittenElement | null): boolean =>
+  a === null || b === null
+    ? a === b
+    : a.text === b.text &&
+      a.attributes.length === b.attributes.length &&
+      a.attributes.every(
+        (attr, i) => attr.name === b.attributes[i]?.name && attr.value === b.attributes[i]?.value,
+      );
+
+const sameSourceElement = (a: SourceElement, b: SourceElement): boolean =>
+  sameWritten(a.written, b.written) && sameLabels(a.ancestors, b.ancestors);
 
 /** What the Design tab shows for the active frame in edit mode. */
 export type VisualSelection =
@@ -185,12 +240,12 @@ export function useSelectedElement(): VisualSelection {
   const declarations = declared === undefined ? EMPTY : declared;
 
   const html = vid === null ? null : (source?.text("html") ?? null);
-  const ancestors =
+  const { written, ancestors } =
     useYValue(
       html,
-      () => (html && vid !== null ? readAncestors(html.toJSON(), vid) : NO_ANCESTORS),
-      sameLabels,
-    ) ?? NO_ANCESTORS;
+      () => (html && vid !== null ? readSourceElement(html.toJSON(), vid) : NOT_IN_SOURCE),
+      sameSourceElement,
+    ) ?? NOT_IN_SOURCE;
   const selectElement = useCallback(
     (target: { vid: string; tag: string }) => {
       if (modes && frameId !== null) modes.selectElement(frameId, { ...target, rect: NO_RECT });
@@ -226,6 +281,7 @@ export function useSelectedElement(): VisualSelection {
       computed: inspected?.info ?? null,
       missing: inspected !== null && inspected.info === null,
       declarations,
+      written,
       ancestors,
       selectElement,
       breakpoint,

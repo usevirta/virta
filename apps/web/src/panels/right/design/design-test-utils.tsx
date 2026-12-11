@@ -1,0 +1,127 @@
+import { addPage, BoardId, DocId, NodeId, PageId, projectDoc } from "@virta/schema";
+import { addBreakpoint, createNode } from "@virta/schema/ops";
+import { expect } from "vitest";
+import { render } from "vitest-browser-react";
+import { createFrameModeStore, FrameModeContext } from "../../../canvas/frame/frame-mode";
+import { createSelectionStore } from "../../../canvas/selection/selection-store";
+import { createSubdocPool } from "../../../collab/subdoc-pool";
+import { SubdocPoolContext } from "../../../collab/usePageSource";
+import { pageSourcesApi } from "../../../doc/page-sources-api";
+import { createLockApi } from "../../../locks/lock-api";
+import { createPageLocks } from "../../../locks/page-locks";
+import { PageLocksContext } from "../../../locks/usePageLock";
+import { fakeCollab, projectFixture } from "../../../test/fake-collab";
+import { fakeApi, jsonResponse, type FakeResponse } from "../../../test/fake-fetch";
+import { ThemeProvider, ToastProvider } from "../../../ui";
+import { LeftPanelContext } from "../../left/left-context";
+import { DesignTab } from "./DesignTab";
+
+/* The Design tab over a page shown in a Mobile (390px) frame, for the panel tests. */
+
+const PROJECT = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const SOURCE = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+export const LOCK_PATH = `/projects/${PROJECT}/locks/${SOURCE}`;
+const ME = "11111111-1111-4111-8111-111111111111";
+export const SINCE = "2026-10-07T10:00:00.000Z";
+export const GRANT = {
+  actorId: ME,
+  actorKind: "user",
+  actorName: "Gabry",
+  since: SINCE,
+  token: "t",
+};
+const PAGE = PageId.parse("page00000001");
+export const FRAME = NodeId.parse("frame0000001");
+const PATH = LOCK_PATH;
+
+export async function renderDesignTab(lockRoutes: Record<string, FakeResponse>) {
+  const { client } = fakeApi({
+    [`GET /projects/${PROJECT}/locks`]: jsonResponse({ locks: [] }),
+    [`DELETE ${PATH}`]: jsonResponse({ released: true }),
+    [`POST ${PATH}/heartbeat`]: jsonResponse(GRANT),
+    ...lockRoutes,
+  });
+  const collab = fakeCollab(projectFixture(), { status: "synced" });
+  const connection = collab.connect();
+  const pool = createSubdocPool(connection.openSubdoc, { graceMs: 50 });
+  const locks = createPageLocks({ api: createLockApi(client, PROJECT), selfId: ME });
+  locks.start();
+  const project = projectDoc(connection.doc);
+  const boardId = BoardId.parse(project.boards.ids()[0]);
+  const mobile = addBreakpoint(project, { name: "Mobile", width: 390 });
+  addPage(
+    project,
+    {
+      id: PAGE,
+      name: "Cart",
+      kind: "screen",
+      sourceDocId: DocId.parse(SOURCE),
+      meta: { tags: [] },
+      attachments: [],
+      datasets: {},
+      deterministic: false,
+    },
+    "user",
+  );
+  createNode(project, boardId, {
+    id: FRAME,
+    type: "frame",
+    name: "Cart",
+    x: 0,
+    y: 0,
+    w: 390,
+    h: 600,
+    rotation: 0,
+    locked: false,
+    pageId: PAGE,
+    snapshotId: null,
+    viewport: { breakpointId: mobile.id, width: 390, height: 600 },
+    clip: true,
+  });
+  const selection = createSelectionStore();
+  selection.set([FRAME]);
+  const modes = createFrameModeStore();
+  const screen = await render(
+    <ThemeProvider defaultTheme="light">
+      <ToastProvider>
+        <SubdocPoolContext value={pool}>
+          <PageLocksContext value={{ locks, project }}>
+            <LeftPanelContext
+              value={{
+                project,
+                boards: [],
+                boardId,
+                onBoardChange: () => undefined,
+                selection,
+                readOnly: false,
+                pageOps: {
+                  projectId: PROJECT,
+                  role: "editor",
+                  project,
+                  api: pageSourcesApi(client),
+                },
+              }}
+            >
+              <FrameModeContext value={modes}>
+                <div style={{ width: 320 }}>
+                  <DesignTab />
+                </div>
+              </FrameModeContext>
+            </LeftPanelContext>
+          </PageLocksContext>
+        </SubdocPoolContext>
+      </ToastProvider>
+    </ThemeProvider>,
+  );
+  const source = () => {
+    const doc = collab.subdoc(SOURCE);
+    if (!doc) throw new Error("source not open");
+    return doc;
+  };
+  /** Enters edit mode and waits for the page source to open. */
+  const edit = async () => {
+    modes.enter(FRAME, "edit");
+    await expect.poll(() => collab.subdoc(SOURCE) !== undefined).toBe(true);
+  };
+  return { screen, locks, modes, source, edit };
+}

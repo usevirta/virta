@@ -1,7 +1,7 @@
 import { createPageSourceDoc, pageSourceDoc } from "@virta/schema";
 import { describe, expect, it } from "vitest";
 import { sourceUndo } from "../code/source-undo";
-import { applyVisualEdit, type VisualTarget } from "./apply";
+import { applyVisualEdit, withManagedClasses, type VisualTarget } from "./apply";
 
 const BREAKPOINTS = {
   breakpoints: [
@@ -90,6 +90,19 @@ describe("applyVisualEdit", () => {
     );
     applyVisualEdit(target, { type: "attribute", name: "title", value: null });
     expect(source.get("html")).not.toContain("title=");
+  });
+
+  it("keeps the managed class whatever class attribute is written", () => {
+    const html = '<h1 class="title virta-b2c3d4e5" data-vid="b2c3d4e5">Hello</h1>';
+    const { source, target } = setup();
+    source.text("html").delete(0, source.get("html").length);
+    source.text("html").insert(0, html);
+    applyVisualEdit(target, { type: "attribute", name: "CLASS", value: "x virta-zzzzzzzz" });
+    expect(source.get("html")).toContain('class="x virta-b2c3d4e5"');
+    applyVisualEdit(target, { type: "attribute", name: "class", value: null });
+    expect(source.get("html")).toContain('class="virta-b2c3d4e5"');
+    expect(withManagedClasses("a  b", "")).toBe("a b");
+    expect(withManagedClasses("", "")).toBeNull();
   });
 
   it("refuses a text edit on an element with child elements", () => {

@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { useT } from "../../../i18n/hooks";
 import { openPanel } from "../../../shell/panels/registry";
 import { Button, Icon } from "../../../ui";
@@ -32,9 +33,14 @@ export function ElementDesign({ element }: { element: VisualElement }) {
           <span>{notice}</span>
         </p>
       ) : null}
-      {element.vid !== null
-        ? designSections().map(({ id, component: Panel }) => <Panel key={id} element={element} />)
-        : null}
+      {element.vid !== null ? (
+        // Panels start fresh for every element: no draft carries over to the next one.
+        <Fragment key={element.vid}>
+          {designSections().map(({ id, component: Panel }) => (
+            <Panel key={id} element={element} />
+          ))}
+        </Fragment>
+      ) : null}
       <div className="vd-foot">
         <Button
           size="sm"

@@ -1,4 +1,4 @@
-export { HtmlOpError, locate } from "./locate";
+export { HtmlOpError, locate, TEXT_ONLY_ELEMENTS, VOID_ELEMENTS } from "./locate";
 export type { HtmlOpErrorCode, LocatedElement, LocatedTree } from "./locate";
 export {
   duplicate,

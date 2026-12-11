@@ -1101,6 +1101,25 @@
       "notRendered": "This element is not in the current render.",
       "sheetInvalid": "The managed CSS has errors. Fix them in the code editor to edit styles.",
       "viewInCode": "View in code"
+    },
+    "apply": {
+      "locked": "Take the page lock to edit this element.",
+      "invalid": "That value is not valid here, so nothing was changed.",
+      "failed": "This change could not be written to the page source."
+    },
+    "content": {
+      "title": "Content",
+      "text": "Text",
+      "unset": "—",
+      "srcPlaceholder": "URL or asset://",
+      "attributes": "Attributes",
+      "attributeName": "Name",
+      "attributeValue": "Value",
+      "add": "Add",
+      "addAttribute": "Add attribute",
+      "remove": "Remove {{name}}",
+      "managed": "Managed by Virta",
+      "classes": "Classes"
     }
   }
 }

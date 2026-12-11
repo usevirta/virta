@@ -21,6 +21,8 @@ import {
   TextProperties,
 } from "../WhiteboardProperties";
 import { ElementDesign } from "./ElementDesign";
+// Property panels register themselves, in tab order.
+import "./ContentPanel";
 import "../right.css";
 import "./design.css";
 

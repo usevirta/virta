@@ -7,6 +7,7 @@ import {
 } from "@virta/render/html-ops";
 import {
   ensureClass,
+  MANAGED_CLASS_PREFIX,
   ManagedCssError,
   setDeclarations,
   type ManagedBreakpoints,
@@ -46,7 +47,10 @@ export type VisualEdit =
    * child elements in the source is rejected (`invalid-target`): its children are never replaced.
    */
   | { type: "text"; text: string }
-  /** Sets an attribute; `null` removes it. `data-vid` is refused. */
+  /**
+   * Sets an attribute; `null` removes it. `data-vid` is refused. For `class` the managed
+   * `virta-*` classes are always kept (see `withManagedClasses`).
+   */
   | { type: "attribute"; name: string; value: string | null };
 
 /** Where an edit is written: the selected element of a page, at a breakpoint. */
@@ -112,13 +116,35 @@ function plan(target: VisualTarget, edit: VisualEdit): FieldEdits[] {
       return [{ field: "html", edits: setText(html, vid, edit.text).edits }];
     }
     case "attribute": {
+      let value = edit.value;
+      if (edit.name.toLowerCase() === "class") {
+        const current = locate(html)
+          .elements.get(vid)
+          ?.node.attrs.find((attr) => attr.name === "class")?.value;
+        value = withManagedClasses(value ?? "", current ?? "");
+      }
       const result =
-        edit.value === null
+        value === null
           ? removeAttribute(html, vid, edit.name)
-          : setAttribute(html, vid, edit.name, edit.value);
+          : setAttribute(html, vid, edit.name, value);
       return [{ field: "html", edits: result.edits }];
     }
   }
+}
+
+const splitClasses = (value: string) => value.split(/\s+/).filter((name) => name !== "");
+const isManagedClass = (name: string) => name.startsWith(MANAGED_CLASS_PREFIX);
+
+/**
+ * The class attribute for classes the user typed: their own classes, followed by the managed
+ * `virta-*` ones the element carries (typed managed names are ignored), so the visual editor's
+ * styles stay attached whatever is typed. Null when nothing is left: the attribute goes.
+ */
+export function withManagedClasses(typed: string, current: string): string | null {
+  const own = splitClasses(typed).filter((name) => !isManagedClass(name));
+  const managed = splitClasses(current).filter(isManagedClass);
+  const classes = [...own, ...managed];
+  return classes.length === 0 ? null : classes.join(" ");
 }
 
 /**

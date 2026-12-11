@@ -118,3 +118,75 @@
   gap: 6px;
   padding: 12px 14px 16px;
 }
+
+/* Property panels (mock editor.css .ed .v-section and its sections). */
+
+.vd-sec__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.vd-sec__title .ic {
+  color: var(--muted);
+}
+
+.vd-label {
+  margin: 8px 0 6px;
+  font-size: var(--fs-label);
+  color: var(--muted);
+}
+
+/* Content */
+
+.vd-text {
+  width: 100%;
+  min-height: 52px;
+  margin-bottom: 8px;
+  font-size: var(--fs);
+}
+
+.vd-attr {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--fld-h);
+  margin-bottom: 6px;
+}
+
+.vd-attr--new {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+}
+
+.vd-attr__label {
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vd-attr__lock {
+  display: grid;
+  place-items: center;
+  width: var(--fld-h);
+  color: var(--faint);
+}
+
+.vd-add {
+  margin-top: 2px;
+}
+
+.vd-classes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.vd-classes .v-badge {
+  font-family: var(--font-mono);
+  font-weight: 500;
+}

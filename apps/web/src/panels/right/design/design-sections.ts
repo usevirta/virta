@@ -11,6 +11,7 @@ import type { ComponentType } from "react";
  * - `element.computed` — the rendered element (`computed.styles` holds `INSPECTED_PROPERTIES`,
  *   plus attributes, text, `textOnly`, rect and `parent.display` / `parent.flexDirection`);
  * - `element.declarations` — what `managedCss` sets for it at the active breakpoint;
+ * - `element.written` — the element as `html` writes it (attributes, text if text only);
  * - `element.breakpoint` — where style edits go;
  * - `element.editable` — controls are disabled when false (view only, element not in the source);
  * - `element.apply(edit)` — writes a `VisualEdit` (`style`, `text`, `attribute`) in one undo step
@@ -22,9 +23,10 @@ import type { ComponentType } from "react";
  * - Never write the page source directly, only through `apply`.
  * - `computed` is produced by the page's own code and is untrusted: display it, never write it
  *   back. An edit carries only what the user entered or picked.
- * - Offer text editing only when `computed.textOnly` is true (no child elements). `apply` also
- *   rejects a `text` edit on an element with child elements in the source (`invalid-target`),
- *   so children are never replaced.
+ * - Offer text editing only for a text-only element: `written.text` is not null and
+ *   `computed.textOnly` is not false (no child elements). `apply` also rejects a `text` edit on
+ *   an element with child elements in the source (`invalid-target`), so children are never
+ *   replaced.
  */
 
 export type DesignSectionProps = { element: VisualElement };

@@ -1127,6 +1127,25 @@
       "notRendered": "L'elemento non è nel render attuale.",
       "sheetInvalid": "Il CSS gestito contiene errori. Correggili nell'editor di codice per modificare gli stili.",
       "viewInCode": "Vedi nel codice"
+    },
+    "apply": {
+      "locked": "Prendi il blocco della pagina per modificare questo elemento.",
+      "invalid": "Il valore non è valido qui, non è stato cambiato nulla.",
+      "failed": "Questa modifica non può essere scritta nel sorgente della pagina."
+    },
+    "content": {
+      "title": "Contenuto",
+      "text": "Testo",
+      "unset": "—",
+      "srcPlaceholder": "URL o asset://",
+      "attributes": "Attributi",
+      "attributeName": "Nome",
+      "attributeValue": "Valore",
+      "add": "Aggiungi",
+      "addAttribute": "Aggiungi attributo",
+      "remove": "Rimuovi {{name}}",
+      "managed": "Gestito da Virta",
+      "classes": "Classi"
     }
   }
 }
