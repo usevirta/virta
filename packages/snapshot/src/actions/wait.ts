@@ -1,4 +1,4 @@
-import { resolveTarget } from "../resolve";
+import { describeTarget, resolveTarget } from "../resolve";
 import type { ActionOptions } from "../events";
 import type { Resolution } from "../resolve";
 import type { Target } from "@virta/schema";
@@ -16,7 +16,7 @@ export class WaitTimeoutError extends Error {
     readonly state: WaitState,
     readonly timeout: number,
   ) {
-    super(`wait: ${target.vid} not ${state} after ${timeout} ms`);
+    super(`wait: ${describeTarget(target)} not ${state} after ${timeout} ms`);
   }
 }
 

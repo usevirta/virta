@@ -1,7 +1,15 @@
 export const name = "@virta/snapshot";
-export { accessibleName, normalizeText, resolveTarget, roleOf } from "./resolve";
+export { accessibleName, describeTarget, normalizeText, resolveTarget, roleOf } from "./resolve";
 export type { Resolution, ResolveVia } from "./resolve";
 export * from "./actions";
+export {
+  fallbacksFor,
+  MAX_FALLBACK_NAME_LENGTH,
+  MAX_FALLBACK_TEXT_LENGTH,
+  targetFor,
+  uniqueSelector,
+  vidOf,
+} from "./fallbacks";
 export { createRandom, DEFAULT_EPOCH, installDeterminism, seedFrom } from "./determinism";
 export type { Determinism, DeterminismOptions, VirtualClock } from "./determinism";
 export { resetPointer } from "./events";

@@ -1,4 +1,4 @@
-import { resolveTarget } from "../resolve";
+import { describeTarget, resolveTarget } from "../resolve";
 import { check } from "./check";
 import { click } from "./click";
 import { drag } from "./drag";
@@ -48,7 +48,7 @@ export interface ActionReport {
 export class TargetNotFoundError extends Error {
   override name = "TargetNotFoundError";
   constructor(readonly target: Target) {
-    super(`target not found: ${target.vid}`);
+    super(`target not found: ${describeTarget(target)}`);
   }
 }
 
@@ -107,7 +107,7 @@ export async function runAction(
       scroll(doc, known, known.target && find(known.target));
       break;
     case "drag":
-      drag(find(known.from), "vid" in known.to ? find(known.to) : known.to);
+      drag(find(known.from), "dx" in known.to ? known.to : find(known.to));
       break;
     case "submit":
       submit(find(known.target));

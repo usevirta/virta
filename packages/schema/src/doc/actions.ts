@@ -1,19 +1,43 @@
 import { z } from "zod";
 import { AssetId, Vid } from "./ids";
 
-export const Target = z.object({
+export const TargetFallback = z.object({
+  css: z.string().optional(),
+  text: z.string().optional(),
+  role: z.string().optional(),
+  name: z.string().optional(),
+});
+export type TargetFallback = z.infer<typeof TargetFallback>;
+
+/** An element of the page html, by its vid. */
+export const VidTarget = z.object({
   vid: Vid,
   /** Used only when the vid no longer exists. */
-  fallback: z
-    .object({
-      css: z.string().optional(),
-      text: z.string().optional(),
-      role: z.string().optional(),
-      name: z.string().optional(),
-    })
-    .optional(),
+  fallback: TargetFallback.optional(),
 });
+export type VidTarget = z.infer<typeof VidTarget>;
+
+/**
+ * An element without a vid (created by the page's js), recorded with its fallbacks only: it is
+ * found by them alone, never proposed as a repair and never tracked as a vid reference. Strict,
+ * so a target whose vid is malformed fails instead of losing it.
+ */
+export const FallbackTarget = z.strictObject({
+  fallback: TargetFallback.refine(
+    (fallback) =>
+      fallback.css !== undefined || fallback.text !== undefined || fallback.role !== undefined,
+    "a fallback-only target needs a css, text or role fallback",
+  ),
+});
+export type FallbackTarget = z.infer<typeof FallbackTarget>;
+
+export const Target = z.union([VidTarget, FallbackTarget]);
 export type Target = z.infer<typeof Target>;
+
+/** The vid of a target, or null for a fallback-only target. */
+export function targetVid(target: Target): Vid | null {
+  return "vid" in target ? target.vid : null;
+}
 
 export const Modifier = z.enum(["shift", "alt", "ctrl", "meta"]);
 export type Modifier = z.infer<typeof Modifier>;

@@ -246,10 +246,14 @@ export function shownSnapshotId(
 
 type Target = { vid: string };
 
+// Fallback-only targets (elements without a vid) have no vid to track: they are left out.
 const isTarget = (value: unknown): value is Target =>
   typeof value === "object" && value !== null && "vid" in value && typeof value.vid === "string";
 
-/** The element targets of an action: `target`, `from` and `to` of a drag, `for.target` of a wait. */
+/**
+ * The vid targets of an action: `target`, `from` and `to` of a drag, `for.target` of a wait.
+ * Fallback-only targets are not among them.
+ */
 export function actionTargets(action: Action): Target[] {
   const fields = action as Record<string, unknown>;
   const waited = fields.for as { target?: unknown } | undefined;

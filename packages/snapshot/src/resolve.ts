@@ -19,7 +19,8 @@ export interface Resolution {
 /**
  * Finds the element an action points at (05 · Target resolution): `[data-vid]` first, then the
  * fallbacks in order role + accessible name, visible text, CSS selector. Role and text only
- * consider rendered elements outside `aria-hidden="true"` subtrees.
+ * consider rendered elements outside `aria-hidden="true"` subtrees. A fallback-only target (an
+ * element without vid when recorded) skips the vid lookup and never proposes a repair.
  *
  * Ambiguity: when a fallback matches several elements, the first in document order wins. Text
  * matches nest (a button and the span inside it carry the same text); within the first such
@@ -28,8 +29,10 @@ export interface Resolution {
  * gives the button.
  */
 export function resolveTarget(doc: Document, target: Target): Resolution | null {
-  const byVid = doc.querySelector(`[${VID_ATTRIBUTE}="${CSS.escape(target.vid)}"]`);
-  if (byVid) return { element: byVid, via: "vid" };
+  if ("vid" in target) {
+    const byVid = doc.querySelector(`[${VID_ATTRIBUTE}="${CSS.escape(target.vid)}"]`);
+    if (byVid) return { element: byVid, via: "vid" };
+  }
 
   const fallback = target.fallback;
   if (!fallback) return null;
@@ -40,8 +43,39 @@ export function resolveTarget(doc: Document, target: Target): Resolution | null 
     null;
   if (!found) return null;
 
+  if (!("vid" in target)) return found;
   const vid = found.element.getAttribute(VID_ATTRIBUTE);
   return vid !== null && hasVid(found.element) ? { ...found, proposedVid: vid } : found;
+}
+
+/** How a target reads in errors: its vid, else its first fallback. */
+export function describeTarget(target: Target): string {
+  if ("vid" in target) return target.vid;
+  const { role, name, text, css } = target.fallback;
+  if (role !== undefined) return name ? `${role} "${name}"` : role;
+  if (text !== undefined) return `"${text}"`;
+  return css ?? "?";
+}
+
+/**
+ * How many elements role + name and text each designate: role counts every rendered element
+ * with that role and name; text counts the separate nests of matches (a button and the span
+ * inside it carrying the same text are one). A fallback identifies its element when it is 1.
+ */
+export function countByRole(doc: Document, role: string, name: string | undefined): number {
+  const wanted = name === undefined ? undefined : normalizeText(name);
+  let count = 0;
+  for (const element of doc.querySelectorAll("*")) {
+    if (roleOf(element) !== role || !isShown(element)) continue;
+    if (wanted === undefined || accessibleName(element) === wanted) count++;
+  }
+  return count;
+}
+
+export function countByText(doc: Document, text: string): number {
+  const matches = textMatches(doc, text);
+  return matches.filter((match, index) => !matches.slice(0, index).some((m) => m.contains(match)))
+    .length;
 }
 
 /** Collapses whitespace runs and trims, the form recorded in `fallback.text` and `fallback.name`. */
@@ -84,12 +118,16 @@ function byRole(doc: Document, role: string, name: string | undefined): Resoluti
   return null;
 }
 
-function byText(doc: Document, text: string): Resolution | null {
+function textMatches(doc: Document, text: string): Element[] {
   const wanted = normalizeText(text);
-  if (!wanted || !doc.body) return null;
-  const matches = [...doc.body.querySelectorAll("*")].filter(
+  if (!wanted || !doc.body) return [];
+  return [...doc.body.querySelectorAll("*")].filter(
     (element) => isShown(element) && normalizeText(textOf(element)) === wanted,
   );
+}
+
+function byText(doc: Document, text: string): Resolution | null {
+  const matches = textMatches(doc, text);
   const first = matches[0];
   if (!first) return null;
   // Innermost first: the first match and the matches nested in it.

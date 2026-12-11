@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { Action, isKnownAction, KnownAction } from "./actions";
+import { Action, isKnownAction, KnownAction, targetVid } from "./actions";
 import { Anchor } from "./anchors";
 import {
   actionFixtures,
@@ -21,6 +21,7 @@ import { Component, ComponentSource, LibraryContent } from "./library";
 import { Snapshot } from "./snapshot";
 import { Bindable, Collection, TokenSet, Variable } from "./tokens";
 import { WireframeMeta } from "./wireframe";
+import type { Vid } from "./ids";
 
 describe("Action", () => {
   it("has a fixture for every known variant", () => {
@@ -45,6 +46,19 @@ describe("Action", () => {
   it("rejects a known t with an invalid shape", () => {
     expect(Action.safeParse({ t: "click" }).success).toBe(false);
     expect(Action.safeParse({ t: "type", target: { vid: "nope" }, text: "x" }).success).toBe(false);
+  });
+
+  it("takes a fallback-only target, with a fallback and without a vid", () => {
+    const click = (target: unknown) => Action.safeParse({ t: "click", target });
+    expect(click({ fallback: { css: "#save" } }).success).toBe(true);
+    expect(click({ fallback: { role: "button", name: "Save" } }).success).toBe(true);
+    expect(click({ fallback: {} }).success).toBe(false);
+    expect(click({ fallback: { name: "Save" } }).success).toBe(false);
+    expect(click({}).success).toBe(false);
+    // A malformed vid fails rather than being dropped into a fallback-only target.
+    expect(click({ vid: "nope", fallback: { css: "#save" } }).success).toBe(false);
+    expect(targetVid({ vid: "a8f2k1m4" as Vid })).toBe("a8f2k1m4");
+    expect(targetVid({ fallback: { css: "#save" } })).toBeNull();
   });
 
   it("rejects an action without t", () => {

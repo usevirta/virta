@@ -44,6 +44,8 @@ function setup() {
     actions: [
       { t: "click", target: { vid: KEPT } },
       { t: "type", target: { vid: LOST }, text: "Ada" },
+      // Recorded on an element without vid: never an orphaned reference.
+      { t: "click", target: { fallback: { css: "#later" } } },
     ],
   });
   if (!flowId || !snapshot) throw new Error("fixtures not created");
