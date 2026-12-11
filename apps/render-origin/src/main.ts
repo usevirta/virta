@@ -2,7 +2,7 @@ import { createDb } from "@virta/schema/db";
 import { AssetCache } from "./cache";
 import { ConfigError, loadConfig } from "./config";
 import { writeLog } from "./http";
-import { RuntimeBundle } from "./routes/runtime";
+import { RuntimeBundle, SNAPSHOT_ENGINE_RETAINED_VERSIONS } from "./routes/runtime";
 import { createRenderOrigin } from "./server";
 import { createAssetVerifier, keyringFromConfig } from "./signing";
 import { createDbAssetLookup, createS3Client, createS3ObjectStore } from "./storage";
@@ -31,6 +31,11 @@ async function bootstrap() {
     store: createS3ObjectStore(s3, config.S3_BUCKET),
     cache: new AssetCache(config.RENDER_CACHE_MAX_BYTES, config.RENDER_CACHE_MAX_ENTRY_BYTES),
     runtime: new RuntimeBundle(config.RUNTIME_BUNDLE_PATH),
+    snapshotEngine: new RuntimeBundle(
+      config.SNAPSHOT_ENGINE_PATH,
+      "Snapshot engine",
+      SNAPSHOT_ENGINE_RETAINED_VERSIONS,
+    ),
   });
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);

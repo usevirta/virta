@@ -14,6 +14,11 @@ const DEFAULT_RUNTIME_BUNDLE_PATH = resolve(
   import.meta.dirname,
   "../../../packages/runtime/dist/index.js",
 );
+/** Built snapshot engine next to it (`pnpm --filter @virta/runtime build` writes both). */
+const DEFAULT_SNAPSHOT_ENGINE_PATH = resolve(
+  import.meta.dirname,
+  "../../../packages/runtime/dist/snapshot.js",
+);
 
 const optional = <T extends z.ZodType>(schema: T) =>
   z.preprocess((value) => (value === "" ? undefined : value), schema.optional());
@@ -69,6 +74,11 @@ const EnvSchema = z
     RUNTIME_BUNDLE_PATH: z.preprocess(
       (value) => (value === "" ? undefined : value),
       z.string().min(1).default(DEFAULT_RUNTIME_BUNDLE_PATH),
+    ),
+    /** Built snapshot engine served at `/runtime/snapshot/<version>.js`. */
+    SNAPSHOT_ENGINE_PATH: z.preprocess(
+      (value) => (value === "" ? undefined : value),
+      z.string().min(1).default(DEFAULT_SNAPSHOT_ENGINE_PATH),
     ),
   })
   .refine(

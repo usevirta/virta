@@ -15,7 +15,9 @@ COPY --from=build /out/package.json ./package.json
 COPY --from=build /out/node_modules ./node_modules
 COPY --from=build /out/dist ./dist
 COPY --from=build /repo/packages/runtime/dist/index.js ./runtime/index.js
+COPY --from=build /repo/packages/runtime/dist/snapshot.js ./runtime/snapshot.js
 ENV RUNTIME_BUNDLE_PATH=/app/runtime/index.js
+ENV SNAPSHOT_ENGINE_PATH=/app/runtime/snapshot.js
 USER node
 EXPOSE 3005
 CMD ["node", "dist/main.mjs"]

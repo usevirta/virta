@@ -14,13 +14,14 @@ const base = {
 
 describe("render origin config", () => {
   it("applies defaults", () => {
-    const config = loadConfig({ ...base, RUNTIME_BUNDLE_PATH: "" });
+    const config = loadConfig({ ...base, RUNTIME_BUNDLE_PATH: "", SNAPSHOT_ENGINE_PATH: "" });
     expect(config).toMatchObject({
       RENDER_ORIGIN_PORT: 3105,
       RENDER_SIGNING_KEY_ID: "k1",
       RENDER_CACHE_MAX_BYTES: 256 * 1024 * 1024,
     });
     expect(config.RUNTIME_BUNDLE_PATH).toMatch(/packages\/runtime\/dist\/index\.js$/);
+    expect(config.SNAPSHOT_ENGINE_PATH).toMatch(/packages\/runtime\/dist\/snapshot\.js$/);
   });
 
   it("rejects a short secret without echoing it", () => {

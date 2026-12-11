@@ -6,7 +6,12 @@ import { signAsset } from "@virta/schema/signing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AssetCache } from "./cache";
 import { signedCacheControl } from "./http";
-import { RuntimeBundle, runtimeBundleVersion } from "./routes/runtime";
+import {
+  bundleIntegrity,
+  RuntimeBundle,
+  runtimeBundleVersion,
+  SNAPSHOT_ENGINE_RETAINED_VERSIONS,
+} from "./routes/runtime";
 import { createRenderOrigin, type RenderOrigin } from "./server";
 import { createAssetVerifier } from "./signing";
 import type { AssetRecord } from "./storage";
@@ -20,6 +25,7 @@ const SVG = "6f9619ff-8b86-4011-b42d-00c04fc96402";
 const FOREIGN = "6f9619ff-8b86-4011-b42d-00c04fc96403";
 const MISSING = "6f9619ff-8b86-4011-b42d-00c04fc96404";
 const RUNTIME_SOURCE = "window.virta = {};\n";
+const ENGINE_SOURCE = "window.engine = {};\n";
 
 const records: Record<string, AssetRecord & { content: string }> = {
   [PNG]: {
@@ -56,6 +62,7 @@ describe("render origin", () => {
   beforeAll(async () => {
     dir = await mkdtemp(join(tmpdir(), "virta-runtime-"));
     await writeFile(join(dir, "index.js"), RUNTIME_SOURCE);
+    await writeFile(join(dir, "snapshot.js"), ENGINE_SOURCE);
     origin = createRenderOrigin({
       verify: createAssetVerifier({ keyring: { current: KEY }, maxTtlSeconds: 3600 }),
       lookup: (id) => Promise.resolve(records[id]),
@@ -72,6 +79,11 @@ describe("render origin", () => {
       },
       cache: new AssetCache(1024),
       runtime: new RuntimeBundle(join(dir, "index.js")),
+      snapshotEngine: new RuntimeBundle(
+        join(dir, "snapshot.js"),
+        "Snapshot engine",
+        SNAPSHOT_ENGINE_RETAINED_VERSIONS,
+      ),
     });
     await new Promise<void>((resolve) => origin.server.listen(0, "127.0.0.1", resolve));
     base = `http://127.0.0.1:${(origin.server.address() as AddressInfo).port}`;
@@ -213,10 +225,56 @@ describe("render origin", () => {
     const version = runtimeBundleVersion(Buffer.from(RUNTIME_SOURCE));
     const res = await fetch(`${base}/runtime/manifest.json`, { headers: { origin: "null" } });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ version, url: `/runtime/${version}.js` });
+    const engine = runtimeBundleVersion(Buffer.from(ENGINE_SOURCE));
+    expect(await res.json()).toEqual({
+      version,
+      url: `/runtime/${version}.js`,
+      snapshotEngine: {
+        version: engine,
+        url: `/runtime/snapshot/${engine}.js`,
+        integrity: bundleIntegrity(Buffer.from(ENGINE_SOURCE)),
+      },
+    });
     expect(res.headers.get("content-type")).toBe("application/json; charset=utf-8");
     expect(res.headers.get("cache-control")).toBe("public, max-age=60");
     expect(res.headers.get("access-control-allow-origin")).toBe("*");
+  });
+
+  it("serves the snapshot engine by content version, apart from the runtime", async () => {
+    const version = runtimeBundleVersion(Buffer.from(ENGINE_SOURCE));
+    const res = await fetch(`${base}/runtime/snapshot/${version}.js`, {
+      headers: { origin: "null" },
+    });
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe(ENGINE_SOURCE);
+    expect(res.headers.get("cache-control")).toContain("immutable");
+    expect(res.headers.get("access-control-allow-origin")).toBe("*");
+    // Each path serves only its own bundle.
+    expect((await fetch(`${base}/runtime/${version}.js`)).status).toBe(404);
+    const runtime = runtimeBundleVersion(Buffer.from(RUNTIME_SOURCE));
+    expect((await fetch(`${base}/runtime/snapshot/${runtime}.js`)).status).toBe(404);
+  });
+
+  it("keeps serving the engine versions a rebuild replaced", async () => {
+    const first = runtimeBundleVersion(Buffer.from(ENGINE_SOURCE));
+    expect((await fetch(`${base}/runtime/snapshot/${first}.js`)).status).toBe(200);
+    const next = "window.engine = { v: 2 };\n";
+    await writeFile(join(dir, "snapshot.js"), next);
+    const manifest = (await (await fetch(`${base}/runtime/manifest.json`)).json()) as {
+      snapshotEngine: { version: string };
+    };
+    expect(manifest.snapshotEngine.version).toBe(runtimeBundleVersion(Buffer.from(next)));
+    const old = await fetch(`${base}/runtime/snapshot/${first}.js`);
+    expect(old.status).toBe(200);
+    expect(await old.text()).toBe(ENGINE_SOURCE);
+    await writeFile(join(dir, "snapshot.js"), ENGINE_SOURCE);
+  });
+
+  it("matches the integrity of the engine to its content", () => {
+    // sha384 of "abc" (FIPS 180-2), base64.
+    expect(bundleIntegrity(Buffer.from("abc"))).toBe(
+      "sha384-ywB1P0WjXou1oD1pmsZQBycsMqsO3tFjGotgWkP/W+2AhgcroefMI1i67KE0yCWn",
+    );
   });
 
   it("reloads a rebuilt runtime bundle and forgets the old version", async () => {
@@ -261,6 +319,7 @@ describe("render origin cache lifetime with slow lookups and storage", () => {
       },
       cache: new AssetCache(0),
       runtime: new RuntimeBundle(join(tmpdir(), "missing-runtime.js")),
+      snapshotEngine: new RuntimeBundle(join(tmpdir(), "missing-snapshot.js")),
       now: () => clock,
     });
     await new Promise<void>((resolve) => origin.server.listen(0, "127.0.0.1", resolve));
@@ -288,5 +347,31 @@ describe("render origin cache lifetime with slow lookups and storage", () => {
     const res = await fetchAt({ "if-none-match": `"${"a".repeat(64)}"` });
     expect(res.status).toBe(304);
     expect(res.headers.get("cache-control")).toBe("public, max-age=500, s-maxage=500, immutable");
+  });
+});
+
+describe("RuntimeBundle", () => {
+  it("retains a bounded number of replaced versions, also across a missing file", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "virta-engine-"));
+    const path = join(dir, "snapshot.js");
+    const bundle = new RuntimeBundle(path, "Snapshot engine", 3);
+    const versions: string[] = [];
+    for (const n of [1, 2, 3, 4]) {
+      const source = `window.engine = ${"x".repeat(n)};\n`;
+      await writeFile(path, source);
+      versions.push(runtimeBundleVersion(Buffer.from(source)));
+      expect((await bundle.current())?.version).toBe(versions.at(-1));
+      if (n === 3) {
+        // Between two builds the file may be gone for a moment.
+        await rm(path);
+        expect(await bundle.current()).toBeUndefined();
+      }
+    }
+    const [first, second, third, fourth] = versions;
+    expect(await bundle.find(first!)).toBeUndefined();
+    expect((await bundle.find(second!))?.version).toBe(second);
+    expect((await bundle.find(third!))?.version).toBe(third);
+    expect((await bundle.find(fourth!))?.version).toBe(fourth);
+    await rm(dir, { recursive: true });
   });
 });

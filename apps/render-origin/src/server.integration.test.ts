@@ -10,7 +10,7 @@ import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AssetCache } from "./cache";
 import { loadConfig, type Config } from "./config";
-import { RuntimeBundle, runtimeBundleVersion } from "./routes/runtime";
+import { bundleIntegrity, RuntimeBundle, runtimeBundleVersion } from "./routes/runtime";
 import { createRenderOrigin, type RenderOrigin } from "./server";
 import { createAssetVerifier, keyringFromConfig } from "./signing";
 import { createDbAssetLookup, createS3Client, createS3ObjectStore } from "./storage";
@@ -121,6 +121,7 @@ describe("render origin against Postgres and Garage", () => {
       store: createS3ObjectStore(s3, config.S3_BUCKET),
       cache: new AssetCache(config.RENDER_CACHE_MAX_BYTES, config.RENDER_CACHE_MAX_ENTRY_BYTES),
       runtime: new RuntimeBundle(config.RUNTIME_BUNDLE_PATH),
+      snapshotEngine: new RuntimeBundle(config.SNAPSHOT_ENGINE_PATH, "Snapshot engine"),
     });
     await new Promise<void>((done) => origin.server.listen(0, "127.0.0.1", done));
     base = `http://127.0.0.1:${(origin.server.address() as AddressInfo).port}`;
@@ -185,6 +186,25 @@ describe("render origin against Postgres and Garage", () => {
     });
     expect(res.status).toBe(200);
     expect(Buffer.from(await res.arrayBuffer())).toEqual(bundle);
+    expect(res.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+    expect(res.headers.get("access-control-allow-origin")).toBe("*");
+  });
+
+  it("serves the built snapshot engine named in the manifest, with its integrity", async () => {
+    const engine = await readFile(config.SNAPSHOT_ENGINE_PATH);
+    const manifest = (await (await fetch(`${base}/runtime/manifest.json`)).json()) as {
+      snapshotEngine: { version: string; url: string; integrity: string };
+    };
+    expect(manifest.snapshotEngine).toEqual({
+      version: runtimeBundleVersion(engine),
+      url: `/runtime/snapshot/${runtimeBundleVersion(engine)}.js`,
+      integrity: bundleIntegrity(engine),
+    });
+    const res = await fetch(`${base}${manifest.snapshotEngine.url}`, {
+      headers: { origin: "null" },
+    });
+    expect(res.status).toBe(200);
+    expect(Buffer.from(await res.arrayBuffer())).toEqual(engine);
     expect(res.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
     expect(res.headers.get("access-control-allow-origin")).toBe("*");
   });
