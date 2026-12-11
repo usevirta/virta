@@ -9,6 +9,9 @@ import {
 } from "@hocuspocus/provider";
 import {
   CollabAccessMessage,
+  componentSourceDoc,
+  componentSourceDocId,
+  createComponentSourceDoc,
   createPageSourceDoc,
   createProjectDoc,
   CURRENT_SCHEMA_VERSION,
@@ -78,7 +81,7 @@ type Client = {
   access: CollabAccessMessage[];
 };
 
-describe("lock enforcement on page sources", () => {
+describe("lock enforcement on page and component sources", () => {
   const admin = postgres(adminUrl, { max: 1 });
   const redis = new Redis(redisUrl);
   const subscriber = redis.duplicate();
@@ -99,6 +102,7 @@ describe("lock enforcement on page sources", () => {
   const cookies = { alice: "", bob: "" };
   let projectDocId = "";
   let pageDocId = "";
+  let componentDocId = "";
 
   const ids = {
     alice: randomUUID(),
@@ -118,6 +122,9 @@ describe("lock enforcement on page sources", () => {
     handled.get(`${ids[who]}:${documentName(docId)}`) ?? 0;
   const serverText = () =>
     server.hocuspocus.documents.get(documentName(pageDocId))?.getText("html").toJSON() ?? "";
+  const serverTemplate = () =>
+    server.hocuspocus.documents.get(documentName(componentDocId))?.getText("template").toJSON() ??
+    "";
 
   async function open(who: "alice" | "bob", docId: string): Promise<Client> {
     const cookie = cookies[who];
@@ -150,6 +157,14 @@ describe("lock enforcement on page sources", () => {
     const before = handledBy(who, pageDocId);
     pageSourceDoc(client.doc).text("html").insert(0, text);
     await waitFor(() => handledBy(who, pageDocId) > before, `${who}'s write handled`);
+  }
+
+  /** Writes to the component template and waits until the server has handled that message. */
+  async function writeTemplate(who: "alice" | "bob", client: Client, text: string) {
+    await new Promise((r) => setTimeout(r, 50));
+    const before = handledBy(who, componentDocId);
+    componentSourceDoc(client.doc).text("template").insert(0, text);
+    await waitFor(() => handledBy(who, componentDocId) > before, `${who}'s template write handled`);
   }
 
   beforeAll(async () => {
@@ -212,6 +227,25 @@ describe("lock enforcement on page sources", () => {
       state: Y.encodeStateAsUpdate(createPageSourceDoc({ html: "<main></main>" }, "system")),
       uptoUpdateId: 0n,
     });
+    const [componentRow] = await db
+      .insert(docs)
+      .values({
+        // The API creates a component source with the id derived from the component id.
+        id: componentSourceDocId(projectDocId, "comp00000001"),
+        kind: "component",
+        ownerId: ids.project,
+        parentDocId: projectDocId,
+      })
+      .returning({ id: docs.id });
+    if (!componentRow) throw new Error("component doc insert returned no row");
+    componentDocId = componentRow.id;
+    await db.insert(docCheckpoints).values({
+      docId: componentDocId,
+      state: Y.encodeStateAsUpdate(
+        createComponentSourceDoc({ template: "<button><slot></slot></button>" }, "system"),
+      ),
+      uptoUpdateId: 0n,
+    });
 
     config = loadConfig({
       ...process.env,
@@ -241,6 +275,7 @@ describe("lock enforcement on page sources", () => {
     connects.clear();
     handled.clear();
     await registry.forceRelease(ids.project, pageDocId, "test");
+    await registry.forceRelease(ids.project, componentDocId, "test");
   });
 
   async function startServer(reader: LockReader = registry) {
@@ -419,6 +454,53 @@ describe("lock enforcement on page sources", () => {
     await registry.forceRelease(ids.project, pageDocId, "test");
     await waitFor(() => a.access.length > 2, "release after resubscribing");
     expect(a.access.at(-1)).toEqual({ type: "access", readOnly: true });
+  });
+
+  it("applies only the component lock holder's writes, apart from the page locks", async () => {
+    await startServer();
+    // Alice holds the page, Bob the component master: each lock covers its own subdocument.
+    await registry.acquire(ids.project, pageDocId, actor("alice"));
+    const grant = await registry.acquire(ids.project, componentDocId, actor("bob"));
+    const a = await open("alice", componentDocId);
+    const b = await open("bob", componentDocId);
+    expect(a.provider.authorizedScope).toBe("readonly");
+    expect(b.provider.authorizedScope).toBe("read-write");
+
+    await writeTemplate("bob", b, "<i></i>");
+    expect(serverTemplate()).toContain("<i></i>");
+    await waitFor(
+      () => componentSourceDoc(a.doc).get("template").includes("<i></i>"),
+      "Alice sees Bob's change",
+    );
+    await writeTemplate("alice", a, "<b></b>");
+    expect(serverTemplate()).not.toContain("<b></b>");
+    expect(componentSourceDoc(b.doc).get("template")).not.toContain("<b></b>");
+
+    // The lock moves to Alice: write access follows on the live connections.
+    await registry.release(ids.project, componentDocId, ids.bob, grant.token);
+    await registry.acquire(ids.project, componentDocId, actor("alice"));
+    await waitFor(() => a.access.length > 0 && b.access.length > 0, "access messages");
+    expect(a.access).toEqual([{ type: "access", readOnly: false }]);
+    expect(b.access).toEqual([{ type: "access", readOnly: true }]);
+    await writeTemplate("bob", b, "<s></s>");
+    expect(serverTemplate()).not.toContain("<s></s>");
+    expect(connects.get(ids.alice)).toBe(1);
+    expect(connects.get(ids.bob)).toBe(1);
+  });
+
+  it("refuses component writes once the lease is over, before the expiry event", async () => {
+    await startServer();
+    // No sweeper: the lock expires in Redis but no expired event is published, so only the write
+    // gate's lease deadline stops the former holder.
+    await shortRegistry.acquire(ids.project, componentDocId, actor("alice"));
+    const a = await open("alice", componentDocId);
+    await writeTemplate("alice", a, "<em></em>");
+    expect(serverTemplate()).toContain("<em></em>");
+
+    await waitFor(async () => (await registry.get(ids.project, componentDocId)) === null, "expiry");
+    await writeTemplate("alice", a, "<u></u>");
+    expect(serverTemplate()).not.toContain("<u></u>");
+    expect(a.access).toEqual([{ type: "access", readOnly: true }]);
   });
 
   it("leaves the project document writable for every editor", async () => {
