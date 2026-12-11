@@ -1,4 +1,7 @@
 import { cssString } from "./escape";
+import { rewriteHtml } from "./html";
+import type { FrameComponentDefinition } from "./components";
+import type { Page } from "@virta/schema";
 
 /** Target of an `asset://` reference: an asset id or a project alias (`asset://@logo`, 09). */
 export type AssetReference = { kind: "id"; id: string } | { kind: "alias"; alias: string };
@@ -157,4 +160,100 @@ export function rewriteCssAssets(css: string, resolve: AssetResolver): string {
     i = j + 1;
   }
   return out + css.slice(cursor);
+}
+
+/** The text a reference is written with after `asset://`: the id, or `@alias`. */
+export function assetRefKey(reference: AssetReference): string {
+  return reference.kind === "id" ? reference.id : `@${reference.alias}`;
+}
+
+/** The parts of a frame document that may reference assets; the text is never modified. */
+export type AssetSources = {
+  /** Page markup: URL attributes (`src`, `srcset`, `href`, `poster`, `data`), `style` attributes and `<style>` elements. */
+  html?: string;
+  /** Style sheets: `url()`, `@import` and `image-set()` strings. */
+  css?: readonly string[];
+  /** Page meta tags whose content is an asset reference (`og:image`). */
+  meta?: Page["meta"];
+  /** Component definitions the page uses: their templates, slot defaults and CSS. */
+  components?: readonly FrameComponentDefinition[];
+};
+
+/**
+ * A copy of a component definition with the references of its template, slot defaults and CSS
+ * resolved; the definition itself is left as is.
+ */
+export function rewriteComponentAssets<D extends FrameComponentDefinition>(
+  definition: D,
+  resolve: AssetResolver,
+): D {
+  const html = (text: string) => rewriteHtml(text, { stripVids: false, resolveAsset: resolve });
+  return {
+    ...definition,
+    template: html(definition.template),
+    slots: definition.slots.map((slot) =>
+      slot.default === undefined ? slot : { ...slot, default: html(slot.default) },
+    ),
+    ...(definition.css === undefined ? {} : { css: rewriteCssAssets(definition.css, resolve) }),
+  };
+}
+
+/** Runs every rewriter over `sources` with `resolve`, which sees each reference in turn. */
+function rewriteSources(sources: AssetSources, resolve: AssetResolver): AssetSources {
+  const out: AssetSources = {};
+  if (sources.html !== undefined) {
+    out.html = rewriteHtml(sources.html, { stripVids: false, resolveAsset: resolve });
+  }
+  if (sources.css !== undefined) out.css = sources.css.map((css) => rewriteCssAssets(css, resolve));
+  if (sources.meta !== undefined) {
+    out.meta = {
+      ...sources.meta,
+      tags: sources.meta.tags.map((tag) => ({
+        ...tag,
+        content: rewriteUrlValue(tag.content, resolve),
+      })),
+    };
+  }
+  if (sources.components !== undefined) {
+    out.components = sources.components.map((definition) =>
+      rewriteComponentAssets(definition, resolve),
+    );
+  }
+  return out;
+}
+
+function distinct(references: AssetReference[]): AssetReference[] {
+  const seen = new Map<string, AssetReference>();
+  for (const reference of references) seen.set(assetRefKey(reference), reference);
+  return [...seen.values()];
+}
+
+/**
+ * Every distinct `asset://<id>` and `asset://@<alias>` reference of `sources`, in the positions
+ * `rewriteAssetRefs` rewrites (it is the same walk).
+ */
+export function collectAssetRefs(sources: AssetSources): AssetReference[] {
+  const found: AssetReference[] = [];
+  rewriteSources(sources, (reference) => {
+    found.push(reference);
+    return undefined;
+  });
+  return distinct(found);
+}
+
+/**
+ * Copies of `sources` with each reference replaced by its URL in `urls` (keyed by `assetRefKey`).
+ * References without a URL are left as written and reported in `unresolved`.
+ */
+export function rewriteAssetRefs(
+  sources: AssetSources,
+  urls: ReadonlyMap<string, string>,
+): { sources: AssetSources; unresolved: AssetReference[] } {
+  const unresolved: AssetReference[] = [];
+  const rewritten = rewriteSources(sources, (reference) => {
+    const url = urls.get(assetRefKey(reference));
+    if (url === undefined) unresolved.push(reference);
+    return url;
+  });
+  return { sources: rewritten, unresolved: distinct(unresolved) };
 }

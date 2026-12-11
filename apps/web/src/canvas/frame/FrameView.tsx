@@ -1,3 +1,6 @@
+import { assetRefKey, collectAssetRefs, type AssetReference } from "@virta/render/assets";
+import { usedComponentDefinitions, type FrameComponentDefinition } from "@virta/render/components";
+import { renderTemplate } from "@virta/render/template";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePageSource } from "../../collab/usePageSource";
 import { cx } from "../../ui";
@@ -11,12 +14,33 @@ import {
   type InspectTarget,
   type SelectedElement,
 } from "./FrameHost";
+import { useAssetResolver } from "./useAssetResolver";
 import { useComponentDefs } from "./useComponentDefs";
 import type { FrameEnv } from "./frame-env";
 import type { FrameMode, FrameModeState } from "./frame-mode";
 import type { ThumbnailSlot } from "./thumbnail-cache";
 import type { FrameSnapshot } from "@virta/render/parts";
 import type { Page, ProjectDocAccessor } from "@virta/schema";
+
+/**
+ * The asset references of each component definition, collected once per definition object:
+ * the definitions stay the same objects until their sources change, while frames collect again
+ * on every answer the project's store gets.
+ */
+const componentRefs = new WeakMap<FrameComponentDefinition, AssetReference[]>();
+
+function referencesOfComponents(
+  definitions: readonly FrameComponentDefinition[],
+): AssetReference[] {
+  return definitions.flatMap((definition) => {
+    let references = componentRefs.get(definition);
+    if (!references) {
+      references = collectAssetRefs({ components: [definition] });
+      componentRefs.set(definition, references);
+    }
+    return references;
+  });
+}
 
 /**
  * What one capture request is for: the slot at the size the iframe had when it was made, and the
@@ -90,6 +114,16 @@ export function FrameView({
   const { source, openable } = usePageSource(sourceDocId);
   // Null while the sources of the components the page uses sync: the document waits for them.
   const components = useComponentDefs(project ?? null, source);
+  // Bumped whenever a signed asset URL is answered, refreshed or invalidated.
+  const { store: assetUrls, version: assetsVersion } = useAssetResolver();
+  // This frame, as a user of the project's asset URLs.
+  const [assetConsumer] = useState(() => ({}));
+  useEffect(() => {
+    if (!assetUrls) return;
+    return () => {
+      assetUrls.release(assetConsumer);
+    };
+  }, [assetUrls, assetConsumer]);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [host, setHost] = useState<FrameHost<CaptureTarget> | null>(null);
   const onStateRef = useRef(onState);
@@ -162,18 +196,55 @@ export function FrameView({
     if (components === null) host?.cancelReload();
   }, [host, components]);
 
-  // The first synced content loads the document; later edits reload or hot-swap sheets.
+  // The first synced content loads the document; later edits reload or hot-swap sheets. The
+  // `asset://` references are signed first: the document waits for an answer for each (a pending
+  // asset is left as written and asked again). A new answer reloads the frame, or only swaps the
+  // sheets when the reference is in no other part of the document.
   useEffect(() => {
     if (!host || !source || openable !== true || components === null) return;
     const push = () => {
-      host.update({ source: source.toJSON(), meta, dataset, snapshot, components }, sourceDocId);
+      const json = source.toJSON();
+      const input: FrameDocumentInput = { source: json, meta, dataset, snapshot, components };
+      if (assetUrls) {
+        const html = dataset ? renderTemplate(json.html, dataset) : json.html;
+        // References in the markup, meta and components are part of the document: a new answer
+        // reloads it. Those only in the page sheets are swapped in with the sheets.
+        const byKey = (references: AssetReference[]) =>
+          new Map(references.map((reference) => [assetRefKey(reference), reference]));
+        const document = byKey([
+          ...collectAssetRefs({ html, meta }),
+          ...referencesOfComponents(usedComponentDefinitions(components, [json.html, json.js])),
+        ]);
+        const documentRefs = [...document.values()];
+        const sheetRefs = collectAssetRefs({ css: [json.css, json.managedCss] });
+        const references = [...byKey([...documentRefs, ...sheetRefs]).values()];
+        assetUrls.use(assetConsumer, references);
+        if (references.length > 0) {
+          if (!assetUrls.settled(references)) return;
+          input.resolveAsset = assetUrls.resolve;
+          if (documentRefs.length > 0) input.assets = assetUrls.keyOf(documentRefs);
+        }
+      }
+      host.update(input, sourceDocId);
     };
     push();
     source.doc.on("update", push);
     return () => {
       source.doc.off("update", push);
     };
-  }, [host, source, openable, meta, dataset, snapshot, components, sourceDocId]);
+  }, [
+    host,
+    source,
+    openable,
+    meta,
+    dataset,
+    snapshot,
+    components,
+    sourceDocId,
+    assetUrls,
+    assetsVersion,
+    assetConsumer,
+  ]);
 
   return (
     <iframe

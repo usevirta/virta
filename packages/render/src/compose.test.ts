@@ -159,6 +159,29 @@ describe("composeFrameDocument snapshots", () => {
 });
 
 describe("composeFrameDocument", () => {
+  it("resolves the references of the component definitions it serializes, on copies", () => {
+    const definition = {
+      tag: "app-card",
+      props: [],
+      slots: [{ name: "icon", default: '<img src="asset://icon1">' }],
+      template: '<img src="asset://tpl1"><slot name="icon"></slot>',
+      css: ".card { background: url(asset://bg1) }",
+    };
+    const before = JSON.stringify(definition);
+    const html = composeFrameDocument({
+      ...minimal,
+      source: { ...minimal.source, html: "<app-card></app-card>" },
+      componentEngine: "window.VirtaComponents = {};",
+      componentDefinitions: [definition],
+      resolveAsset,
+    });
+    for (const id of ["tpl1", "icon1", "bg1"]) {
+      expect(html).toContain(`https://render.virta.test/a/${id}?sig=s`);
+      expect(html).not.toContain(`asset://${id}`);
+    }
+    expect(JSON.stringify(definition)).toBe(before);
+  });
+
   it("is deterministic", () => {
     expect(composeFrameDocument({ ...full })).toBe(composeFrameDocument({ ...full }));
   });

@@ -1,3 +1,4 @@
+import { rewriteCssAssets, type AssetResolver } from "@virta/render/assets";
 import { SHEET_IDS, type FrameSnapshot } from "@virta/render/parts";
 import {
   hostMessage,
@@ -72,6 +73,17 @@ export type FrameDocumentInput = {
   snapshot?: FrameSnapshot;
   /** Components available to the page (`useComponentDefs`); a change reloads the document. */
   components?: readonly FrameComponentDefinition[];
+  /**
+   * Resolves the `asset://` references of the page (markup, sheets, meta) to signed URLs while
+   * composing and swapping sheets; the source text itself never changes.
+   */
+  resolveAsset?: AssetResolver;
+  /**
+   * Identifies what `resolveAsset` answers for the references of the document (markup, meta,
+   * components); a change reloads. References only in the page sheets are left out: their
+   * answers reach the frame with the swapped sheets.
+   */
+  assets?: string;
 };
 
 /** How the replay of the loaded document's snapshot ended, as the runtime reported it. */
@@ -248,13 +260,13 @@ const INITIAL_STATE: FrameHostState = {
 
 type Sheets = Record<string, string>;
 
-const sheetsOf = (source: PageSource): Sheets => ({
-  [SHEET_IDS.page]: source.css,
-  [SHEET_IDS.managed]: source.managedCss,
-});
+const sheetsOf = ({ source, resolveAsset }: FrameDocumentInput): Sheets => {
+  const css = (text: string) => (resolveAsset ? rewriteCssAssets(text, resolveAsset) : text);
+  return { [SHEET_IDS.page]: css(source.css), [SHEET_IDS.managed]: css(source.managedCss) };
+};
 
 /** What a reload is needed for: everything except the hot-swappable sheets. */
-const documentKey = ({ source, meta, dataset, snapshot, components }: FrameDocumentInput) =>
+const documentKey = ({ source, meta, dataset, snapshot, components, assets }: FrameDocumentInput) =>
   JSON.stringify([
     source.html,
     source.js,
@@ -262,6 +274,7 @@ const documentKey = ({ source, meta, dataset, snapshot, components }: FrameDocum
     dataset ?? null,
     snapshot ?? null,
     ...(components?.length ? [components] : []),
+    ...(assets ? [["assets", assets]] : []),
   ]);
 
 const randomFrameId = () => crypto.randomUUID();
@@ -503,7 +516,7 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
     if (!restore && state.navigated) setState({ ...state, navigated: false });
     loadedKey = documentKey(input);
     shownDocumentId = latestDocumentId;
-    composedSheets = sheetsOf(input.source);
+    composedSheets = sheetsOf(input);
     wantedSheets = composedSheets;
     if (state.errors.length > 0 || state.suppressed > 0 || state.rects !== null) {
       setState({ ...state, errors: [], suppressed: 0, rects: null });
@@ -809,7 +822,7 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
         return;
       }
       let swapped = false;
-      for (const [id, css] of Object.entries(sheetsOf(input.source))) {
+      for (const [id, css] of Object.entries(sheetsOf(input))) {
         if (wantedSheets[id] === css) continue;
         wantedSheets = { ...wantedSheets, [id]: css };
         sendSheet(id, css);

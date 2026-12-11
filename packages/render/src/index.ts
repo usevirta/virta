@@ -25,7 +25,8 @@ export {
   snapshotAttribute,
 } from "./parts";
 export type { FrameSnapshot } from "./parts";
-export type { AssetReference, AssetResolver } from "./assets";
+export { assetRefKey, collectAssetRefs, rewriteAssetRefs } from "./assets";
+export type { AssetReference, AssetResolver, AssetSources } from "./assets";
 export {
   escapeCss,
   escapeHtml,

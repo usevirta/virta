@@ -196,6 +196,32 @@ describe("FrameHost", () => {
     ]);
   });
 
+  it("swaps sheets with resolved asset URLs and reloads when the resolutions change", () => {
+    const { frame, host } = setup();
+    const resolveAsset = ({ kind }: { kind: string }) =>
+      kind === "alias" ? "https://r.test/a/1?sig=s" : undefined;
+    const managedCss = '#hero { background-image: url("asset://@hero"); }';
+    host.update({ ...source(), resolveAsset, assets: "@hero=https://r.test/a/1?sig=s" });
+    frame.fromFrame({ type: "ready", frameId: null });
+    host.update({
+      ...source({ managedCss }),
+      resolveAsset,
+      assets: "@hero=https://r.test/a/1?sig=s",
+    });
+    vi.advanceTimersByTime(RELOAD_DEBOUNCE_MS * 10);
+    expect(frame.loads).toHaveLength(1);
+    expect(frame.posted.filter((message) => message.type === "replaceSheet")).toEqual([
+      expect.objectContaining({
+        id: "managed",
+        css: '#hero { background-image: url("https://r.test/a/1?sig=s"); }',
+      }),
+    ]);
+
+    host.update({ ...source({ managedCss }), resolveAsset, assets: "@hero=https://r.test/a/2" });
+    vi.advanceTimersByTime(RELOAD_DEBOUNCE_MS);
+    expect(frame.loads).toHaveLength(2);
+  });
+
   it("cancels a pending reload when the html goes back to the loaded text", () => {
     const { frame, host } = setup();
     host.update(source());

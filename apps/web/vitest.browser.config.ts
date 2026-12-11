@@ -66,6 +66,28 @@ const serveScripts: BrowserCommand<
   );
 };
 
+/**
+ * Answers requests for `path` on `host` with a binary file (an image on the render origin), open
+ * to any origin like the render origin's assets. Other paths go to earlier handlers.
+ */
+const serveFile: BrowserCommand<
+  [host: string, path: string, base64: string, contentType: string]
+> = async ({ context }, host, path, base64, contentType) => {
+  await context.route(
+    (url) => url.host === host && url.pathname === path,
+    (route) =>
+      route.fulfill({
+        status: 200,
+        contentType,
+        headers: {
+          "access-control-allow-origin": "*",
+          "cross-origin-resource-policy": "cross-origin",
+        },
+        body: Buffer.from(base64, "base64"),
+      }),
+  );
+};
+
 export default mergeConfig(
   viteConfig,
   defineConfig({
@@ -80,7 +102,7 @@ export default mergeConfig(
         headless: true,
         provider: playwright(),
         instances: [{ browser: "chromium" }],
-        commands: { watchHost, requestsTo, serveScripts },
+        commands: { watchHost, requestsTo, serveScripts, serveFile },
       },
     },
   }),

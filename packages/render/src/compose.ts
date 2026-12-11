@@ -1,4 +1,4 @@
-import { rewriteCssAssets } from "./assets";
+import { rewriteComponentAssets, rewriteCssAssets } from "./assets";
 import { componentScriptElement } from "./components";
 import { buildFrameCsp, normalizeImportOrigin, normalizeRenderOrigin } from "./csp";
 import { rewriteHtml } from "./html";
@@ -202,7 +202,11 @@ export function composeFrameDocument(input: ComposeFrameInput): string {
   if (input.componentEngine !== undefined && input.componentDefinitions) {
     const script = componentScriptElement({
       engine: input.componentEngine,
-      definitions: input.componentDefinitions,
+      definitions: resolveAsset
+        ? input.componentDefinitions.map((definition) =>
+            rewriteComponentAssets(definition, resolveAsset),
+          )
+        : input.componentDefinitions,
       pageTexts: [source.html, source.js],
     });
     if (script) head.push(script);

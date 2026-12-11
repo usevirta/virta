@@ -7,6 +7,7 @@ import { FrameDropLayer } from "../../canvas/frame/FrameDropLayer";
 import { FrameModeBar } from "../../canvas/frame/FrameModeBar";
 import { ThumbnailScopeContext } from "../../canvas/frame/thumbnail-cache";
 import { useFrameMenu } from "../../canvas/frame/use-frame-menu";
+import { AssetUrlStoreContext, useProjectAssetUrls } from "../../canvas/frame/useAssetResolver";
 import { NodeLayer } from "../../canvas/NodeLayer";
 import { contentBounds } from "../../canvas/nodes/node-box";
 import { FlowArrows } from "../../canvas/prototype/FlowArrows";
@@ -170,6 +171,8 @@ export function EditorRoute({
         : { userId: selfId, workspaceId: project.workspaceId, projectId: project.id },
     [selfId, project.workspaceId, project.id],
   );
+  // Signed asset URLs for the frames, per user and project like the thumbnails.
+  const assetUrls = useProjectAssetUrls(api, thumbnailScope);
   useEffect(() => {
     locks.start();
     return () => {
@@ -478,10 +481,12 @@ export function EditorRoute({
                     >
                       {currentBoard ? (
                         <ThumbnailScopeContext value={thumbnailScope}>
-                          {/* Frames report element rects for the prototype arrows. */}
-                          <PrototypeContext value={prototype}>
-                            <NodeLayer project={doc.project} boardId={currentBoard.id} />
-                          </PrototypeContext>
+                          <AssetUrlStoreContext value={assetUrls}>
+                            {/* Frames report element rects for the prototype arrows. */}
+                            <PrototypeContext value={prototype}>
+                              <NodeLayer project={doc.project} boardId={currentBoard.id} />
+                            </PrototypeContext>
+                          </AssetUrlStoreContext>
                         </ThumbnailScopeContext>
                       ) : null}
                     </Viewport>
