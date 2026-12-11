@@ -1120,6 +1120,33 @@
       "remove": "Remove {{name}}",
       "managed": "Managed by Virta",
       "classes": "Classes"
+    },
+    "layout": {
+      "title": "Layout",
+      "display": "Display",
+      "block": "Block",
+      "flex": "Auto layout (flex)",
+      "grid": "Grid",
+      "none": "Hidden",
+      "direction": "Direction",
+      "horizontal": "Horizontal",
+      "vertical": "Vertical",
+      "gap": "Gap",
+      "rowGap": "Row gap",
+      "wrap": "Wrap",
+      "spaceBetween": "Space between",
+      "align": "Alignment",
+      "alignTo": "Align {{vertical}} {{horizontal}}",
+      "top": "top",
+      "middle": "middle",
+      "bottom": "bottom",
+      "left": "left",
+      "center": "center",
+      "right": "right",
+      "columns": "Columns",
+      "columnsShort": "Cols",
+      "rows": "Rows",
+      "rowsShort": "Rows"
     }
   }
 }

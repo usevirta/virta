@@ -190,3 +190,76 @@
   font-family: var(--font-mono);
   font-weight: 500;
 }
+
+/* Layout (mock editor.css .ed-flex, .ed-align) */
+
+.vd-flex {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 84px;
+  align-items: start;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.vd-flex__controls {
+  gap: 6px;
+}
+
+.vd-check {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.vd-align {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2px;
+  width: 84px;
+  height: 84px;
+  padding: 4px;
+  border-radius: var(--r-md);
+  background: var(--sunken);
+}
+
+.vd-align button {
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+}
+
+.vd-align button:disabled {
+  cursor: not-allowed;
+}
+
+.vd-align button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.vd-align i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--line-strong);
+  transition: all var(--dur) var(--ease);
+}
+
+.vd-align button:not(:disabled):hover i {
+  background: var(--accent);
+}
+
+.vd-align button.is-active i {
+  width: 14px;
+  height: 6px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.vd-align[data-dir="column"] button.is-active i {
+  width: 6px;
+  height: 14px;
+}
+
+.vd-grid {
+  margin-top: 8px;
+}

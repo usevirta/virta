@@ -20,6 +20,8 @@ export type SegmentedProps<V extends string> = {
   "aria-label": string;
   /** Stretch to the container, options share the width. */
   block?: boolean;
+  /** Shown but not operable (read-only inspector). */
+  disabled?: boolean;
   className?: string;
 };
 
@@ -29,6 +31,7 @@ export function Segmented<V extends string>({
   onValueChange,
   options,
   block,
+  disabled,
   className,
   "aria-label": ariaLabel,
 }: SegmentedProps<V>) {
@@ -42,6 +45,7 @@ export function Segmented<V extends string>({
         if (next) onValueChange(next as V);
       }}
       aria-label={ariaLabel}
+      disabled={disabled}
       className={cx("v-seg", block && "v-seg--block", iconsOnly && "v-seg--icons", className)}
     >
       {options.map((option) => {

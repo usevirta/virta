@@ -49,3 +49,16 @@
 .v-seg--icons > button {
   padding: 0 6px;
 }
+
+.v-seg > button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.v-seg > button:disabled:hover {
+  color: var(--muted);
+}
+
+.v-seg > button.is-active:disabled:hover {
+  color: var(--text);
+}

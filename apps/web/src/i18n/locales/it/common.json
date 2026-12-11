@@ -1146,6 +1146,33 @@
       "remove": "Rimuovi {{name}}",
       "managed": "Gestito da Virta",
       "classes": "Classi"
+    },
+    "layout": {
+      "title": "Layout",
+      "display": "Visualizzazione",
+      "block": "Blocco",
+      "flex": "Auto layout (flex)",
+      "grid": "Griglia",
+      "none": "Nascosto",
+      "direction": "Direzione",
+      "horizontal": "Orizzontale",
+      "vertical": "Verticale",
+      "gap": "Spaziatura",
+      "rowGap": "Spaziatura righe",
+      "wrap": "A capo",
+      "spaceBetween": "Distribuisci",
+      "align": "Allineamento",
+      "alignTo": "Allinea {{vertical}} {{horizontal}}",
+      "top": "in alto",
+      "middle": "al centro",
+      "bottom": "in basso",
+      "left": "a sinistra",
+      "center": "al centro",
+      "right": "a destra",
+      "columns": "Colonne",
+      "columnsShort": "Col",
+      "rows": "Righe",
+      "rowsShort": "Righe"
     }
   }
 }
