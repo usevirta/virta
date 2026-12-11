@@ -766,6 +766,21 @@
       "more_other": "+{{count}} more"
     }
   },
+  "orphans": {
+    "section": "Health",
+    "list": "Orphaned references",
+    "flow": "Flow source removed",
+    "flowTo": "Flow to {{name}}",
+    "flowDetail": "A flow of this page",
+    "snapshotAction": "Snapshot target removed",
+    "snapshotStep": "{{name}} · step {{step}}",
+    "other": "Reference target removed",
+    "vid": "vid {{vid}}",
+    "dismiss": "Dismiss",
+    "dismissLabel": "Dismiss {{title}} ({{vid}})",
+    "more_one": "+{{count}} more reference",
+    "more_other": "+{{count}} more references"
+  },
   "frameProps": {
     "title": "Frame",
     "page": "Page",

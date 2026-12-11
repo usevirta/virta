@@ -178,3 +178,47 @@
   align-items: center;
   margin-top: 6px;
 }
+
+/* Health: orphaned references of the frame's page. Look from the mock (editor.css .ed-issue). */
+.ow-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ow-issue {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 6px;
+  padding: 9px 8px 9px 10px;
+  border-radius: var(--r-md);
+  background: var(--warning-soft);
+  color: var(--warning);
+  font-size: var(--fs-sm);
+}
+
+.ow-issue > .ic {
+  flex: none;
+  margin-top: 2px;
+}
+
+.ow-issue__body {
+  flex: 1;
+  min-width: 0;
+}
+
+.ow-issue .v-micro {
+  color: inherit;
+  opacity: 0.8;
+}
+
+.ow-issue .v-mono {
+  font-size: var(--fs-code);
+  word-break: break-word;
+  opacity: 0.85;
+}
+
+.ow-more {
+  margin: 0;
+}

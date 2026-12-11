@@ -779,6 +779,22 @@
       "more_other": "+{{count}} altri"
     }
   },
+  "orphans": {
+    "section": "Salute",
+    "list": "Riferimenti orfani",
+    "flow": "Origine del flusso rimossa",
+    "flowTo": "Flusso verso {{name}}",
+    "flowDetail": "Un flusso di questa pagina",
+    "snapshotAction": "Bersaglio dello snapshot rimosso",
+    "snapshotStep": "{{name}} · passo {{step}}",
+    "other": "Bersaglio del riferimento rimosso",
+    "vid": "vid {{vid}}",
+    "dismiss": "Ignora",
+    "dismissLabel": "Ignora {{title}} ({{vid}})",
+    "more_one": "+{{count}} altro riferimento",
+    "more_many": "+{{count}} altri riferimenti",
+    "more_other": "+{{count}} altri riferimenti"
+  },
   "frameProps": {
     "title": "Frame",
     "page": "Pagina",

@@ -54,6 +54,8 @@ export type CodeEditorProps = {
   onFormat?: () => void;
   /** The page `html`: add missing vids after a typing pause and on blur (lock holder only). */
   normalizeVids?: boolean;
+  /** The page the text belongs to: vids the normalizer sees removed are reported for it. */
+  pageId?: string;
   /** Larger type for the expanded editor (drawer). */
   large?: boolean;
   onFocusChange?: (focused: boolean) => void;
@@ -89,6 +91,7 @@ export function CodeEditor({
   problems,
   onFormat,
   normalizeVids = false,
+  pageId,
   large = false,
   onFocusChange,
   onReady,
@@ -96,7 +99,9 @@ export function CodeEditor({
   onCursorElement,
 }: CodeEditorProps) {
   const host = useRef<HTMLDivElement>(null);
-  const normalizer = useVidNormalizer(normalizeVids ? text : null, !readOnly);
+  const normalizer = useVidNormalizer(normalizeVids ? text : null, !readOnly, {
+    pageId: pageId ?? null,
+  });
   const [editor, setEditor] = useState<monaco.editor.IStandaloneCodeEditor | null>(null);
   const { resolvedTheme } = useTheme();
   const latest = useRef({

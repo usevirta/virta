@@ -1,7 +1,8 @@
 import { transact, type DocOrigin } from "@virta/schema";
-import { normalizeVids } from "@virta/schema/vid";
+import { collectVidElements, isValidVid, normalizeVids, reconcileVids } from "@virta/schema/vid";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as Y from "yjs";
+import { reportPageVids } from "../../doc/orphans";
 import { sourceUndo } from "./source-undo";
 
 /**
@@ -9,6 +10,13 @@ import { sourceUndo } from "./source-undo";
  * to touch markup mid-word, short enough that a frame selection right after typing finds the vid.
  */
 export const VID_NORMALIZE_DEBOUNCE_MS = 1000;
+
+/**
+ * Vids an edit must remove at once (since the last settled text) to count as a rewrite whose new
+ * elements are matched to the old ones (`reconcileVids`), such as pasting a reformatted page.
+ * Below it a removed element is simply gone: its vid is never given to a new element.
+ */
+export const RECONCILE_MIN_LOST_VIDS = 2;
 
 const NORMALIZER: DocOrigin = "normalizer";
 
@@ -20,6 +28,26 @@ export type VidNormalizerOptions = {
   debounceMs?: number;
   /** Vid generator, injectable for deterministic tests. */
   generateVid?: () => string;
+  /**
+   * Called after each normalization with the vids the settled text lost since the previous
+   * settled text and every vid it has.
+   */
+  onSettled?: (lost: string[], present: ReadonlySet<string>) => void;
+};
+
+function vidsOf(html: string): Set<string> {
+  const vids = new Set<string>();
+  for (const element of collectVidElements(html)) {
+    const vid = element.attribute?.value;
+    if (vid !== undefined && isValidVid(vid)) vids.add(vid);
+  }
+  return vids;
+}
+
+export type UseVidNormalizerOptions = {
+  /** The page whose `html` this is: lost vids are reported for its orphan warnings. */
+  pageId?: string | null;
+  debounceMs?: number;
 };
 
 export type VidNormalizer = {
@@ -60,15 +88,22 @@ export function foldNormalizerIntoUndo(manager: Y.UndoManager): void {
  * Adds missing `data-vid` attributes to a page's HTML in the lock holder's client (04 · vid): after
  * a pause in local edits and on `flush` (editor blur), in one transaction with origin `normalizer`.
  * It never writes without `canWrite()`. The last settled text (normalized, or received from the
- * server) is the `previousHtml` that decides which copy of a duplicated vid keeps it.
+ * server) is the `previousHtml` that decides which copy of a duplicated vid keeps it. When the edit
+ * removed at least `RECONCILE_MIN_LOST_VIDS` vids, new elements first inherit the vids of the old
+ * elements they replace (`reconcileVids`). An element that brings its own valid vid back (undo,
+ * uncommenting, pasting a cut block) always keeps it, and undo or redo never reconciles.
  */
 export function createVidNormalizer({
   text,
   canWrite,
   debounceMs = VID_NORMALIZE_DEBOUNCE_MS,
   generateVid,
+  onSettled,
 }: VidNormalizerOptions): VidNormalizer {
   let previous = text.toJSON();
+  let previousVids: Set<string> | null = null;
+  /** Whether the pending edits include an undo or redo: they restore vids, nothing to match. */
+  let undone = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let disposed = false;
 
@@ -81,7 +116,16 @@ export function createVidNormalizer({
     cancel();
     if (disposed || !canWrite()) return;
     const html = text.toJSON();
-    const result = normalizeVids(html, previous, generateVid ? { generateVid } : {});
+    const before = (previousVids ??= vidsOf(previous));
+    const current = vidsOf(html);
+    let lostNow = 0;
+    for (const vid of before) if (!current.has(vid)) lostNow++;
+    const options = generateVid ? { generateVid } : {};
+    const result =
+      lostNow >= RECONCILE_MIN_LOST_VIDS && !undone
+        ? reconcileVids(previous, html, { ...options, keepValidVids: true })
+        : normalizeVids(html, previous, options);
+    undone = false;
     if (result.edits.length > 0) {
       transact(text, NORMALIZER, () => {
         // Edits are sorted and expressed against `html`: apply them back to front.
@@ -92,15 +136,25 @@ export function createVidNormalizer({
       });
     }
     previous = text.toJSON();
+    const settled = result.edits.length > 0 ? vidsOf(previous) : current;
+    previousVids = settled;
+    onSettled?.(
+      [...before].filter((vid) => !settled.has(vid)),
+      settled,
+    );
   };
 
   const observer = (_event: Y.YTextEvent, transaction: Y.Transaction) => {
     if (transaction.origin === NORMALIZER) return;
     if (!transaction.local) {
       // Someone else's text (before this client took the lock) is the existing document.
-      if (timer === null) previous = text.toJSON();
+      if (timer === null) {
+        previous = text.toJSON();
+        previousVids = null;
+      }
       return;
     }
+    if (transaction.origin instanceof Y.UndoManager) undone = true;
     cancel();
     timer = setTimeout(run, debounceMs);
   };
@@ -120,12 +174,13 @@ export function createVidNormalizer({
 
 /**
  * Runs the vid normalizer on a page's `html` text while the editor is open. Only the client that
- * may write (the lock holder) ever normalizes. Returns `flush`, called on editor blur.
+ * may write (the lock holder) ever normalizes. The vids its settled edits removed are reported for
+ * the page's orphaned reference warnings. Returns `flush`, called on editor blur.
  */
 export function useVidNormalizer(
   text: Y.Text | null,
   canWrite: boolean,
-  debounceMs = VID_NORMALIZE_DEBOUNCE_MS,
+  { pageId = null, debounceMs = VID_NORMALIZE_DEBOUNCE_MS }: UseVidNormalizerOptions = {},
 ): { flush: () => void } {
   const writable = useRef(canWrite);
   useLayoutEffect(() => {
@@ -135,7 +190,18 @@ export function useVidNormalizer(
   useEffect(() => {
     if (text === null) return;
     foldNormalizerIntoUndo(sourceUndo(text).manager);
-    const current = createVidNormalizer({ text, canWrite: () => writable.current, debounceMs });
+    const current = createVidNormalizer({
+      text,
+      canWrite: () => writable.current,
+      debounceMs,
+      ...(pageId === null
+        ? {}
+        : {
+            onSettled: (lost: string[], present: ReadonlySet<string>) => {
+              reportPageVids(pageId, lost, present);
+            },
+          }),
+    });
     normalizer.current = current;
     return () => {
       normalizer.current = null;
@@ -143,7 +209,7 @@ export function useVidNormalizer(
       current.flush();
       current.dispose();
     };
-  }, [text, debounceMs]);
+  }, [text, debounceMs, pageId]);
   return useMemo(
     () => ({
       flush: () => {

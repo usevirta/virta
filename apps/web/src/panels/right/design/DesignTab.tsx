@@ -11,6 +11,7 @@ import { useLeftPanel } from "../../left/left-context";
 import { FrameProperties } from "../FrameProperties";
 import { FrameSnapshot } from "../FrameSnapshot";
 import { GroupProperties } from "../GroupProperties";
+import { OrphanWarnings } from "../OrphanWarnings";
 import { FrameTemplateData } from "../PageDatasets";
 import {
   ConnectorProperties,
@@ -81,6 +82,7 @@ export function DesignTab() {
           frameId={only}
           readOnly={panel.readOnly}
         />
+        <OrphanWarnings project={panel.project} boardId={boardId.data} frameId={only} />
       </>
     );
   }

@@ -262,6 +262,12 @@ export function actionTargets(action: Action): Target[] {
  */
 export const snapshotOrphanProvider: OrphanRefProvider = {
   kind: "snapshot-action",
+  subscribe(project, onChange) {
+    project.snapshots.y.observeDeep(onChange);
+    return () => {
+      project.snapshots.y.unobserveDeep(onChange);
+    };
+  },
   find({ project, pageId, lostVids }) {
     const refs: OrphanedRef[] = [];
     for (const snapshot of readPageSnapshots(project, pageId as PageId)) {

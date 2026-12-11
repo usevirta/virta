@@ -262,6 +262,7 @@ function CodeView({ page, expanded, initialTab }: ViewProps) {
               text={text}
               language={tab.language}
               normalizeVids={tab.id === "html"}
+              pageId={page.id}
               readOnly={!canWrite}
               labels={labels}
               awareness={source.awareness}

@@ -314,6 +314,12 @@ function framesOf(project: ProjectDocAccessor, boardId: BoardId, pageId: string)
  */
 export const flowOrphanProvider: OrphanRefProvider = {
   kind: "flow",
+  subscribe(project, onChange) {
+    project.boards.y.observeDeep(onChange);
+    return () => {
+      project.boards.y.unobserveDeep(onChange);
+    };
+  },
   find({ project, pageId, lostVids }) {
     const refs: OrphanedRef[] = [];
     for (const boardId of project.boards.ids()) {

@@ -150,3 +150,164 @@ describe("vid normalizer", () => {
     normalizer.dispose();
   });
 });
+
+describe("vid reconciliation in the lock holder", () => {
+  const PAGE = [
+    '<main data-vid="mainmain">',
+    '<h1 data-vid="titltitl">Checkout</h1>',
+    '<p data-vid="introint">Review your order</p>',
+    '<button data-vid="paypaypa" id="pay">Pay</button>',
+    "</main>",
+  ].join("");
+
+  function holder(initial: string) {
+    const doc = new Y.Doc();
+    const text = doc.getText("html");
+    transact(text, "system", () => {
+      text.insert(0, initial);
+    });
+    const settled: { lost: string[]; present: ReadonlySet<string> }[] = [];
+    const normalizer = createVidNormalizer({
+      text,
+      canWrite: () => true,
+      generateVid: vids(),
+      onSettled: (lost, present) => settled.push({ lost, present }),
+    });
+    /** The user replaces the whole text, as a paste over a select-all does. */
+    const paste = (value: string) => {
+      transact(text, "user", () => {
+        text.delete(0, text.length);
+        text.insert(0, value);
+      });
+    };
+    return { doc, text, normalizer, settled, paste };
+  }
+
+  it("keeps the vids of matched elements when a rewritten page is pasted", () => {
+    const { text, normalizer, settled, paste } = holder(PAGE);
+    paste(
+      [
+        "<main>",
+        "  <h1>Checkout</h1>",
+        '  <button id="pay" class="cta">Pay now</button>',
+        "  <footer>Terms</footer>",
+        "</main>",
+      ].join("\n"),
+    );
+    normalizer.flush();
+    expect(text.toJSON()).toBe(
+      [
+        '<main data-vid="mainmain">',
+        '  <h1 data-vid="titltitl">Checkout</h1>',
+        '  <button data-vid="paypaypa" id="pay" class="cta">Pay now</button>',
+        '  <footer data-vid="aaaaaaa1">Terms</footer>',
+        "</main>",
+      ].join("\n"),
+    );
+    expect(settled.at(-1)?.lost).toEqual(["introint"]);
+    normalizer.dispose();
+  });
+
+  it("never gives the vid of a single removed element to a new one", () => {
+    const { text, normalizer, settled, paste } = holder(PAGE);
+    paste(PAGE.replace('<p data-vid="introint">Review your order</p>', "<p>Shipping</p>"));
+    normalizer.flush();
+    expect(text.toJSON()).toContain('<p data-vid="aaaaaaa1">Shipping</p>');
+    expect(settled.at(-1)?.lost).toEqual(["introint"]);
+    normalizer.dispose();
+  });
+
+  it("reports vids that came back as present after an undo", () => {
+    const { text, normalizer, settled, paste } = holder(PAGE);
+    const undo = sourceUndo(text);
+    foldNormalizerIntoUndo(undo.manager);
+    paste("<main><h1>Checkout</h1></main>");
+    normalizer.flush();
+    expect(settled.at(-1)?.lost.sort()).toEqual(["introint", "paypaypa"]);
+    undo.undo();
+    normalizer.flush();
+    expect(text.toJSON()).toBe(PAGE);
+    expect(settled.at(-1)?.lost).toEqual([]);
+    expect([...(settled.at(-1)?.present ?? [])]).toContain("paypaypa");
+    normalizer.dispose();
+  });
+
+  // Elements without text at the same places: only the vids they carry tell them apart.
+  const IMAGES = [
+    '<main data-vid="mainmain">',
+    '<img data-vid="imag0001" src="1.png">',
+    '<img data-vid="imag0002" src="2.png">',
+    '<img data-vid="imag0003" src="3.png">',
+    '<img data-vid="imag0004" src="4.png">',
+    "</main>",
+  ].join("");
+  const img = (n: number) => `<img data-vid="imag000${n}" src="${n}.png">`;
+
+  it("gives back the original vids when an edit that added elements is undone", () => {
+    const { text, normalizer, settled, paste } = holder(IMAGES);
+    const undo = sourceUndo(text);
+    foldNormalizerIntoUndo(undo.manager);
+    paste(IMAGES.replace(img(2), '<img src="a.png"><img src="b.png"><img src="c.png">'));
+    normalizer.flush();
+    expect(settled.at(-1)?.lost).toEqual(["imag0002"]);
+    expect(undo.undo()).toBe(true);
+    normalizer.flush();
+    expect(text.toJSON()).toBe(IMAGES);
+    expect(settled.at(-1)?.lost).not.toContain("imag0002");
+    expect(settled.at(-1)?.present.has("imag0002")).toBe(true);
+    expect(undo.redo()).toBe(true);
+    expect(text.toJSON()).toContain('<img data-vid="aaaaaaa2" src="b.png">');
+    normalizer.dispose();
+  });
+
+  it("keeps the vids of a block commented out and back in", () => {
+    const { text, normalizer, settled, paste } = holder(IMAGES);
+    paste(IMAGES.replace(img(1) + img(2), `<!--${img(1)}${img(2)}-->`));
+    normalizer.flush();
+    expect(settled.at(-1)?.lost).toEqual(["imag0001", "imag0002"]);
+    // Uncommented while the two other images are removed in the same edit.
+    paste(`<main data-vid="mainmain">${img(1)}${img(2)}</main>`);
+    normalizer.flush();
+    expect(text.toJSON()).toBe(`<main data-vid="mainmain">${img(1)}${img(2)}</main>`);
+    expect(settled.at(-1)?.lost).toEqual(["imag0003", "imag0004"]);
+  });
+
+  it("keeps the vids of a cut block pasted after a pause", () => {
+    vi.useFakeTimers();
+    const { text, normalizer, settled, paste } = holder(IMAGES);
+    paste(`<main data-vid="mainmain">${img(3)}${img(4)}</main>`);
+    vi.advanceTimersByTime(VID_NORMALIZE_DEBOUNCE_MS);
+    expect(settled.at(-1)?.lost).toEqual(["imag0001", "imag0002"]);
+    // The cut block is pasted over the two remaining images.
+    paste(`<main data-vid="mainmain">${img(1)}${img(2)}</main>`);
+    vi.advanceTimersByTime(VID_NORMALIZE_DEBOUNCE_MS);
+    expect(text.toJSON()).toBe(`<main data-vid="mainmain">${img(1)}${img(2)}</main>`);
+    expect(settled.at(-1)?.lost).toEqual(["imag0003", "imag0004"]);
+    normalizer.dispose();
+  });
+
+  it("converges with a peer that only reads the page", () => {
+    const { doc, text, normalizer, paste } = holder(PAGE);
+    const peer = new Y.Doc();
+    Y.applyUpdate(peer, Y.encodeStateAsUpdate(doc));
+    const peerText = peer.getText("html");
+    const peerWrites: string[] = [];
+    const reader = createVidNormalizer({ text: peerText, canWrite: () => false });
+    peer.on("afterTransaction", (transaction: Y.Transaction) => {
+      if (transaction.local) peerWrites.push(peerText.toJSON());
+    });
+    doc.on("update", (update: Uint8Array) => {
+      Y.applyUpdate(peer, update, "remote");
+    });
+    paste(PAGE.replace(/ data-vid="[0-9a-z]{8}"/g, "").replace("<h1>", "<h1 class=title>"));
+    normalizer.flush();
+    reader.flush();
+    expect(peerText.toJSON()).toBe(text.toJSON());
+    expect(text.toJSON()).toBe(
+      PAGE.replace('<h1 data-vid="titltitl">', '<h1 data-vid="titltitl" class=title>'),
+    );
+    expect(peerWrites).toEqual([]);
+    normalizer.dispose();
+    reader.dispose();
+  });
+});
