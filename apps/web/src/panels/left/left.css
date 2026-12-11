@@ -110,3 +110,13 @@
   padding-left: 18px;
   color: var(--muted);
 }
+
+/* Page element rows under a frame in edit mode (mock shell.css .sb-layer--el). */
+.lt-el {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.lt-el.is-active {
+  color: var(--text);
+}

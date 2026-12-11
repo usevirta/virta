@@ -1,0 +1,11 @@
+/* Structure section (mock editor.css .ed-struct). */
+.vds-struct {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+}
+
+.vds-struct__insert {
+  margin-left: auto;
+}

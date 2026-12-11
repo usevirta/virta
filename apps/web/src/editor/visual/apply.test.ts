@@ -1,3 +1,5 @@
+import { locate } from "@virta/render/html-ops";
+import { readDeclarations } from "@virta/render/managed-css";
 import { createPageSourceDoc, pageSourceDoc } from "@virta/schema";
 import { describe, expect, it } from "vitest";
 import { sourceUndo } from "../code/source-undo";
@@ -146,5 +148,191 @@ describe("applyVisualEdit", () => {
     expect(source.get("html")).toContain("virta-b2c3d4e5");
     expect(source.get("managedCss")).toContain("padding: 16px;");
     doc.destroy();
+  });
+
+  describe("structure", () => {
+    const LIST =
+      '<ul data-vid="u1u1u1u1"><li data-vid="l1l1l1l1">One</li><li data-vid="l2l2l2l2">Two</li>' +
+      '<li data-vid="l3l3l3l3">Three</li></ul>';
+    const order = (html: string) => [...html.matchAll(/<li data-vid="(\w+)"/g)].map((m) => m[1]);
+
+    function list(vid = "l1l1l1l1", canWrite = true) {
+      const doc = createPageSourceDoc({ html: LIST, managedCss: "" }, "system");
+      const source = pageSourceDoc(doc);
+      const updates: Uint8Array[] = [];
+      doc.on("update", (update: Uint8Array) => updates.push(update));
+      const target: VisualTarget = {
+        source,
+        vid,
+        breakpointId: "desktop",
+        breakpoints: BREAKPOINTS,
+        canWrite,
+      };
+      return { source, target, updates };
+    }
+
+    it("moves among siblings and to an index, keeping every vid", () => {
+      const { source, target } = list();
+      expect(applyVisualEdit(target, { type: "move", direction: "down" })).toEqual({
+        status: "applied",
+      });
+      expect(order(source.get("html"))).toEqual(["l2l2l2l2", "l1l1l1l1", "l3l3l3l3"]);
+      applyVisualEdit(target, { type: "moveTo", parent: "u1u1u1u1", index: 2 });
+      expect(order(source.get("html"))).toEqual(["l2l2l2l2", "l3l3l3l3", "l1l1l1l1"]);
+      expect(applyVisualEdit(target, { type: "move", direction: "down" })).toEqual({
+        status: "unchanged",
+      });
+      applyVisualEdit(target, { type: "move", direction: "up" });
+      expect(order(source.get("html"))).toEqual(["l2l2l2l2", "l1l1l1l1", "l3l3l3l3"]);
+      expect(source.get("html")).toContain(">One</li>");
+    });
+
+    it("reports the elements it creates: insert after, duplicate, wrap", () => {
+      const { source, target } = list("l2l2l2l2");
+      const inserted = applyVisualEdit(target, { type: "insert", markup: "<li>New</li>" });
+      expect(inserted).toEqual({ status: "applied", created: [expect.any(String)] });
+      const newVid = inserted.status === "applied" ? inserted.created![0]! : "";
+      expect(order(source.get("html"))).toEqual(["l1l1l1l1", "l2l2l2l2", newVid, "l3l3l3l3"]);
+
+      const copy = applyVisualEdit(target, { type: "duplicate" });
+      expect(copy).toEqual({ status: "applied", created: [expect.any(String)] });
+      expect(source.get("html")).toContain(">Two</li><li data-vid=");
+      expect(source.get("html").match(/>Two</g)).toHaveLength(2);
+
+      const wrapped = applyVisualEdit({ ...target, vid: "u1u1u1u1" }, { type: "wrap", tag: "div" });
+      expect(wrapped).toEqual({ status: "applied", created: [expect.any(String)] });
+      const wrapper = wrapped.status === "applied" ? wrapped.created![0]! : "";
+      expect(
+        source.get("html").startsWith(`<div data-vid="${wrapper}"><ul data-vid="u1u1u1u1">`),
+      ).toBe(true);
+    });
+
+    it("removes the element with its content in one undo step", () => {
+      const { source, target, updates } = list("l2l2l2l2");
+      const history = sourceUndo(source.text("html"));
+      expect(applyVisualEdit(target, { type: "remove" })).toEqual({ status: "applied" });
+      expect(updates).toHaveLength(1);
+      expect(order(source.get("html"))).toEqual(["l1l1l1l1", "l3l3l3l3"]);
+      expect(history.undo()).toBe(true);
+      expect(source.get("html")).toBe(LIST);
+    });
+
+    it("writes nothing without the lock and rejects what cannot be written", () => {
+      const { source, target, updates } = list("l1l1l1l1", false);
+      for (const edit of [
+        { type: "remove" },
+        { type: "duplicate" },
+        { type: "move", direction: "down" },
+        { type: "insert", markup: "<li>x</li>" },
+      ] as const) {
+        expect(applyVisualEdit(target, edit)).toEqual({ status: "locked" });
+      }
+      const writable = { ...target, canWrite: true };
+      expect(applyVisualEdit(writable, { type: "insert", markup: "<tr><td>x</td></tr>" })).toEqual({
+        status: "rejected",
+        code: "invalid-html",
+      });
+      expect(applyVisualEdit(writable, { type: "moveTo", parent: "l1l1l1l1", index: 0 })).toEqual({
+        status: "rejected",
+        code: "invalid-target",
+      });
+      expect(applyVisualEdit({ ...writable, vid: "zzzzzzzz" }, { type: "remove" })).toEqual({
+        status: "rejected",
+        code: "unknown-vid",
+      });
+      expect(updates).toEqual([]);
+      expect(source.get("html")).toBe(LIST);
+    });
+
+    it("refuses what the content model of a list does not take", () => {
+      const { source, target, updates } = list("l2l2l2l2");
+      for (const markup of ["<p>x</p>", "<ul><li>x</li></ul>"]) {
+        expect(applyVisualEdit(target, { type: "insert", markup })).toEqual({
+          status: "rejected",
+          code: "invalid-html",
+        });
+      }
+      expect(applyVisualEdit(target, { type: "wrap", tag: "div" })).toEqual({
+        status: "rejected",
+        code: "invalid-target",
+      });
+      expect(applyVisualEdit(target, { type: "moveTo", parent: null, index: 0 })).toEqual({
+        status: "rejected",
+        code: "invalid-target",
+      });
+      expect(updates).toEqual([]);
+      expect(applyVisualEdit(target, { type: "insert", markup: "<li>Four</li>" })).toMatchObject({
+        status: "applied",
+      });
+      expect(source.get("html")).toContain(">Two</li><li data-vid=");
+    });
+  });
+
+  describe("duplicate", () => {
+    const CARD =
+      '<div class="card virta-cdcdcdcd" data-vid="cdcdcdcd">' +
+      '<b class="virta-bbbbbbbb" data-vid="bbbbbbbb">Hi</b><i data-vid="iiiiiiii">x</i></div>';
+    const CSS =
+      ".virta-cdcdcdcd {\n  padding: 8px;\n  color: red;\n}\n" +
+      ".virta-bbbbbbbb {\n  font-weight: 700;\n}\n" +
+      "@media (max-width: 390px) {\n  .virta-cdcdcdcd {\n    padding: 4px;\n  }\n}\n";
+
+    function card() {
+      const doc = createPageSourceDoc({ html: CARD, managedCss: CSS }, "system");
+      const source = pageSourceDoc(doc);
+      const updates: Uint8Array[] = [];
+      doc.on("update", (update: Uint8Array) => updates.push(update));
+      const target = (vid: string, breakpointId = "desktop"): VisualTarget => ({
+        source,
+        vid,
+        breakpointId,
+        breakpoints: BREAKPOINTS,
+        canWrite: true,
+      });
+      return { source, target, updates };
+    }
+
+    const read = (css: string, vid: string, breakpoint = "desktop") =>
+      readDeclarations(css, vid, breakpoint, BREAKPOINTS);
+
+    it("gives the copy and its descendants styles of their own, at every breakpoint", () => {
+      const { source, target, updates } = card();
+      const result = applyVisualEdit(target("cdcdcdcd"), { type: "duplicate" });
+      expect(updates).toHaveLength(1);
+      const copy = result.status === "applied" ? result.created![0]! : "";
+      const tree = locate(source.get("html"));
+      const [bold, italic] = tree.elements.get(copy)!.children;
+      expect(source.get("html")).toContain(
+        `<div class="card virta-${copy}" data-vid="${copy}"><b class="virta-${bold}" ` +
+          `data-vid="${bold}">Hi</b><i data-vid="${italic}">x</i></div>`,
+      );
+      const css = source.get("managedCss");
+      expect(read(css, copy)).toEqual({ padding: "8px", color: "red" });
+      expect(read(css, copy, "mobile")).toEqual({ padding: "4px" });
+      expect(read(css, bold!)).toEqual({ "font-weight": "700" });
+      expect(read(css, "cdcdcdcd", "mobile")).toEqual({ padding: "4px" });
+      // One undo step takes the copy and its rules away.
+      expect(sourceUndo(source.text("html")).undo()).toBe(true);
+      expect(source.get("html")).toBe(CARD);
+      expect(source.get("managedCss")).toBe(CSS);
+    });
+
+    it("keeps the copy as it is when the original changes, and the other way round", () => {
+      const { source, target } = card();
+      const result = applyVisualEdit(target("cdcdcdcd"), { type: "duplicate" });
+      const copy = result.status === "applied" ? result.created![0]! : "";
+      applyVisualEdit(target("cdcdcdcd", "mobile"), { type: "style", decls: { padding: "2px" } });
+      applyVisualEdit(target("cdcdcdcd"), { type: "style", decls: { color: "blue" } });
+      expect(read(source.get("managedCss"), copy)).toEqual({ padding: "8px", color: "red" });
+      expect(read(source.get("managedCss"), copy, "mobile")).toEqual({ padding: "4px" });
+
+      // The copy can unset what it took from the original.
+      applyVisualEdit(target(copy), { type: "style", decls: { color: null } });
+      applyVisualEdit(target(copy, "mobile"), { type: "style", decls: { padding: "12px" } });
+      expect(read(source.get("managedCss"), copy)).toEqual({ padding: "8px" });
+      expect(read(source.get("managedCss"), copy, "mobile")).toEqual({ padding: "12px" });
+      expect(read(source.get("managedCss"), "cdcdcdcd")).toEqual({ padding: "8px", color: "blue" });
+      expect(read(source.get("managedCss"), "cdcdcdcd", "mobile")).toEqual({ padding: "2px" });
+    });
   });
 });

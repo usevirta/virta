@@ -1151,6 +1151,43 @@
       "sheetInvalid": "Il CSS gestito contiene errori. Correggili nell'editor di codice per modificare gli stili.",
       "viewInCode": "Vedi nel codice"
     },
+    "structure": {
+      "title": "Struttura",
+      "selectParent": "Seleziona genitore",
+      "moveUp": "Sposta su",
+      "moveDown": "Sposta giù",
+      "duplicate": "Duplica",
+      "wrap": "Avvolgi in contenitore",
+      "delete": "Elimina",
+      "insert": "Inserisci",
+      "insertMenu": "Inserisci elemento",
+      "insertAfter": "Inserisci dopo la selezione",
+      "tag": {
+        "div": "Contenitore",
+        "section": "Sezione",
+        "p": "Paragrafo",
+        "heading": "Titolo",
+        "h1": "Titolo 1",
+        "h2": "Titolo 2",
+        "h3": "Titolo 3",
+        "h4": "Titolo 4",
+        "h5": "Titolo 5",
+        "h6": "Titolo 6",
+        "a": "Link",
+        "button": "Pulsante",
+        "img": "Immagine",
+        "input": "Campo",
+        "ul": "Elenco",
+        "li": "Voce di elenco"
+      },
+      "sample": {
+        "text": "Nuovo paragrafo",
+        "heading": "Nuovo titolo",
+        "link": "Link",
+        "button": "Pulsante",
+        "item": "Voce di elenco"
+      }
+    },
     "apply": {
       "locked": "Prendi il blocco della pagina per modificare questo elemento.",
       "invalid": "Il valore non è valido qui, non è stato cambiato nulla.",

@@ -1125,6 +1125,43 @@
       "sheetInvalid": "The managed CSS has errors. Fix them in the code editor to edit styles.",
       "viewInCode": "View in code"
     },
+    "structure": {
+      "title": "Structure",
+      "selectParent": "Select parent",
+      "moveUp": "Move up",
+      "moveDown": "Move down",
+      "duplicate": "Duplicate",
+      "wrap": "Wrap in container",
+      "delete": "Delete",
+      "insert": "Insert",
+      "insertMenu": "Insert element",
+      "insertAfter": "Insert after selection",
+      "tag": {
+        "div": "Container",
+        "section": "Section",
+        "p": "Paragraph",
+        "heading": "Heading",
+        "h1": "Heading 1",
+        "h2": "Heading 2",
+        "h3": "Heading 3",
+        "h4": "Heading 4",
+        "h5": "Heading 5",
+        "h6": "Heading 6",
+        "a": "Link",
+        "button": "Button",
+        "img": "Image",
+        "input": "Input",
+        "ul": "List",
+        "li": "List item"
+      },
+      "sample": {
+        "text": "New paragraph",
+        "heading": "New heading",
+        "link": "Link",
+        "button": "Button",
+        "item": "List item"
+      }
+    },
     "apply": {
       "locked": "Take the page lock to edit this element.",
       "invalid": "That value is not valid here, so nothing was changed.",

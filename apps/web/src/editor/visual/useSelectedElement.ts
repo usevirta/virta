@@ -2,7 +2,7 @@ import { locate, TEXT_ONLY_ELEMENTS, VOID_ELEMENTS } from "@virta/render/html-op
 import { MANAGED_CLASS_PREFIX, readDeclarations } from "@virta/render/managed-css";
 import { BoardId, can, type NodeId, type PageId } from "@virta/schema";
 import { readBreakpointSettings, sameBreakpointSettings } from "@virta/schema/ops";
-import { useCallback, useContext } from "react";
+import { useCallback, useContext, useEffect, useRef } from "react";
 import { FrameModeContext, useFrameModeState } from "../../canvas/frame/frame-mode";
 import { readFramePage, readFrameProps, sameFrameProps } from "../../canvas/frame/frame-props";
 import { readNodeBox, sameBox } from "../../canvas/nodes/node-box";
@@ -10,7 +10,7 @@ import { usePageSource } from "../../collab/usePageSource";
 import { useYValue } from "../../collab/useYValue";
 import { usePageLock, type PageLockState } from "../../locks/usePageLock";
 import { useLeftPanel } from "../../panels/left/left-context";
-import { applyVisualEdit, type ApplyResult, type VisualEdit } from "./apply";
+import { applyVisualEdit, type ApplyResult, type Placement, type VisualEdit } from "./apply";
 import { activeBreakpoint, type ActiveBreakpoint } from "./breakpoint";
 import type { LocatedElement } from "@virta/render/html-ops";
 import type { ElementInfo } from "@virta/runtime/protocol";
@@ -58,8 +58,14 @@ export type VisualElement = {
    * (breadcrumbs); empty for an element not in the source or a source that does not parse.
    */
   ancestors: readonly ElementLabel[];
-  /** Selects another element of the frame by vid (breadcrumbs, structure actions). */
-  selectElement: (target: { vid: string; tag: string }) => void;
+  /**
+   * Where the element sits in the page source: its parent's vid (`null`: the body), the vids of
+   * its siblings including itself, and its index among them. Null for an element not in the source
+   * or a source that does not parse.
+   */
+  placement: Placement | null;
+  /** Selects another element of the frame by vid (breadcrumbs, structure actions); null clears. */
+  selectElement: (target: { vid: string; tag: string } | null) => void;
   /** Where style edits go; null only in a project without breakpoints. */
   breakpoint: ActiveBreakpoint | null;
   /** The page lock: `canWrite` gates every edit, `lockedBy` names who else holds it. */
@@ -102,10 +108,14 @@ const sameLabels = (a: readonly ElementLabel[], b: readonly ElementLabel[]): boo
       label.vid === b[i]?.vid && label.tag === b[i]?.tag && label.className === b[i]?.className,
   );
 
-/** What the page source says of `vid`: the element as written and its nearest ancestors. */
-export type SourceElement = { written: WrittenElement | null; ancestors: readonly ElementLabel[] };
+/** What the page source says of `vid`: the element as written, its ancestors and placement. */
+export type SourceElement = {
+  written: WrittenElement | null;
+  ancestors: readonly ElementLabel[];
+  placement: Placement | null;
+};
 
-const NOT_IN_SOURCE: SourceElement = { written: null, ancestors: NO_ANCESTORS };
+const NOT_IN_SOURCE: SourceElement = { written: null, ancestors: NO_ANCESTORS, placement: null };
 
 function readWritten(element: LocatedElement): WrittenElement {
   const { node, tagName } = element;
@@ -136,6 +146,11 @@ export function readSourceElement(html: string, vid: string): SourceElement {
   }
   const element = tree.elements.get(vid);
   if (!element) return NOT_IN_SOURCE;
+  const siblings =
+    element.parent === null ? tree.roots : (tree.elements.get(element.parent)?.children ?? []);
+  const placement = tree.duplicates.has(vid)
+    ? null
+    : { parent: element.parent, siblings, index: siblings.indexOf(vid) };
   const labels: ElementLabel[] = [];
   let parent = element.parent;
   while (parent !== null && labels.length < MAX_ANCESTORS) {
@@ -148,7 +163,11 @@ export function readSourceElement(html: string, vid: string): SourceElement {
     labels.unshift({ vid: parent, tag: ancestor.tagName, className });
     parent = ancestor.parent;
   }
-  return { written: readWritten(element), ancestors: labels.length === 0 ? NO_ANCESTORS : labels };
+  return {
+    written: readWritten(element),
+    ancestors: labels.length === 0 ? NO_ANCESTORS : labels,
+    placement,
+  };
 }
 
 const sameWritten = (a: WrittenElement | null, b: WrittenElement | null): boolean =>
@@ -160,8 +179,18 @@ const sameWritten = (a: WrittenElement | null, b: WrittenElement | null): boolea
         (attr, i) => attr.name === b.attributes[i]?.name && attr.value === b.attributes[i]?.value,
       );
 
+const samePlacement = (a: Placement | null, b: Placement | null): boolean =>
+  a === null || b === null
+    ? a === b
+    : a.parent === b.parent &&
+      a.index === b.index &&
+      a.siblings.length === b.siblings.length &&
+      a.siblings.every((vid, i) => vid === b.siblings[i]);
+
 const sameSourceElement = (a: SourceElement, b: SourceElement): boolean =>
-  sameWritten(a.written, b.written) && sameLabels(a.ancestors, b.ancestors);
+  sameWritten(a.written, b.written) &&
+  sameLabels(a.ancestors, b.ancestors) &&
+  samePlacement(a.placement, b.placement);
 
 /** What the Design tab shows for the active frame in edit mode. */
 export type VisualSelection =
@@ -243,18 +272,35 @@ export function useSelectedElement(): VisualSelection {
   const declarations = declared === undefined ? EMPTY : declared;
 
   const html = vid === null ? null : (source?.text("html") ?? null);
-  const { written, ancestors } =
+  const { written, ancestors, placement } =
     useYValue(
       html,
       () => (html && vid !== null ? readSourceElement(html.toJSON(), vid) : NOT_IN_SOURCE),
       sameSourceElement,
     ) ?? NOT_IN_SOURCE;
   const selectElement = useCallback(
-    (target: { vid: string; tag: string }) => {
-      if (modes && frameId !== null) modes.selectElement(frameId, { ...target, rect: NO_RECT });
+    (target: { vid: string; tag: string } | null) => {
+      if (modes && frameId !== null) {
+        modes.selectElement(frameId, target && { ...target, rect: NO_RECT });
+      }
     },
     [modes, frameId],
   );
+
+  // An element that leaves the page source (an undone insert, duplicate or wrap, a peer's delete)
+  // is no longer selected: it was seen in the source, then it is gone.
+  const seen = useRef<string | null>(null);
+  const present = written !== null;
+  useEffect(() => {
+    if (vid === null || present) {
+      seen.current = vid;
+      return;
+    }
+    if (seen.current === vid) {
+      seen.current = null;
+      selectElement(null);
+    }
+  }, [vid, present, selectElement]);
 
   const { canWrite, canWriteNow } = lock;
   const apply = useCallback(
@@ -286,6 +332,7 @@ export function useSelectedElement(): VisualSelection {
       declarations,
       written,
       ancestors,
+      placement,
       selectElement,
       breakpoint,
       lock,

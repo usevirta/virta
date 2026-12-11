@@ -28,6 +28,7 @@ import "./LayoutPanel";
 import "./DimensionsPanel";
 import "./SpacingPanel";
 import "./AppearancePanel";
+import "./StructurePanel";
 import "../right.css";
 import "./design.css";
 

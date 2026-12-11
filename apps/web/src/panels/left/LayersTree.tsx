@@ -29,6 +29,8 @@ import {
   type LayerRow,
 } from "./layers-model";
 import { useLeftPanel } from "./left-context";
+import { domAncestors, rowId, withPageDom, type DomRow, type DomTree } from "./page-dom-model";
+import { PageDomRow, usePageDom } from "./PageDomTree";
 import "./left.css";
 
 const NO_LAYERS: Layer[] = [];
@@ -48,7 +50,10 @@ const TYPE_ICON: Record<NodeType, IconName> = {
 
 type Drop = { id: string; place: "above" | "below" };
 
-/** The Layers tab of the sidebar: the active board's nodes as a tree. */
+/**
+ * The Layers tab of the sidebar: the active board's nodes as a tree, with the elements of the page
+ * under the frame in edit mode (`PageDomTree`).
+ */
 export function LayersTree() {
   const panel = useLeftPanel();
   if (!panel?.boardId) return <Empty />;
@@ -87,7 +92,16 @@ function Tree({
   const scroller = useRef<HTMLDivElement>(null);
   const pendingFocus = useRef<string | null>(null);
 
-  const rows = useMemo(() => flattenLayers(index, collapsed), [index, collapsed]);
+  const dom = usePageDom(project, boardId);
+  const domFrame = dom?.frameId ?? null;
+  const domTree = dom?.tree ?? null;
+  const selectedVid = dom?.selectedVid ?? null;
+  // Element rows opened or closed by the user, by row id; the others follow `withPageDom`.
+  const [domOpen, setDomOpen] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const rows = useMemo(
+    () => withPageDom(flattenLayers(index, collapsed), domFrame, domTree, collapsed, domOpen),
+    [index, collapsed, domFrame, domTree, domOpen],
+  );
   const span = rowWindow(rows.length, scroll.top, scroll.height);
   const visible = rows.slice(span.start, span.end);
   const virtual = rows.length > span.end - span.start;
@@ -121,9 +135,11 @@ function Tree({
   // A node picked on the canvas opens its ancestors and scrolls into view. Only a change of the
   // selected node does this: edits that change the rows must not move the list under the user.
   const pendingReveal = useRef<string | null>(null);
-  const latest = useRef({ index, collapsed });
+  const latest = useRef<{ index: typeof index; collapsed: typeof collapsed; tree: DomTree | null }>(
+    { index, collapsed, tree: domTree },
+  );
   useLayoutEffect(() => {
-    latest.current = { index, collapsed };
+    latest.current = { index, collapsed, tree: domTree };
   });
   const lastSelected = selected[selected.length - 1];
   useEffect(() => {
@@ -138,10 +154,29 @@ function Tree({
     }
   }, [lastSelected]);
 
+  // An element picked in the frame opens its ancestors in the element tree, the same way, once
+  // the tree has it (an element an action just created arrives with the next source update).
+  const selectedInTree = selectedVid !== null && domTree?.elements.has(selectedVid) === true;
+  useEffect(() => {
+    const tree = latest.current.tree;
+    if (domFrame === null || selectedVid === null || tree === null || !selectedInTree) return;
+    const ancestors = domAncestors(tree, selectedVid).map((vid) => `${domFrame}:${vid}`);
+    pendingReveal.current = `${domFrame}:${selectedVid}`;
+    setCollapsed((current) =>
+      current.has(domFrame) ? new Set([...current].filter((id) => id !== domFrame)) : current,
+    );
+    setDomOpen((current) => {
+      if (ancestors.every((id) => current.get(id) === true)) return current;
+      const next = new Map(current);
+      for (const id of ancestors) next.set(id, true);
+      return next;
+    });
+  }, [domFrame, selectedVid, selectedInTree]);
+
   useLayoutEffect(() => {
     const id = pendingReveal.current;
     if (id === null) return;
-    const at = rows.findIndex((row) => row.layer.id === id);
+    const at = rows.findIndex((row) => rowId(row) === id);
     if (at === -1) return;
     pendingReveal.current = null;
     reveal(at);
@@ -162,16 +197,18 @@ function Tree({
     const row = rows[Math.min(Math.max(at, 0), rows.length - 1)];
     if (!row) return;
     reveal(rows.indexOf(row));
-    pendingFocus.current = row.layer.id;
-    setFocusId(row.layer.id);
+    pendingFocus.current = rowId(row);
+    setFocusId(rowId(row));
   };
 
   if (layers.length === 0) return <Empty />;
 
+  const firstRow = rows[0];
   const tabStop =
-    rows.find((row) => row.layer.id === focusId)?.layer.id ??
-    rows.find((row) => selected.includes(row.layer.id))?.layer.id ??
-    rows[0]?.layer.id;
+    rows.map(rowId).find((id) => id === focusId) ??
+    rows.find((row): row is LayerRow => !("kind" in row) && selected.includes(row.layer.id))?.layer
+      .id ??
+    (firstRow ? rowId(firstRow) : undefined);
 
   const label = (layer: Layer): string => {
     if (layer.name !== undefined && layer.name !== "") return layer.name;
@@ -260,7 +297,7 @@ function Tree({
         if (row.expanded) toggleCollapsed(layer.id);
         else {
           const parent = index.parentOf.get(layer.id);
-          const parentAt = rows.findIndex((candidate) => candidate.layer.id === parent);
+          const parentAt = rows.findIndex((candidate) => rowId(candidate) === parent);
           if (parentAt !== -1) focusRow(parentAt);
         }
         break;
@@ -301,6 +338,53 @@ function Tree({
     setDrop({ id, place: dropPlace(event.clientY - rect.top, rect.height) });
   };
 
+  const toggleElement = (row: DomRow) => {
+    setDomOpen((current) => new Map(current).set(row.id, !row.expanded));
+  };
+
+  const onElementKeyDown = (event: KeyboardEvent, row: DomRow, at: number) => {
+    switch (event.key) {
+      case "ArrowDown":
+        event.preventDefault();
+        focusRow(at + 1);
+        break;
+      case "ArrowUp":
+        event.preventDefault();
+        focusRow(at - 1);
+        break;
+      case "Home":
+        event.preventDefault();
+        focusRow(0);
+        break;
+      case "End":
+        event.preventDefault();
+        focusRow(rows.length - 1);
+        break;
+      case "ArrowRight":
+        event.preventDefault();
+        if (row.hasChildren && !row.expanded) toggleElement(row);
+        else if (row.expanded) focusRow(at + 1);
+        break;
+      case "ArrowLeft": {
+        event.preventDefault();
+        if (row.expanded) {
+          toggleElement(row);
+          break;
+        }
+        const parent = domTree?.elements.get(row.vid)?.parent ?? null;
+        const parentId = parent === null ? row.frameId : `${row.frameId}:${parent}`;
+        const parentAt = rows.findIndex((candidate) => rowId(candidate) === parentId);
+        if (parentAt !== -1) focusRow(parentAt);
+        break;
+      }
+      case "Enter":
+      case " ":
+        event.preventDefault();
+        dom?.select(row.vid, row.tag);
+        break;
+    }
+  };
+
   const onClickRow = (event: MouseEvent, layer: Layer) => {
     select(layer.id, event.shiftKey || event.metaKey || event.ctrlKey);
   };
@@ -323,8 +407,30 @@ function Tree({
           style={virtual ? { transform: `translateY(${span.start * ROW_HEIGHT}px)` } : undefined}
         >
           {visible.map((row, offset) => {
-            const { layer } = row;
             const at = span.start + offset;
+            if ("kind" in row) {
+              return (
+                <PageDomRow
+                  key={row.id}
+                  row={row}
+                  active={row.vid === selectedVid}
+                  tabStop={row.id === tabStop}
+                  position={at + 1}
+                  size={rows.length}
+                  onSelect={() => dom?.select(row.vid, row.tag)}
+                  onToggle={() => {
+                    toggleElement(row);
+                  }}
+                  onFocus={() => {
+                    setFocusId(row.id);
+                  }}
+                  onKeyDown={(event) => {
+                    onElementKeyDown(event, row, at);
+                  }}
+                />
+              );
+            }
+            const { layer } = row;
             const isSelected = selected.includes(layer.id);
             const name = label(layer);
             return (

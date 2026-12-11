@@ -1,21 +1,33 @@
 import {
+  duplicate,
   HtmlOpError,
+  insert,
   locate,
+  moveDown,
+  moveTo,
+  moveUp,
+  remove,
   removeAttribute,
   setAttribute,
   setText,
+  wrap,
+  type HtmlOpErrorCode,
+  type HtmlOpResult,
+  type LocatedTree,
 } from "@virta/render/html-ops";
 import {
   ensureClass,
   MANAGED_CLASS_PREFIX,
+  managedClassName,
   ManagedCssError,
+  readDeclarations,
   setDeclarations,
   type ManagedBreakpoints,
   type ManagedCssErrorCode,
 } from "@virta/render/managed-css";
 import { transact, type DocOrigin, type PageSourceDocAccessor } from "@virta/schema";
 import { sourceUndo } from "../code/source-undo";
-import type { HtmlOpErrorCode } from "@virta/render/html-ops";
+import { fitsIn } from "./structure";
 import type { TextEdit } from "@virta/schema/vid";
 import type * as Y from "yjs";
 
@@ -27,6 +39,8 @@ import type * as Y from "yjs";
  *   rules for the default one, its `@media` block otherwise), and the element gets the
  *   `virta-<vid>` class in `html` when it does not carry it yet.
  * - `text` and `attribute` edits go to `html` through the vid-addressed html ops.
+ * - Structure edits (`insert`, `duplicate`, `remove`, `wrap`, `move`, `moveTo`) change the tree
+ *   in `html` through the same ops: moved elements keep their vids, new ones get theirs.
  *
  * Each edit is one transaction over the texts it touches (one step of the shared `html` +
  * `managedCss` history of `sourceUndo`), with minimal text edits
@@ -51,7 +65,22 @@ export type VisualEdit =
    * Sets an attribute; `null` removes it. `data-vid` is refused. For `class` the managed
    * `virta-*` classes are always kept (see `withManagedClasses`).
    */
-  | { type: "attribute"; name: string; value: string | null };
+  | { type: "attribute"; name: string; value: string | null }
+  /** Inserts markup (complete elements, without vids) right after the element. */
+  | { type: "insert"; markup: string }
+  /** Inserts a copy of the element right after it; the copy gets new vids. */
+  | { type: "duplicate" }
+  /** Removes the element with its content. */
+  | { type: "remove" }
+  /** Wraps the element in a new `<tag>` container. */
+  | { type: "wrap"; tag: string }
+  /** Swaps the element with its previous or next sibling element. */
+  | { type: "move"; direction: "up" | "down" }
+  /**
+   * Moves the element under `parent` (`null`: the body) to `index`, counted among the parent's
+   * children once the element is taken out (see `moveTo` of the html ops).
+   */
+  | { type: "moveTo"; parent: string | null; index: number };
 
 /** Where an edit is written: the selected element of a page, at a breakpoint. */
 export type VisualTarget = {
@@ -67,8 +96,11 @@ export type VisualTarget = {
 };
 
 export type ApplyResult =
-  /** The source changed. */
-  | { status: "applied" }
+  /**
+   * The source changed. `created` lists the vids of the elements a structure edit added (the
+   * inserted element, the copy, the wrapper), in document order.
+   */
+  | { status: "applied"; created?: readonly string[] }
   /** The source already said so: nothing was written. */
   | { status: "unchanged" }
   /** No page lock (or the source is not writable yet): nothing was written. */
@@ -80,6 +112,15 @@ export type ApplyResult =
    */
   | { status: "rejected"; code: ManagedCssErrorCode | HtmlOpErrorCode };
 
+const STRUCTURE_EDITS: ReadonlySet<VisualEdit["type"]> = new Set([
+  "insert",
+  "duplicate",
+  "remove",
+  "wrap",
+  "move",
+  "moveTo",
+]);
+
 type FieldEdits = { field: "html" | "managedCss"; edits: TextEdit[] };
 
 /** Applies sorted, non-overlapping edits expressed against the text's current content. */
@@ -90,10 +131,140 @@ function applyTextEdits(text: Y.Text, edits: readonly TextEdit[]): void {
   }
 }
 
-function plan(target: VisualTarget, edit: VisualEdit): FieldEdits[] {
+/** Where an element sits in the page source: its parent (`null`: the body) and sibling vids. */
+export type Placement = { parent: string | null; siblings: readonly string[]; index: number };
+
+/** The tag of `vid` in a located tree, `null` standing for the body. */
+const tagOf = (tree: LocatedTree, vid: string | null): string | null =>
+  vid === null ? null : (tree.elements.get(vid)?.tagName ?? null);
+
+/** The vids of an element and of every element inside it, in document order. */
+function subtree(tree: LocatedTree, vid: string): string[] {
+  const result: string[] = [];
+  const visit = (at: string) => {
+    result.push(at);
+    for (const child of tree.elements.get(at)?.children ?? []) visit(child);
+  };
+  visit(vid);
+  return result;
+}
+
+/** The first tag name of inserted markup, lowercase; null when it starts with text. */
+const markupTag = (markup: string): string | null =>
+  /^\s*<([A-Za-z][\w-]*)/.exec(markup)?.[1]?.toLowerCase() ?? null;
+
+/** Refuses a child the content model of its new parent does not take (see `fitsIn`). */
+function assertFits(parent: string | null, child: string | null, code: HtmlOpErrorCode) {
+  if (child !== null && !fitsIn(parent, child)) {
+    throw new HtmlOpError(code, `<${child}> cannot go in <${parent ?? "body"}>`);
+  }
+}
+
+/**
+ * A duplicate whose copy (and every element inside it) has styles of its own: the managed class
+ * `virta-<vid>` each copied element carried becomes `virta-<its new vid>`, and the managed rules
+ * of the original element are cloned for the copy at every breakpoint, so editing either one
+ * later leaves the other as it is.
+ */
+function duplicateWithStyles(target: VisualTarget, html: string): Plan {
+  const result = duplicate(html, target.vid);
+  const copy = result.created[0];
+  if (copy === undefined) return structural(result);
+  const originals = subtree(locate(html), target.vid);
+  const copies = subtree(locate(result.html), copy);
+  if (originals.length !== copies.length) {
+    throw new HtmlOpError("unsafe-edit", "The copy does not match the original");
+  }
+  const changes: FieldEdits[] = [{ field: "html", edits: result.edits }];
+  let next = result.html;
+  let css = target.source.get("managedCss");
+  originals.forEach((original, i) => {
+    const vid = copies[i]!;
+    const from = managedClassName(original);
+    const classes =
+      locate(next)
+        .elements.get(vid)
+        ?.node.attrs.find((attr) => attr.name === "class" && !attr.prefix)
+        ?.value.split(/\s+/)
+        .filter((name) => name !== "") ?? [];
+    if (!classes.includes(from)) return;
+    const to = managedClassName(vid);
+    const renamed = setAttribute(
+      next,
+      vid,
+      "class",
+      classes.map((name) => (name === from ? to : name)).join(" "),
+    );
+    changes.push({ field: "html", edits: renamed.edits });
+    next = renamed.html;
+    for (const breakpoint of target.breakpoints.breakpoints) {
+      const decls = readDeclarations(css, original, breakpoint.id, target.breakpoints);
+      if (Object.keys(decls).length === 0) continue;
+      const cloned = setDeclarations(
+        css,
+        { vid, breakpoint: breakpoint.id, decls },
+        target.breakpoints,
+      );
+      changes.push({ field: "managedCss", edits: cloned.edits });
+      css = cloned.css;
+    }
+  });
+  return { changes, created: result.created };
+}
+
+/**
+ * The placement of the element carrying `vid` in `html`; throws `HtmlOpError` (`unknown-vid`,
+ * `duplicate-vid`) when no single element carries it.
+ */
+export function placementOf(html: string, vid: string): Placement {
+  const tree = locate(html);
+  if (tree.duplicates.has(vid)) throw new HtmlOpError("duplicate-vid", `Duplicate vid: ${vid}`);
+  const element = tree.elements.get(vid);
+  if (!element) throw new HtmlOpError("unknown-vid", `Unknown vid: ${vid}`);
+  const siblings =
+    element.parent === null ? tree.roots : (tree.elements.get(element.parent)?.children ?? []);
+  return { parent: element.parent, siblings, index: siblings.indexOf(vid) };
+}
+
+type Plan = { changes: FieldEdits[]; created?: readonly string[] };
+
+/** A structure edit: one html op, whose new elements are reported. */
+function structural(result: HtmlOpResult): Plan {
+  return {
+    changes: [{ field: "html", edits: result.edits }],
+    ...(result.created.length > 0 && { created: result.created }),
+  };
+}
+
+function plan(target: VisualTarget, edit: VisualEdit): Plan {
   const { source, vid } = target;
   const html = source.get("html");
   switch (edit.type) {
+    case "insert": {
+      const { parent, index } = placementOf(html, vid);
+      assertFits(tagOf(locate(html), parent), markupTag(edit.markup), "invalid-html");
+      return structural(insert(html, parent, index + 1, edit.markup));
+    }
+    case "duplicate":
+      return duplicateWithStyles(target, html);
+    case "remove":
+      return structural(remove(html, vid));
+    case "wrap": {
+      const tree = locate(html);
+      const element = tree.elements.get(vid);
+      if (element) {
+        assertFits(tagOf(tree, element.parent), edit.tag, "invalid-target");
+        assertFits(edit.tag, element.tagName, "invalid-target");
+      }
+      return structural(wrap(html, vid, edit.tag));
+    }
+    case "move":
+      return structural(edit.direction === "up" ? moveUp(html, vid) : moveDown(html, vid));
+    case "moveTo": {
+      const tree = locate(html);
+      assertFits(tagOf(tree, edit.parent), tagOf(tree, vid), "invalid-target");
+      return structural(moveTo(html, vid, edit.parent, edit.index));
+    }
     case "style": {
       const css = setDeclarations(
         source.get("managedCss"),
@@ -102,10 +273,12 @@ function plan(target: VisualTarget, edit: VisualEdit): FieldEdits[] {
       );
       const writes = Object.values(edit.decls).some((value) => value !== null);
       const classed = writes ? ensureClass(html, vid) : { edits: [] };
-      return [
-        { field: "managedCss", edits: css.edits },
-        { field: "html", edits: classed.edits },
-      ];
+      return {
+        changes: [
+          { field: "managedCss", edits: css.edits },
+          { field: "html", edits: classed.edits },
+        ],
+      };
     }
     case "text": {
       // The page source decides, not the rendered element: script may have changed its children.
@@ -113,7 +286,7 @@ function plan(target: VisualTarget, edit: VisualEdit): FieldEdits[] {
       if (element?.node.childNodes.some((child) => "tagName" in child)) {
         throw new HtmlOpError("invalid-target", `${vid} has child elements`);
       }
-      return [{ field: "html", edits: setText(html, vid, edit.text).edits }];
+      return { changes: [{ field: "html", edits: setText(html, vid, edit.text).edits }] };
     }
     case "attribute": {
       let value = edit.value;
@@ -127,7 +300,7 @@ function plan(target: VisualTarget, edit: VisualEdit): FieldEdits[] {
         value === null
           ? removeAttribute(html, vid, edit.name)
           : setAttribute(html, vid, edit.name, value);
-      return [{ field: "html", edits: result.edits }];
+      return { changes: [{ field: "html", edits: result.edits }] };
     }
   }
 }
@@ -159,8 +332,11 @@ export function applyVisualEdit(
 ): ApplyResult {
   if (!target.canWrite) return { status: "locked" };
   let changes: FieldEdits[];
+  let created: readonly string[] | undefined;
   try {
-    changes = plan(target, edit).filter((change) => change.edits.length > 0);
+    const planned = plan(target, edit);
+    changes = planned.changes.filter((change) => change.edits.length > 0);
+    created = planned.created;
   } catch (error) {
     if (error instanceof ManagedCssError || error instanceof HtmlOpError) {
       return { status: "rejected", code: error.code };
@@ -169,9 +345,13 @@ export function applyVisualEdit(
   }
   if (changes.length === 0) return { status: "unchanged" };
   // The history exists before the first edit, so it is undoable before any code editor opened.
-  sourceUndo(target.source.text("html"));
+  const history = sourceUndo(target.source.text("html"));
+  // A structure edit is a step of its own, never merged with a quick edit before or after it.
+  const separate = STRUCTURE_EDITS.has(edit.type);
+  if (separate) history.manager.stopCapturing();
   transact(target.source.doc, origin, () => {
     for (const change of changes) applyTextEdits(target.source.text(change.field), change.edits);
   });
-  return { status: "applied" };
+  if (separate) history.manager.stopCapturing();
+  return created ? { status: "applied", created } : { status: "applied" };
 }
