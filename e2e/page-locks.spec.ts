@@ -112,7 +112,7 @@ test("a page lock shows the holder to others and keeps their writes out", async 
 
   // A frame showing the page (frame creation from the UI comes with M1-22).
   const sourceDocId = await page.evaluate(`(async () => {
-    const ops = await import("/src/doc/node-ops.ts");
+    const { ops } = window.__virtaDev;
     const project = window.__virtaDev.project;
     const boardId = Object.keys(project.doc.getMap("boards").toJSON())[0];
     const [pageId, page] = Object.entries(project.doc.getMap("pages").toJSON())[0];

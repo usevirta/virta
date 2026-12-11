@@ -56,7 +56,7 @@ test("a frame renders its page live: html reloads, css hot-swaps, auto height fo
 
   // A frame showing the page (frame creation from the UI comes with M1-22).
   await page.evaluate(`(async () => {
-    const ops = await import("/src/doc/node-ops.ts");
+    const { ops } = window.__virtaDev;
     const project = window.__virtaDev.project;
     const boardId = Object.keys(project.doc.getMap("boards").toJSON())[0];
     const [pageId] = Object.entries(project.doc.getMap("pages").toJSON())[0];

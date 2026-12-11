@@ -13,12 +13,12 @@ async function signIn(page: Page, request: Parameters<typeof magicLinkFor>[0], e
 }
 
 /**
- * Runs `body` in the page with the open project and the node-ops module (dev server module graph,
+ * Runs `body` in the page with the open project and the document ops (dev server module graph,
  * the same instance the app uses). The body is source text: the app's types are not visible here.
  */
 async function inApp(page: Page, body: string): Promise<void> {
   await page.evaluate(`(async () => {
-    const ops = await import("/src/doc/node-ops.ts");
+    const { ops } = window.__virtaDev;
     const project = window.__virtaDev.project;
     const boardId = Object.keys(project.doc.getMap("boards").toJSON())[0];
     ${body}

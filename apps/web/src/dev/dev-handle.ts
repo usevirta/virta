@@ -1,10 +1,11 @@
+import * as ops from "@virta/schema/ops";
 import { useEffect } from "react";
 import type { ProjectDocAccessor } from "@virta/schema";
 
 declare global {
   interface Window {
-    /** Dev server only: the open project, so e2e and screenshot scripts can seed it through node-ops. */
-    __virtaDev?: { project: ProjectDocAccessor };
+    /** Dev server only: the open project and the document ops, so e2e and screenshot scripts can seed it. */
+    __virtaDev?: { project: ProjectDocAccessor; ops: typeof ops };
   }
 }
 
@@ -12,7 +13,7 @@ declare global {
 export function useDevHandle(project: ProjectDocAccessor | null): void {
   useEffect(() => {
     if (!import.meta.env.DEV || !project) return;
-    window.__virtaDev = { project };
+    window.__virtaDev = { project, ops };
     return () => {
       delete window.__virtaDev;
     };
