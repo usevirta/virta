@@ -176,7 +176,7 @@ describe("database schema", () => {
     expect(await db.select().from(docUpdates).where(eq(docUpdates.docId, page.id))).toEqual([]);
   });
 
-  it("indexes the unique asset lookup by workspace and hash", async () => {
+  it("indexes the asset lookup by workspace and hash, one row per upload", async () => {
     const { user, workspace, project } = await seedProject("assets");
     const hash = "a".repeat(64);
     const base = {
@@ -191,7 +191,9 @@ describe("database schema", () => {
     };
     const [asset] = await db.insert(assets).values(base).returning();
     if (!asset) throw new Error("insert failed");
-    await expect(db.insert(assets).values(base)).rejects.toThrow();
+    // A second upload of the same bytes gets its own row pointing at the same stored object.
+    const [again] = await db.insert(assets).values(base).returning();
+    if (!again) throw new Error("insert failed");
     await db
       .insert(assetAliases)
       .values({ projectId: project.id, alias: "logo", assetId: asset.id });
@@ -203,13 +205,14 @@ describe("database schema", () => {
       .select()
       .from(assets)
       .where(and(eq(assets.workspaceId, workspace.id), eq(assets.sha256, hash)));
-    expect(found).toHaveLength(1);
+    expect(found.map((row) => row.storageKey)).toEqual([base.storageKey, base.storageKey]);
+    await db.delete(assets).where(eq(assets.id, again.id));
 
     await db.execute(sql`SET enable_seqscan = off`);
     const plan = await db.execute(
       sql`EXPLAIN SELECT id FROM assets WHERE workspace_id = ${workspace.id} AND sha256 = ${hash}`,
     );
-    expect(JSON.stringify(plan.rows)).toContain("assets_workspace_id_sha256_key");
+    expect(JSON.stringify(plan.rows)).toContain("assets_workspace_id_sha256_idx");
 
     await db.update(users).set({ avatarAssetId: asset.id }).where(eq(users.id, user.id));
     await db.delete(assets).where(eq(assets.id, asset.id));
@@ -348,6 +351,9 @@ describe("database schema", () => {
       "project_versions",
       "assets",
       "asset_aliases",
+      // Operational tables of the upload flow (M4-02): upload requests and the job outbox.
+      "asset_uploads",
+      "asset_job_outbox",
       "comment_threads",
       "comments",
       "comment_mentions",

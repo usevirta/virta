@@ -7,6 +7,8 @@ import { z } from "zod";
  */
 export const QUEUE_NAMES = {
   compactDoc: "compact-doc",
+  assetVariants: "asset-variants",
+  assetSanitizeSvg: "asset-sanitize-svg",
 } as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];
@@ -15,9 +17,19 @@ export const compactDocPayloadSchema = z.object({ docId: z.uuid() });
 
 export type CompactDocPayload = z.infer<typeof compactDocPayloadSchema>;
 
+/**
+ * Post-processing of a confirmed asset (09 · Types): one job per asset and queue. Delivery is at
+ * least once (the API dispatches through an outbox), so consumers must be idempotent.
+ */
+export const assetJobPayloadSchema = z.object({ assetId: z.uuid() });
+
+export type AssetJobPayload = z.infer<typeof assetJobPayloadSchema>;
+
 /** Payload type per queue. */
 export type QueuePayloads = {
   [QUEUE_NAMES.compactDoc]: CompactDocPayload;
+  [QUEUE_NAMES.assetVariants]: AssetJobPayload;
+  [QUEUE_NAMES.assetSanitizeSvg]: AssetJobPayload;
 };
 
 /**
@@ -38,4 +50,23 @@ export const COMPACT_DOC_JOB_OPTIONS = {
   removeOnFail: true,
   attempts: 3,
   backoff: { type: "exponential", delay: 1000 },
+} as const;
+
+/** Job id of an asset post-processing job: adding the same one twice is a no-op. */
+export function assetJobId(
+  queue: typeof QUEUE_NAMES.assetVariants | typeof QUEUE_NAMES.assetSanitizeSvg,
+  assetId: string,
+): string {
+  return `${queue}_${assetId}`;
+}
+
+/**
+ * Options every producer must use when adding an asset job. Completed jobs are removed; failed
+ * ones are kept for inspection, after a few retries with backoff.
+ */
+export const ASSET_JOB_OPTIONS = {
+  removeOnComplete: true,
+  removeOnFail: { age: 7 * 24 * 60 * 60 },
+  attempts: 5,
+  backoff: { type: "exponential", delay: 2000 },
 } as const;

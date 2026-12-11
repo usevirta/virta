@@ -6,7 +6,7 @@ import {
   S3Client,
 } from "@aws-sdk/client-s3";
 import { beforeAll, describe, expect, it } from "vitest";
-import { bootstrap } from "../scripts/dev-bootstrap";
+import { bootstrap, configureBucketCors, editorOrigins } from "../scripts/dev-bootstrap";
 import { loadEnv } from "./env";
 
 const env = loadEnv();
@@ -22,9 +22,10 @@ const client = new S3Client({
 });
 
 describe("garage S3 API", () => {
-  beforeAll(() => {
+  beforeAll(async () => {
     bootstrap();
     bootstrap();
+    await configureBucketCors(env);
   });
 
   it("finds the virta-assets bucket", async () => {
@@ -38,5 +39,29 @@ describe("garage S3 API", () => {
     const result = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
     expect(await result.Body?.transformToString()).toBe(body);
     await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+  });
+
+  it("allows cross-origin presigned PUTs from the editor origin only", async () => {
+    const url = `${env["S3_ENDPOINT"] ?? ""}/${bucket}/ws/test/${crypto.randomUUID()}`;
+    const preflight = (origin: string) =>
+      fetch(url, {
+        method: "OPTIONS",
+        headers: {
+          origin,
+          "access-control-request-method": "PUT",
+          "access-control-request-headers": "content-type",
+        },
+      });
+    for (const origin of editorOrigins(env)) {
+      const res = await preflight(origin);
+      expect(res.status).toBe(200);
+      expect(res.headers.get("access-control-allow-origin")).toBe(origin);
+      expect(res.headers.get("access-control-allow-methods")).toContain("PUT");
+      expect(res.headers.get("access-control-allow-headers")?.toLowerCase()).toContain(
+        "content-type",
+      );
+    }
+    // A failed preflight (non-2xx) blocks the browser's PUT.
+    expect((await preflight("https://evil.example")).ok).toBe(false);
   });
 });

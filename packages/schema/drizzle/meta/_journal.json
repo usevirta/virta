@@ -36,6 +36,20 @@
       "when": 1791308148075,
       "tag": "0004_users_ui_prefs",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797022061571,
+      "tag": "0005_assets_dedup_rows",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797023548109,
+      "tag": "0006_asset_uploads_outbox",
+      "breakpoints": true
     }
   ]
 }

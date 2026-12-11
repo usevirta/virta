@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { PutBucketCorsCommand, S3Client } from "@aws-sdk/client-s3";
 
 const root = resolve(fileURLToPath(import.meta.url), "../..");
 const ANSI = new RegExp(String.raw`\u001b\[[0-9;]*m`, "g");
@@ -95,9 +96,53 @@ export function bootstrap(config: BootstrapConfig = configFromEnv()): void {
   );
 }
 
+/** Browser origins of the editor: the host-run web app and the compose single-origin proxy. */
+export function editorOrigins(env: NodeJS.ProcessEnv = process.env): string[] {
+  const origins = [
+    env["WEB_URL"] ?? "http://localhost:5180",
+    `http://localhost:${env["PROXY_HOST_PORT"] ?? "8180"}`,
+  ].map((url) => new URL(url).origin);
+  return [...new Set(origins)];
+}
+
+/**
+ * Lets the editor upload assets straight to the bucket with presigned PUTs (09 · Storage). Only
+ * the headers a presigned upload carries are allowed.
+ */
+export async function configureBucketCors(env: NodeJS.ProcessEnv = process.env): Promise<void> {
+  const config = configFromEnv(env);
+  const client = new S3Client({
+    endpoint: env["S3_ENDPOINT"],
+    region: env["S3_REGION"],
+    forcePathStyle: env["S3_FORCE_PATH_STYLE"] === "true",
+    credentials: { accessKeyId: config.accessKeyId, secretAccessKey: config.secretAccessKey },
+  });
+  try {
+    await client.send(
+      new PutBucketCorsCommand({
+        Bucket: config.bucket,
+        CORSConfiguration: {
+          // One rule per origin: Garage answers with the whole origin list of the matching rule,
+          // and browsers accept a single origin only.
+          CORSRules: editorOrigins(env).map((origin) => ({
+            AllowedOrigins: [origin],
+            AllowedMethods: ["PUT", "GET", "HEAD"],
+            AllowedHeaders: ["content-type"],
+            ExposeHeaders: ["etag"],
+            MaxAgeSeconds: 3600,
+          })),
+        },
+      }),
+    );
+  } finally {
+    client.destroy();
+  }
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const envFile = resolve(root, ".env");
   if (existsSync(envFile)) process.loadEnvFile(envFile);
   bootstrap();
+  await configureBucketCors();
   process.stdout.write(`Garage ready: bucket ${process.env["S3_BUCKET"] ?? ""}\n`);
 }

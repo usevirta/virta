@@ -111,6 +111,54 @@ const EnvSchema = z.object({
     .min(1)
     .default(15 * 60),
   ...storageEnvShape,
+  /**
+   * Largest accepted upload per asset kind, in bytes. The spec sets no limits (09); these
+   * defaults are deliberately conservative.
+   */
+  ASSET_MAX_BYTES_IMAGE: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .default(20 * 1024 * 1024),
+  ASSET_MAX_BYTES_FONT: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .default(10 * 1024 * 1024),
+  ASSET_MAX_BYTES_ICON: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .default(1024 * 1024),
+  ASSET_MAX_BYTES_VIDEO: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .default(100 * 1024 * 1024),
+  ASSET_MAX_BYTES_FILE: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .default(20 * 1024 * 1024),
+  ASSET_MAX_BYTES_SCRIPT: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .default(5 * 1024 * 1024),
+  ASSET_MAX_BYTES_STYLE: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .default(5 * 1024 * 1024),
+  /** How often asset jobs a crash or queue outage left undispatched are sent again (0: never). */
+  ASSET_OUTBOX_SWEEP_INTERVAL_MS: z.coerce.number().int().min(0).default(30_000),
+  /** Lifetime of a presigned upload URL. */
+  ASSET_UPLOAD_URL_TTL_SECONDS: z.coerce
+    .number()
+    .int()
+    .min(60)
+    .max(7 * 24 * 60 * 60)
+    .default(15 * 60),
 });
 
 const ConfigSchema = EnvSchema.superRefine((env, ctx) => {
