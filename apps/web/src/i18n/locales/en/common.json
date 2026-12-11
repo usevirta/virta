@@ -1170,6 +1170,27 @@
       "columnsShort": "Cols",
       "rows": "Rows",
       "rowsShort": "Rows"
+    },
+    "size": {
+      "title": "Size",
+      "width": "Width",
+      "height": "Height",
+      "widthShort": "W",
+      "heightShort": "H",
+      "widthMode": "Width mode",
+      "heightMode": "Height mode",
+      "auto": "Auto",
+      "fixed": "Fixed",
+      "hug": "Hug",
+      "fill": "Fill",
+      "minWidth": "Minimum width",
+      "maxWidth": "Maximum width",
+      "minHeight": "Minimum height",
+      "maxHeight": "Maximum height",
+      "minWidthShort": "Min W",
+      "maxWidthShort": "Max W",
+      "minHeightShort": "Min H",
+      "maxHeightShort": "Max H"
     }
   },
   "inspect": {

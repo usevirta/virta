@@ -263,3 +263,12 @@
 .vd-grid {
   margin-top: 8px;
 }
+
+/* Size (mock editor.css .ed-size) */
+
+.vd-size {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 92px;
+  gap: 6px;
+  margin-bottom: 6px;
+}

@@ -1196,6 +1196,27 @@
       "columnsShort": "Col",
       "rows": "Righe",
       "rowsShort": "Righe"
+    },
+    "size": {
+      "title": "Dimensioni",
+      "width": "Larghezza",
+      "height": "Altezza",
+      "widthShort": "L",
+      "heightShort": "A",
+      "widthMode": "Modalità larghezza",
+      "heightMode": "Modalità altezza",
+      "auto": "Auto",
+      "fixed": "Fissa",
+      "hug": "Adatta",
+      "fill": "Riempi",
+      "minWidth": "Larghezza minima",
+      "maxWidth": "Larghezza massima",
+      "minHeight": "Altezza minima",
+      "maxHeight": "Altezza massima",
+      "minWidthShort": "Min L",
+      "maxWidthShort": "Max L",
+      "minHeightShort": "Min A",
+      "maxHeightShort": "Max A"
     }
   },
   "inspect": {
