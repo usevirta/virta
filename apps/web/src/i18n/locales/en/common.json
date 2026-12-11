@@ -1452,5 +1452,61 @@
         "ok": "No web fonts"
       }
     }
+  },
+  "apiTokens": {
+    "title": "Agents & API access",
+    "intro": "Tokens let scripts and agents call the Virta API as you. Revoke any token at any time.",
+    "create": "Create token",
+    "readOnly": "Your role ({{role}}) can't create API tokens. You can still revoke the ones you have.",
+    "empty": "No active tokens.",
+    "tableLabel": "API tokens",
+    "column": {
+      "name": "Name",
+      "scopes": "Scopes",
+      "expires": "Expires",
+      "lastUsed": "Last used",
+      "actions": "Actions"
+    },
+    "never": "Never",
+    "expired": "Expired",
+    "neverUsed": "Never used",
+    "revoke": "Revoke",
+    "revokeNamed": "Revoke {{name}}",
+    "revokeTitle": "Revoke “{{name}}”?",
+    "revokeBody": "Scripts and agents using this token lose access right away.",
+    "revoked": "Token “{{name}}” revoked",
+    "copy": "Copy",
+    "copied": "Copied",
+    "copyFailed": "Couldn't copy to the clipboard",
+    "secret": {
+      "label": "New token",
+      "title": "Token created.",
+      "body": "Copy it now. For security it is shown only once and cannot be retrieved later.",
+      "name": "Name: {{name}}",
+      "dismiss": "I have copied it"
+    },
+    "form": {
+      "title": "New API token",
+      "name": "Name",
+      "namePlaceholder": "e.g. Claude Code on laptop",
+      "expires": "Expires",
+      "scopes": "Scopes",
+      "nameRequired": "Give the token a name first",
+      "scopesRequired": "Select at least one scope"
+    },
+    "expiry": {
+      "7": "In 7 days",
+      "30": "In 30 days",
+      "90": "In 90 days",
+      "365": "In 1 year",
+      "0": "Never"
+    },
+    "scope": {
+      "read": "Read pages and boards",
+      "write": "Edit pages",
+      "comment": "Comment",
+      "lock": "Acquire locks",
+      "wireframe": "Propose wireframes"
+    }
   }
 }

@@ -441,14 +441,19 @@ describe("database schema", () => {
         name: "ci",
         scopes: ["read", "write"],
         hash: "h".repeat(64),
+        prefix: "vrt_abcdefgh",
       })
       .returning();
     if (!token) throw new Error("insert failed");
     expect(token.scopes).toEqual(["read", "write"]);
     await expect(
-      db
-        .insert(apiTokens)
-        .values({ userId: user.id, workspaceId: workspace.id, name: "dup", hash: "h".repeat(64) }),
+      db.insert(apiTokens).values({
+        userId: user.id,
+        workspaceId: workspace.id,
+        name: "dup",
+        hash: "h".repeat(64),
+        prefix: "vrt_abcdefgh",
+      }),
     ).rejects.toThrow();
     await db
       .insert(agentSessions)

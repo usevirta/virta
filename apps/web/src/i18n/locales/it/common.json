@@ -1482,5 +1482,61 @@
         "ok": "Nessun web font"
       }
     }
+  },
+  "apiTokens": {
+    "title": "Agenti e accesso API",
+    "intro": "I token permettono a script e agenti di chiamare l'API di Virta a tuo nome. Puoi revocarli in qualsiasi momento.",
+    "create": "Crea token",
+    "readOnly": "Il tuo ruolo ({{role}}) non può creare token API. Puoi comunque revocare quelli che hai.",
+    "empty": "Nessun token attivo.",
+    "tableLabel": "Token API",
+    "column": {
+      "name": "Nome",
+      "scopes": "Ambiti",
+      "expires": "Scadenza",
+      "lastUsed": "Ultimo uso",
+      "actions": "Azioni"
+    },
+    "never": "Mai",
+    "expired": "Scaduto",
+    "neverUsed": "Mai usato",
+    "revoke": "Revoca",
+    "revokeNamed": "Revoca {{name}}",
+    "revokeTitle": "Revocare “{{name}}”?",
+    "revokeBody": "Script e agenti che usano questo token perdono subito l'accesso.",
+    "revoked": "Token “{{name}}” revocato",
+    "copy": "Copia",
+    "copied": "Copiato",
+    "copyFailed": "Impossibile copiare negli appunti",
+    "secret": {
+      "label": "Nuovo token",
+      "title": "Token creato.",
+      "body": "Copialo ora. Per sicurezza viene mostrato una sola volta e non si può recuperare in seguito.",
+      "name": "Nome: {{name}}",
+      "dismiss": "L'ho copiato"
+    },
+    "form": {
+      "title": "Nuovo token API",
+      "name": "Nome",
+      "namePlaceholder": "es. Claude Code sul portatile",
+      "expires": "Scadenza",
+      "scopes": "Ambiti",
+      "nameRequired": "Dai prima un nome al token",
+      "scopesRequired": "Seleziona almeno un ambito"
+    },
+    "expiry": {
+      "7": "Tra 7 giorni",
+      "30": "Tra 30 giorni",
+      "90": "Tra 90 giorni",
+      "365": "Tra 1 anno",
+      "0": "Mai"
+    },
+    "scope": {
+      "read": "Leggere pagine e board",
+      "write": "Modificare pagine",
+      "comment": "Commentare",
+      "lock": "Prendere lock",
+      "wireframe": "Proporre wireframe"
+    }
   }
 }

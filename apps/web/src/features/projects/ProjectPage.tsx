@@ -4,9 +4,11 @@ import { AppLayout } from "../../app/layout/AppLayout";
 import { useApiResource } from "../../app/use-api-resource";
 import { useErrorMessage } from "../../app/use-error-message";
 import { useT } from "../../i18n/hooks";
+import { openPanel } from "../../shell/panels/registry";
 import { Badge, Button, EmptyState, Icon, Text, useToast, type MenuEntry } from "../../ui";
 import { useAuth } from "../auth/auth-context";
 import { EditorRoute } from "../editor/EditorRoute";
+import { AGENTS_ACCESS_PANEL } from "../settings/ApiTokens";
 import { NameModal } from "../workspaces/NameModal";
 import { workspacePath } from "../workspaces/workspace-paths";
 import { useWorkspaces } from "../workspaces/workspaces-context";
@@ -131,6 +133,13 @@ export function ProjectPage() {
             icon: "users",
             onSelect: () => {
               void navigate(workspacePath(workspace.slug, "members"));
+            },
+          },
+          {
+            label: t("apiTokens.title"),
+            icon: "key",
+            onSelect: () => {
+              openPanel(AGENTS_ACCESS_PANEL.id, { workspaceId: workspace.id });
             },
           },
         ]
