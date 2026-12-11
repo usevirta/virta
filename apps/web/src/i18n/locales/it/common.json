@@ -795,6 +795,28 @@
     "more_many": "+{{count}} altri riferimenti",
     "more_other": "+{{count}} altri riferimenti"
   },
+  "pageProps": {
+    "section": "Pagina",
+    "name": "Nome",
+    "kind": "Tipo",
+    "kinds": {
+      "screen": "Schermata",
+      "email": "Email",
+      "fragment": "Frammento"
+    },
+    "title": "Titolo",
+    "titlePlaceholder": "Nessun titolo",
+    "metaTags": "Meta tag",
+    "noTags": "Nessun meta tag.",
+    "tagName": "Nome del meta tag {{n}}",
+    "tagContent": "Contenuto del meta tag {{n}}",
+    "tagNamePlaceholder": "nome",
+    "tagContentPlaceholder": "contenuto",
+    "addTag": "Aggiungi meta tag",
+    "removeTag": "Rimuovi il meta tag {{n}}",
+    "deterministic": "Deterministica",
+    "deterministicHint": "Date, numeri casuali e timer si ripetono uguali negli snapshot."
+  },
   "frameProps": {
     "title": "Frame",
     "page": "Pagina",

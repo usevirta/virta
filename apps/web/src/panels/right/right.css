@@ -222,3 +222,38 @@
 .ow-more {
   margin: 0;
 }
+
+/* Page section (page properties). Built from inspector rows in the style of the Frame section. */
+.pgp-label {
+  margin: 10px 0 6px;
+  font-size: var(--fs-label);
+  color: var(--muted);
+}
+
+.pgp-empty {
+  margin: 0 0 4px;
+}
+
+.pgp-tags {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pgp-tag {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.pgp-toggle {
+  margin-top: 8px;
+}
+
+.pgp-hint {
+  margin: 2px 0 0;
+}

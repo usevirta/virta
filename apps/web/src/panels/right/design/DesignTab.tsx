@@ -13,6 +13,7 @@ import { FrameSnapshot } from "../FrameSnapshot";
 import { GroupProperties } from "../GroupProperties";
 import { OrphanWarnings } from "../OrphanWarnings";
 import { FrameTemplateData } from "../PageDatasets";
+import { PageProperties } from "../PageProperties";
 import {
   ConnectorProperties,
   SectionProperties,
@@ -71,6 +72,13 @@ export function DesignTab() {
           project={panel.project}
           boardId={boardId.data}
           frameId={only}
+          readOnly={panel.readOnly}
+        />
+        <PageProperties
+          project={panel.project}
+          boardId={boardId.data}
+          frameId={only}
+          pageOps={panel.pageOps}
           readOnly={panel.readOnly}
         />
         <FrameSnapshot

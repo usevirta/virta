@@ -1,3 +1,4 @@
+import * as Y from "yjs";
 import { z } from "zod";
 import {
   addPage,
@@ -16,7 +17,15 @@ import {
   type ProjectRole,
   type SnapshotId,
 } from "../index";
+import {
+  layoutPageMeta,
+  orderedTags,
+  PAGE_META_TAGS,
+  PAGE_TITLE,
+  tagKeysAfter,
+} from "../ydoc/page-meta";
 import { removeSubtreesBypassingLocks } from "./node-ops";
+import { keysBetween, zTag } from "./z-order";
 
 /** Server side of page sources: the API creates the subdocument and returns its `docs.id`. */
 export type PageSourcesApi = {
@@ -126,6 +135,174 @@ export function renamePage(context: PageOpsContext, pageId: PageId, name: string
   if (!page) return false;
   page.set("name", name, "user");
   return true;
+}
+
+/** Longest page title and meta tag field kept; longer input is cut. */
+export const MAX_PAGE_META_LENGTH = 2000;
+/** Most meta tags a page keeps. */
+export const MAX_PAGE_META_TAGS = 50;
+
+export type { PageMetaTag } from "../ydoc/page-meta";
+
+/** Writes `kind` or `deterministic` of a page entry: one plain field, last writer wins. */
+function writePageField<K extends "kind" | "deterministic">(
+  context: PageOpsContext,
+  pageId: PageId,
+  key: K,
+  value: Page[K],
+): boolean {
+  assertCanEdit(context.role);
+  const entry = context.project.pages.at(pageId);
+  if (!entry || readPage(context.project, pageId)?.[key] === value) return false;
+  transact(context.project.doc, "user", () => {
+    entry.set(key, value, "user");
+  });
+  return true;
+}
+
+/** Sets the page type (screen, email, fragment); false when the page is gone or unchanged. */
+export function setPageKind(context: PageOpsContext, pageId: PageId, kind: PageKind): boolean {
+  return writePageField(context, pageId, "kind", kind);
+}
+
+/** Turns deterministic replay (Date, random, timers; 05) on or off for the page. */
+export function setPageDeterministic(
+  context: PageOpsContext,
+  pageId: PageId,
+  deterministic: boolean,
+): boolean {
+  return writePageField(context, pageId, "deterministic", deterministic);
+}
+
+/**
+ * Edits the meta of a page in one user transaction, on the state as it is inside it (a remote
+ * change applied since the caller read is never overwritten). The page is laid out per field
+ * first when it is not yet (see `layoutPageMeta`). `edit` reports whether it changed anything.
+ */
+function editPageMeta(
+  context: PageOpsContext,
+  pageId: PageId,
+  edit: (page: Y.Map<unknown>, tags: Y.Map<unknown>) => boolean,
+): boolean {
+  assertCanEdit(context.role);
+  let changed = false;
+  transact(context.project.doc, "user", () => {
+    const page: unknown = context.project.pages.y.get(pageId);
+    if (!(page instanceof Y.Map)) return;
+    layoutPageMeta(page);
+    const tags: unknown = page.get(PAGE_META_TAGS);
+    if (tags instanceof Y.Map) changed = edit(page, tags);
+  });
+  return changed;
+}
+
+const cut = (value: string) => value.slice(0, MAX_PAGE_META_LENGTH);
+
+/** Sets the document `<title>` of the page; blank removes it. Tags are not touched. */
+export function setPageTitle(context: PageOpsContext, pageId: PageId, title: string): boolean {
+  const next = cut(title.trim());
+  return editPageMeta(context, pageId, (page) => {
+    if (next === "") {
+      if (!page.has(PAGE_TITLE)) return false;
+      page.delete(PAGE_TITLE);
+      return true;
+    }
+    if (page.get(PAGE_TITLE) === next) return false;
+    page.set(PAGE_TITLE, next);
+    return true;
+  });
+}
+
+/**
+ * Adds a meta tag after the last one; returns its id, or null when the page is gone or already
+ * has `MAX_PAGE_META_TAGS` tags.
+ */
+export function addPageMetaTag(
+  context: PageOpsContext,
+  pageId: PageId,
+  tag: { name: string; content: string } = { name: "", content: "" },
+): string | null {
+  const id = newId();
+  const added = editPageMeta(context, pageId, (_, tags) => {
+    const current = orderedTags(tags);
+    if (current.length >= MAX_PAGE_META_TAGS) return false;
+    const [order = "V"] = tagKeysAfter(current.at(-1)?.order ?? "", 1, zTag(context.project.doc));
+    tags.set(
+      id,
+      new Y.Map<unknown>([
+        ["name", cut(tag.name)],
+        ["content", cut(tag.content)],
+        ["order", order],
+      ]),
+    );
+    return true;
+  });
+  return added ? id : null;
+}
+
+/** Changes the name and/or content of one meta tag; false when it is gone or unchanged. */
+export function setPageMetaTag(
+  context: PageOpsContext,
+  pageId: PageId,
+  tagId: string,
+  patch: { name?: string; content?: string },
+): boolean {
+  return editPageMeta(context, pageId, (_, tags) => {
+    const entry: unknown = tags.get(tagId);
+    if (!(entry instanceof Y.Map)) return false;
+    let changed = false;
+    for (const field of ["name", "content"] as const) {
+      const value = patch[field];
+      if (value === undefined || entry.get(field) === cut(value)) continue;
+      entry.set(field, cut(value));
+      changed = true;
+    }
+    return changed;
+  });
+}
+
+/** Removes one meta tag; false when it is already gone. */
+export function removePageMetaTag(context: PageOpsContext, pageId: PageId, tagId: string): boolean {
+  return editPageMeta(context, pageId, (_, tags) => {
+    if (!tags.has(tagId)) return false;
+    tags.delete(tagId);
+    return true;
+  });
+}
+
+/**
+ * Moves one meta tag right before `beforeId` (null: to the end). Only the moved tag's order key
+ * is written, unless the keys around the gap tie (bad data), when the tags from there on are
+ * re-keyed.
+ */
+export function movePageMetaTag(
+  context: PageOpsContext,
+  pageId: PageId,
+  tagId: string,
+  beforeId: string | null,
+): boolean {
+  return editPageMeta(context, pageId, (_, tags) => {
+    const current = orderedTags(tags);
+    const moved = current.find((entry) => entry.id === tagId);
+    if (!moved || beforeId === tagId) return false;
+    const rest = current.filter((entry) => entry !== moved);
+    const at = beforeId === null ? rest.length : rest.findIndex((entry) => entry.id === beforeId);
+    if (at === -1) return false;
+    const next = [...rest.slice(0, at), moved, ...rest.slice(at)];
+    if (next.every((entry, index) => entry === current[index])) return false;
+    const low = rest[at - 1]?.order ?? "";
+    const high = rest[at]?.order ?? null;
+    const tag = zTag(context.project.doc);
+    if (high === null || low < high) {
+      moved.map.set("order", keysBetween(low, high, 1, tag)[0] ?? "V");
+      return true;
+    }
+    const from = next.slice(at);
+    keysBetween(low, null, from.length, tag).forEach((order, index) => {
+      from[index]?.map.set("order", order);
+    });
+    return true;
+  });
 }
 
 export type AffectedFrame = { boardId: BoardId; nodeId: NodeId; name: string | undefined };

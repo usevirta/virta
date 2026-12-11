@@ -21,14 +21,23 @@ import {
   PageId,
   type Flow,
   type FrameNode,
+  type ProjectDocAccessor,
   type ProjectRole,
 } from "../index";
 import {
   createPage,
   deletePage,
   duplicatePage,
+  MAX_PAGE_META_TAGS,
   pageDeletionImpact,
   renamePage,
+  setPageDeterministic,
+  setPageKind,
+  addPageMetaTag,
+  movePageMetaTag,
+  removePageMetaTag,
+  setPageMetaTag,
+  setPageTitle,
   type PageOpsContext,
   type PageSourcesApi,
 } from "./page-ops";
@@ -167,11 +176,10 @@ describe("duplicatePage", () => {
     const source = sources.get(original.sourceDocId);
     if (!source) throw new Error("source missing");
     Y.applyUpdate(source, Y.encodeStateAsUpdate(createPageSourceDoc(content, "user")));
-    // A page still in the version 6 layout: its meta is one plain value.
-    (project.pages.y.get(original.id) as Y.Map<unknown>).delete("metaTags");
+    setPageTitle(context, original.id, "Home");
+    addPageMetaTag(context, original.id, { name: "description", content: "Landing" });
     project.pages.at(original.id)?.update(
       {
-        meta: { title: "Home", tags: [{ name: "description", content: "Landing" }] },
         datasets: { default: { user: "Ada" } },
         deterministic: false,
         origin: {
@@ -193,7 +201,10 @@ describe("duplicatePage", () => {
       id: copy.id,
       name: "Home copy",
       sourceDocId: copy.sourceDocId,
-      meta: { title: "Home", tags: [{ id: "m0", name: "description", content: "Landing" }] },
+      meta: {
+        title: "Home",
+        tags: [{ id: expect.any(String) as string, name: "description", content: "Landing" }],
+      },
       attachments: [],
       datasets: { default: { user: "Ada" } },
       kind: "fragment",
@@ -220,6 +231,166 @@ describe("renamePage", () => {
     expect(renamePage(context, page.id, "Start")).toBe(true);
     expect(project.pages.get(page.id)?.name).toBe("Start");
     expect(renamePage(context, MISSING, "X")).toBe(false);
+  });
+});
+
+describe("page properties", () => {
+  /** A peer that starts from the project as it is now. */
+  const peerOf = (doc: Y.Doc) => {
+    const copy = new Y.Doc();
+    Y.applyUpdate(copy, Y.encodeStateAsUpdate(doc));
+    return projectDoc(copy);
+  };
+  const sync = (a: Y.Doc, b: Y.Doc) => {
+    Y.applyUpdate(a, Y.encodeStateAsUpdate(b));
+    Y.applyUpdate(b, Y.encodeStateAsUpdate(a));
+  };
+  const tagsOf = (project: ProjectDocAccessor, pageId: PageId) =>
+    project.pages.get(pageId)?.meta.tags.map(({ name, content }) => [name, content]);
+
+  it("writes the kind, the deterministic flag, the title and the meta tags", async () => {
+    const { project, context } = setup();
+    const page = await createPage(context, { name: "Home" });
+    expect(setPageKind(context, page.id, "email")).toBe(true);
+    expect(setPageKind(context, page.id, "email")).toBe(false);
+    expect(setPageDeterministic(context, page.id, false)).toBe(true);
+    expect(setPageTitle(context, page.id, "  Home · Acme  ")).toBe(true);
+    const id = addPageMetaTag(context, page.id, { name: "description", content: "Order online" });
+    expect(id).not.toBeNull();
+    expect(project.pages.get(page.id)).toMatchObject({
+      kind: "email",
+      deterministic: false,
+      meta: { title: "Home · Acme", tags: [{ id, name: "description", content: "Order online" }] },
+    });
+    expect(setPageMetaTag(context, page.id, id!, { content: "Order now" })).toBe(true);
+    expect(setPageMetaTag(context, page.id, id!, { content: "Order now" })).toBe(false);
+    // A blank title removes it and keeps the tags.
+    expect(setPageTitle(context, page.id, " ")).toBe(true);
+    expect(project.pages.get(page.id)?.meta).toEqual({
+      tags: [{ id, name: "description", content: "Order now" }],
+    });
+    expect(removePageMetaTag(context, page.id, id!)).toBe(true);
+    expect(removePageMetaTag(context, page.id, id!)).toBe(false);
+    expect(project.pages.get(page.id)?.meta).toEqual({ tags: [] });
+    expect(setPageKind(context, MISSING, "screen")).toBe(false);
+    expect(addPageMetaTag(context, MISSING)).toBeNull();
+  });
+
+  it("orders tags by key and moves one without touching the others", async () => {
+    const { project, context } = setup();
+    const page = await createPage(context, { name: "Home" });
+    const [a, b, c] = ["a", "b", "c"].map((name) =>
+      addPageMetaTag(context, page.id, { name, content: "" }),
+    );
+    expect(tagsOf(project, page.id)?.map(([name]) => name)).toEqual(["a", "b", "c"]);
+    const before = project.pages.get(page.id)?.meta.tags.map((tag) => tag.id);
+    expect(before).toEqual([a, b, c]);
+    expect(movePageMetaTag(context, page.id, c!, a!)).toBe(true);
+    expect(tagsOf(project, page.id)?.map(([name]) => name)).toEqual(["c", "a", "b"]);
+    expect(movePageMetaTag(context, page.id, c!, null)).toBe(true);
+    expect(tagsOf(project, page.id)?.map(([name]) => name)).toEqual(["a", "b", "c"]);
+    expect(movePageMetaTag(context, page.id, c!, null)).toBe(false);
+  });
+
+  it("is one undoable user transaction per change", async () => {
+    const { project, context } = setup();
+    const page = await createPage(context, { name: "Home" });
+    const origins: unknown[] = [];
+    project.doc.on("afterTransaction", (transaction: Y.Transaction) => {
+      origins.push(transactionOrigin(transaction));
+    });
+    setPageTitle(context, page.id, "Home");
+    addPageMetaTag(context, page.id);
+    expect(origins).toEqual(["user", "user"]);
+  });
+
+  it("keeps a title and a tag edited at once by two peers", async () => {
+    const { project, context } = setup();
+    const page = await createPage(context, { name: "Home" });
+    const tag = addPageMetaTag(context, page.id, { name: "description", content: "Old" })!;
+    const a = peerOf(project.doc);
+    const b = peerOf(project.doc);
+    setPageKind({ ...context, project: a }, page.id, "fragment");
+    setPageTitle({ ...context, project: a }, page.id, "From A");
+    setPageDeterministic({ ...context, project: b }, page.id, false);
+    setPageMetaTag({ ...context, project: b }, page.id, tag, { content: "From B" });
+    sync(a.doc, b.doc);
+    const merged = a.pages.get(page.id);
+    expect(merged).toEqual(b.pages.get(page.id));
+    expect(merged).toMatchObject({
+      kind: "fragment",
+      deterministic: false,
+      meta: { title: "From A", tags: [{ id: tag, name: "description", content: "From B" }] },
+    });
+  });
+
+  it("keeps edits of two different tags, and of two fields of one tag, made at once", async () => {
+    const { project, context } = setup();
+    const page = await createPage(context, { name: "Home" });
+    const one = addPageMetaTag(context, page.id, { name: "description", content: "" })!;
+    const two = addPageMetaTag(context, page.id, { name: "robots", content: "" })!;
+    const a = peerOf(project.doc);
+    const b = peerOf(project.doc);
+    setPageMetaTag({ ...context, project: a }, page.id, one, { content: "From A" });
+    setPageMetaTag({ ...context, project: b }, page.id, two, { content: "noindex" });
+    setPageMetaTag({ ...context, project: b }, page.id, one, { name: "summary" });
+    sync(a.doc, b.doc);
+    for (const peer of [a, b]) {
+      expect(tagsOf(peer, page.id)).toEqual([
+        ["summary", "From A"],
+        ["robots", "noindex"],
+      ]);
+    }
+  });
+
+  it("keeps a tag a peer adds while another edits, removes or adds one", async () => {
+    const { project, context } = setup();
+    const page = await createPage(context, { name: "Home" });
+    const one = addPageMetaTag(context, page.id, { name: "description", content: "" })!;
+    const gone = addPageMetaTag(context, page.id, { name: "keywords", content: "x" })!;
+    const a = peerOf(project.doc);
+    const b = peerOf(project.doc);
+    addPageMetaTag({ ...context, project: a }, page.id, { name: "robots", content: "noindex" });
+    setPageMetaTag({ ...context, project: b }, page.id, one, { content: "Cart" });
+    removePageMetaTag({ ...context, project: b }, page.id, gone);
+    addPageMetaTag({ ...context, project: b }, page.id, { name: "author", content: "Acme" });
+    sync(a.doc, b.doc);
+    const merged = tagsOf(a, page.id);
+    expect(merged).toEqual(tagsOf(b, page.id));
+    expect(merged).toHaveLength(3);
+    expect(merged).toEqual(
+      expect.arrayContaining([
+        ["description", "Cart"],
+        ["robots", "noindex"],
+        ["author", "Acme"],
+      ]),
+    );
+    expect(merged?.[0]).toEqual(["description", "Cart"]);
+  });
+
+  it("lays out a page still in the legacy layout before editing it", async () => {
+    const { project, context } = setup();
+    const page = await createPage(context, { name: "Home" });
+    const entry = project.pages.y.get(page.id) as Y.Map<unknown>;
+    entry.delete("metaTags");
+    entry.set("meta", { title: "Legacy", tags: [{ name: "description", content: "Old" }] });
+    expect(project.pages.get(page.id)?.meta).toEqual({
+      title: "Legacy",
+      tags: [{ id: "m0", name: "description", content: "Old" }],
+    });
+    expect(setPageMetaTag(context, page.id, "m0", { content: "New" })).toBe(true);
+    expect(project.pages.get(page.id)?.meta).toEqual({
+      title: "Legacy",
+      tags: [{ id: "m0", name: "description", content: "New" }],
+    });
+  });
+
+  it("caps the number of tags", async () => {
+    const { project, context } = setup();
+    const page = await createPage(context, { name: "Home" });
+    for (let i = 0; i < MAX_PAGE_META_TAGS; i++) addPageMetaTag(context, page.id);
+    expect(addPageMetaTag(context, page.id)).toBeNull();
+    expect(project.pages.get(page.id)?.meta.tags).toHaveLength(MAX_PAGE_META_TAGS);
   });
 });
 
@@ -351,6 +522,13 @@ describe("permissions", () => {
       await expect(createPage(context, { name: "X" })).rejects.toBeInstanceOf(ForbiddenError);
       await expect(duplicatePage(context, page.id, "X")).rejects.toBeInstanceOf(ForbiddenError);
       expect(() => renamePage(context, page.id, "X")).toThrow(ForbiddenError);
+      expect(() => setPageKind(context, page.id, "email")).toThrow(ForbiddenError);
+      expect(() => setPageTitle(context, page.id, "X")).toThrow(ForbiddenError);
+      expect(() => addPageMetaTag(context, page.id)).toThrow(ForbiddenError);
+      expect(() => setPageMetaTag(context, page.id, "m0", { name: "x" })).toThrow(ForbiddenError);
+      expect(() => removePageMetaTag(context, page.id, "m0")).toThrow(ForbiddenError);
+      expect(() => movePageMetaTag(context, page.id, "m0", null)).toThrow(ForbiddenError);
+      expect(() => setPageDeterministic(context, page.id, false)).toThrow(ForbiddenError);
       expect(() => deletePage(context, page.id)).toThrow(ForbiddenError);
       expect(api.create).not.toHaveBeenCalled();
       expect(project.pages.get(page.id)?.name).toBe("Home");

@@ -781,6 +781,28 @@
     "more_one": "+{{count}} more reference",
     "more_other": "+{{count}} more references"
   },
+  "pageProps": {
+    "section": "Page",
+    "name": "Name",
+    "kind": "Type",
+    "kinds": {
+      "screen": "Screen",
+      "email": "Email",
+      "fragment": "Fragment"
+    },
+    "title": "Title",
+    "titlePlaceholder": "No title",
+    "metaTags": "Meta tags",
+    "noTags": "No meta tags.",
+    "tagName": "Meta tag {{n}} name",
+    "tagContent": "Meta tag {{n}} content",
+    "tagNamePlaceholder": "name",
+    "tagContentPlaceholder": "content",
+    "addTag": "Add meta tag",
+    "removeTag": "Remove meta tag {{n}}",
+    "deterministic": "Deterministic",
+    "deterministicHint": "Dates, random numbers and timers replay the same way in snapshots."
+  },
   "frameProps": {
     "title": "Frame",
     "page": "Page",
