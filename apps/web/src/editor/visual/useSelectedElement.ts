@@ -1,13 +1,25 @@
 import { locate, TEXT_ONLY_ELEMENTS, VOID_ELEMENTS } from "@virta/render/html-ops";
-import { MANAGED_CLASS_PREFIX, readDeclarations } from "@virta/render/managed-css";
+import { breakpointMedia, MANAGED_CLASS_PREFIX, readDeclarations } from "@virta/render/managed-css";
+import {
+  breakpointVariant,
+  readTailwindDeclarations,
+  tailwindTheme,
+} from "@virta/render/tailwind-classes";
 import { BoardId, can, type NodeId, type PageId } from "@virta/schema";
-import { readBreakpointSettings, sameBreakpointSettings } from "@virta/schema/ops";
+import {
+  readBreakpointSettings,
+  readTailwindImportCss,
+  readVisualEditorSettings,
+  sameBreakpointSettings,
+  sameVisualEditorSettings,
+} from "@virta/schema/ops";
 import {
   createContext,
   createElement,
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   type ReactNode,
 } from "react";
@@ -53,7 +65,9 @@ export type VisualElement = {
   /**
    * Declarations written in `managedCss` for the element at the active breakpoint (property →
    * value, as `readDeclarations` returns them): what the panels show as set, as opposed to
-   * computed. Null when `managedCss` does not parse (it must be fixed in the code editor first).
+   * computed. In Tailwind mode the element's utility classes for the breakpoint are read on top
+   * (see `readTailwindDeclarations`). Null when `managedCss` does not parse (it must be fixed in
+   * the code editor first).
    */
   declarations: Readonly<Record<string, string>> | null;
   /**
@@ -261,6 +275,20 @@ function useSelection(enabled: boolean): VisualSelection {
     useYValue(project?.pages.y ?? null, () =>
       project && pageId ? (readFramePage(project, pageId)?.sourceDocId ?? null) : null,
     ) ?? null;
+  const visualEditor = useYValue(
+    project?.meta.y ?? null,
+    () => (project ? readVisualEditorSettings(project) : null),
+    (a, b) => (a === null || b === null ? a === b : sameVisualEditorSettings(a, b)),
+  );
+  // A Tailwind import added or removed changes the mode too.
+  const tailwindImport = useYValue(project?.imports.y ?? null, () =>
+    project ? readVisualEditorSettings(project).tailwindImport : false,
+  );
+  const writeTailwind = (visualEditor?.writeTailwind ?? false) && tailwindImport === true;
+  const themeCss = useYValue(project?.imports.y ?? null, () =>
+    project ? readTailwindImportCss(project) : "",
+  );
+  const theme = useMemo(() => tailwindTheme(themeCss ?? ""), [themeCss]);
   const settings = useYValue(
     project?.meta.y ?? null,
     () => (project ? readBreakpointSettings(project) : null),
@@ -294,7 +322,7 @@ function useSelection(enabled: boolean): VisualSelection {
     },
     sameRecord,
   );
-  const declarations = declared === undefined ? EMPTY : declared;
+  const managedDeclarations = declared === undefined ? EMPTY : declared;
 
   const html = vid === null ? null : (source?.text("html") ?? null);
   const { written, ancestors, placement } =
@@ -303,6 +331,21 @@ function useSelection(enabled: boolean): VisualSelection {
       () => (html && vid !== null ? readSourceElement(html.toJSON(), vid) : NOT_IN_SOURCE),
       sameSourceElement,
     ) ?? NOT_IN_SOURCE;
+  const classAttr = written?.attributes.find((attr) => attr.name === "class")?.value ?? "";
+  const declarations = useMemo(() => {
+    if (!writeTailwind || managedDeclarations === null || !settings || breakpointId === null) {
+      return managedDeclarations;
+    }
+    try {
+      const variant = breakpointVariant(breakpointMedia(breakpointId, settings));
+      const classes = readTailwindDeclarations(classAttr, variant, theme);
+      return Object.keys(classes).length === 0
+        ? managedDeclarations
+        : { ...managedDeclarations, ...classes };
+    } catch {
+      return managedDeclarations;
+    }
+  }, [writeTailwind, managedDeclarations, settings, breakpointId, classAttr, theme]);
   const selectElement = useCallback(
     (target: { vid: string; tag: string } | null) => {
       if (modes && frameId !== null) {
@@ -334,11 +377,19 @@ function useSelection(enabled: boolean): VisualSelection {
         return { status: "locked" };
       }
       return applyVisualEdit(
-        { source, vid, breakpointId, breakpoints: settings, canWrite: canWriteNow() },
+        {
+          source,
+          vid,
+          breakpointId,
+          breakpoints: settings,
+          canWrite: canWriteNow(),
+          writeTailwind,
+          tailwindTheme: theme,
+        },
         edit,
       );
     },
-    [source, settings, vid, breakpointId, canWriteNow],
+    [source, settings, vid, breakpointId, canWriteNow, writeTailwind, theme],
   );
 
   if (!editing || frameId === null) return NONE;

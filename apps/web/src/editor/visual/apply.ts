@@ -16,6 +16,7 @@ import {
   type LocatedTree,
 } from "@virta/render/html-ops";
 import {
+  breakpointMedia,
   ensureClass,
   MANAGED_CLASS_PREFIX,
   managedClassName,
@@ -25,6 +26,13 @@ import {
   type ManagedBreakpoints,
   type ManagedCssErrorCode,
 } from "@virta/render/managed-css";
+import {
+  applyTailwindDeclarations,
+  breakpointVariant,
+  expandDeclaration,
+  longhandsOf,
+  type TailwindTheme,
+} from "@virta/render/tailwind-classes";
 import { transact, type DocOrigin, type PageSourceDocAccessor } from "@virta/schema";
 import { sourceUndo } from "../code/source-undo";
 import { fitsIn } from "./structure";
@@ -37,7 +45,8 @@ import type * as Y from "yjs";
  *
  * - `style` edits go to `managedCss` as `.virta-<vid>` declarations for the active breakpoint (base
  *   rules for the default one, its `@media` block otherwise), and the element gets the
- *   `virta-<vid>` class in `html` when it does not carry it yet.
+ *   `virta-<vid>` class in `html` when it does not carry it yet. In Tailwind mode
+ *   (`writeTailwind`) they become utility classes of the element in `html` instead.
  * - `text` and `attribute` edits go to `html` through the vid-addressed html ops.
  * - Structure edits (`insert`, `duplicate`, `remove`, `wrap`, `move`, `moveTo`) change the tree
  *   in `html` through the same ops: moved elements keep their vids, new ones get theirs.
@@ -93,6 +102,13 @@ export type VisualTarget = {
   breakpoints: ManagedBreakpoints;
   /** The user holds the page lock and the source is writable (`usePageLock().canWrite`). */
   canWrite: boolean;
+  /**
+   * Style edits become Tailwind utility classes on the element instead of managed CSS
+   * (`readVisualEditorSettings().writesTailwind`).
+   */
+  writeTailwind?: boolean;
+  /** Names the project's Tailwind imports define (`tailwindTheme`), to read their utilities. */
+  tailwindTheme?: TailwindTheme;
 };
 
 export type ApplyResult =
@@ -266,6 +282,9 @@ function plan(target: VisualTarget, edit: VisualEdit): Plan {
       return structural(moveTo(html, vid, edit.parent, edit.index));
     }
     case "style": {
+      if (target.writeTailwind) {
+        return tailwindStyle(target, html, source.get("managedCss"), edit.decls);
+      }
       const css = setDeclarations(
         source.get("managedCss"),
         { vid, breakpoint: target.breakpointId, decls: edit.decls },
@@ -303,6 +322,77 @@ function plan(target: VisualTarget, edit: VisualEdit): Plan {
       return { changes: [{ field: "html", edits: result.edits }] };
     }
   }
+}
+
+/**
+ * A style edit in Tailwind mode: the element's utility classes for the active breakpoint change
+ * (`[@media(max-width:390px)]:` for a narrower one, see `breakpointVariant`); its other classes
+ * are kept. The same properties leave the element's managed rule at that breakpoint, in the same
+ * transaction, so the class is what renders (see `clearManaged`).
+ */
+function tailwindStyle(
+  target: VisualTarget,
+  html: string,
+  managedCss: string,
+  decls: Readonly<Record<string, string | null>>,
+): Plan {
+  const element = locate(html).elements.get(target.vid);
+  if (!element) throw new HtmlOpError("unknown-vid", `Unknown vid: ${target.vid}`);
+  const current =
+    element.node.attrs.find((attr) => attr.name === "class" && !attr.prefix)?.value ?? "";
+  const variant = breakpointVariant(breakpointMedia(target.breakpointId, target.breakpoints));
+  const next = applyTailwindDeclarations(current, decls, variant, target.tailwindTheme);
+  const changes: FieldEdits[] = [];
+  if (next !== current) {
+    const result =
+      next === ""
+        ? removeAttribute(html, target.vid, "class")
+        : setAttribute(html, target.vid, "class", next);
+    changes.push({ field: "html", edits: result.edits });
+  }
+  const css = clearManaged(managedCss, target, Object.keys(decls));
+  if (css) changes.push({ field: "managedCss", edits: css });
+  return { changes };
+}
+
+/**
+ * Edits that take the written properties out of the element's managed rule at the target
+ * breakpoint: the properties, their longhands, and a shorthand that covers one of them, whose
+ * other sides are spelled out so they keep their value (`padding: 16px` with `padding-left`
+ * written → `padding-top`, `-right`, `-bottom: 16px`). A shorthand that cannot be split stays.
+ * Null when the rule has none of them, or the sheet does not parse (left to the code editor).
+ */
+function clearManaged(
+  managedCss: string,
+  target: VisualTarget,
+  properties: readonly string[],
+): TextEdit[] | null {
+  const managed = readDeclarations(managedCss, target.vid, target.breakpointId, target.breakpoints);
+  if (!managed) return null;
+  const covered = new Set(properties.flatMap((property) => [property, ...longhandsOf(property)]));
+  const changes: Record<string, string | null> = {};
+  for (const property of covered) {
+    if (managed[property] !== undefined) changes[property] = null;
+  }
+  for (const [property, raw] of Object.entries(managed)) {
+    const longhands = longhandsOf(property);
+    if (covered.has(property) || !longhands.some((longhand) => covered.has(longhand))) continue;
+    const important = /\s*!important\s*$/i.exec(raw);
+    const value = important ? raw.slice(0, important.index) : raw;
+    const sides = expandDeclaration(property, value);
+    if (!sides) continue;
+    changes[property] = null;
+    for (const [longhand, side] of Object.entries(sides)) {
+      if (covered.has(longhand) || managed[longhand] !== undefined) continue;
+      changes[longhand] = important ? `${side} !important` : side;
+    }
+  }
+  if (Object.keys(changes).length === 0) return null;
+  return setDeclarations(
+    managedCss,
+    { vid: target.vid, breakpoint: target.breakpointId, decls: changes },
+    target.breakpoints,
+  ).edits;
 }
 
 const splitClasses = (value: string) => value.split(/\s+/).filter((name) => name !== "");

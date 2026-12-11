@@ -927,6 +927,17 @@
         "is_default": "Il breakpoint predefinito non può essere rimosso.",
         "last": "Un progetto ha bisogno di almeno un breakpoint."
       }
+    },
+    "visualEditor": {
+      "title": "Editor visuale",
+      "body": "Come le modifiche di stile fatte nell’editor visuale vengono scritte nel sorgente della pagina.",
+      "tailwind": "Scrivi classi Tailwind",
+      "tailwindBody": "Le modifiche di stile diventano classi utility sull’elemento, come p-6 o text-lg, invece di regole CSS gestite.",
+      "noTailwind": "Tailwind è disattivato per questo progetto. Aggiungi un import Tailwind per attivarlo.",
+      "output": "Output attuale",
+      "managedComment": "/* CSS gestito */",
+      "nowTailwind": "L’editor visuale ora scrive classi Tailwind",
+      "nowManaged": "L’editor visuale scrive CSS gestito"
     }
   },
   "tokensEditor": {

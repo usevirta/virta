@@ -8,5 +8,5 @@ export {
   readDeclarations,
 } from "./read";
 export type { ManagedBreakpoints, ManagedCssErrorCode, MediaCondition } from "./read";
-export { ensureClass, removeVid, setDeclarations } from "./write";
+export { ensureClass, removeVid, setDeclarations, validateDeclaration } from "./write";
 export type { ManagedCssResult, SetDeclarationsInput } from "./write";

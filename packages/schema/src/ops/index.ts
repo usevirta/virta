@@ -16,3 +16,4 @@ export * from "./connector-ops";
 export * from "./section-ops";
 export * from "./whiteboard-ops";
 export * from "./snapshot-ops";
+export * from "./visual-editor-ops";

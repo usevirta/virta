@@ -335,4 +335,80 @@ describe("applyVisualEdit", () => {
       expect(read(source.get("managedCss"), "cdcdcdcd", "mobile")).toEqual({ padding: "2px" });
     });
   });
+
+  describe("in Tailwind mode", () => {
+    it("writes utility classes in html and nothing in managedCss", () => {
+      const { source, target, updates } = setup({ writeTailwind: true });
+      const result = applyVisualEdit(target, {
+        type: "style",
+        decls: { padding: "16px", "background-color": "var(--color-brand)" },
+      });
+      expect(result).toEqual({ status: "applied" });
+      expect(updates).toHaveLength(1);
+      expect(source.get("managedCss")).toBe("");
+      expect(source.get("html")).toContain(
+        'class="title p-4 bg-[color:var(--color-brand)]" data-vid="b2c3d4e5"',
+      );
+    });
+
+    it("replaces the conflicting utility and keeps the other classes", () => {
+      const { source, target } = setup({ writeTailwind: true });
+      applyVisualEdit(target, { type: "style", decls: { padding: "8px" } });
+      applyVisualEdit(target, { type: "style", decls: { padding: "16px" } });
+      expect(source.get("html")).toContain('class="title p-4"');
+      expect(applyVisualEdit(target, { type: "style", decls: { padding: "16px" } })).toEqual({
+        status: "unchanged",
+      });
+    });
+
+    it("prefixes a non-default breakpoint with its media query", () => {
+      const { source, target } = setup({ writeTailwind: true, breakpointId: "mobile" });
+      applyVisualEdit(target, { type: "style", decls: { "font-size": "14px" } });
+      expect(source.get("html")).toContain(
+        'class="title [@media(max-width:390px)]:text-[length:14px]"',
+      );
+    });
+
+    it("clears the same properties from the managed rule at that breakpoint, in one step", () => {
+      const css =
+        ".virta-b2c3d4e5 {\n  padding-top: 4px;\n  color: red;\n}\n" +
+        "@media (max-width: 390px) {\n  .virta-b2c3d4e5 {\n    padding: 2px;\n  }\n}\n";
+      const { source, target, updates } = setup({ writeTailwind: true }, css);
+      applyVisualEdit(target, { type: "style", decls: { padding: "16px" } });
+      expect(updates).toHaveLength(1);
+      expect(source.get("html")).toContain('class="title p-4"');
+      expect(source.get("managedCss")).toBe(
+        ".virta-b2c3d4e5 {\n  color: red;\n}\n" +
+          "@media (max-width: 390px) {\n  .virta-b2c3d4e5 {\n    padding: 2px;\n  }\n}\n",
+      );
+    });
+
+    it("splits a managed shorthand that covers the written side, keeping the other sides", () => {
+      const css = ".virta-b2c3d4e5 {\n  padding: 16px !important;\n  margin: 4px 8px;\n}\n";
+      const { source, target } = setup({ writeTailwind: true }, css);
+      applyVisualEdit(target, { type: "style", decls: { "padding-left": "8px" } });
+      expect(source.get("html")).toContain('class="title pl-2"');
+      expect(source.get("managedCss")).toBe(
+        ".virta-b2c3d4e5 {\n  margin: 4px 8px;\n  padding-top: 16px !important;\n" +
+          "  padding-right: 16px !important;\n  padding-bottom: 16px !important;\n}\n",
+      );
+    });
+
+    it("removes the class attribute when no class is left", () => {
+      const { source, target } = setup({ writeTailwind: true });
+      source.text("html").delete(0, source.get("html").length);
+      source.text("html").insert(0, '<h1 class="p-4" data-vid="b2c3d4e5">Hello</h1>');
+      applyVisualEdit(target, { type: "style", decls: { padding: null } });
+      expect(source.get("html")).toBe('<h1 data-vid="b2c3d4e5">Hello</h1>');
+    });
+
+    it("rejects what the managed sheet rejects", () => {
+      const { source, target } = setup({ writeTailwind: true });
+      expect(applyVisualEdit(target, { type: "style", decls: { color: "red; x: y" } })).toEqual({
+        status: "rejected",
+        code: "invalid-value",
+      });
+      expect(source.get("html")).toBe(HTML);
+    });
+  });
 });

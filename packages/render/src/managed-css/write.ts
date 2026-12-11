@@ -128,6 +128,21 @@ function validateValue(prop: string, raw: string): ValueChange {
   return { prop: prop.trim(), value, important: important !== null };
 }
 
+/**
+ * A declaration as the managed sheet would accept it: the property name and the value without
+ * its priority, or a `ManagedCssError` (`invalid-property`, `invalid-value`). Other writers of
+ * visual editor styles (Tailwind classes) validate with the same rules.
+ */
+export function validateDeclaration(
+  prop: string,
+  raw: string,
+): { prop: string; value: string; important: boolean } {
+  validateProperty(prop);
+  const change = validateValue(prop, raw);
+  const name = change.prop.startsWith("--") ? change.prop : change.prop.toLowerCase();
+  return { prop: name, value: change.value, important: change.important };
+}
+
 function changeText(change: ValueChange): string {
   return change.important ? `${change.value} !important` : change.value;
 }

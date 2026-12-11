@@ -12,6 +12,7 @@
     "./csp": "./src/csp.ts",
     "./template": "./src/template.ts",
     "./email-lint": "./src/email-lint.ts",
+    "./tailwind-classes": "./src/tailwind-classes/index.ts",
     "./managed-css": "./src/managed-css/index.ts",
     "./html-ops": "./src/html-ops/index.ts"
   },

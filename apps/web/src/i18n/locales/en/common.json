@@ -908,6 +908,17 @@
         "is_default": "The default breakpoint can’t be removed.",
         "last": "A project needs at least one breakpoint."
       }
+    },
+    "visualEditor": {
+      "title": "Visual editor",
+      "body": "How styling changes made in the visual editor are written back to the page source.",
+      "tailwind": "Write Tailwind classes",
+      "tailwindBody": "Style changes become utility classes on the element, such as p-6 or text-lg, instead of managed CSS rules.",
+      "noTailwind": "Tailwind is off for this project. Add a Tailwind import to turn this on.",
+      "output": "Current output",
+      "managedComment": "/* managed CSS */",
+      "nowTailwind": "The visual editor now writes Tailwind classes",
+      "nowManaged": "The visual editor writes managed CSS"
     }
   },
   "tokensEditor": {

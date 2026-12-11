@@ -166,3 +166,53 @@
     transition: none;
   }
 }
+
+/* Visual editor section (mock workspace.css .ws-opt, .ws-preview-code) */
+
+.ws-opt {
+  display: flex;
+  align-items: flex-start;
+  gap: 20px;
+  padding: 14px 16px;
+  border-radius: var(--r-md);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.ws-opt__t {
+  flex: 1;
+  min-width: 0;
+}
+
+.ws-opt__t p {
+  margin-top: 3px;
+  font-size: var(--fs);
+  line-height: 1.45;
+}
+
+.ws-opt > .v-toggle {
+  margin-top: 2px;
+}
+
+.ws-opt__t .ws-opt__warn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--warning);
+  font-size: var(--fs-sm);
+}
+
+.ws-opt--static {
+  background: var(--sunken);
+  box-shadow: none;
+}
+
+.ws-preview-code {
+  margin-top: 8px;
+  line-height: 1.7;
+  color: var(--muted);
+}
+
+.ws-preview-code b {
+  color: var(--accent);
+  font-weight: 500;
+}
