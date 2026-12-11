@@ -6,6 +6,7 @@ import { AuditModule } from "./audit/audit.module";
 import { AuthModule } from "./auth/auth.module";
 import { DomainExceptionFilter } from "./common/errors";
 import { RequestContextMiddleware } from "./common/request-context";
+import { ComponentsModule } from "./components/components.module";
 import { ConfigModule } from "./config/config.module";
 import { DbModule } from "./db/db.module";
 import { HealthModule } from "./health/health.module";
@@ -37,6 +38,7 @@ import { WorkspacesModule } from "./workspaces/workspaces.module";
     ProjectsModule,
     PagesModule,
     AssetsModule,
+    ComponentsModule,
     LocksModule,
     NotificationsModule,
   ],
