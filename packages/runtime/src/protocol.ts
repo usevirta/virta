@@ -16,6 +16,7 @@ import {
   MAX_INSPECTED_ATTRIBUTES,
   MAX_INSPECTED_LENGTH,
   MAX_INSPECTED_PROPERTIES,
+  MAX_INSPECTED_TOKENS,
   MAX_RECTS,
   MAX_SNAPSHOT_REASON_LENGTH,
   MAX_SNAPSHOT_REPAIRS,
@@ -39,6 +40,7 @@ export {
   MAX_INSPECTED_ATTRIBUTES,
   MAX_INSPECTED_LENGTH,
   MAX_INSPECTED_PROPERTIES,
+  MAX_INSPECTED_TOKENS,
   MAX_RECTS,
   MAX_SNAPSHOT_REASON_LENGTH,
   MAX_SNAPSHOT_REPAIRS,
@@ -267,6 +269,10 @@ export const ElementInfo = z.object({
       flexDirection: InspectedText,
     })
     .nullable(),
+  tokens: z
+    .array(z.object({ name: InspectedText, value: InspectedText }))
+    .max(MAX_INSPECTED_TOKENS)
+    .optional(),
 });
 export type ElementInfo = z.infer<typeof ElementInfo>;
 

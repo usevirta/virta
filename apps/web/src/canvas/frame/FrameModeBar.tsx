@@ -1,10 +1,16 @@
+import { can } from "@virta/schema";
 import { readFrameNode } from "@virta/schema/ops";
-import { useEffect } from "react";
+import { useContext, useEffect } from "react";
 import { useYValue } from "../../collab/useYValue";
 import { useVisualUndo } from "../../editor/visual/useVisualUndo";
 import { useT } from "../../i18n/hooks";
 import { LockBanner } from "../../locks/LockBanner";
-import { usePageLock, usePageSourceDocId } from "../../locks/usePageLock";
+import {
+  PageLocksContext,
+  usePageLock,
+  usePageLockHolder,
+  usePageSourceDocId,
+} from "../../locks/usePageLock";
 import { useShortcutFormat, useShortcuts } from "../../shortcuts/useShortcut";
 import { Button, Icon, Kbd } from "../../ui";
 import { useFrameModeState, useFrameModeSync, type FrameModeStore } from "./frame-mode";
@@ -94,7 +100,12 @@ export function FrameModeBar({ project, boardId, selection, modes, enabled }: Pr
     useYValue(project.pages.y, () => readPageLabel(project, pageId)?.name) ??
     t("canvas.frame.untitled");
   const sourceDocId = usePageSourceDocId(pageId);
-  const lock = usePageLock(sourceDocId, mode === "edit");
+  // Viewers select and inspect elements without asking for the lock they could not hold.
+  const role = useContext(PageLocksContext)?.role;
+  const mayEdit = role === undefined || can(role, "editProject");
+  const lock = usePageLock(sourceDocId, mode === "edit" && mayEdit);
+  const watched = usePageLockHolder(mode === "edit" && !mayEdit ? sourceDocId : null);
+  const lockedBy = lock.lockedBy ?? watched;
   // Cmd/Ctrl+Z undoes page edits, not board ones, while the frame is edited.
   useVisualUndo(sourceDocId, mode === "edit", lock);
 
@@ -110,9 +121,9 @@ export function FrameModeBar({ project, boardId, selection, modes, enabled }: Pr
     </Button>
   );
 
-  if (mode === "edit" && lock.lockedBy) {
+  if (mode === "edit" && lockedBy) {
     return (
-      <LockBanner holder={lock.lockedBy} objectId={sourceDocId} pageName={pageName}>
+      <LockBanner holder={lockedBy} objectId={sourceDocId} pageName={pageName}>
         <Button size="sm" variant="ghost" onClick={exit}>
           {t("canvas.frameMode.close")}
         </Button>

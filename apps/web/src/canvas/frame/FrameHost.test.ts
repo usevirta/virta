@@ -902,6 +902,18 @@ describe("FrameHost", () => {
       expect(host.getState().inspected?.info?.styles.display).toBe("flex");
     });
 
+    it("asks for the tokens used only when the target wants them", () => {
+      const { frame, host } = setup();
+      host.update(source());
+      frame.fromFrame({ type: "ready", frameId: null });
+      host.inspect({ vid: "a1b2c3d4", properties: PROPS });
+      expect(requests(frame.posted)[0]).not.toHaveProperty("tokens");
+      host.inspect({ vid: "a1b2c3d4", properties: PROPS, tokens: true });
+      const first = requests(frame.posted)[0]!.seq;
+      frame.fromFrame({ type: "elementInfo", frameId: "id-1", seq: first, info: info("a1b2c3d4") });
+      expect(requests(frame.posted).at(-1)).toMatchObject({ vid: "a1b2c3d4", tokens: true });
+    });
+
     it("asks again after sheet swaps, layout changes and reloads, one request at a time", () => {
       const { frame, host } = setup();
       host.update(source());

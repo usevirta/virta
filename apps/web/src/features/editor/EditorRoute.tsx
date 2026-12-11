@@ -54,6 +54,7 @@ import { BoardsList } from "../../panels/left/BoardsList";
 import { LeftPanelProvider } from "../../panels/left/LeftPanel";
 // Defines the Design tab: node properties, and the visual editor in frame edit mode.
 import "../../panels/right/design/DesignTab";
+import "../../panels/right/inspect/InspectTab";
 // Defines the Prototype tab; the board shows flow arrows while it is open.
 import "../../panels/right/prototype/PrototypePanel";
 // Defines the project settings dialog (breakpoints).

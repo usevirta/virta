@@ -37,8 +37,8 @@ async function mountFrame(head: string, body: string) {
     iframe.remove();
   });
   await vi.waitFor(() => expect(messages.some((m) => m.type === "ready")).toBe(true));
-  const ask = async (seq: number, vid: string, properties: string[]) => {
-    send({ type: "getElementInfo", seq, vid, properties });
+  const ask = async (seq: number, vid: string, properties: string[], tokens?: boolean) => {
+    send({ type: "getElementInfo", seq, vid, properties, ...(tokens && { tokens }) });
     let answer: ElementInfoMessage | undefined;
     await vi.waitFor(() => {
       answer = messages.find(
@@ -116,6 +116,51 @@ describe("getElementInfo", () => {
     });
     const after = await h.ask(3, "c3d4e5f6", ["font-weight"]);
     expect(after.info?.styles).toEqual({ "font-weight": "700" });
+  });
+
+  it("lists the custom properties used by matched rules and the style attribute", async () => {
+    const tokens = `<style>
+      :root { --accent: #5b3df5; --radius: 6px; --space: 8px; --muted: #777; --wide: 1px; }
+      .cta { color: var(--accent); border-radius: var( --radius , 4px) }
+      .cta:hover, .other { background: var(--muted) }
+      p { padding: var(--space) }
+      @media (min-width: 1px) { .row > .cta { margin: calc(var(--space) * 2) } }
+      @media (min-width: 99999px) { .cta { outline-width: var(--wide) } }
+      .cta::before { content: ""; color: var(--muted) }
+    </style>`;
+    const page =
+      '<div class="row" data-vid="a1b2c3d4">' +
+      '<a class="cta" href="/" style="gap: var(--gap, 2px)" data-vid="b2c3d4e5">Buy</a></div>';
+    const h = await mountFrame(tokens, page);
+    const answer = await h.ask(1, "b2c3d4e5", ["color"], true);
+    expect(answer.info?.tokens).toEqual([
+      { name: "--accent", value: "#5b3df5" },
+      { name: "--radius", value: "6px" },
+      { name: "--space", value: "8px" },
+      { name: "--gap", value: "" },
+    ]);
+    // A rule matching another element, or under a media query that does not hold, is not used.
+    const plain = await h.ask(2, "a1b2c3d4", ["color"], true);
+    expect(plain.info?.tokens).toEqual([]);
+    // Not asked for (the Inspect tab is closed): not computed.
+    const skipped = await h.ask(3, "b2c3d4e5", ["color"]);
+    expect(skipped.info).not.toHaveProperty("tokens");
+  });
+
+  it("finds the tokens again when a sheet is replaced", async () => {
+    const managed = '<style data-virta-sheet="managed">.cta { color: var(--one) }</style>';
+    const h = await mountFrame(managed, '<a class="cta" data-vid="b2c3d4e5">Buy</a>');
+    const names = async (seq: number) =>
+      (await h.ask(seq, "b2c3d4e5", [], true)).info?.tokens?.map((token) => token.name);
+    expect(await names(1)).toEqual(["--one"]);
+    h.send({ type: "replaceSheet", id: "managed", css: ".cta { color: var(--two) }" });
+    expect(await names(2)).toEqual(["--two"]);
+    h.send({
+      type: "replaceSheet",
+      id: "managed",
+      css: ".cta { color: var(--two) } .cta.big { padding: var(--three) }",
+    });
+    expect(await names(3)).toEqual(["--two"]);
   });
 
   it("answers null for a vid no element carries", async () => {

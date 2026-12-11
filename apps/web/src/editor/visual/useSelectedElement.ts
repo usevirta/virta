@@ -1,6 +1,6 @@
 import { locate, TEXT_ONLY_ELEMENTS, VOID_ELEMENTS } from "@virta/render/html-ops";
 import { MANAGED_CLASS_PREFIX, readDeclarations } from "@virta/render/managed-css";
-import { BoardId, type NodeId, type PageId } from "@virta/schema";
+import { BoardId, can, type NodeId, type PageId } from "@virta/schema";
 import { readBreakpointSettings, sameBreakpointSettings } from "@virta/schema/ops";
 import { useCallback, useContext } from "react";
 import { FrameModeContext, useFrameModeState } from "../../canvas/frame/frame-mode";
@@ -212,7 +212,10 @@ export function useSelectedElement(): VisualSelection {
     () => (project ? readBreakpointSettings(project) : null),
     (a, b) => (a === null || b === null ? a === b : sameBreakpointSettings(a, b)),
   );
-  const lock = usePageLock(sourceDocId, editing);
+  // Viewers inspect without asking for a lock they could not hold (the server refuses them).
+  const role = panel?.pageOps.role;
+  const mayEdit = role === undefined || can(role, "editProject");
+  const lock = usePageLock(sourceDocId, editing && mayEdit);
   const { source } = usePageSource(sourceDocId);
 
   const vid = mode.element?.vid ?? null;

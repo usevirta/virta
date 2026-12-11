@@ -73,7 +73,7 @@ function start(win: Window & { [STARTED]?: true }): void {
       typeof message.vid === "string" &&
       Array.isArray(message.properties)
     ) {
-      const info = getElementInfo(win, message.vid, message.properties);
+      const info = getElementInfo(win, message.vid, message.properties, message.tokens);
       channel.post({ type: "elementInfo", seq: message.seq, info });
     }
   });

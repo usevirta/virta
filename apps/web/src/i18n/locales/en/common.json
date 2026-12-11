@@ -331,6 +331,7 @@
       "design": "Design",
       "prototype": "Prototype",
       "code": "Code",
+      "inspect": "Inspect",
       "layersEmpty": {
         "title": "Layers",
         "body": "The nodes of the current board are listed here."
@@ -1170,5 +1171,44 @@
       "rows": "Rows",
       "rowsShort": "Rows"
     }
+  },
+  "inspect": {
+    "emptyTitle": "Nothing to inspect",
+    "emptyBody": "Select a frame, then pick an element in it to see its code.",
+    "element": "Element",
+    "pickPlaceholder": "Pick an element",
+    "pickBody": "Pick an element in the frame or from the list.",
+    "vid": "vid",
+    "noVid": "None, created by page script",
+    "copy": "Copy",
+    "page": "Page",
+    "origin": "Origin",
+    "componentSelf": "Component instance",
+    "componentInside": "Inside a component",
+    "plainElement": "Plain element, not from a component",
+    "unbound_one": "{{count}} value not bound to a token.",
+    "unbound_other": "{{count}} values not bound to tokens.",
+    "unboundBody": "Bind {{properties}} so theme and mode changes reach this element.",
+    "unboundTip": "Raw value, not bound to a token",
+    "allBound": "Every themeable value on this element is bound to a token.",
+    "managedInvalid": "Managed CSS does not parse: fix it in the code editor to see the values written for this element.",
+    "missing": "The frame does not render this element right now.",
+    "tokensUsed": "Tokens used",
+    "noTokens": "None",
+    "measuring": "Waiting for the frame…",
+    "computedCss": "Computed CSS",
+    "copyCss": "Copy CSS",
+    "groups": {
+      "layout": "Layout",
+      "size": "Size",
+      "spacing": "Spacing",
+      "appearance": "Appearance",
+      "typography": "Typography"
+    },
+    "html": "HTML",
+    "copyHtml": "Copy HTML",
+    "notInSource": "This element is not in the page source.",
+    "copied": "Copied",
+    "copyFailed": "Could not copy to the clipboard"
   }
 }

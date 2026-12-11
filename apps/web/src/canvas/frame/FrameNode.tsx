@@ -25,6 +25,7 @@ import {
 import { FrameBadges } from "./FrameBadges";
 import { FrameLabel } from "./FrameLabel";
 import { FrameView } from "./FrameView";
+import { useInspectTokensWanted } from "./inspect-demand";
 import { repairToWrite, writeSnapshotRepair } from "./snapshot-repair";
 import {
   thumbnailCache,
@@ -95,9 +96,11 @@ export function FrameNode({ id, box, node, project }: NodeRendererProps) {
   const { store: modes, mode, element, pick } = useFrameModeOf(id);
   // The selected element's rendered state feeds the Design tab panels (editor/visual).
   const inspectVid = mode === "edit" ? (element?.vid ?? null) : null;
+  const tokens = useInspectTokensWanted();
   const inspect = useMemo<InspectTarget | null>(
-    () => (inspectVid === null ? null : { vid: inspectVid, properties: INSPECTED_PROPERTIES }),
-    [inspectVid],
+    () =>
+      inspectVid === null ? null : { vid: inspectVid, properties: INSPECTED_PROPERTIES, tokens },
+    [inspectVid, tokens],
   );
   // The Prototype tab draws arrows from elements: their rects are kept and reported while it is open.
   const prototype = usePrototype();

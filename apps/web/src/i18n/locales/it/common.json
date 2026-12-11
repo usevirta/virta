@@ -334,6 +334,7 @@
       "design": "Design",
       "prototype": "Prototipo",
       "code": "Codice",
+      "inspect": "Ispeziona",
       "layersEmpty": {
         "title": "Livelli",
         "body": "Qui trovi i nodi della board corrente."
@@ -1196,5 +1197,45 @@
       "rows": "Righe",
       "rowsShort": "Righe"
     }
+  },
+  "inspect": {
+    "emptyTitle": "Niente da ispezionare",
+    "emptyBody": "Seleziona un frame, poi scegli un elemento al suo interno per vederne il codice.",
+    "element": "Elemento",
+    "pickPlaceholder": "Scegli un elemento",
+    "pickBody": "Scegli un elemento nel frame o dall'elenco.",
+    "vid": "vid",
+    "noVid": "Nessuno, creato dallo script della pagina",
+    "copy": "Copia",
+    "page": "Pagina",
+    "origin": "Origine",
+    "componentSelf": "Istanza di componente",
+    "componentInside": "Dentro un componente",
+    "plainElement": "Elemento semplice, non da un componente",
+    "unbound_one": "{{count}} valore non legato a un token.",
+    "unbound_many": "{{count}} valori non legati a token.",
+    "unbound_other": "{{count}} valori non legati a token.",
+    "unboundBody": "Lega {{properties}} così i cambi di tema e modalità arrivano a questo elemento.",
+    "unboundTip": "Valore sciolto, non legato a un token",
+    "allBound": "Ogni valore personalizzabile di questo elemento è legato a un token.",
+    "managedInvalid": "Il Managed CSS non è valido: correggilo nell'editor di codice per vedere i valori scritti per questo elemento.",
+    "missing": "Il frame al momento non mostra questo elemento.",
+    "tokensUsed": "Token usati",
+    "noTokens": "Nessuno",
+    "measuring": "In attesa del frame…",
+    "computedCss": "CSS calcolato",
+    "copyCss": "Copia CSS",
+    "groups": {
+      "layout": "Layout",
+      "size": "Dimensioni",
+      "spacing": "Spaziatura",
+      "appearance": "Aspetto",
+      "typography": "Tipografia"
+    },
+    "html": "HTML",
+    "copyHtml": "Copia HTML",
+    "notInSource": "Questo elemento non è nel sorgente della pagina.",
+    "copied": "Copiato",
+    "copyFailed": "Impossibile copiare negli appunti"
   }
 }

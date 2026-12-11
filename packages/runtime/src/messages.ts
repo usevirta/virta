@@ -26,6 +26,8 @@ export const MAX_INSPECTED_PROPERTIES = 128;
 export const MAX_INSPECTED_LENGTH = 2000;
 /** Attributes an `elementInfo` carries; further ones are left out. */
 export const MAX_INSPECTED_ATTRIBUTES = 64;
+/** Custom properties an `elementInfo` lists as used; further ones are left out. */
+export const MAX_INSPECTED_TOKENS = 64;
 /** A rect map holds at most this many rects; the rest are dropped and `truncated` is set. */
 export const MAX_RECTS = 5000;
 /** Longest thumbnail data URL, in characters; larger captures are not sent. */
@@ -170,6 +172,8 @@ export interface GetElementInfoMessage extends Envelope {
   seq: number;
   vid: string;
   properties: string[];
+  /** Also list the custom properties the element's rules use (`ElementInfo.tokens`). */
+  tokens?: boolean;
 }
 
 export type HostMessage =
@@ -299,6 +303,12 @@ export interface ElementInfo {
   rect: VidRect;
   /** The parent element's layout (fill sizing and alignment depend on it); null at the top. */
   parent: { tag: string; display: string; flexDirection: string } | null;
+  /**
+   * Custom properties referenced with `var()` by the style rules that match the element (in
+   * readable sheets, under media conditions that hold) and by its `style` attribute, in order,
+   * with their value on the element; at most `MAX_INSPECTED_TOKENS`. Only when asked for.
+   */
+  tokens?: { name: string; value: string }[];
 }
 
 /** Answers the `getElementInfo` with the same `seq`; `info` is null when no element has the vid. */

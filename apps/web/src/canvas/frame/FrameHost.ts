@@ -116,8 +116,11 @@ export type FrameHostState = {
   inspected?: InspectedElement | null;
 };
 
-/** What to keep inspected: the element carrying `vid` and the computed properties to read. */
-export type InspectTarget = { vid: string; properties: readonly string[] };
+/**
+ * What to keep inspected: the element carrying `vid`, the computed properties to read and, while
+ * the Inspect tab shows it, the custom properties its rules use (`tokens`).
+ */
+export type InspectTarget = { vid: string; properties: readonly string[]; tokens?: boolean };
 
 /** The runtime's answer for an inspected vid; `info` is null when no element carries it. */
 export type InspectedElement = { vid: string; info: ElementInfo | null };
@@ -406,9 +409,17 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
       return;
     }
     inspectSeq += 1;
-    const { vid, properties } = inspectTarget;
+    const { vid, properties, tokens } = inspectTarget;
     const seq = inspectSeq;
-    if (post({ type: "getElementInfo", seq, vid, properties: [...properties] })) {
+    if (
+      post({
+        type: "getElementInfo",
+        seq,
+        vid,
+        properties: [...properties],
+        ...(tokens && { tokens }),
+      })
+    ) {
       inspectPending = { seq, target: inspectTarget };
       inspectStale = false;
       // A runtime that failed to answer must not stop the updates.
