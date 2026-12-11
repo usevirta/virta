@@ -8,6 +8,7 @@ import {
   type ProjectDocAccessor,
 } from "@virta/schema";
 import { BOARD, frame, projectWith } from "@virta/schema/ops/test-utils";
+import { inject } from "vitest";
 import { render } from "vitest-browser-react";
 import { createSubdocPool } from "../../collab/subdoc-pool";
 import { ProjectDocIdContext, SubdocPoolContext } from "../../collab/usePageSource";
@@ -29,14 +30,21 @@ export const TEST_SCOPE: ThumbnailScope = {
   projectId: "project-1",
 };
 
-/** A frame document with the runtime inlined, laid out like `composeFrameDocument`'s. */
+/**
+ * A frame document with the runtime inlined, laid out like `composeFrameDocument`'s: with a
+ * snapshot, the snapshot engine comes first (inlined too, unless `withEngine` is false).
+ */
 export function inlineRuntimeDocument(
   runtime: string,
   { source, snapshot }: FrameDocumentInput,
+  withEngine = true,
 ): string {
   const script = (code: string) => code.replace(/<\/(script)/gi, "<\\/$1");
+  const engine =
+    snapshot && withEngine ? `<script>${script(inject("snapshotEngineBundle"))}</script>` : "";
   return [
     `<!doctype html><html${snapshot ? snapshotAttribute(snapshot) : ""}><head><meta charset='utf-8'>`,
+    engine,
     `<script>${script(runtime)}</script>`,
     `<style data-virta-sheet="reset">${RESET_CSS}</style>`,
     `<style data-virta-sheet="page">${source.css}</style>`,

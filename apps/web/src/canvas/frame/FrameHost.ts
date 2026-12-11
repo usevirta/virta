@@ -2,7 +2,10 @@ import { SHEET_IDS, type FrameSnapshot } from "@virta/render/parts";
 import {
   hostMessage,
   postToFrame,
+  MAX_RECORDING_BYTES,
   readFrameMessage,
+  RecordedAction,
+  utf8Length,
   type ElementInfo,
   type FrameErrorKind,
   type FrameMessage,
@@ -114,6 +117,23 @@ export type FrameHostState = {
    * runtime answered for the current target.
    */
   inspected?: InspectedElement | null;
+  /**
+   * The recording of a document composed with `snapshot.record` (05 · Recorder): the actions the
+   * runtime streamed since its replay ended, valid ones only; absent or null until it started.
+   */
+  recording?: FrameRecording | null;
+};
+
+/** User interactions recorded in the frame, as snapshot actions. */
+export type FrameRecording = {
+  /** Still recording; false once `stopRecording` was answered (the last scroll positions in). */
+  active: boolean;
+  /**
+   * The recording hit its limits (`MAX_RECORDED_*`, `MAX_RECORDING_BYTES`): the interactions after
+   * the last action were not recorded.
+   */
+  truncated: boolean;
+  actions: readonly RecordedAction[];
 };
 
 /**
@@ -198,6 +218,11 @@ export type FrameHost<Target extends CaptureTarget = CaptureTarget> = {
   setTrackRects: (track: boolean) => void;
   /** In edit mode, selects the element at a viewport point (CSS pixels), once the runtime runs. */
   selectAt: (point: { x: number; y: number }) => void;
+  /**
+   * Ends the recording of the loaded document: the runtime adds the final scroll positions and
+   * `state.recording` becomes inactive. Leaving recording mode is a reload without `record`.
+   */
+  stopRecording: () => void;
   /**
    * Keeps `state.inspected` current for `target` (null stops and clears it): the runtime is asked
    * now, after every load, sheet swap and, while rects are kept current, layout change (at most
@@ -484,6 +509,8 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
       setState({ ...state, errors: [], suppressed: 0, rects: null });
     }
     loadedSnapshot = input.snapshot ?? null;
+    // The channel of the old document is gone: so is its outcome and its recording.
+    dropRecording();
     if (state.snapshot) setState({ ...state, snapshot: null });
     iframe.srcdoc = compose(input);
   };
@@ -623,8 +650,76 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
     if (state.errors.length > 0 || state.suppressed > 0) {
       setState({ ...state, errors: [], suppressed: 0 });
     }
-    // Every start of the document replays its snapshot again.
+    // Every start of the document replays its snapshot again, and records anew.
+    dropRecording();
     if (state.snapshot) setState({ ...state, snapshot: null });
+  };
+
+  /**
+   * The recording of the loaded document as received; published to the state at most once per
+   * animation frame (typing replaces its action at every key), and at once when it starts or ends.
+   */
+  let recorded: {
+    active: boolean;
+    truncated: boolean;
+    actions: RecordedAction[];
+    sizes: number[];
+    bytes: number;
+  } | null = null;
+  let cancelRecordingFrame: (() => void) | null = null;
+
+  const publishRecording = () => {
+    cancelRecordingFrame?.();
+    cancelRecordingFrame = null;
+    if (disposed) return;
+    const recording = recorded && {
+      active: recorded.active,
+      truncated: recorded.truncated,
+      actions: recorded.actions.slice(),
+    };
+    setState({ ...state, recording });
+  };
+
+  /** Forgets the recording: its document is gone or about to be replaced. */
+  const dropRecording = () => {
+    recorded = null;
+    cancelRecordingFrame?.();
+    cancelRecordingFrame = null;
+    if (state.recording) setState({ ...state, recording: null });
+  };
+
+  /** Published at once only on a transition (started, truncated, stopped); repeats are ignored. */
+  const onRecordingMessage = (recording: boolean, truncated: boolean) => {
+    if (!loadedSnapshot?.record) return;
+    if (recording && recorded === null) {
+      recorded = { active: true, truncated, actions: [], sizes: [], bytes: 0 };
+    } else if (recorded?.active && !recording) {
+      // Stopped: the final state, with the actions still waiting for their frame.
+      recorded.active = false;
+      recorded.truncated ||= truncated;
+    } else if (recorded?.active && truncated && !recorded.truncated) {
+      recorded.truncated = true;
+    } else {
+      return;
+    }
+    publishRecording();
+  };
+
+  const onRecordedAction = (index: number, value: unknown) => {
+    // Indexes go up one at a time; a known one replaces its action (typing that went on).
+    if (!recorded?.active || recorded.truncated || index > recorded.actions.length) return;
+    const parsed = RecordedAction.safeParse(value);
+    if (!parsed.success) return;
+    const size = utf8Length(JSON.stringify(parsed.data));
+    const bytes = recorded.bytes - (recorded.sizes[index] ?? 0) + size;
+    if (bytes > MAX_RECORDING_BYTES) {
+      recorded.truncated = true;
+    } else {
+      recorded.actions[index] = parsed.data;
+      recorded.sizes[index] = size;
+      recorded.bytes = bytes;
+    }
+    cancelRecordingFrame ??= requestFrame(publishRecording);
   };
 
   const onFrameMessage = (message: FrameMessage) => {
@@ -682,6 +777,12 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
           const failure = { actionIndex, reason };
           setState({ ...state, snapshot: { snapshot: loadedSnapshot, repairs, failure } });
         }
+        return;
+      case "recording":
+        onRecordingMessage(message.recording, message.truncated);
+        return;
+      case "recordedAction":
+        onRecordedAction(message.index, message.action);
         return;
       default:
         return;
@@ -761,6 +862,10 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
       pendingPick = { x: point.x, y: point.y };
       if (mode === "edit") sendMode();
     },
+    stopRecording() {
+      if (disposed || !recorded?.active) return;
+      post({ type: "stopRecording" });
+    },
     inspect(target) {
       if (disposed || target === inspectTarget) return;
       inspectTarget = target;
@@ -782,6 +887,8 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
     dispose() {
       disposed = true;
       dropPendingSize();
+      cancelRecordingFrame?.();
+      cancelRecordingFrame = null;
       if (reloadTimer !== null) clearTimeout(reloadTimer);
       reloadTimer = null;
       if (captureTimer !== null) clearTimeout(captureTimer);

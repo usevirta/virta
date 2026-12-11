@@ -1,5 +1,8 @@
 import { SNAPSHOT_ATTRIBUTE as COMPOSED_SNAPSHOT_ATTRIBUTE } from "@virta/render/parts";
 import {
+  MAX_RECORDED_ACTIONS,
+  MAX_RECORDED_TEXT_LENGTH,
+  MAX_RECORDING_BYTES,
   PROTOCOL_CHANNEL,
   PROTOCOL_VERSION,
   SNAPSHOT_ATTRIBUTE,
@@ -408,6 +411,175 @@ describe("FrameHost", () => {
         repairs: [],
       });
       expect(host.getState().snapshot ?? null).toBeNull();
+    });
+
+    const typed = (text: string) => ({
+      t: "type",
+      target: { vid: "a1b2c3d4" },
+      text,
+      replace: true,
+    });
+    const recording = (frameId: string, active: boolean, count = 0, truncated = false) => ({
+      type: "recording" as const,
+      frameId,
+      recording: active,
+      count,
+      truncated,
+    });
+    /** A host showing a document that records, whose recording started. */
+    const startRecording = () => {
+      const context = setup();
+      const { frame, host } = context;
+      host.update(withSnapshot({ ...checked, record: true }));
+      frame.fromFrame({ type: "ready", frameId: null });
+      frame.fromFrame(recording("id-1", true));
+      const recorded = (index: number, action: unknown) => {
+        frame.fromFrame({ type: "recordedAction", frameId: "id-1", index, action });
+      };
+      return { ...context, recorded };
+    };
+
+    it("keeps the recorded actions, valid ones only, and stops the recording", () => {
+      const { frame, host, nextFrame } = setup();
+      const recorded = (index: number, action: unknown) => {
+        frame.fromFrame({ type: "recordedAction", frameId: "id-1", index, action });
+      };
+      host.update(withSnapshot({ ...checked, record: true }));
+      frame.fromFrame({ type: "ready", frameId: null });
+      // Nothing is recorded before the runtime says the recording started.
+      recorded(0, typed("x"));
+      host.stopRecording();
+      nextFrame();
+      expect(host.getState().recording ?? null).toBeNull();
+      expect(frame.posted.some((message) => message.type === "stopRecording")).toBe(false);
+
+      frame.fromFrame(recording("id-1", true));
+      expect(host.getState().recording).toEqual({ active: true, truncated: false, actions: [] });
+      recorded(0, typed("h"));
+      recorded(0, typed("hello"));
+      recorded(1, { t: "check", target: { vid: "a1b2c3d4" }, checked: "yes" });
+      recorded(1, { t: "eval", code: "alert(1)" });
+      recorded(1, { t: "swipe", target: { vid: "a1b2c3d4" } });
+      recorded(3, { t: "scroll", x: 0, y: 10 });
+      recorded(1, { t: "scroll", x: 0, y: 10 });
+      // Published on the next animation frame, once.
+      expect(host.getState().recording?.actions).toEqual([]);
+      nextFrame();
+      expect(host.getState().recording).toEqual({
+        active: true,
+        truncated: false,
+        actions: [typed("hello"), { t: "scroll", x: 0, y: 10 }],
+      });
+
+      host.stopRecording();
+      expect(frame.posted.at(-1)).toEqual(
+        expect.objectContaining({ type: "stopRecording", frameId: "id-1" }),
+      );
+      frame.fromFrame(recording("id-1", false, 2));
+      recorded(2, typed("late"));
+      nextFrame();
+      expect(host.getState().recording).toEqual({
+        active: false,
+        truncated: false,
+        actions: [typed("hello"), { t: "scroll", x: 0, y: 10 }],
+      });
+
+      // A new start of the document records anew.
+      frame.fromFrame({ type: "ready", frameId: null });
+      expect(host.getState().recording).toBeNull();
+    });
+
+    it("bounds what a hostile frame floods it with, publishing once per frame", () => {
+      const { host, recorded, nextFrame } = startRecording();
+      let published = 0;
+      host.subscribe(() => {
+        published++;
+      });
+      const huge = "x".repeat(MAX_RECORDED_TEXT_LENGTH + 1);
+      for (let index = 0; index < 2000; index++) {
+        recorded(Math.min(index, MAX_RECORDED_ACTIONS - 1), typed(huge));
+        recorded(0, { ...typed("a"), extra: huge });
+        recorded(index % 50, typed("y".repeat(MAX_RECORDED_TEXT_LENGTH)));
+      }
+      expect(published).toBe(0);
+      nextFrame();
+      expect(published).toBe(1);
+      const state = host.getState().recording!;
+      expect(state.truncated).toBe(true);
+      expect(state.actions.length).toBeLessThanOrEqual(50);
+      expect(JSON.stringify(state.actions).length).toBeLessThanOrEqual(MAX_RECORDING_BYTES);
+      // Truncated: nothing more is taken.
+      recorded(0, typed("z"));
+      nextFrame();
+      expect(host.getState().recording?.actions[0]).not.toEqual(typed("z"));
+    });
+
+    it("publishes a repeated recording status once", () => {
+      const { frame, host, nextFrame } = startRecording();
+      let published = 0;
+      host.subscribe(() => {
+        published++;
+      });
+      for (let i = 0; i < 1000; i++) frame.fromFrame(recording("id-1", true, i));
+      nextFrame();
+      expect(published).toBe(0);
+      frame.fromFrame(recording("id-1", true, 0, true));
+      frame.fromFrame(recording("id-1", true, 0, true));
+      expect(published).toBe(1);
+      frame.fromFrame(recording("id-1", false));
+      frame.fromFrame(recording("id-1", false));
+      frame.fromFrame(recording("id-1", true));
+      expect(published).toBe(2);
+      expect(host.getState().recording).toMatchObject({ active: false, truncated: true });
+    });
+
+    it("counts the recording's bytes in UTF-8", () => {
+      const { host, recorded, nextFrame } = startRecording();
+      // 10 000 CJK characters: 10 000 UTF-16 units, 30 000 bytes of UTF-8. Nine of them fit
+      // 256 KiB counted in units, not in bytes.
+      for (let index = 0; index < 9; index++) recorded(index, typed("字".repeat(10_000)));
+      nextFrame();
+      const state = host.getState().recording!;
+      expect(state.truncated).toBe(true);
+      expect(state.actions).toHaveLength(8);
+    });
+
+    it("shows a recording the runtime truncated", () => {
+      const { frame, host, recorded } = startRecording();
+      recorded(0, typed("a"));
+      frame.fromFrame(recording("id-1", true, 1, true));
+      expect(host.getState().recording).toEqual({
+        active: true,
+        truncated: true,
+        actions: [typed("a")],
+      });
+      frame.fromFrame(recording("id-1", false, 1));
+      expect(host.getState().recording).toMatchObject({ active: false, truncated: true });
+    });
+
+    it("drops the recording as soon as the snapshot is removed, without waiting for ready", () => {
+      const { frame, host, recorded, nextFrame } = startRecording();
+      recorded(0, typed("a"));
+      nextFrame();
+      expect(host.getState().recording?.active).toBe(true);
+      host.update(source());
+      vi.advanceTimersByTime(RELOAD_DEBOUNCE_MS);
+      expect(host.getState().recording).toBeNull();
+      // The old document's messages no longer count, and nothing is pending.
+      recorded(1, typed("b"));
+      frame.fromFrame(recording("id-1", true));
+      nextFrame();
+      expect(host.getState().recording).toBeNull();
+      host.stopRecording();
+      expect(frame.posted.some((message) => message.type === "stopRecording")).toBe(false);
+    });
+
+    it("ignores recordings of a document not composed to record", () => {
+      const { frame, host } = setup();
+      host.update(withSnapshot(checked));
+      frame.fromFrame({ type: "ready", frameId: null });
+      frame.fromFrame(recording("id-1", true));
+      expect(host.getState().recording ?? null).toBeNull();
     });
   });
 

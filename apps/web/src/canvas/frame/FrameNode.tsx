@@ -1,3 +1,4 @@
+import { SNAPSHOT_ENGINE_UNAVAILABLE } from "@virta/runtime/protocol";
 import { frameDataset, readPageDatasets, type PageDataset } from "@virta/schema/ops";
 import { useEffect, useMemo, useState } from "react";
 import { useYValue } from "../../collab/useYValue";
@@ -9,6 +10,7 @@ import { cx } from "../../ui";
 import { usePrototype } from "../prototype/prototype-store";
 import { AUTO_HEIGHT_WRITE_DELAY_MS, autoHeightToWrite, writeAutoHeight } from "./auto-height";
 import { ElementOutline, selectedRect } from "./ElementOutline";
+import { retrySnapshotEngine } from "./engine-refresh";
 import { useFrameEnv } from "./frame-env";
 import { useFrameModeOf } from "./frame-mode";
 import {
@@ -184,6 +186,11 @@ export function FrameNode({ id, box, node, project }: NodeRendererProps) {
 
   // Repairs found by the replay go to the snapshot, written by the lock holder only.
   const snapshotResult = state.snapshot ?? null;
+  // The engine named by the manifest did not load (replaced by a rebuild or a deployment): the
+  // manifest is fetched again, a few times while the frame still fails, and a new engine reloads
+  // the frames.
+  const engineFailed = snapshotResult?.failure?.reason === SNAPSHOT_ENGINE_UNAVAILABLE;
+  useEffect(() => (engineFailed ? retrySnapshotEngine() : undefined), [engineFailed]);
   useEffect(() => {
     if (!holdsLock || snapshotResult === null || snapshotId === null || replay === null) return;
     const write = repairToWrite(snapshotResult, snapshotId, replay);

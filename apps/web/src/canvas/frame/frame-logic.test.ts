@@ -96,11 +96,37 @@ describe("frame environment", () => {
       url: "/runtime/0123456789abcdef.js",
     });
     expect(ok.mock.calls[0]?.[0]).toEqual(new URL("http://r.test/runtime/manifest.json"));
+    expect(ok.mock.calls[0]?.[1]).not.toHaveProperty("cache");
+    // A refresh must see a new build: past the HTTP cache.
+    await fetchRuntimeManifest("http://r.test", ok, true);
+    expect(ok.mock.calls[1]?.[1]).toMatchObject({ cache: "no-store" });
+
+    const snapshotEngine = {
+      version: "fedcba9876543210",
+      url: "/runtime/snapshot/fedcba9876543210.js",
+      integrity: `sha384-${"A".repeat(64)}`,
+    };
+    const withEngine = vi.fn<typeof fetch>(() =>
+      Promise.resolve(Response.json({ version: "0123456789abcdef", url: "/r.js", snapshotEngine })),
+    );
+    await expect(fetchRuntimeManifest("http://r.test", withEngine)).resolves.toMatchObject({
+      snapshotEngine,
+    });
 
     const bad = vi.fn<typeof fetch>(() =>
       Promise.resolve(Response.json({ version: "../x", url: "/x" })),
     );
     await expect(fetchRuntimeManifest("http://r.test", bad)).rejects.toThrow();
+    const badIntegrity = vi.fn<typeof fetch>(() =>
+      Promise.resolve(
+        Response.json({
+          version: "0123456789abcdef",
+          url: "/r.js",
+          snapshotEngine: { ...snapshotEngine, integrity: 'sha384-"><script>' },
+        }),
+      ),
+    );
+    await expect(fetchRuntimeManifest("http://r.test", badIntegrity)).rejects.toThrow();
     const down = vi.fn<typeof fetch>(() => Promise.resolve(new Response(null, { status: 503 })));
     await expect(fetchRuntimeManifest("http://r.test", down)).rejects.toThrow("HTTP 503");
   });

@@ -4,22 +4,25 @@
  */
 import { SnapshotId, type Action } from "@virta/schema";
 import { MemoryRouter } from "react-router";
-import { describe, expect, inject, it, vi } from "vitest";
+import { afterEach, describe, expect, inject, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { Shell } from "../../shell/Shell";
 import { UiPrefsProvider } from "../../shell/UiPrefsProvider";
 import { ThemeProvider, ToastProvider } from "../../ui";
 import { createCameraStore } from "../camera";
 import { Viewport } from "../Viewport";
+import { setSnapshotEngineRefresher } from "./engine-refresh";
 import { inlineRuntimeDocument, PAGE, renderFrame, SOURCE } from "./frame-test-utils";
 import type { FrameEnv } from "./frame-env";
 import type { ReactNode } from "react";
 
-const runtime = vi.hoisted(() => ({ code: "" }));
+const runtime = vi.hoisted(() => ({ code: "", engine: true, refreshes: 0 }));
 
 // Frames load the real runtime bundle, inlined instead of fetched from a render origin.
 vi.mock("./frame-env", () => {
-  const env: FrameEnv = { compose: (input) => inlineRuntimeDocument(runtime.code, input) };
+  const env: FrameEnv = {
+    compose: (input) => inlineRuntimeDocument(runtime.code, input, runtime.engine),
+  };
   return { useFrameEnv: (wanted: boolean) => (wanted ? env : null) };
 });
 
@@ -84,6 +87,11 @@ async function renderSnapshotFrame(actions: Action[], { wrap }: Options = {}) {
 }
 
 describe("frame snapshots", () => {
+  afterEach(() => {
+    runtime.engine = true;
+    setSnapshotEngineRefresher(null);
+  });
+
   it("shows the checkbox checked after load and after an html edit", async () => {
     const frame = await renderSnapshotFrame(CHECKED);
     await expect.element(frame.screen.getByText("Terms accepted")).toBeVisible();
@@ -108,6 +116,23 @@ describe("frame snapshots", () => {
     await expect
       .element(frame.screen.getByRole("tooltip"))
       .toHaveTextContent("Action 2 failed: target not found: zzzzzzzz");
+  });
+
+  it("shows the error badge when the snapshot engine did not load", async () => {
+    runtime.engine = false;
+    setSnapshotEngineRefresher(() => {
+      runtime.refreshes++;
+    });
+
+    const frame = await renderSnapshotFrame(CHECKED);
+    const badge = frame.screen.getByRole("img", {
+      name: "The snapshot could not be applied: The snapshot engine did not load",
+    });
+    await expect.element(badge).toHaveTextContent("Snapshot failed");
+    // The page still renders, in its default state.
+    await expect.poll(frame.probe).toEqual({ checked: false, edited: false });
+    // The manifest is fetched again, for an engine that loads.
+    expect(runtime.refreshes).toBeGreaterThan(0);
   });
 });
 
