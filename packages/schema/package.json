@@ -21,6 +21,7 @@
     "./queues": "./src/queues/index.ts",
     "./session": "./src/session/index.ts",
     "./signing": "./src/signing/index.ts",
+    "./storage": "./src/storage/index.ts",
     "./ui-prefs": "./src/ui-prefs/index.ts",
     "./vid": "./src/vid/index.ts"
   },
@@ -33,6 +34,8 @@
     "db:migrate": "drizzle-kit migrate"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1146.0",
+    "@aws-sdk/s3-request-presigner": "3.1146.0",
     "drizzle-orm": "^0.45.3",
     "nanoid": "^6.0.1",
     "parse5": "8.0.1",

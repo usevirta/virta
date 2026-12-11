@@ -4,6 +4,7 @@ import {
   DEFAULT_SESSION_ABSOLUTE_TTL_SECONDS,
   DEFAULT_SESSION_TTL_SECONDS,
 } from "@virta/schema/session";
+import { storageEnvShape } from "@virta/schema/storage";
 import { z } from "zod";
 
 export const CONFIG = Symbol("CONFIG");
@@ -109,6 +110,7 @@ const EnvSchema = z.object({
     .int()
     .min(1)
     .default(15 * 60),
+  ...storageEnvShape,
 });
 
 const ConfigSchema = EnvSchema.superRefine((env, ctx) => {

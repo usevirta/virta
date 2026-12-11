@@ -10,6 +10,11 @@ const valid = {
   API_URL: "http://localhost:3101",
   SMTP_HOST: "localhost",
   SMTP_FROM: "Virta <no-reply@virta.localhost>",
+  S3_ENDPOINT: "http://localhost:3910",
+  S3_REGION: "garage",
+  S3_ACCESS_KEY_ID: "key",
+  S3_SECRET_ACCESS_KEY: "secret",
+  S3_BUCKET: "virta-assets",
 };
 
 describe("loadConfig", () => {

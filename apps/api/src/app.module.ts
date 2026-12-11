@@ -15,6 +15,7 @@ import { NotificationsModule } from "./notifications/notifications.module";
 import { PagesModule } from "./pages/pages.module";
 import { ProjectsModule } from "./projects/projects.module";
 import { RedisModule } from "./redis/redis.module";
+import { StorageModule } from "./storage/storage.module";
 import { UsersModule } from "./users/users.module";
 import { WorkspacesModule } from "./workspaces/workspaces.module";
 
@@ -23,6 +24,7 @@ import { WorkspacesModule } from "./workspaces/workspaces.module";
     ConfigModule,
     DbModule,
     RedisModule,
+    StorageModule,
     AccessEventsModule,
     HealthModule,
     AuditModule,
