@@ -26,6 +26,7 @@ import { ElementDesign } from "./ElementDesign";
 import "./ContentPanel";
 import "./LayoutPanel";
 import "./DimensionsPanel";
+import "./SpacingPanel";
 import "../right.css";
 import "./design.css";
 

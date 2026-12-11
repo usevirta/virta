@@ -5,9 +5,12 @@ import {
   fieldToLength,
   fieldToTracks,
   gapDecls,
+  keepImportant,
   lengthToField,
+  plainDeclarations,
   readLayout,
   rowGapDecls,
+  shorthandOf,
   spaceBetweenDecls,
   tracksToField,
   wrapDecls,
@@ -150,5 +153,24 @@ describe("layout declarations", () => {
     expect(readLayout(values)).toMatchObject({ spaceBetween: false, align: { x: 0, y: 2 } });
     expect(fieldToTracks("3")).toBe("repeat(3, minmax(0, 1fr))");
     expect(tracksToField(fieldToTracks("3") ?? "")).toBe("3");
+  });
+
+  it("keeps !important on the values an edit replaces", () => {
+    const declared = { padding: "8px !important", width: "120px !important", color: "red" };
+    expect(plainDeclarations(declared)).toEqual({ padding: "8px", width: "120px", color: "red" });
+    expect(
+      keepImportant(
+        { width: "200px", "padding-left": "24px", "margin-top": "4px", color: null },
+        declared,
+      ),
+    ).toEqual({
+      width: "200px !important",
+      "padding-left": "24px !important",
+      "margin-top": "4px",
+      color: null,
+    });
+    expect(shorthandOf("border-top-left-radius")).toBe("border-radius");
+    expect(shorthandOf("border-left-color")).toBe("border-color");
+    expect(shorthandOf("gap")).toBeNull();
   });
 });

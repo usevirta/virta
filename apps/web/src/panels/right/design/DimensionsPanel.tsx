@@ -1,7 +1,7 @@
 import { useT } from "../../../i18n/hooks";
 import { Grid, Icon, Section, Select } from "../../../ui";
 import { defineDesignSection, type DesignSectionProps } from "./design-sections";
-import { fieldToLength, lengthToField } from "./layout-mapping";
+import { fieldToLength, lengthToField, plainDeclarations } from "./layout-mapping";
 import {
   fixedSizeDecls,
   readSizeMode,
@@ -28,7 +28,7 @@ function limitToField(value: string | undefined): string {
 export function DimensionsPanel({ element }: DesignSectionProps) {
   const t = useT("common");
   const apply = useApply(element);
-  const declared = element.declarations ?? {};
+  const declared = plainDeclarations(element.declarations ?? {});
   const computed = element.computed?.styles ?? {};
   const parent = element.computed?.parent ?? null;
   const rect = element.computed?.rect;

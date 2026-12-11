@@ -1217,6 +1217,23 @@
       "maxWidthShort": "Max L",
       "minHeightShort": "Min A",
       "maxHeightShort": "Max A"
+    },
+    "spacing": {
+      "title": "Spaziatura",
+      "padding": "Padding",
+      "margin": "Margine",
+      "top": "in alto",
+      "right": "a destra",
+      "bottom": "in basso",
+      "left": "a sinistra",
+      "topShort": "A",
+      "rightShort": "D",
+      "bottomShort": "B",
+      "leftShort": "S",
+      "side": "{{box}} {{side}}",
+      "linked": "{{box}}, uguale su tutti i lati",
+      "linkTip": "Stesso valore su tutti i lati",
+      "unlinkTip": "Modifica ogni lato"
     }
   },
   "inspect": {

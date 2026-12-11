@@ -79,3 +79,17 @@
   width: 14px;
   height: 14px;
 }
+
+/* Padding and margin of the selected element (Spacing panel), under its outline. */
+.fm-space {
+  position: absolute;
+  pointer-events: none;
+}
+
+.fm-space--padding {
+  background: color-mix(in srgb, var(--success) 18%, transparent);
+}
+
+.fm-space--margin {
+  background: color-mix(in srgb, var(--warning) 18%, transparent);
+}

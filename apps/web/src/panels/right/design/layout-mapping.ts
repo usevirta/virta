@@ -59,6 +59,66 @@ export function lengthToField(value: string | undefined): string {
   return px ? String(Number(px[1])) : trimmed;
 }
 
+/** A declared value and whether it ends with `!important` (as `managedCss` values may). */
+export function splitImportant(value: string): { value: string; important: boolean } {
+  const match = /\s*!\s*important\s*$/i.exec(value);
+  return match
+    ? { value: value.slice(0, match.index).trim(), important: true }
+    : { value: value.trim(), important: false };
+}
+
+/** Puts `!important` back on a value taken from an important declaration. */
+export function withImportant(value: string, important: boolean): string {
+  return important ? `${value} !important` : value;
+}
+
+/** The declarations with `!important` left out, for display and reading modes. */
+export function plainDeclarations(
+  declared: Readonly<Record<string, string>>,
+): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(declared).map(([property, value]) => [property, splitImportant(value).value]),
+  );
+}
+
+const SIDE = "(top|right|bottom|left)";
+const LONGHANDS: readonly [RegExp, (match: RegExpExecArray) => string][] = [
+  [new RegExp(`^(padding|margin)-${SIDE}$`), (match) => match[1] ?? ""],
+  [/^border-(top|bottom)-(left|right)-radius$/, () => "border-radius"],
+  [new RegExp(`^border-${SIDE}-(width|style|color)$`), (match) => `border-${match[2] ?? ""}`],
+];
+
+/** The box shorthand a longhand belongs to (`padding-top` → `padding`); null for others. */
+export function shorthandOf(property: string): string | null {
+  for (const [pattern, shorthand] of LONGHANDS) {
+    const match = pattern.exec(property);
+    if (match) return shorthand(match);
+  }
+  return null;
+}
+
+/**
+ * An edit keeps `!important` where the value it replaces had it: on the property itself, or on
+ * its shorthand (a longhand without it would lose to an important shorthand).
+ */
+export function keepImportant(
+  decls: Readonly<Record<string, string | null>>,
+  declared: Readonly<Record<string, string>>,
+): Record<string, string | null> {
+  const important = (property: string) => {
+    const value = declared[property];
+    return value !== undefined && splitImportant(value).important;
+  };
+  return Object.fromEntries(
+    Object.entries(decls).map(([property, value]) => {
+      if (value === null || splitImportant(value).important) return [property, value];
+      const shorthand = shorthandOf(property);
+      const keep = important(property) || (shorthand !== null && important(shorthand));
+      return [property, withImportant(value, keep)];
+    }),
+  );
+}
+
 /** A field entry as CSS: a bare number is pixels, empty removes the declaration. */
 export function fieldToLength(input: string): string | null {
   const trimmed = input.trim();

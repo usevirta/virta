@@ -1191,6 +1191,23 @@
       "maxWidthShort": "Max W",
       "minHeightShort": "Min H",
       "maxHeightShort": "Max H"
+    },
+    "spacing": {
+      "title": "Spacing",
+      "padding": "Padding",
+      "margin": "Margin",
+      "top": "top",
+      "right": "right",
+      "bottom": "bottom",
+      "left": "left",
+      "topShort": "T",
+      "rightShort": "R",
+      "bottomShort": "B",
+      "leftShort": "L",
+      "side": "{{box}} {{side}}",
+      "linked": "{{box}}, same on all sides",
+      "linkTip": "Same value on all sides",
+      "unlinkTip": "Edit each side"
     }
   },
   "inspect": {

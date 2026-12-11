@@ -272,3 +272,38 @@
   gap: 6px;
   margin-bottom: 6px;
 }
+
+/* Spacing (mock editor.css .ed-box) */
+
+.vd-scrub {
+  display: flex;
+  align-items: center;
+  cursor: ew-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.vd-box__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 2px 0 4px;
+}
+
+.vd-box__label {
+  font-size: var(--fs-micro);
+  color: var(--muted);
+}
+
+.vd-box .v-grid4 {
+  margin-bottom: 8px;
+}
+
+.vd-box .v-grid4 .v-field {
+  gap: 4px;
+  padding: 0 6px;
+}
+
+.vd-box__all {
+  margin-bottom: 8px;
+}

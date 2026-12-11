@@ -7,7 +7,7 @@ import { useHoldsPageLock, usePageLockHolder } from "../../locks/usePageLock";
 import { cx } from "../../ui";
 import { usePrototype } from "../prototype/prototype-store";
 import { AUTO_HEIGHT_WRITE_DELAY_MS, autoHeightToWrite, writeAutoHeight } from "./auto-height";
-import { ElementOutline } from "./ElementOutline";
+import { ElementOutline, selectedRect } from "./ElementOutline";
 import { useFrameEnv } from "./frame-env";
 import { useFrameModeOf } from "./frame-mode";
 import {
@@ -27,6 +27,7 @@ import { FrameLabel } from "./FrameLabel";
 import { FrameView } from "./FrameView";
 import { useInspectTokensWanted } from "./inspect-demand";
 import { repairToWrite, writeSnapshotRepair } from "./snapshot-repair";
+import { SpacingOverlay } from "./SpacingOverlay";
 import {
   thumbnailCache,
   useFrameThumbnail,
@@ -137,6 +138,10 @@ export function FrameNode({ id, box, node, project }: NodeRendererProps) {
   useEffect(() => {
     modes?.setInspected(id, inspected);
   }, [modes, id, inspected]);
+  // The padding and margin of the selected element, once the runtime reported them.
+  const spacing =
+    mode === "edit" && element && inspected?.vid === element.vid ? inspected.info : null;
+  const spacingRect = spacing && element ? selectedRect(element, state.rects) : null;
 
   // What the thumbnail shows, for the signed-in user and this project; none for a frame without a
   // page or outside an editor session.
@@ -254,6 +259,9 @@ export function FrameNode({ id, box, node, project }: NodeRendererProps) {
             draggable={false}
             style={{ width: viewport.width, height: iframeHeight }}
           />
+        ) : null}
+        {spacing && spacingRect ? (
+          <SpacingOverlay rect={spacingRect} styles={spacing.styles} />
         ) : null}
         {mode === "edit" && element ? (
           <ElementOutline element={element} rects={state.rects} readOnly={!holdsLock} />

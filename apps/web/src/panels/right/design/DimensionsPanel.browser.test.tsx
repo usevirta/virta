@@ -79,4 +79,19 @@ describe("DimensionsPanel", () => {
     expect(css()).toContain("max-width: 50%;");
     expect(css()).toContain("min-height: 24px;");
   });
+
+  it("keeps !important on a width it replaces and shows the value without it", async () => {
+    const { screen, css, source } = await setup();
+    source()
+      .getText("managedCss")
+      .insert(
+        0,
+        "@media (max-width: 390px) {\n  .virta-pa1b2c3d {\n    width: 120px !important;\n  }\n}\n",
+      );
+    await expect.element(screen.getByRole("textbox", { name: "Width" })).toHaveValue("120");
+    await expect.element(screen.getByRole("combobox", { name: "Width mode" })).toHaveValue("fixed");
+    await userEvent.fill(screen.getByRole("textbox", { name: "Width" }), "200");
+    await userEvent.keyboard("{Enter}");
+    expect(css()).toContain("width: 200px !important;");
+  });
 });
