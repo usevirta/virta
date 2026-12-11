@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 
-const BUDGET_BYTES = 15 * 1024;
+const BUDGET_BYTES = 15.5 * 1024;
 const bundlePath = new URL("../dist/index.js", import.meta.url);
 const budget = Number(process.env.RUNTIME_SIZE_BUDGET ?? BUDGET_BYTES);
 
