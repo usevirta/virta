@@ -1,12 +1,15 @@
+import { pageSourceDoc } from "@virta/schema";
 import { BOARD } from "@virta/schema/ops/test-utils";
 import { MemoryRouter } from "react-router";
 import { describe, expect, inject, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { applyVisualEdit } from "../../editor/visual/apply";
 import { createLockApi } from "../../locks/lock-api";
 import { createPageLocks } from "../../locks/page-locks";
 import { PageLocksContext } from "../../locks/usePageLock";
 import { Shell } from "../../shell/Shell";
 import { UiPrefsProvider } from "../../shell/UiPrefsProvider";
+import { IS_MAC, registerShortcut } from "../../shortcuts/registry";
 import { fakeApi, jsonResponse } from "../../test/fake-fetch";
 import { ThemeProvider, ToastProvider } from "../../ui";
 import { createCameraStore } from "../camera";
@@ -134,7 +137,19 @@ async function renderBoard({ locked = false, mode = "classic", theme = "light" }
   const outline = () => document.querySelector<HTMLElement>("[data-testid=element-outline]");
   const banner = () => document.querySelector<HTMLElement>(".lk-banner");
   const bannerText = () => banner()?.querySelector(".lk-banner__text")?.textContent ?? null;
-  return { ...rendered, selection, modes, locks, calls, surface, at, outline, banner, bannerText };
+  return {
+    ...rendered,
+    selection,
+    modes,
+    locks,
+    calls,
+    camera,
+    surface,
+    at,
+    outline,
+    banner,
+    bannerText,
+  };
 }
 
 type Board = Awaited<ReturnType<typeof renderBoard>>;
@@ -208,6 +223,71 @@ describe("frame modes", () => {
     const outline = board.outline();
     expect(outline?.style.top).toBe("60px");
     expect(outline).toHaveTextContent("p");
+  });
+
+  it("reports the selected element's rendered state while the frame runs", async () => {
+    const board = await renderBoard();
+    await enterEditAt(board, 20, 20);
+    const inspected = () => board.modes.getSnapshot().inspected;
+    await expect.poll(() => inspected()?.info?.tag).toBe("h1");
+    expect(inspected()).toMatchObject({
+      vid: "a1b2c3d4",
+      info: { text: "Pricing", textOnly: true, styles: { "font-size": "24px" } },
+    });
+    await clickInFrame(board, 20, 80);
+    await expect.poll(() => inspected()?.info?.tag).toBe("p");
+
+    // Zoomed out below the live threshold the iframe is unloaded: nothing stale stays.
+    board.camera.setCamera({ x: 0, y: 0, zoom: 0.2 });
+    await expect.poll(board.iframe).toBeNull();
+    expect(board.modes.getSnapshot().mode).toBe("edit");
+    expect(inspected()).toBeNull();
+  });
+
+  it("undoes a visual edit with Cmd/Ctrl+Z in one step, over the board undo", async () => {
+    const boardUndo = vi.fn();
+    const removeBoardUndo = registerShortcut({
+      id: "edit.undo",
+      combo: "mod+z",
+      group: "edit",
+      labelKey: "edit.undo",
+      run: boardUndo,
+    });
+    const board = await renderBoard();
+    await enterEditAt(board, 20, 20);
+    await expect.poll(() => board.calls.some((call) => call.url === LOCK_PATH)).toBe(true);
+    const doc = board.collab.subdoc(SOURCE);
+    if (!doc) throw new Error("No source");
+    const source = pageSourceDoc(doc);
+    const before = source.get("html");
+    const result = applyVisualEdit(
+      {
+        source,
+        vid: "a1b2c3d4",
+        breakpointId: "base",
+        breakpoints: { breakpoints: [{ id: "base", width: 1280 }], defaultBreakpointId: "base" },
+        canWrite: true,
+      },
+      { type: "style", decls: { color: "red" } },
+    );
+    expect(result).toEqual({ status: "applied" });
+    expect(source.get("html")).toContain("virta-a1b2c3d4");
+
+    board.surface()?.focus();
+    const mod = IS_MAC ? "Meta" : "Control";
+    await userEvent.keyboard(`{${mod}>}z{/${mod}}`);
+    await expect.poll(() => source.get("managedCss")).toBe("");
+    expect(source.get("html")).toBe(before);
+    expect(boardUndo).not.toHaveBeenCalled();
+    await userEvent.keyboard(`{${mod}>}{Shift>}z{/Shift}{/${mod}}`);
+    await expect.poll(() => source.get("managedCss")).toContain("color: red;");
+
+    // Back on the board, the board undo has the key again.
+    board.modes.exit();
+    await expect.poll(() => board.modes.getSnapshot().mode).toBe("board");
+    await userEvent.keyboard(`{${mod}>}z{/${mod}}`);
+    await expect.poll(() => boardUndo.mock.calls.length).toBe(1);
+    removeBoardUndo();
   });
 
   it("signals an element that page script created", async () => {

@@ -8,9 +8,14 @@ export const SOURCE_UNDO_CAPTURE_MS = 500;
 const USER: DocOrigin = "user";
 
 /**
- * Per-user undo of one page source text in the code editor. It tracks this client's own edits:
- * typing (the Monaco binding's transactions, recognised by the binding class) and `user`
- * transactions; remote updates, normalizer, agent and restore changes are not steps of their own.
+ * Per-user undo of page source texts. It tracks this client's own edits: typing (the Monaco
+ * binding's transactions, recognised by the binding class) and `user` transactions (Format
+ * document, visual editor edits); remote updates, normalizer, agent and restore changes are not
+ * steps of their own.
+ *
+ * `css` and `js` have a history each. `html` and `managedCss` share one: a visual editor style
+ * edit writes the `virta-<vid>` class and its rule in one transaction, and undoing it must revert
+ * both texts in one step, from the visual editor or from either code tab.
  */
 export type SourceUndo = {
   readonly manager: Y.UndoManager;
@@ -20,10 +25,21 @@ export type SourceUndo = {
 
 const undos = new WeakMap<Y.Text, SourceUndo>();
 
+/** The page source fields that share one history (see `SourceUndo`). */
+const JOINT_FIELDS = ["html", "managedCss"] as const;
+
+/** The texts undone together with `text`: both joint fields of a page source, or `text` alone. */
+function undoScope(text: Y.Text): Y.Text[] {
+  const doc = text.doc;
+  if (!doc) return [text];
+  const joint = JOINT_FIELDS.some((field) => (doc.share.get(field) as unknown) === text);
+  return joint ? JOINT_FIELDS.map((field) => doc.getText(field)) : [text];
+}
+
 /**
- * The undo history of a source text, shared by every editor showing it, so switching tabs or
- * moving the editor between the inspector and the drawer keeps it. It lives as long as the
- * document (the manager destroys itself with the document). `typingOrigin` is the origin (or the
+ * The undo history of a source text (joint for `html` and `managedCss`), shared by every editor
+ * showing it, so switching tabs or moving the editor between the inspector and the drawer keeps
+ * it. It lives as long as the document (the manager destroys itself with the document). `typingOrigin` is the origin (or the
  * class of the origins) of the editor binding's transactions.
  */
 export function sourceUndo(
@@ -35,7 +51,8 @@ export function sourceUndo(
     if (typingOrigin !== undefined) existing.manager.addTrackedOrigin(typingOrigin);
     return existing;
   }
-  const manager = new Y.UndoManager(text, {
+  const scope = undoScope(text);
+  const manager = new Y.UndoManager(scope, {
     trackedOrigins: new Set<unknown>(typingOrigin === undefined ? [USER] : [USER, typingOrigin]),
     captureTimeout: SOURCE_UNDO_CAPTURE_MS,
   });
@@ -44,6 +61,6 @@ export function sourceUndo(
     undo: () => manager.undo() !== null,
     redo: () => manager.redo() !== null,
   };
-  undos.set(text, undo);
+  for (const member of scope) undos.set(member, undo);
   return undo;
 }

@@ -1,6 +1,7 @@
 import { readFrameNode } from "@virta/schema/ops";
 import { useEffect } from "react";
 import { useYValue } from "../../collab/useYValue";
+import { useVisualUndo } from "../../editor/visual/useVisualUndo";
 import { useT } from "../../i18n/hooks";
 import { LockBanner } from "../../locks/LockBanner";
 import { usePageLock, usePageSourceDocId } from "../../locks/usePageLock";
@@ -94,6 +95,8 @@ export function FrameModeBar({ project, boardId, selection, modes, enabled }: Pr
     t("canvas.frame.untitled");
   const sourceDocId = usePageSourceDocId(pageId);
   const lock = usePageLock(sourceDocId, mode === "edit");
+  // Cmd/Ctrl+Z undoes page edits, not board ones, while the frame is edited.
+  useVisualUndo(sourceDocId, mode === "edit", lock);
 
   if (frameId === null || mode === "board") return null;
   const exit = () => {

@@ -1,4 +1,5 @@
 import { addPage, DocId, PageId, projectDoc } from "@virta/schema";
+import { useEffect, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render } from "vitest-browser-react";
 import { createSubdocPool } from "../collab/subdoc-pool";
@@ -8,7 +9,6 @@ import { fakeApi, jsonResponse, type FakeCall } from "../test/fake-fetch";
 import { createLockApi } from "./lock-api";
 import { createPageLocks } from "./page-locks";
 import { PageLocksContext, usePageLock, usePageSourceDocId } from "./usePageLock";
-import type { ReactNode } from "react";
 
 const PROJECT = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const SOURCE = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
@@ -25,6 +25,16 @@ const GRANT = {
 function Probe({ active }: { active: boolean }) {
   const lock = usePageLock(SOURCE, active);
   return <output aria-label="lock">{`${lock.status}|${lock.holdsLock}|${lock.canWrite}`}</output>;
+}
+
+/** Shows the lock and hands out the `canWriteNow` of the render that shows it held. */
+function NowProbe({ onHeld }: { onHeld: (canWriteNow: () => boolean) => void }) {
+  const lock = usePageLock(SOURCE, true);
+  const { status, canWriteNow } = lock;
+  useEffect(() => {
+    if (status === "held") onHeld(canWriteNow);
+  }, [status, canWriteNow, onHeld]);
+  return <output aria-label="lock">{status}</output>;
 }
 
 function SourceProbe({ pageId }: { pageId: PageId }) {
@@ -115,6 +125,21 @@ describe("usePageLock", () => {
     collab.setSubdoc(SOURCE, { readOnly: false });
     await expect.element(screen.getByLabelText("lock")).toHaveTextContent("held|true|true");
     locks.stop();
+  });
+
+  it("reads the lock when a write is attempted, not when it rendered", async () => {
+    const { wrap, locks } = setup();
+    const held: (() => boolean)[] = [];
+    const onHeld = (canWriteNow: () => boolean) => {
+      held.push(canWriteNow);
+    };
+    const screen = await render(wrap(<NowProbe onHeld={onHeld} />));
+    await expect.element(screen.getByLabelText("lock")).toHaveTextContent("held");
+    const rendered = held[0];
+    expect(rendered?.()).toBe(true);
+    // The lock goes (here: the tab stops its locks); a click handler of the earlier render runs.
+    locks.stop();
+    expect(rendered?.()).toBe(false);
   });
 
   it("resolves a page to its source document", async () => {

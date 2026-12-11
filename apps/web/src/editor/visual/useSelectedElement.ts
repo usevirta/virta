@@ -31,8 +31,12 @@ export type VisualElement = {
   tag: string;
   /**
    * The rendered element from the frame's runtime (`getElementInfo`): computed values of
-   * `INSPECTED_PROPERTIES` in `computed.styles`, attributes, text and the parent's layout. Null
-   * until the runtime answered, and while the frame is not live (scrolled far off screen).
+   * `INSPECTED_PROPERTIES` in `computed.styles`, attributes, text, `textOnly` and the parent's
+   * layout. Null until the runtime answered, and while the frame is not live (scrolled far off
+   * screen, unloaded).
+   *
+   * It comes from the page's own code, which can make it say anything (size-capped, never for
+   * another vid): show it, never write it back. Panels write only what the user entered.
    */
   computed: ElementInfo | null;
   /** The runtime found no element with the vid in the rendered page (removed, or not rendered). */
@@ -56,7 +60,10 @@ export type VisualElement = {
   lock: PageLockState;
   /** The panels may write: the element is in the source and the lock is held. */
   editable: boolean;
-  /** Writes a panel edit for this element (see `applyVisualEdit`); never throws on bad input. */
+  /**
+   * Writes a panel edit for this element (see `applyVisualEdit`); never throws on bad input. The
+   * lock is checked when it is called, not when the panel rendered.
+   */
   apply: (edit: VisualEdit) => ApplyResult;
 };
 
@@ -191,15 +198,18 @@ export function useSelectedElement(): VisualSelection {
     [modes, frameId],
   );
 
-  const canWrite = lock.canWrite;
+  const { canWrite, canWriteNow } = lock;
   const apply = useCallback(
     (edit: VisualEdit): ApplyResult => {
       if (!source || !settings || vid === null || breakpointId === null) {
         return { status: "locked" };
       }
-      return applyVisualEdit({ source, vid, breakpointId, breakpoints: settings, canWrite }, edit);
+      return applyVisualEdit(
+        { source, vid, breakpointId, breakpoints: settings, canWrite: canWriteNow() },
+        edit,
+      );
     },
-    [source, settings, vid, breakpointId, canWrite],
+    [source, settings, vid, breakpointId, canWriteNow],
   );
 
   if (!editing || frameId === null) return NONE;

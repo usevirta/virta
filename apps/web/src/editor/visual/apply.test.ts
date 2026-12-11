@@ -1,6 +1,6 @@
 import { createPageSourceDoc, pageSourceDoc } from "@virta/schema";
 import { describe, expect, it } from "vitest";
-import * as Y from "yjs";
+import { sourceUndo } from "../code/source-undo";
 import { applyVisualEdit, type VisualTarget } from "./apply";
 
 const BREAKPOINTS = {
@@ -92,6 +92,16 @@ describe("applyVisualEdit", () => {
     expect(source.get("html")).not.toContain("title=");
   });
 
+  it("refuses a text edit on an element with child elements", () => {
+    const { source, target, updates } = setup();
+    expect(applyVisualEdit({ ...target, vid: "a1b2c3d4" }, { type: "text", text: "x" })).toEqual({
+      status: "rejected",
+      code: "invalid-target",
+    });
+    expect(updates).toEqual([]);
+    expect(source.get("html")).toBe(HTML);
+  });
+
   it("rejects invalid edits and writes nothing", () => {
     const { source, target, updates } = setup();
     expect(applyVisualEdit(target, { type: "style", decls: { color: "red; x: y" } })).toEqual({
@@ -108,15 +118,20 @@ describe("applyVisualEdit", () => {
     expect(source.get("managedCss")).toBe("");
   });
 
-  it("makes one undo step of a style edit", () => {
+  it("makes one step of the app's source undo of a style edit, from either text", () => {
     const { doc, source, target } = setup();
-    const undo = new Y.UndoManager([source.text("html"), source.text("managedCss")], {
-      trackedOrigins: new Set(["user"]),
-    });
+    const html = sourceUndo(source.text("html"));
+    expect(sourceUndo(source.text("managedCss"))).toBe(html);
+    expect(sourceUndo(source.text("css"))).not.toBe(html);
     applyVisualEdit(target, { type: "style", decls: { padding: "16px" } });
-    undo.undo();
+    expect(source.get("html")).toContain("virta-b2c3d4e5");
+    expect(html.undo()).toBe(true);
     expect(source.get("html")).toBe(HTML);
     expect(source.get("managedCss")).toBe("");
+    expect(html.undo()).toBe(false);
+    expect(sourceUndo(source.text("managedCss")).redo()).toBe(true);
+    expect(source.get("html")).toContain("virta-b2c3d4e5");
+    expect(source.get("managedCss")).toContain("padding: 16px;");
     doc.destroy();
   });
 });

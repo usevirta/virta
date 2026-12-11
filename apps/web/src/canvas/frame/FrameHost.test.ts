@@ -15,6 +15,8 @@ import {
   CAPTURE_MIN_INTERVAL_MS,
   HANDSHAKE_MIN_INTERVAL_MS,
   NAVIGATION_CHECK_MS,
+  INSPECT_THROTTLE_MS,
+  INSPECT_TIMEOUT_MS,
   RELOAD_DEBOUNCE_MS,
   type FrameDocumentInput,
   type FrameHostOptions,
@@ -951,6 +953,50 @@ describe("FrameHost", () => {
       const count = requests(frame.posted).length;
       host.update(source({ managedCss: ".x{}" }));
       expect(requests(frame.posted)).toHaveLength(count);
+    });
+
+    it("asks again when an answer never comes", () => {
+      const { frame, host } = setup();
+      host.update(source());
+      frame.fromFrame({ type: "ready", frameId: null });
+      host.inspect({ vid: "a1b2c3d4", properties: PROPS });
+      expect(requests(frame.posted)).toHaveLength(1);
+      vi.advanceTimersByTime(INSPECT_TIMEOUT_MS - 1);
+      expect(requests(frame.posted)).toHaveLength(1);
+      vi.advanceTimersByTime(1);
+      expect(requests(frame.posted)).toHaveLength(2);
+      const late = requests(frame.posted)[0]!.seq;
+      frame.fromFrame({ type: "elementInfo", frameId: "id-1", seq: late, info: info("a1b2c3d4") });
+      expect(host.getState().inspected ?? null).toBeNull();
+      const retry = requests(frame.posted)[1]!.seq;
+      frame.fromFrame({ type: "elementInfo", frameId: "id-1", seq: retry, info: info("a1b2c3d4") });
+      expect(host.getState().inspected?.info).toEqual(info("a1b2c3d4"));
+    });
+
+    it("throttles layout changes and keeps an unchanged answer", () => {
+      const { frame, host } = setup();
+      host.update(source());
+      frame.fromFrame({ type: "ready", frameId: null });
+      host.setMode("edit");
+      host.inspect({ vid: "a1b2c3d4", properties: PROPS });
+      const first = requests(frame.posted)[0]!.seq;
+      frame.fromFrame({ type: "elementInfo", frameId: "id-1", seq: first, info: info("a1b2c3d4") });
+      const answered = host.getState();
+      const rects = () =>
+        frame.fromFrame({ type: "rects", frameId: "id-1", seq: null, rects: {}, truncated: false });
+      for (let i = 0; i < 5; i++) rects();
+      expect(requests(frame.posted)).toHaveLength(1);
+      vi.advanceTimersByTime(INSPECT_THROTTLE_MS);
+      expect(requests(frame.posted)).toHaveLength(2);
+      const second = requests(frame.posted)[1]!.seq;
+      frame.fromFrame({
+        type: "elementInfo",
+        frameId: "id-1",
+        seq: second,
+        info: info("a1b2c3d4"),
+      });
+      // Same values: the state (and every panel reading it) is left alone.
+      expect(host.getState().inspected).toBe(answered.inspected);
     });
   });
 });

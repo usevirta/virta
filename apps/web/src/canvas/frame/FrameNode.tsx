@@ -99,10 +99,6 @@ export function FrameNode({ id, box, node, project }: NodeRendererProps) {
     () => (inspectVid === null ? null : { vid: inspectVid, properties: INSPECTED_PROPERTIES }),
     [inspectVid],
   );
-  const inspected = state.inspected ?? null;
-  useEffect(() => {
-    if (inspected !== null) modes?.setInspected(id, inspected);
-  }, [modes, id, inspected]);
   // The Prototype tab draws arrows from elements: their rects are kept and reported while it is open.
   const prototype = usePrototype();
   const rects = state.rects;
@@ -132,6 +128,12 @@ export function FrameNode({ id, box, node, project }: NodeRendererProps) {
     renderable,
   );
   const env = useFrameEnv(live && renderable);
+  const running = live && renderable && env !== null && env !== "failed";
+  // What the runtime reported, only while it runs: an unloaded frame leaves nothing behind.
+  const inspected = running ? (state.inspected ?? null) : null;
+  useEffect(() => {
+    modes?.setInspected(id, inspected);
+  }, [modes, id, inspected]);
 
   // What the thumbnail shows, for the signed-in user and this project; none for a frame without a
   // page or outside an editor session.

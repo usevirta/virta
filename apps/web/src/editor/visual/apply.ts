@@ -1,4 +1,10 @@
-import { HtmlOpError, removeAttribute, setAttribute, setText } from "@virta/render/html-ops";
+import {
+  HtmlOpError,
+  locate,
+  removeAttribute,
+  setAttribute,
+  setText,
+} from "@virta/render/html-ops";
 import {
   ensureClass,
   ManagedCssError,
@@ -7,6 +13,7 @@ import {
   type ManagedCssErrorCode,
 } from "@virta/render/managed-css";
 import { transact, type DocOrigin, type PageSourceDocAccessor } from "@virta/schema";
+import { sourceUndo } from "../code/source-undo";
 import type { HtmlOpErrorCode } from "@virta/render/html-ops";
 import type { TextEdit } from "@virta/schema/vid";
 import type * as Y from "yjs";
@@ -20,7 +27,8 @@ import type * as Y from "yjs";
  *   `virta-<vid>` class in `html` when it does not carry it yet.
  * - `text` and `attribute` edits go to `html` through the vid-addressed html ops.
  *
- * Each edit is one transaction over the texts it touches (one undo step), with minimal text edits
+ * Each edit is one transaction over the texts it touches (one step of the shared `html` +
+ * `managedCss` history of `sourceUndo`), with minimal text edits
  * so hand-written code around them is kept and peers merge cleanly. Nothing is written unless the
  * user holds the page lock and the source is writable (`canWrite` of `usePageLock`).
  */
@@ -33,7 +41,10 @@ export type VisualEdit =
    * declaration there.
    */
   | { type: "style"; decls: Readonly<Record<string, string | null>> }
-  /** Replaces the element's content with text, as `textContent` does. */
+  /**
+   * Sets the text of an element whose content is text only (`computed.textOnly`). An element with
+   * child elements in the source is rejected (`invalid-target`): its children are never replaced.
+   */
   | { type: "text"; text: string }
   /** Sets an attribute; `null` removes it. `data-vid` is refused. */
   | { type: "attribute"; name: string; value: string | null };
@@ -92,8 +103,14 @@ function plan(target: VisualTarget, edit: VisualEdit): FieldEdits[] {
         { field: "html", edits: classed.edits },
       ];
     }
-    case "text":
+    case "text": {
+      // The page source decides, not the rendered element: script may have changed its children.
+      const element = locate(html).elements.get(vid);
+      if (element?.node.childNodes.some((child) => "tagName" in child)) {
+        throw new HtmlOpError("invalid-target", `${vid} has child elements`);
+      }
       return [{ field: "html", edits: setText(html, vid, edit.text).edits }];
+    }
     case "attribute": {
       const result =
         edit.value === null
@@ -125,6 +142,8 @@ export function applyVisualEdit(
     throw error;
   }
   if (changes.length === 0) return { status: "unchanged" };
+  // The history exists before the first edit, so it is undoable before any code editor opened.
+  sourceUndo(target.source.text("html"));
   transact(target.source.doc, origin, () => {
     for (const change of changes) applyTextEdits(target.source.text(change.field), change.edits);
   });

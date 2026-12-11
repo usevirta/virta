@@ -53,6 +53,12 @@ export const NAVIGATION_CHECK_MS = 2000;
  */
 const LATE_READY_MS = 250;
 
+/** An element info request still unanswered after this is given up and asked again. */
+export const INSPECT_TIMEOUT_MS = 2000;
+
+/** Layout changes ask for the inspected element at most once per this interval. */
+export const INSPECT_THROTTLE_MS = 250;
+
 /** Everything a frame document is composed from. */
 export type FrameDocumentInput = {
   source: PageSource;
@@ -191,9 +197,10 @@ export type FrameHost<Target extends CaptureTarget = CaptureTarget> = {
   selectAt: (point: { x: number; y: number }) => void;
   /**
    * Keeps `state.inspected` current for `target` (null stops and clears it): the runtime is asked
-   * now, after every load, sheet swap and, while rects are kept current, layout change. At most
-   * one request is in flight; changes meanwhile ask once more when it is answered. Targets are
-   * compared by identity.
+   * now, after every load, sheet swap and, while rects are kept current, layout change (at most
+   * once per `INSPECT_THROTTLE_MS`). At most one request is in flight; changes meanwhile ask once
+   * more when it is answered, and a request unanswered after `INSPECT_TIMEOUT_MS` is asked again.
+   * An answer equal to the current one changes nothing. Targets are compared by identity.
    */
   inspect: (target: InspectTarget | null) => void;
   getState: () => FrameHostState;
@@ -364,6 +371,15 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
   /** The request in flight (null: none), and whether something changed since it was sent. */
   let inspectPending: { seq: number; target: InspectTarget } | null = null;
   let inspectStale = false;
+  let inspectTimeout: ReturnType<typeof setTimeout> | null = null;
+  let inspectThrottle: ReturnType<typeof setTimeout> | null = null;
+
+  /** Forgets the request in flight: its answer, if any, is dropped. */
+  const dropInspectPending = () => {
+    inspectPending = null;
+    if (inspectTimeout !== null) clearTimeout(inspectTimeout);
+    inspectTimeout = null;
+  };
 
   const post = (body: Parameters<typeof hostMessage>[1]) => {
     const target = iframe.contentWindow;
@@ -391,23 +407,44 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
     }
     inspectSeq += 1;
     const { vid, properties } = inspectTarget;
-    if (post({ type: "getElementInfo", seq: inspectSeq, vid, properties: [...properties] })) {
-      inspectPending = { seq: inspectSeq, target: inspectTarget };
+    const seq = inspectSeq;
+    if (post({ type: "getElementInfo", seq, vid, properties: [...properties] })) {
+      inspectPending = { seq, target: inspectTarget };
       inspectStale = false;
+      // A runtime that failed to answer must not stop the updates.
+      inspectTimeout = setTimeout(() => {
+        inspectTimeout = null;
+        if (inspectPending?.seq !== seq) return;
+        inspectPending = null;
+        requestInspect();
+      }, INSPECT_TIMEOUT_MS);
     }
   };
+
+  /** Asks for the inspected element after a layout change, throttled. */
+  const scheduleInspect = () => {
+    if (inspectTarget === null || inspectThrottle !== null) return;
+    inspectThrottle = setTimeout(() => {
+      inspectThrottle = null;
+      requestInspect();
+    }, INSPECT_THROTTLE_MS);
+  };
+
+  const sameInspected = (a: InspectedElement | null | undefined, b: InspectedElement) =>
+    a?.vid === b.vid && JSON.stringify(a.info) === JSON.stringify(b.info);
 
   const onElementInfo = (seq: number, info: ElementInfo | null) => {
     const request = inspectPending;
     if (request?.seq !== seq) return;
-    inspectPending = null;
+    dropInspectPending();
     if (request.target !== inspectTarget) {
       requestInspect();
       return;
     }
     // An answer for another vid (forged by the page) is no answer.
     const answer = info === null || info.vid === request.target.vid ? info : null;
-    setState({ ...state, inspected: { vid: request.target.vid, info: answer } });
+    const inspected = { vid: request.target.vid, info: answer };
+    if (!sameInspected(state.inspected, inspected)) setState({ ...state, inspected });
     if (inspectStale) requestInspect();
   };
 
@@ -421,7 +458,7 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
     cancelCheck();
     frameId = null;
     pendingCapture = null;
-    inspectPending = null;
+    dropInspectPending();
     awaitingReady = true;
     loadEvents = 0;
     unmatchedLoad = null;
@@ -561,7 +598,7 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
     dropPendingSize();
     frameId = createFrameId();
     // Requests to the previous channel get no answer.
-    inspectPending = null;
+    dropInspectPending();
     const target = iframe.contentWindow;
     if (!target) return;
     postToFrame(target, hostMessage(frameId, { type: "init" }));
@@ -609,7 +646,7 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
         if (wantsRects()) {
           setState({ ...state, rects: message.rects });
           // Layout changed: computed sizes may have too.
-          requestInspect();
+          scheduleInspect();
         }
         return;
       case "elementInfo":
@@ -719,7 +756,7 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
       inspectStale = false;
       if (state.inspected) setState({ ...state, inspected: null });
       if (target === null) {
-        inspectPending = null;
+        dropInspectPending();
         return;
       }
       if (inspectPending === null) requestInspect();
@@ -742,6 +779,9 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
       readyTimer = null;
       cancelCheck();
       pendingCapture = null;
+      dropInspectPending();
+      if (inspectThrottle !== null) clearTimeout(inspectThrottle);
+      inspectThrottle = null;
       listeners.clear();
       messages.removeEventListener("message", onMessage);
       iframe.removeEventListener("load", onLoad);

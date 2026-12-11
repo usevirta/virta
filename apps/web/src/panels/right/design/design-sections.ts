@@ -14,9 +14,17 @@ import type { ComponentType } from "react";
  * - `element.breakpoint` — where style edits go;
  * - `element.editable` — controls are disabled when false (view only, element not in the source);
  * - `element.apply(edit)` — writes a `VisualEdit` (`style`, `text`, `attribute`) in one undo step
- *   and returns the outcome, which the panel reports (e.g. a toast for `rejected`).
+ *   and returns the outcome, which the panel reports (e.g. a toast for `rejected`). The lock is
+ *   checked at that moment.
  *
- * Panels never write the page source themselves.
+ * Rules for panels:
+ *
+ * - Never write the page source directly, only through `apply`.
+ * - `computed` is produced by the page's own code and is untrusted: display it, never write it
+ *   back. An edit carries only what the user entered or picked.
+ * - Offer text editing only when `computed.textOnly` is true (no child elements). `apply` also
+ *   rejects a `text` edit on an element with child elements in the source (`invalid-target`),
+ *   so children are never replaced.
  */
 
 export type DesignSectionProps = { element: VisualElement };

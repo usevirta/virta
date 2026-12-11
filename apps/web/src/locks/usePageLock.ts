@@ -1,5 +1,5 @@
 import { Page, type PageId, type ProjectDocAccessor, type ProjectRole } from "@virta/schema";
-import { createContext, useContext, useMemo, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useMemo, useSyncExternalStore } from "react";
 import { usePageSource } from "../collab/usePageSource";
 import { useYValue } from "../collab/useYValue";
 import type { LockHolderInfo } from "./holder";
@@ -28,6 +28,11 @@ export type PageLockState = PageLockSnapshot & {
    * connection to writable (10 · Multiplayer). Code that writes page sources checks this.
    */
   canWrite: boolean;
+  /**
+   * `canWrite` read when called rather than at render: a write triggered by a click checks it, so
+   * a lock lost since the last render writes nothing.
+   */
+  canWriteNow: () => boolean;
   /** Someone else holds the lock: show the read-only indicator with `holder`. */
   lockedBy: LockHolderInfo | null;
 };
@@ -64,17 +69,24 @@ function createLeaseStore(
   };
 }
 
-function useLease(objectId: string | null, kind: "retain" | "watch"): PageLockSnapshot {
+function useLeaseStore(objectId: string | null, kind: "retain" | "watch"): LeaseStore | null {
   const locks = useContext(PageLocksContext)?.locks ?? null;
-  const store = useMemo(
+  return useMemo(
     () => (locks === null || objectId === null ? null : createLeaseStore(locks, objectId, kind)),
     [locks, objectId, kind],
   );
+}
+
+function useLeaseSnapshot(store: LeaseStore | null): PageLockSnapshot {
   return useSyncExternalStore(
     store?.subscribe ?? NO_SUBSCRIPTION,
     store?.getSnapshot ?? IDLE_SNAPSHOT,
     store?.getSnapshot ?? IDLE_SNAPSHOT,
   );
+}
+
+function useLease(objectId: string | null, kind: "retain" | "watch"): PageLockSnapshot {
+  return useLeaseSnapshot(useLeaseStore(objectId, kind));
 }
 
 const lockedBy = (snapshot: PageLockSnapshot) =>
@@ -90,13 +102,21 @@ const lockedBy = (snapshot: PageLockSnapshot) =>
  */
 export function usePageLock(sourceDocId: string | null, active: boolean): PageLockState {
   const objectId = active ? sourceDocId : null;
-  const snapshot = useLease(objectId, "retain");
+  const store = useLeaseStore(objectId, "retain");
+  const snapshot = useLeaseSnapshot(store);
   const source = usePageSource(objectId);
   const holdsLock = snapshot.status === "held";
+  const writable = source.openable === true && !source.readOnly && !source.denied;
+  // The lease is read live; the connection turns read-only only after the lease is gone.
+  const canWriteNow = useCallback(
+    () => writable && store?.getSnapshot().status === "held",
+    [store, writable],
+  );
   return {
     ...snapshot,
     holdsLock,
-    canWrite: holdsLock && source.openable === true && !source.readOnly && !source.denied,
+    canWrite: holdsLock && writable,
+    canWriteNow,
     lockedBy: lockedBy(snapshot),
   };
 }
