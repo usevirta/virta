@@ -1,3 +1,4 @@
+import { storageEnvShape } from "@virta/schema/storage";
 import { z } from "zod";
 
 const EnvSchema = z.object({
@@ -9,6 +10,13 @@ const EnvSchema = z.object({
   WORKER_CONCURRENCY: z.coerce.number().int().min(1).default(4),
   /** Graceful shutdown waits this long for active jobs, then abandons them (they are retried). */
   WORKER_SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().min(1).default(30_000),
+  /** Largest SVG the sanitizer processes; bigger ones are rejected. */
+  SVG_MAX_BYTES: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .default(4 * 1024 * 1024),
+  ...storageEnvShape,
 });
 
 export type Config = z.infer<typeof EnvSchema>;

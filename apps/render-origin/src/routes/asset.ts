@@ -69,7 +69,8 @@ function matchesEtag(req: IncomingMessage, sha256: string): boolean {
 
 /**
  * `GET|HEAD /a/<assetId>?ws&exp&kid&sig`. Order of checks: signature and expiry (403), asset
- * exists (404), asset belongs to the signed workspace (403), then cache or storage.
+ * exists (404), asset belongs to the signed workspace (403), asset is servable (409 while an SVG
+ * awaits sanitization, 404 once rejected), then cache or storage.
  */
 export async function handleAsset(
   req: IncomingMessage,
@@ -91,6 +92,15 @@ export async function handleAsset(
   }
   if (asset.workspaceId !== verified.workspaceId) {
     sendError(res, 403, "forbidden", "Asset not available for this workspace");
+    return;
+  }
+  if (asset.status === "pending") {
+    // Retryable: the worker is sanitizing it. Never cached, the status will change.
+    sendError(res, 409, "conflict", "Asset is being processed", { "retry-after": "2" });
+    return;
+  }
+  if (asset.status !== "ready") {
+    sendError(res, 404, "not_found", "Asset not found");
     return;
   }
 

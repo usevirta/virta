@@ -1,4 +1,10 @@
-import { QUEUE_NAMES, compactDocPayloadSchema, type CompactDocPayload } from "@virta/schema/queues";
+import {
+  QUEUE_NAMES,
+  assetJobPayloadSchema,
+  compactDocPayloadSchema,
+  type AssetJobPayload,
+  type CompactDocPayload,
+} from "@virta/schema/queues";
 import { Worker, type ConnectionOptions } from "bullmq";
 import { compactDoc, type CompactionStore } from "./jobs/compact-doc";
 
@@ -55,6 +61,56 @@ export function createCompactDocWorker(options: CompactDocWorkerOptions): Worker
   });
   worker.on("error", (error) => {
     log({ level: "warn", message: "Worker error", error: error.message });
+  });
+  return worker;
+}
+
+export type AssetQueueName = typeof QUEUE_NAMES.assetSanitizeSvg | typeof QUEUE_NAMES.assetVariants;
+
+export type AssetWorkerOptions = {
+  queue: AssetQueueName;
+  /** BullMQ blocks on this connection, so it must not be shared with a producer. */
+  connection: ConnectionOptions;
+  /**
+   * Handles one validated payload. Delivery is at least once (the API dispatches through an
+   * outbox), so handlers must be idempotent.
+   */
+  handle: (payload: AssetJobPayload) => Promise<unknown>;
+  concurrency: number;
+  log?: (entry: LogEntry) => void;
+};
+
+/** Consumer of an asset post-processing queue. A payload that fails validation fails the job. */
+export function createAssetWorker(options: AssetWorkerOptions): Worker {
+  const log = options.log ?? writeLog;
+  const worker = new Worker(
+    options.queue,
+    async (job) => {
+      const payload = assetJobPayloadSchema.parse(job.data);
+      const result = await options.handle(payload);
+      log({
+        level: "info",
+        message: "Asset job finished",
+        queue: options.queue,
+        ...payload,
+        result,
+      });
+      return null;
+    },
+    { connection: options.connection, concurrency: options.concurrency },
+  );
+  worker.on("failed", (job, error) => {
+    log({
+      level: "error",
+      message: "Asset job failed",
+      queue: options.queue,
+      jobId: job?.id,
+      attemptsMade: job?.attemptsMade,
+      error: error.message,
+    });
+  });
+  worker.on("error", (error) => {
+    log({ level: "warn", message: "Worker error", queue: options.queue, error: error.message });
   });
   return worker;
 }

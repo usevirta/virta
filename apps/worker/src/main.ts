@@ -1,8 +1,11 @@
 import { createDb } from "@virta/schema/db";
+import { QUEUE_NAMES } from "@virta/schema/queues";
+import { ObjectStorage } from "@virta/schema/storage";
 import { Redis } from "ioredis";
 import { ConfigError, loadConfig } from "./config";
 import { createCompactionStore } from "./jobs/compact-doc";
-import { createCompactDocWorker, stopWorker, writeLog } from "./queues";
+import { sanitizeSvgAsset } from "./jobs/sanitize-svg";
+import { createAssetWorker, createCompactDocWorker, stopWorker, writeLog } from "./queues";
 import { createServer } from "./server";
 
 function fail(error: unknown): never {
@@ -25,11 +28,21 @@ async function bootstrap() {
     writeLog({ level: "warn", message: "Redis error", error: error.message });
   });
 
-  const worker = createCompactDocWorker({
-    connection: redis,
-    store: createCompactionStore(db),
-    concurrency: config.WORKER_CONCURRENCY,
-  });
+  const storage = ObjectStorage.fromEnv(config);
+  const workers = [
+    createCompactDocWorker({
+      connection: redis,
+      store: createCompactionStore(db),
+      concurrency: config.WORKER_CONCURRENCY,
+    }),
+    createAssetWorker({
+      queue: QUEUE_NAMES.assetSanitizeSvg,
+      connection: redis,
+      handle: ({ assetId }) =>
+        sanitizeSvgAsset({ db, storage, maxBytes: config.SVG_MAX_BYTES }, assetId),
+      concurrency: config.WORKER_CONCURRENCY,
+    }),
+  ];
   const server = createServer();
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
@@ -42,7 +55,11 @@ async function bootstrap() {
     if (stopping) return;
     stopping = true;
     void (async () => {
-      const drained = await stopWorker(worker, config.WORKER_SHUTDOWN_TIMEOUT_MS);
+      const drained = (
+        await Promise.all(
+          workers.map((worker) => stopWorker(worker, config.WORKER_SHUTDOWN_TIMEOUT_MS)),
+        )
+      ).every(Boolean);
       if (!drained) writeLog({ level: "error", message: "Shutdown timed out with active jobs" });
       server.closeAllConnections();
       await Promise.allSettled([
@@ -51,6 +68,7 @@ async function bootstrap() {
         }),
         redis.quit(),
         db.$client.end(),
+        Promise.resolve(storage.close()),
       ]);
       return drained ? 0 : 1;
     })().then((code) => process.exit(code), fail);

@@ -24,6 +24,8 @@ const PNG = "6f9619ff-8b86-4011-b42d-00c04fc96401";
 const SVG = "6f9619ff-8b86-4011-b42d-00c04fc96402";
 const FOREIGN = "6f9619ff-8b86-4011-b42d-00c04fc96403";
 const MISSING = "6f9619ff-8b86-4011-b42d-00c04fc96404";
+const PENDING = "6f9619ff-8b86-4011-b42d-00c04fc96405";
+const REJECTED = "6f9619ff-8b86-4011-b42d-00c04fc96406";
 const RUNTIME_SOURCE = "window.virta = {};\n";
 const ENGINE_SOURCE = "window.engine = {};\n";
 
@@ -34,6 +36,7 @@ const records: Record<string, AssetRecord & { content: string }> = {
     sha256: "a".repeat(64),
     size: 3,
     storageKey: "png",
+    status: "ready",
     content: "png",
   },
   [SVG]: {
@@ -42,6 +45,25 @@ const records: Record<string, AssetRecord & { content: string }> = {
     sha256: "b".repeat(64),
     size: 5,
     storageKey: "svg",
+    status: "ready",
+    content: "<svg>",
+  },
+  [PENDING]: {
+    workspaceId: WS,
+    mime: "image/svg+xml",
+    sha256: "d".repeat(64),
+    size: 5,
+    storageKey: "pending",
+    status: "pending",
+    content: "<svg>",
+  },
+  [REJECTED]: {
+    workspaceId: WS,
+    mime: "image/svg+xml",
+    sha256: "e".repeat(64),
+    size: 5,
+    storageKey: "rejected",
+    status: "rejected",
     content: "<svg>",
   },
   [FOREIGN]: {
@@ -50,6 +72,7 @@ const records: Record<string, AssetRecord & { content: string }> = {
     sha256: "c".repeat(64),
     size: 3,
     storageKey: "foreign",
+    status: "ready",
     content: "abc",
   },
 };
@@ -198,6 +221,16 @@ describe("render origin", () => {
     const text = await res.text();
     expect(text).not.toContain(WS);
     expect(JSON.parse(text)).toMatchObject({ error: { code: "forbidden" } });
+  });
+
+  it("never serves an SVG that is not sanitized yet, nor a rejected one", async () => {
+    const pending = await fetch(assetUrl(PENDING));
+    expect(pending.status).toBe(409);
+    expect(pending.headers.get("retry-after")).toBe("2");
+    expect(pending.headers.get("cache-control")).toBe("no-store");
+    expect(await pending.json()).toMatchObject({ error: { code: "conflict" } });
+    expect((await fetch(assetUrl(PENDING), { method: "HEAD" })).status).toBe(409);
+    expect((await fetch(assetUrl(REJECTED))).status).toBe(404);
   });
 
   it("answers 404 for a validly signed missing asset", async () => {

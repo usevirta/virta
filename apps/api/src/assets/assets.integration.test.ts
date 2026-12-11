@@ -22,7 +22,7 @@ import {
   ObjectStorage,
   storageEnvShape,
 } from "@virta/schema/storage";
-import { Queue } from "bullmq";
+import { Queue, Worker } from "bullmq";
 import { eq, sql } from "drizzle-orm";
 import { Redis } from "ioredis";
 import postgres from "postgres";
@@ -79,7 +79,14 @@ type Ticket =
       status: "upload";
       upload: { url: string; method: "PUT"; headers: Record<string, string>; expiresAt: string };
     };
-type Asset = { id: string; name: string; mime: string; sha256: string; width: number | null };
+type Asset = {
+  id: string;
+  name: string;
+  mime: string;
+  sha256: string;
+  width: number | null;
+  status: string;
+};
 type ErrorBody = { error: { code: string; details?: { issues: { path: string[] }[] } } };
 
 describe("assets", () => {
@@ -345,7 +352,9 @@ describe("assets", () => {
 
     const listed = await call(viewer.cookie, "GET", `/assets?projectId=${projectId}`);
     expect(listed.status).toBe(200);
-    expect(((await listed.json()) as Asset[]).map((a) => a.id)).toEqual([asset.id]);
+    expect(((await listed.json()) as Asset[]).map((a) => [a.id, a.status])).toEqual([
+      [asset.id, "ready"],
+    ]);
   });
 
   it("reuses bytes the caller can read without a PUT, one row per upload request", async () => {
@@ -538,6 +547,7 @@ describe("assets", () => {
       { width: 24 },
     );
     expect(asset.mime).toBe("image/svg+xml");
+    expect(asset.status).toBe("pending");
     expect(asset.width).toBe(24);
     expect(
       (await sanitize.getJob(assetJobId(QUEUE_NAMES.assetSanitizeSvg, asset.id)))?.data,
@@ -554,6 +564,16 @@ describe("assets", () => {
     expect(
       (await sanitize.getJob(assetJobId(QUEUE_NAMES.assetSanitizeSvg, reused.id)))?.data,
     ).toEqual({ assetId: reused.id });
+
+    expect(reused.status).toBe("pending");
+
+    // A rejected SVG is no longer listed, nor reused as a source.
+    await db.update(assets).set({ status: "rejected" }).where(eq(assets.id, asset.id));
+    const listed = await call(editor.cookie, "GET", `/assets?projectId=${projectId}`);
+    expect(((await listed.json()) as Asset[]).map((a) => a.id)).not.toContain(asset.id);
+    await db.update(assets).set({ status: "rejected" }).where(eq(assets.id, reused.id));
+    const again = await requestUpload(editor.cookie, file(svg, { projectId, name: "again.svg" }));
+    expect(again.status).toBe("upload");
 
     // Content that is not allowed for the kind is refused, whatever was declared.
     const font = svgBytes();
@@ -615,6 +635,35 @@ describe("assets", () => {
       .from(assetJobOutbox)
       .where(eq(assetJobOutbox.assetId, asset.id));
     expect(entry?.dispatchedAt).toBeInstanceOf(Date);
+  });
+
+  it("runs a re-armed outbox entry again even when its previous job failed", async () => {
+    const { editor, projectId } = await setup();
+    const { asset } = await upload(editor.cookie, svgBytes(), { projectId });
+    const jobId = assetJobId(QUEUE_NAMES.assetSanitizeSvg, asset.id);
+    await (await sanitize.getJob(jobId))?.remove();
+    await sanitize.add(QUEUE_NAMES.assetSanitizeSvg, { assetId: asset.id }, { jobId, attempts: 1 });
+    const worker = new Worker(
+      QUEUE_NAMES.assetSanitizeSvg,
+      () => Promise.reject(new Error("storage down")),
+      { connection: new Redis(redisUrl, { maxRetriesPerRequest: null }) },
+    );
+    try {
+      for (let i = 0; (await sanitize.getJobState(jobId)) !== "failed"; i++) {
+        if (i > 200) throw new Error("job did not fail");
+        await delay(25);
+      }
+    } finally {
+      await worker.close();
+    }
+    // The asset changed meanwhile (e.g. its mime): the trigger re-armed the entry.
+    await db
+      .update(assetJobOutbox)
+      .set({ dispatchedAt: null, createdAt: sql`now() - interval '1 hour'` })
+      .where(eq(assetJobOutbox.assetId, asset.id));
+
+    await app.get(AssetJobsService).sweep();
+    expect(await sanitize.getJobState(jobId)).toBe("waiting");
   });
 
   it("uploads to workspace and project libraries with library permissions", async () => {

@@ -11,6 +11,8 @@ export type AssetRecord = {
   sha256: string;
   size: number;
   storageKey: string;
+  /** Only `ready` assets are served; SVGs are `pending` until sanitized. */
+  status: "pending" | "ready" | "rejected";
 };
 
 export type AssetLookup = (assetId: string) => Promise<AssetRecord | undefined>;
@@ -29,6 +31,7 @@ export function createDbAssetLookup(db: Db): AssetLookup {
         sha256: assets.sha256,
         size: assets.size,
         storageKey: assets.storageKey,
+        status: assets.status,
       })
       .from(assets)
       .where(eq(assets.id, assetId))

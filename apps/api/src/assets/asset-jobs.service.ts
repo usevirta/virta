@@ -130,11 +130,13 @@ export class AssetJobsService implements OnApplicationBootstrap, OnApplicationSh
       throw new Error(`Unknown asset queue ${entry.queue}`);
     }
     const queue = entry.queue as AssetQueueName;
-    await this.queue(queue).add(
-      queue,
-      { assetId: entry.assetId },
-      { ...ASSET_JOB_OPTIONS, jobId: assetJobId(queue, entry.assetId) },
-    );
+    const jobId = assetJobId(queue, entry.assetId);
+    // A re-armed entry (the asset changed since) must run again: a finished job of the same id
+    // would make the add a no-op. A waiting or active one will read the current row anyway.
+    const previous = await this.queue(queue).getJob(jobId);
+    const state = previous ? await previous.getState() : undefined;
+    if (previous && (state === "completed" || state === "failed")) await previous.remove();
+    await this.queue(queue).add(queue, { assetId: entry.assetId }, { ...ASSET_JOB_OPTIONS, jobId });
     await this.db
       .update(assetJobOutbox)
       .set({ dispatchedAt: new Date() })

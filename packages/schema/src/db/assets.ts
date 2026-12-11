@@ -26,6 +26,13 @@ export const assetKind = pgEnum("asset_kind", [
   "style",
 ]);
 
+/**
+ * Whether an asset may be served. SVG uploads start `pending` until the worker has sanitized them
+ * (09 · Types) and become `ready`, or `rejected` when they cannot be sanitized; other types are
+ * `ready` on confirmation.
+ */
+export const assetStatus = pgEnum("asset_status", ["pending", "ready", "rejected"]);
+
 export const assets = pgTable(
   "assets",
   {
@@ -43,6 +50,7 @@ export const assets = pgTable(
     size: bigint("size", { mode: "number" }).notNull(),
     sha256: text("sha256").notNull(),
     storageKey: text("storage_key").notNull(),
+    status: assetStatus("status").notNull().default("ready"),
     width: integer("width"),
     height: integer("height"),
     createdBy: uuid("created_by")

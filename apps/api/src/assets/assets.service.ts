@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { can, resolveProjectRole } from "@virta/schema";
-import { assets, assetUploads, libraries, type Db } from "@virta/schema/db";
+import { assets, assetStatus, assetUploads, libraries, type Db } from "@virta/schema/db";
 import {
   ConflictError,
   ForbiddenError,
@@ -14,14 +14,14 @@ import {
   type ObjectStorage,
   type PresignedPut,
 } from "@virta/schema/storage";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, ne } from "drizzle-orm";
 import { CONFIG, type Config } from "../config/config";
 import { DB } from "../db/db.module";
 import { ProjectsService } from "../projects/projects.service";
 import { STORAGE } from "../storage/storage.module";
 import { memberRole } from "../workspaces/access";
 import { AssetJobsService } from "./asset-jobs.service";
-import { isAllowedMime, maxAssetBytes, type AssetKind } from "./mime";
+import { SVG_MIME, isAllowedMime, maxAssetBytes, type AssetKind } from "./mime";
 import { SNIFF_BYTES, SNIFF_MAX_BYTES, TEXT_MIMES, sniffMime } from "./sniff";
 
 /** Where an asset belongs: exactly one of project and library. */
@@ -58,7 +58,11 @@ export type AssetDto = {
   height: number | null;
   createdBy: string;
   createdAt: string;
+  /** `pending` until an SVG is sanitized; only `ready` assets are served (render origin). */
+  status: AssetStatus;
 };
+
+export type AssetStatus = (typeof assetStatus.enumValues)[number];
 
 type AssetRow = typeof assets.$inferSelect;
 type UploadRow = typeof assetUploads.$inferSelect;
@@ -84,6 +88,7 @@ function toDto(row: AssetRow): AssetDto {
     height: row.height,
     createdBy: row.createdBy,
     createdAt: row.createdAt.toISOString(),
+    status: row.status,
   };
 }
 
@@ -184,6 +189,17 @@ export class AssetsService {
 
     const image = upload.kind === "image";
     const row = await this.db.transaction(async (tx) => {
+      if (upload.stagingKey === null && upload.sourceAssetId !== null) {
+        // The source may have been rejected since it was checked: lock it until the copy commits.
+        const [source] = await tx
+          .select({ status: assets.status })
+          .from(assets)
+          .where(eq(assets.id, upload.sourceAssetId))
+          .for("share");
+        if (!source || source.status === "rejected") {
+          throw new ConflictError("The stored file is no longer available, request a new upload");
+        }
+      }
       const [inserted] = await tx
         .insert(assets)
         .values({
@@ -193,6 +209,8 @@ export class AssetsService {
           kind: upload.kind,
           name: upload.name,
           mime: stored.mime,
+          // SVG is held back until the worker has sanitized it (M4-03).
+          status: stored.mime === SVG_MIME ? "pending" : "ready",
           size: upload.size,
           sha256: upload.sha256,
           storageKey: stored.storageKey,
@@ -222,15 +240,22 @@ export class AssetsService {
     return toDto(row);
   }
 
+  /**
+   * Assets of a project or library, newest first. Rejected SVGs are left out (they can never be
+   * served); pending ones are listed with their status so the editor can show them as processing.
+   */
   async list(owner: AssetOwner, userId: string): Promise<AssetDto[]> {
     await this.resolveScope(owner, userId, "view");
     const rows = await this.db
       .select()
       .from(assets)
       .where(
-        owner.projectId === undefined
-          ? eq(assets.libraryId, owner.libraryId)
-          : eq(assets.projectId, owner.projectId),
+        and(
+          owner.projectId === undefined
+            ? eq(assets.libraryId, owner.libraryId)
+            : eq(assets.projectId, owner.projectId),
+          ne(assets.status, "rejected"),
+        ),
       )
       .orderBy(desc(assets.createdAt), desc(assets.id));
     return rows.map(toDto);
@@ -349,7 +374,7 @@ export class AssetsService {
     size: number,
     userId: string,
   ): Promise<boolean> {
-    if (row.sha256 !== sha256 || row.size !== size) return false;
+    if (row.sha256 !== sha256 || row.size !== size || row.status === "rejected") return false;
     try {
       await this.resolveScope(ownerOf(row), userId, "view");
     } catch (error) {

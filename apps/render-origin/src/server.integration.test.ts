@@ -6,6 +6,7 @@ import { resolve } from "node:path";
 import { DeleteObjectCommand, HeadBucketCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { assets, createDb, users, workspaces, type Db } from "@virta/schema/db";
 import { signAssetUrl } from "@virta/schema/signing";
+import { eq } from "drizzle-orm";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AssetCache } from "./cache";
@@ -29,6 +30,7 @@ const testUrl = (() => {
 
 const SECRET = "render-origin-integration-test-signing-secret";
 const PNG = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
+const SVG = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
 
 describe("render origin against Postgres and Garage", () => {
   const admin = postgres(adminUrl, { max: 1 });
@@ -38,6 +40,7 @@ describe("render origin against Postgres and Garage", () => {
     otherWorkspace: randomUUID(),
     asset: randomUUID(),
     foreignAsset: randomUUID(),
+    pendingSvg: randomUUID(),
   };
   const sha256 = createHash("sha256").update(PNG).digest("hex");
   const keys: string[] = [];
@@ -110,6 +113,17 @@ describe("render origin against Postgres and Garage", () => {
         sha256: createHash("sha256").update(foreign).digest("hex"),
         storageKey: await upload(ids.otherWorkspace, foreign),
       },
+      {
+        ...row,
+        id: ids.pendingSvg,
+        workspaceId: ids.workspace,
+        name: "logo.svg",
+        mime: "image/svg+xml",
+        size: SVG.length,
+        sha256: createHash("sha256").update(SVG).digest("hex"),
+        storageKey: await upload(ids.workspace, SVG),
+        status: "pending",
+      },
     ]);
 
     origin = createRenderOrigin({
@@ -167,6 +181,22 @@ describe("render origin against Postgres and Garage", () => {
     expect((await fetch(tampered)).status).toBe(403);
     expect((await fetch(signed(ids.asset, ids.workspace, -10))).status).toBe(403);
     expect((await fetch(`${base}/a/${ids.asset}`)).status).toBe(403);
+  });
+
+  it("refuses an SVG until it is sanitized (409), then serves it", async () => {
+    const before = origin.metrics().storeFetches;
+    const pending = await fetch(signed(ids.pendingSvg));
+    expect(pending.status).toBe(409);
+    expect(await pending.json()).toMatchObject({ error: { code: "conflict" } });
+    expect(origin.metrics().storeFetches).toBe(before);
+
+    await db.update(assets).set({ status: "rejected" }).where(eq(assets.id, ids.pendingSvg));
+    expect((await fetch(signed(ids.pendingSvg))).status).toBe(404);
+
+    await db.update(assets).set({ status: "ready" }).where(eq(assets.id, ids.pendingSvg));
+    const ready = await fetch(signed(ids.pendingSvg));
+    expect(ready.status).toBe(200);
+    expect(ready.headers.get("content-security-policy")).toBe("default-src 'none'; sandbox");
   });
 
   it("refuses an asset of another workspace with 403", async () => {
