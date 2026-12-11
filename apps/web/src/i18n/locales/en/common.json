@@ -1380,5 +1380,77 @@
     "notInSource": "This element is not in the page source.",
     "copied": "Copied",
     "copyFailed": "Could not copy to the clipboard"
+  },
+  "emailLint": {
+    "title": "Email compatibility",
+    "health_one": "{{count}} email client warning",
+    "health_other": "{{count}} email client warnings",
+    "healthClear": "No email client warnings",
+    "review": "Review",
+    "checked": "Checked against Outlook, Gmail and Apple Mail rules",
+    "toReview_one": "{{count}} to review",
+    "toReview_other": "{{count}} to review",
+    "allClear": "All clear",
+    "clearNote": "No unsupported constructs found. This page is ready to export as an email.",
+    "passed": "Checks passed",
+    "flagged": "Constructs flagged by this check: JavaScript, custom elements, CSS grid, position, float, gap, custom properties, unresolved variables, color-mix() and web fonts. Warnings never block editing.",
+    "places_one": "{{count}} place",
+    "places_other": "{{count}} places",
+    "location": "{{field}} · line {{line}}",
+    "showInCode": "Show {{location}} in code",
+    "noPage": "Select the frame of an email page to check it.",
+    "marker": "Email: {{title}} ({{subject}})",
+    "rules": {
+      "javascript": {
+        "title": "JavaScript",
+        "detail": "Email clients strip scripts, event handlers and javascript: links, so nothing scripted runs in the sent email.",
+        "ok": "No JavaScript"
+      },
+      "customElement": {
+        "title": "Custom elements",
+        "detail": "Component definitions do not run in email clients; custom elements render as unknown inline elements.",
+        "ok": "No custom elements"
+      },
+      "grid": {
+        "title": "CSS grid",
+        "detail": "Outlook and many webmail clients ignore grid layout. Use tables for columns.",
+        "ok": "No CSS grid"
+      },
+      "position": {
+        "title": "Position",
+        "detail": "Most clients ignore or strip position; the element falls back to the normal flow.",
+        "ok": "No position"
+      },
+      "float": {
+        "title": "Float",
+        "detail": "Outlook ignores float. Use table cells or the align attribute to place content side by side.",
+        "ok": "No float"
+      },
+      "flexGap": {
+        "title": "Gap",
+        "detail": "Most email clients do not support gap, so the spacing collapses. Use padding on cells instead.",
+        "ok": "No gap"
+      },
+      "customProperty": {
+        "title": "Custom properties",
+        "detail": "Email clients ignore custom properties the page declares; only project variables are resolved at export.",
+        "ok": "No custom properties"
+      },
+      "unresolvedVariable": {
+        "title": "Unresolved variables",
+        "detail": "This var() is not a project variable, so export cannot replace it with a value and clients drop it.",
+        "ok": "Variables resolve"
+      },
+      "colorMix": {
+        "title": "color-mix()",
+        "detail": "Most email clients do not support color-mix(); the declaration is dropped.",
+        "ok": "No color-mix()"
+      },
+      "webFont": {
+        "title": "Web fonts",
+        "detail": "Outlook and Gmail ignore @font-face and @import; text falls back to the next font of the stack.",
+        "ok": "No web fonts"
+      }
+    }
   }
 }

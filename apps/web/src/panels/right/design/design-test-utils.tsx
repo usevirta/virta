@@ -15,6 +15,7 @@ import { fakeApi, jsonResponse, type FakeResponse } from "../../../test/fake-fet
 import { ThemeProvider, ToastProvider } from "../../../ui";
 import { LeftPanelContext } from "../../left/left-context";
 import { DesignTab } from "./DesignTab";
+import type { ReactNode } from "react";
 
 /* The Design tab over a page shown in a Mobile (390px) frame, for the panel tests. */
 
@@ -34,7 +35,16 @@ const PAGE = PageId.parse("page00000001");
 export const FRAME = NodeId.parse("frame0000001");
 const PATH = LOCK_PATH;
 
-export async function renderDesignTab(lockRoutes: Record<string, FakeResponse>) {
+export type DesignTabOptions = {
+  kind?: "screen" | "email" | "fragment";
+  /** Rendered next to the tab, inside the same providers (a drawer panel under test). */
+  extra?: ReactNode;
+};
+
+export async function renderDesignTab(
+  lockRoutes: Record<string, FakeResponse>,
+  { kind = "screen", extra = null }: DesignTabOptions = {},
+) {
   const { client } = fakeApi({
     [`GET /projects/${PROJECT}/locks`]: jsonResponse({ locks: [] }),
     [`DELETE ${PATH}`]: jsonResponse({ released: true }),
@@ -54,7 +64,7 @@ export async function renderDesignTab(lockRoutes: Record<string, FakeResponse>) 
     {
       id: PAGE,
       name: "Cart",
-      kind: "screen",
+      kind,
       sourceDocId: DocId.parse(SOURCE),
       meta: { tags: [] },
       attachments: [],
@@ -106,6 +116,7 @@ export async function renderDesignTab(lockRoutes: Record<string, FakeResponse>) 
                 <div style={{ width: 320 }}>
                   <DesignTab />
                 </div>
+                {extra}
               </FrameModeContext>
             </LeftPanelContext>
           </PageLocksContext>

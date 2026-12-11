@@ -66,7 +66,10 @@ function ThemeSwitch() {
   );
 }
 
-async function setup(lockRoutes: Record<string, FakeResponse>) {
+async function setup(
+  lockRoutes: Record<string, FakeResponse>,
+  kind: "screen" | "email" = "screen",
+) {
   const { client, calls } = fakeApi({
     [`GET /projects/${PROJECT}/locks`]: jsonResponse({ locks: [] }),
     [`DELETE ${PATH}`]: jsonResponse({ released: true }),
@@ -85,7 +88,7 @@ async function setup(lockRoutes: Record<string, FakeResponse>) {
     {
       id: PAGE,
       name: "Pricing",
-      kind: "screen",
+      kind,
       sourceDocId: DocId.parse(SOURCE),
       meta: { tags: [] },
       attachments: [],
@@ -278,6 +281,35 @@ describe("CodePanel", () => {
     await userEvent.keyboard("</div>");
     await expect.poll(() => source().getText("html").toJSON()).toContain("</div></main>");
     await expect.poll(() => monaco.editor.getModelMarkers({ owner: "virta.html" })).toEqual([]);
+  });
+
+  it("marks unsupported email constructs as warnings on email pages only", async () => {
+    const markers = () =>
+      monaco.editor
+        .getModelMarkers({ owner: "virta.html" })
+        .map((m) => [m.severity, m.startLineNumber, m.message]);
+    const email = await setup({}, "email");
+    email
+      .source()
+      .getText("html")
+      .insert(0, '<p data-vid="pppppppp">Hi</p>\n<acme-card></acme-card>');
+    await expect.poll(() => editors().length, { timeout: 15_000 }).toBe(1);
+    await expect
+      .poll(markers)
+      .toEqual([[monaco.MarkerSeverity.Warning, 2, "Email: Custom elements (acme-card)"]]);
+    // Warnings are not parse errors: nothing is shown under the editor.
+    await expect
+      .element(email.screen.getByRole("button", { name: /^Line / }))
+      .not.toBeInTheDocument();
+    email.locks.stop();
+    await email.screen.unmount();
+
+    const screen = await setup({});
+    cleanup = () => screen.locks.stop();
+    screen.source().getText("html").insert(0, "<acme-card></acme-card>");
+    await expect.poll(() => editors().length, { timeout: 15_000 }).toBe(1);
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    expect(markers()).toEqual([]);
   });
 
   it("is read-only while someone else holds the lock", async () => {

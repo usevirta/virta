@@ -8,6 +8,7 @@ import { useT } from "../../../i18n/hooks";
 import { definePanel } from "../../../shell/panels/registry";
 import { EmptyState } from "../../../ui";
 import { useLeftPanel } from "../../left/left-context";
+import { EmailWarnings } from "../EmailWarnings";
 import { FrameProperties } from "../FrameProperties";
 import { FrameSnapshot } from "../FrameSnapshot";
 import { GroupProperties } from "../GroupProperties";
@@ -99,6 +100,7 @@ export function DesignTab() {
           readOnly={panel.readOnly}
         />
         <OrphanWarnings project={panel.project} boardId={boardId.data} frameId={only} />
+        <EmailWarnings project={panel.project} boardId={boardId.data} frameId={only} />
       </>
     );
   }

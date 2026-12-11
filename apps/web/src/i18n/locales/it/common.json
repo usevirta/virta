@@ -1407,5 +1407,80 @@
     "notInSource": "Questo elemento non è nel sorgente della pagina.",
     "copied": "Copiato",
     "copyFailed": "Impossibile copiare negli appunti"
+  },
+  "emailLint": {
+    "title": "Compatibilità email",
+    "health_one": "{{count}} avviso per i client email",
+    "health_many": "{{count}} avvisi per i client email",
+    "health_other": "{{count}} avvisi per i client email",
+    "healthClear": "Nessun avviso per i client email",
+    "review": "Rivedi",
+    "checked": "Verificata con le regole di Outlook, Gmail e Apple Mail",
+    "toReview_one": "{{count}} da rivedere",
+    "toReview_many": "{{count}} da rivedere",
+    "toReview_other": "{{count}} da rivedere",
+    "allClear": "Tutto a posto",
+    "clearNote": "Nessun costrutto non supportato. Questa pagina è pronta per l'export come email.",
+    "passed": "Controlli superati",
+    "flagged": "Costrutti segnalati da questo controllo: JavaScript, custom element, CSS grid, position, float, gap, custom property, variabili non risolte, color-mix() e web font. Gli avvisi non bloccano mai la modifica.",
+    "places_one": "{{count}} punto",
+    "places_many": "{{count}} punti",
+    "places_other": "{{count}} punti",
+    "location": "{{field}} · riga {{line}}",
+    "showInCode": "Mostra {{location}} nel codice",
+    "noPage": "Seleziona il frame di una pagina email per verificarla.",
+    "marker": "Email: {{title}} ({{subject}})",
+    "rules": {
+      "javascript": {
+        "title": "JavaScript",
+        "detail": "I client email rimuovono script, gestori di eventi e link javascript:, quindi nulla di scriptato funziona nell'email inviata.",
+        "ok": "Nessun JavaScript"
+      },
+      "customElement": {
+        "title": "Custom element",
+        "detail": "Le definizioni dei componenti non girano nei client email; i custom element appaiono come elementi inline sconosciuti.",
+        "ok": "Nessun custom element"
+      },
+      "grid": {
+        "title": "CSS grid",
+        "detail": "Outlook e molti client webmail ignorano il layout grid. Usa le tabelle per le colonne.",
+        "ok": "Nessun CSS grid"
+      },
+      "position": {
+        "title": "Position",
+        "detail": "La maggior parte dei client ignora o rimuove position; l'elemento torna nel flusso normale.",
+        "ok": "Nessun position"
+      },
+      "float": {
+        "title": "Float",
+        "detail": "Outlook ignora float. Usa celle di tabella o l'attributo align per affiancare i contenuti.",
+        "ok": "Nessun float"
+      },
+      "flexGap": {
+        "title": "Gap",
+        "detail": "La maggior parte dei client email non supporta gap, quindi la spaziatura sparisce. Usa il padding sulle celle.",
+        "ok": "Nessun gap"
+      },
+      "customProperty": {
+        "title": "Custom property",
+        "detail": "I client email ignorano le custom property dichiarate dalla pagina; all'export si risolvono solo le variabili del progetto.",
+        "ok": "Nessuna custom property"
+      },
+      "unresolvedVariable": {
+        "title": "Variabili non risolte",
+        "detail": "Questo var() non è una variabile del progetto, quindi l'export non può sostituirlo con un valore e i client lo scartano.",
+        "ok": "Variabili risolte"
+      },
+      "colorMix": {
+        "title": "color-mix()",
+        "detail": "La maggior parte dei client email non supporta color-mix(); la dichiarazione viene scartata.",
+        "ok": "Nessun color-mix()"
+      },
+      "webFont": {
+        "title": "Web font",
+        "detail": "Outlook e Gmail ignorano @font-face e @import; il testo usa il font successivo dello stack.",
+        "ok": "Nessun web font"
+      }
+    }
   }
 }

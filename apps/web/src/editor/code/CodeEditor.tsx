@@ -20,9 +20,10 @@ export type CodeEditorLabels = {
   format: string;
 };
 
-/** A parse problem shown as an error marker; lines and columns are 1-based. */
+/** A problem shown as a marker (an error unless said otherwise); lines and columns are 1-based. */
 export type EditorProblem = {
   message: string;
+  severity?: "error" | "warning";
   startLine: number;
   startColumn: number;
   endLine: number;
@@ -48,7 +49,7 @@ export type CodeEditorProps = {
   awareness: Awareness | null;
   /** This user, while their cursor is shared (the lock holder); null otherwise. */
   presence: Presence | null;
-  /** Parse problems of the text, shown as markers; they never block editing. */
+  /** Problems of the text (parse errors, email warnings), shown as markers; never blocking. */
   problems?: readonly EditorProblem[];
   /** Format document, offered in the editor's context menu. */
   onFormat?: () => void;
@@ -246,7 +247,10 @@ export function CodeEditor({
       MARKER_OWNER,
       (problems ?? []).map((problem) => ({
         message: problem.message,
-        severity: monaco.MarkerSeverity.Error,
+        severity:
+          problem.severity === "warning"
+            ? monaco.MarkerSeverity.Warning
+            : monaco.MarkerSeverity.Error,
         startLineNumber: problem.startLine,
         startColumn: problem.startColumn,
         endLineNumber: problem.endLine,

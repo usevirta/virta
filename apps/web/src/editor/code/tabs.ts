@@ -9,6 +9,9 @@ export type CodeTab = {
   labelKey: "html" | "css" | "js" | "managedCss";
 };
 
+/** The large code editor (drawer), opened from the Code tab and from page warnings. */
+export const CODE_DRAWER = "code.editor";
+
 const HTML_TAB: CodeTab = { id: "html", language: "html", labelKey: "html" };
 
 export const CODE_TABS: readonly CodeTab[] = [

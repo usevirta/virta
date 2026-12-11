@@ -18,6 +18,8 @@ import { useT } from "../../i18n/hooks";
 import { holderColor } from "../../locks/holder";
 import { usePageLock, usePageLockHolder } from "../../locks/usePageLock";
 import { useLeftPanel } from "../../panels/left/left-context";
+import { useEmailRuleText } from "../../panels/right/email-rule-text";
+import { useEmailWarnings } from "../../panels/right/use-email-warnings";
 import { definePanel, openPanel, type PanelProps } from "../../shell/panels/registry";
 import { useShortcuts, useShortcutFormat } from "../../shortcuts/useShortcut";
 import {
@@ -33,7 +35,7 @@ import {
   useToast,
 } from "../../ui";
 import { formatDocument } from "./format";
-import { CODE_TABS, codeTab, isCodeTabId } from "./tabs";
+import { CODE_DRAWER, CODE_TABS, codeTab, isCodeTabId } from "./tabs";
 import { useCodePage, type CodePage } from "./useCodePage";
 import { useHtmlProblems } from "./useHtmlProblems";
 import type { CodeEditorHandle, CodeEditorLabels, EditorProblem } from "./CodeEditor";
@@ -48,9 +50,6 @@ import "./code.css";
 const CodeEditor = lazy(() => import("./CodeEditor").then((m) => ({ default: m.CodeEditor })));
 
 export type CodePanelParams = { tab?: PageSourceField };
-
-/** The large code editor (drawer), opened from the Code tab. */
-const CODE_DRAWER = "code.editor";
 
 /** Format document: Shift+Alt+F, as in VS Code (M1-06: fires inside the code editor too). */
 export const FORMAT_COMBO = "shift+alt+f";
@@ -121,6 +120,29 @@ function CodeView({ page, expanded, initialTab }: ViewProps) {
     return problems.map((problem) => ({ ...problem, message: describe(problem) }));
   }, [problems, t]);
   const firstProblem = markers[0];
+  // Email pages: unsupported constructs as warning markers on the tab they are in.
+  const left = useLeftPanel();
+  const emailWarnings = useEmailWarnings(left?.project ?? null, page.kind, page.sourceDocId);
+  const ruleText = useEmailRuleText();
+  const editorProblems = useMemo<EditorProblem[]>(
+    () => [
+      ...markers,
+      ...emailWarnings
+        .filter((warning) => warning.field === tab.id)
+        .map((warning) => ({
+          message: t("emailLint.marker", {
+            title: ruleText(warning.rule).title,
+            subject: warning.subject,
+          }),
+          severity: "warning" as const,
+          startLine: warning.startLine,
+          startColumn: warning.startColumn,
+          endLine: warning.endLine,
+          endColumn: warning.endColumn,
+        })),
+    ],
+    [markers, emailWarnings, tab.id, ruleText, t],
+  );
 
   // Selection sync (04 · Code editor): the element selected in the frame (edit mode) is the one
   // shown in the HTML, and moving the cursor inside an element selects it in the frame.
@@ -268,7 +290,7 @@ function CodeView({ page, expanded, initialTab }: ViewProps) {
               awareness={source.awareness}
               presence={presence}
               large={expanded}
-              problems={markers}
+              problems={editorProblems}
               onFormat={requestFormat}
               onReady={(handle) => {
                 editorHandle.current = handle;
