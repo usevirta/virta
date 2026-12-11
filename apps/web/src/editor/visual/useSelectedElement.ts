@@ -2,7 +2,15 @@ import { locate, TEXT_ONLY_ELEMENTS, VOID_ELEMENTS } from "@virta/render/html-op
 import { MANAGED_CLASS_PREFIX, readDeclarations } from "@virta/render/managed-css";
 import { BoardId, can, type NodeId, type PageId } from "@virta/schema";
 import { readBreakpointSettings, sameBreakpointSettings } from "@virta/schema/ops";
-import { useCallback, useContext, useEffect, useRef } from "react";
+import {
+  createContext,
+  createElement,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  type ReactNode,
+} from "react";
 import { FrameModeContext, useFrameModeState } from "../../canvas/frame/frame-mode";
 import { readFramePage, readFrameProps, sameFrameProps } from "../../canvas/frame/frame-props";
 import { readNodeBox, sameBox } from "../../canvas/nodes/node-box";
@@ -216,14 +224,31 @@ const sameRecord = (
  * The selection of the visual editor (04 · Visual editor): the element picked in the frame in
  * edit mode, with its source, lock and active breakpoint. Holding it keeps the page lock acquired
  * (as edit mode does) and the page source open.
+ *
+ * Under a `SelectedElementProvider` every caller shares the provider's selection, so the page
+ * source, lock and doc subscriptions exist once however many panels and overlays read it.
  */
 export function useSelectedElement(): VisualSelection {
+  const shared = useContext(SelectedElementContext);
+  const own = useSelection(shared === null);
+  return shared ?? own;
+}
+
+const SelectedElementContext = createContext<VisualSelection | null>(null);
+
+/** Computes the visual editor's selection once for everything below it (`useSelectedElement`). */
+export function SelectedElementProvider({ children }: { children: ReactNode }) {
+  return createElement(SelectedElementContext, { value: useSelection(true) }, children);
+}
+
+/** The selection; while not `enabled` it subscribes to nothing but the frame mode store. */
+function useSelection(enabled: boolean): VisualSelection {
   const panel = useLeftPanel();
   const modes = useContext(FrameModeContext);
   const mode = useFrameModeState(modes);
-  const project = panel?.project ?? null;
+  const project = enabled ? (panel?.project ?? null) : null;
   const board = BoardId.safeParse(panel?.boardId);
-  const editing = mode.mode === "edit" && mode.frameId !== null;
+  const editing = enabled && mode.mode === "edit" && mode.frameId !== null;
   const frameId = editing ? mode.frameId : null;
   const node =
     project && board.success && frameId !== null

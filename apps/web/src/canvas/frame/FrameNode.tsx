@@ -1,6 +1,7 @@
 import { frameDataset, readPageDatasets, type PageDataset } from "@virta/schema/ops";
 import { useEffect, useMemo, useState } from "react";
 import { useYValue } from "../../collab/useYValue";
+import { ElementDrag } from "../../editor/visual/ElementDrag";
 import { INSPECTED_PROPERTIES } from "../../editor/visual/inspected";
 import { useT } from "../../i18n/hooks";
 import { useHoldsPageLock, usePageLockHolder } from "../../locks/usePageLock";
@@ -264,7 +265,11 @@ export function FrameNode({ id, box, node, project }: NodeRendererProps) {
           <SpacingOverlay rect={spacingRect} styles={spacing.styles} />
         ) : null}
         {mode === "edit" && element ? (
-          <ElementOutline element={element} rects={state.rects} readOnly={!holdsLock} />
+          holdsLock && element.vid !== null ? (
+            <ElementDrag element={element} rects={state.rects} />
+          ) : (
+            <ElementOutline element={element} rects={state.rects} readOnly={!holdsLock} />
+          )
         ) : null}
       </div>
     </div>

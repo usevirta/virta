@@ -455,7 +455,9 @@
       "close": "Close",
       "lockHeld": "You hold the lock on this page",
       "viewOnly": "View only",
-      "notInSource": "{{tag}} · created by page script"
+      "notInSource": "{{tag}} · created by page script",
+      "dragReorder": "Drag to reorder among siblings",
+      "dragPosition": "Drag to position"
     },
     "zoom": {
       "controls": "Zoom controls",

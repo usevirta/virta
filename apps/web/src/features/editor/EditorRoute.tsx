@@ -2,7 +2,7 @@ import { ensureBoard, readBoards, type BoardSummary } from "@virta/schema/ops";
 import { useContext, useEffect, useMemo, useState } from "react";
 import { useApi } from "../../app/api-context";
 import { createCameraStore } from "../../canvas/camera";
-import { createFrameModeStore, FrameModeContext } from "../../canvas/frame/frame-mode";
+import { createFrameModeStore } from "../../canvas/frame/frame-mode";
 import { FrameDropLayer } from "../../canvas/frame/FrameDropLayer";
 import { FrameModeBar } from "../../canvas/frame/FrameModeBar";
 import { ThumbnailScopeContext } from "../../canvas/frame/thumbnail-cache";
@@ -44,6 +44,7 @@ import { FrameDeleteDialog } from "../../doc/FrameDeleteDialog";
 import { createDeleteRequests } from "../../doc/node-ops";
 import { pageSourcesApi } from "../../doc/page-sources-api";
 import { useBoardUndo } from "../../doc/use-board-undo";
+import { FrameModeScope } from "../../editor/visual/FrameModeScope";
 import { pageUndoLive } from "../../editor/visual/useVisualUndo";
 import { useT } from "../../i18n/hooks";
 import { createLockApi } from "../../locks/lock-api";
@@ -349,7 +350,7 @@ export function EditorRoute({
         <PageLocksContext value={locksContext}>
           <LeftPanelProvider value={leftPanel}>
             {/* Frame modes reach the canvas and the panels (code selection sync). */}
-            <FrameModeContext value={frameModes}>
+            <FrameModeScope modes={frameModes}>
               <Shell
                 aria-label={t("editor.region")}
                 workspace={chrome?.workspace ?? null}
@@ -531,7 +532,7 @@ export function EditorRoute({
                   </div>
                 )}
               </Shell>
-            </FrameModeContext>
+            </FrameModeScope>
           </LeftPanelProvider>
         </PageLocksContext>
       </NotificationsContext>

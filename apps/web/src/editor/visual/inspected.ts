@@ -18,6 +18,10 @@ export const INSPECTED_PROPERTIES = [
   "grid-template-rows",
   "grid-auto-flow",
   "position",
+  "top",
+  "right",
+  "bottom",
+  "left",
   // Size
   "box-sizing",
   "width",

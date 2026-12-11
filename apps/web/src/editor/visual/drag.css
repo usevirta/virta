@@ -1,0 +1,57 @@
+/* Drag to reorder in frame edit mode. Look from the mock: board.css .bd-el-sel (the tag the
+   handle sits in) and .bd-el-hover (the dashed outline of where an absolute element goes). In the
+   frame body, in frame document pixels: strokes keep their screen size through --inv. */
+
+.fm-el__grip {
+  display: inline-grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  margin-right: -4px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  cursor: grab;
+  pointer-events: auto;
+}
+
+.fm-el__grip:hover,
+.fm-el__grip:focus-visible {
+  background: var(--inverse-wash);
+}
+
+.fm-el__grip.is-dragging {
+  cursor: grabbing;
+}
+
+.fm-el__grip .ic {
+  width: 11px;
+  height: 11px;
+}
+
+.fm-drop {
+  position: absolute;
+  border-radius: calc(1px * var(--inv, 1));
+  background: var(--accent);
+  pointer-events: none;
+}
+
+.fm-drop--v {
+  width: calc(2px * var(--inv, 1));
+  margin-left: calc(-1px * var(--inv, 1));
+}
+
+.fm-drop--h {
+  height: calc(2px * var(--inv, 1));
+  margin-top: calc(-1px * var(--inv, 1));
+}
+
+.fm-ghost {
+  position: absolute;
+  box-sizing: border-box;
+  outline: calc(1.5px * var(--inv, 1)) dashed var(--accent);
+  outline-offset: calc(1px * var(--inv, 1));
+  pointer-events: none;
+}

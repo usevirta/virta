@@ -462,7 +462,9 @@
       "close": "Chiudi",
       "lockHeld": "Detieni il lock di questa pagina",
       "viewOnly": "Sola lettura",
-      "notInSource": "{{tag}} · creato dallo script della pagina"
+      "notInSource": "{{tag}} · creato dallo script della pagina",
+      "dragReorder": "Trascina per riordinare tra gli elementi vicini",
+      "dragPosition": "Trascina per posizionare"
     },
     "zoom": {
       "controls": "Controlli di zoom",

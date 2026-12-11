@@ -2,6 +2,7 @@ import { useT } from "../../i18n/hooks";
 import { cx, Icon } from "../../ui";
 import type { SelectedElement, VidRectMap } from "./FrameHost";
 import type { VidRect } from "@virta/runtime/protocol";
+import type { ReactNode } from "react";
 import "./frame-mode.css";
 
 type Props = {
@@ -10,6 +11,8 @@ type Props = {
   rects: VidRectMap | null;
   /** Without the page lock the selection is for inspection only. */
   readOnly: boolean;
+  /** Controls shown in the tag, after the tag name (the drag handle). */
+  children?: ReactNode;
 };
 
 /** Above this many document pixels from the top the tag fits above the element. */
@@ -41,7 +44,7 @@ export function selectedRect(element: SelectedElement, rects: VidRectMap | null)
  * page, where the frame would cut it). An element that is not in
  * the page source says so: it was created by page script and cannot be edited.
  */
-export function ElementOutline({ element, rects, readOnly }: Props) {
+export function ElementOutline({ element, rects, readOnly, children }: Props) {
   const t = useT("common");
   const rect = selectedRect(element, rects);
   if (!rect) return null;
@@ -61,6 +64,7 @@ export function ElementOutline({ element, rects, readOnly }: Props) {
       <span className="fm-el__tag">
         {missing ? <Icon name="warning" size="sm" /> : null}
         {missing ? t("canvas.frameMode.notInSource", { tag: element.tag }) : element.tag}
+        {children}
       </span>
     </div>
   );
