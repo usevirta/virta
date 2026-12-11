@@ -123,5 +123,5 @@ export async function renderDesignTab(lockRoutes: Record<string, FakeResponse>) 
     modes.enter(FRAME, "edit");
     await expect.poll(() => collab.subdoc(SOURCE) !== undefined).toBe(true);
   };
-  return { screen, locks, modes, source, edit };
+  return { screen, locks, modes, source, edit, project };
 }

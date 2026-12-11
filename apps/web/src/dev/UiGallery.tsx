@@ -12,6 +12,7 @@ import {
   CardTitle,
   Checkbox,
   Chip,
+  ColorInput,
   ContextMenu,
   Divider,
   Dot,
@@ -294,6 +295,24 @@ function Showcase() {
               <Field pre={<Icon name="radius" />} defaultValue="12" aria-label="Radius" bound />
               <Field pre="X" defaultValue="-48" aria-label="X" />
             </Grid>
+            <ColorInput
+              label="Fill"
+              aria-label="Fill"
+              pickerLabel="Pick fill color"
+              swatch="#8C78FF"
+              defaultValue="#8C78FF"
+              unboundTip="Not bound to a variable"
+              onPick={() => undefined}
+            />
+            <ColorInput
+              label="Border"
+              aria-label="Border"
+              pickerLabel="Pick border color"
+              swatch="#1B1A22"
+              defaultValue="color/gray/900"
+              bound
+              onPick={() => undefined}
+            />
           </Stack>
         </div>
       </Block>

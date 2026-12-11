@@ -1,0 +1,76 @@
+/* Token picker of the Design tab (mock editor.css .ed-tokbtn, .ed-picker, .ed-pick). */
+
+.vt-tokbtn.v-btn {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  min-width: 22px;
+  padding: 0;
+  border-radius: 7px;
+  color: var(--muted);
+}
+
+.vt-tokbtn.v-btn:hover:not(:disabled) {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.v-field .vt-tokbtn.v-btn {
+  margin-right: -4px;
+}
+
+.vt-picker {
+  width: 280px;
+  padding: 8px;
+}
+
+.vt-picker__search {
+  margin-bottom: 6px;
+}
+
+.vt-picker__list {
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.vt-picker__empty {
+  margin: 0;
+  padding: 12px;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  text-align: center;
+}
+
+.vt-pick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: var(--r-sm);
+  text-align: left;
+  font-size: var(--fs-sm);
+}
+
+.vt-pick:hover,
+.vt-pick:focus-visible,
+.vt-pick[aria-current="true"] {
+  background: var(--accent-soft);
+  outline: none;
+}
+
+.vt-pick code {
+  flex: none;
+  margin-left: auto;
+  color: var(--muted);
+  font: 10px var(--font-mono);
+}
+
+.vt-pick__num {
+  flex: none;
+  width: 22px;
+  color: var(--muted);
+  font-size: 10px;
+  text-align: center;
+}

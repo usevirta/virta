@@ -34,7 +34,11 @@ function createStore(project: ProjectDocAccessor): Store {
   };
 }
 
-export function useTokenSet(project: ProjectDocAccessor): TokenSet {
-  const store = useMemo(() => createStore(project), [project]);
+const EMPTY: TokenSet = { collections: {}, textStyles: {}, effectStyles: {}, gridStyles: {} };
+const NO_PROJECT: Store = { subscribe: () => () => undefined, getSnapshot: () => EMPTY };
+
+/** The token set of `project`; empty without a project. */
+export function useTokenSet(project: ProjectDocAccessor | null): TokenSet {
+  const store = useMemo(() => (project ? createStore(project) : NO_PROJECT), [project]);
   return useSyncExternalStore(store.subscribe, store.getSnapshot);
 }

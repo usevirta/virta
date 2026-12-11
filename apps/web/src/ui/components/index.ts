@@ -2,6 +2,7 @@ export { Avatar, AvatarStack, type AvatarColor, type AvatarProps } from "./Avata
 export { Badge, Chip, Dot, Swatch, type BadgeProps, type BadgeTone } from "./Badge";
 export { Button, type ButtonProps, type ButtonVariant } from "./Button";
 export { Card, CardBody, CardFoot, CardHead, CardTitle, type CardProps } from "./Card";
+export { ColorInput, colorToHex, type ColorInputProps } from "./ColorInput";
 export { Drawer, type DrawerProps, type DrawerSize } from "./Drawer";
 export { EmptyState, type EmptyStateProps } from "./EmptyState";
 export { Field, Search, type FieldProps, type SearchProps } from "./Field";

@@ -307,3 +307,75 @@
 .vd-box__all {
   margin-bottom: 8px;
 }
+
+/* Appearance (mock editor.css .ed-color, .ed-opacity) */
+
+.vd-color,
+.vd-row {
+  margin-bottom: 6px;
+}
+
+.vd-radius {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.vd-radius .v-grid4 .v-field,
+.vd-shadow .v-grid4 .v-field {
+  gap: 4px;
+  padding: 0 6px;
+}
+
+.vd-sides {
+  margin-bottom: 6px;
+}
+
+.vd-grid + .vd-color {
+  margin-top: 6px;
+}
+
+.vd-opacity {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--fld-h);
+  margin-bottom: 6px;
+  color: var(--muted);
+}
+
+.vd-opacity input {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--accent);
+}
+
+.vd-opacity__value {
+  width: 36px;
+  color: var(--text);
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--fs-num);
+  text-align: right;
+}
+
+.vd-shadow {
+  margin-bottom: 8px;
+}
+
+.vd-shadow__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.vd-shadow__head .vd-box__label {
+  flex: 1;
+}
+
+.vd-shadow .v-grid4 {
+  margin-bottom: 6px;
+}

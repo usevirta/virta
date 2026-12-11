@@ -1,0 +1,95 @@
+/* Color property row (mock editor.css .ed-color). */
+.v-color {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--fld-h);
+  min-width: 0;
+  padding: 0 6px 0 4px;
+  border-radius: var(--r-sm);
+  background: var(--sunken);
+  border: var(--bw) solid transparent;
+  transition:
+    border-color var(--dur-fast),
+    background var(--dur-fast);
+}
+
+.v-color:hover {
+  border-color: var(--line);
+}
+
+.v-color:focus-within {
+  border-color: var(--accent);
+  background: var(--raised);
+}
+
+.v-color.is-bound {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+}
+
+.v-color__sw {
+  position: relative;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  overflow: hidden;
+  border-radius: 7px;
+  box-shadow: inset 0 0 0 1px var(--ring-neutral);
+  cursor: pointer;
+}
+
+.v-color__sw input {
+  position: absolute;
+  inset: -6px;
+  width: 40px;
+  height: 40px;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.v-color__sw input:disabled {
+  cursor: not-allowed;
+}
+
+.v-color__sw:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.v-color__label {
+  flex: none;
+  width: 42px;
+  color: var(--muted);
+  font-size: var(--fs-label);
+}
+
+.v-color__val {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  outline: none;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-overflow: ellipsis;
+}
+
+.v-color.is-bound .v-color__val {
+  color: var(--accent);
+}
+
+.v-color__val:disabled {
+  cursor: not-allowed;
+}
+
+.v-color__unbound {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--warning);
+}
