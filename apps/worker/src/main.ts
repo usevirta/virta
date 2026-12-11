@@ -2,8 +2,14 @@ import { createDb } from "@virta/schema/db";
 import { QUEUE_NAMES } from "@virta/schema/queues";
 import { ObjectStorage } from "@virta/schema/storage";
 import { Redis } from "ioredis";
+import sharp from "sharp";
 import { ConfigError, loadConfig } from "./config";
 import { createCompactionStore } from "./jobs/compact-doc";
+import {
+  effectiveImageLimits,
+  generateImageVariants,
+  imageJobConcurrency,
+} from "./jobs/image-variants";
 import { sanitizeSvgAsset } from "./jobs/sanitize-svg";
 import { createAssetWorker, createCompactDocWorker, stopWorker, writeLog } from "./queues";
 import { createServer } from "./server";
@@ -29,6 +35,14 @@ async function bootstrap() {
   });
 
   const storage = ObjectStorage.fromEnv(config);
+  const imageMemoryBytes = config.WORKER_IMAGE_MEMORY_MB * 1024 * 1024;
+  const imageLimits = effectiveImageLimits(imageMemoryBytes, {
+    maxPixels: config.IMAGE_MAX_PIXELS,
+    maxFrames: config.IMAGE_MAX_FRAMES,
+    maxTotalPixels: config.IMAGE_MAX_TOTAL_PIXELS,
+  });
+  // Decoded images stay out of libvips' operation cache: memory is released after each job.
+  sharp.cache(false);
   const workers = [
     createCompactDocWorker({
       connection: redis,
@@ -41,6 +55,15 @@ async function bootstrap() {
       handle: ({ assetId }) =>
         sanitizeSvgAsset({ db, storage, maxBytes: config.SVG_MAX_BYTES }, assetId),
       concurrency: config.WORKER_CONCURRENCY,
+    }),
+    createAssetWorker({
+      queue: QUEUE_NAMES.assetVariants,
+      connection: redis,
+      handle: ({ assetId }) => generateImageVariants({ db, storage, limits: imageLimits }, assetId),
+      concurrency: Math.min(
+        config.WORKER_CONCURRENCY,
+        imageJobConcurrency(imageMemoryBytes, imageLimits),
+      ),
     }),
   ];
   const server = createServer();

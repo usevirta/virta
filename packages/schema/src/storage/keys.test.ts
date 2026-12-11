@@ -1,7 +1,9 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
+  ASSET_VARIANTS,
   assetStorageKey,
+  assetVariantKey,
   assetUploadKey,
   isSha256Hex,
   sha256Base64ToHex,
@@ -34,6 +36,17 @@ describe("assetStorageKey", () => {
   it("rejects malformed workspace ids", () => {
     expect(() => assetStorageKey("ws/../other", hash)).toThrow(TypeError);
     expect(() => assetStorageKey(workspaceId.toUpperCase(), hash)).toThrow(TypeError);
+  });
+});
+
+describe("assetVariantKey", () => {
+  it("derives ws/<workspaceId>/<sha256>/v/<variant>", () => {
+    expect(ASSET_VARIANTS.map((variant) => assetVariantKey(workspaceId, hash, variant))).toEqual([
+      `ws/${workspaceId}/${hash}/v/256`,
+      `ws/${workspaceId}/${hash}/v/1024`,
+      `ws/${workspaceId}/${hash}/v/webp`,
+    ]);
+    expect(() => assetVariantKey(workspaceId, "x", "256")).toThrow(TypeError);
   });
 });
 

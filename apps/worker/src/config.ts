@@ -16,6 +16,17 @@ const EnvSchema = z.object({
     .int()
     .min(1)
     .default(4 * 1024 * 1024),
+  /**
+   * Memory the image variant jobs may use together: sizes their concurrency, and lowers the pixel
+   * limits below so that one job fits.
+   */
+  WORKER_IMAGE_MEMORY_MB: z.coerce.number().int().min(64).default(2048),
+  /** Largest frame rendered, in pixels; bigger images get no variants. */
+  IMAGE_MAX_PIXELS: z.coerce.number().int().min(1).default(50_000_000),
+  /** Most frames of an animated image rendered. */
+  IMAGE_MAX_FRAMES: z.coerce.number().int().min(1).default(300),
+  /** Largest image rendered counting all its frames, in pixels. */
+  IMAGE_MAX_TOTAL_PIXELS: z.coerce.number().int().min(1).default(100_000_000),
   ...storageEnvShape,
 });
 

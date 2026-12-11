@@ -19,6 +19,22 @@ export function assetStorageKey(workspaceId: string, sha256: string): string {
 }
 
 /**
+ * Derived renditions of a raster image (09 · Types): `256` and `1024` fit the image inside a
+ * square of that side in its own format, `webp` is the full-size image as WebP. None is upscaled.
+ */
+export const ASSET_VARIANTS = ["256", "1024", "webp"] as const;
+export type AssetVariant = (typeof ASSET_VARIANTS)[number];
+
+/** Key of a variant, derived from the source object's key: `ws/<ws>/<sha256>/v/<variant>`. */
+export function assetVariantKey(
+  workspaceId: string,
+  sha256: string,
+  variant: AssetVariant,
+): string {
+  return `${assetStorageKey(workspaceId, sha256)}/v/${variant}`;
+}
+
+/**
  * Key a browser uploads one requested file to before the API verifies it and copies it to its
  * content-addressed key. Request-specific, so a failed verification can delete it without
  * touching bytes another upload stored.
