@@ -7,6 +7,7 @@ import { refreshPseudoRules } from "@virta/snapshot";
 import { createCapture } from "./capture";
 import { createChannel } from "./channel";
 import { installErrorReporting } from "./errors";
+import { getElementInfo } from "./inspect";
 import { createSizeReporter, observeLayout } from "./measure";
 import { createSelection, isFrameMode } from "./select";
 import { replaceSheet } from "./sheets";
@@ -64,6 +65,16 @@ function start(win: Window & { [STARTED]?: true }): void {
   channel.on("selectAt", (message) => {
     if (Number.isFinite(message.x) && Number.isFinite(message.y)) {
       selection.selectAt(message.x, message.y);
+    }
+  });
+  channel.on("getElementInfo", (message) => {
+    if (
+      typeof message.seq === "number" &&
+      typeof message.vid === "string" &&
+      Array.isArray(message.properties)
+    ) {
+      const info = getElementInfo(win, message.vid, message.properties);
+      channel.post({ type: "elementInfo", seq: message.seq, info });
     }
   });
   channel.on("replaceSheet", (message) => {

@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import { isHostMessage } from "./messages";
 import {
   hostMessage,
+  MAX_INSPECTED_ATTRIBUTES,
+  MAX_INSPECTED_LENGTH,
+  MAX_INSPECTED_PROPERTIES,
   MAX_RECTS,
   MAX_SNAPSHOT_REASON_LENGTH,
   MAX_SNAPSHOT_REPAIRS,
@@ -216,6 +219,63 @@ describe("edit mode messages", () => {
     ["long tag", { ...selected, tag: "t".repeat(MAX_TAG_LENGTH + 1) }],
     ["negative size", { ...selected, rect: { x: 0, y: 0, width: -1, height: 1 } }],
     ["missing rect", { ...selected, rect: undefined }],
+  ])("rejects %s", (_label, data) => {
+    expect(read(data)).toBeNull();
+  });
+});
+
+describe("element info messages", () => {
+  const base = { channel: "virta", v: PROTOCOL_VERSION, frameId: "f1" };
+  const info = {
+    vid: "a1b2c3d4",
+    tag: "a",
+    attributes: [{ name: "href", value: "/pricing" }],
+    text: "Buy",
+    textOnly: true,
+    styles: { color: "rgb(0, 0, 0)", "--brand": "#5b3df5" },
+    rect: { x: 0, y: 0, width: 40, height: 20 },
+    parent: { tag: "div", display: "flex", flexDirection: "row" },
+  };
+  const answer = { ...base, type: "elementInfo", seq: 3, info };
+  const read = (data: unknown) => readFrameMessage({ source: frame, data }, filter);
+  const long = "x".repeat(MAX_INSPECTED_LENGTH + 1);
+
+  it("accepts an element, one at the top of the document, and a missing one", () => {
+    expect(read(answer)).toEqual(answer);
+    expect(read({ ...answer, info: { ...info, parent: null } })).not.toBeNull();
+    expect(read({ ...answer, info: null })).not.toBeNull();
+  });
+
+  it.each([
+    ["missing seq", { ...answer, seq: undefined }],
+    ["long text", { ...answer, info: { ...info, text: long } }],
+    ["long style value", { ...answer, info: { ...info, styles: { color: long } } }],
+    [
+      "too many styles",
+      {
+        ...answer,
+        info: {
+          ...info,
+          styles: Object.fromEntries(
+            Array.from({ length: MAX_INSPECTED_PROPERTIES + 1 }, (_, i) => [`--p${i}`, "1"]),
+          ),
+        },
+      },
+    ],
+    [
+      "too many attributes",
+      {
+        ...answer,
+        info: {
+          ...info,
+          attributes: Array.from({ length: MAX_INSPECTED_ATTRIBUTES + 1 }, (_, i) => ({
+            name: `data-a${i}`,
+            value: "",
+          })),
+        },
+      },
+    ],
+    ["empty tag", { ...answer, info: { ...info, tag: "" } }],
   ])("rejects %s", (_label, data) => {
     expect(read(data)).toBeNull();
   });

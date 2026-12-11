@@ -1,4 +1,5 @@
 import { FRAME_MODES, MAX_TAG_LENGTH, MAX_VID_LENGTH } from "./messages";
+import { documentRect } from "./vid-rects";
 import type { FrameMessageBody, FrameMode } from "./messages";
 
 /** Outline of the hovered element in edit mode; the board's accent. */
@@ -77,16 +78,10 @@ export function createSelection(win: Window, post: (body: FrameMessageBody) => v
 
   const select = (element: Element): void => {
     const vid = element.getAttribute("data-vid");
-    const rect = element.getBoundingClientRect();
     post({
       type: "elementSelected",
       vid: vid && vid.length <= MAX_VID_LENGTH ? vid : null,
-      rect: {
-        x: rect.left + win.scrollX,
-        y: rect.top + win.scrollY,
-        width: rect.width,
-        height: rect.height,
-      },
+      rect: documentRect(win, element),
       tag: element.localName.slice(0, MAX_TAG_LENGTH),
     });
   };

@@ -13,6 +13,9 @@ import {
   MAX_ERROR_SOURCE_LENGTH,
   MAX_ERROR_STACK_LENGTH,
   MAX_FRAME_ID_LENGTH,
+  MAX_INSPECTED_ATTRIBUTES,
+  MAX_INSPECTED_LENGTH,
+  MAX_INSPECTED_PROPERTIES,
   MAX_RECTS,
   MAX_SNAPSHOT_REASON_LENGTH,
   MAX_SNAPSHOT_REPAIRS,
@@ -33,6 +36,9 @@ export {
   MAX_ERROR_MESSAGE_LENGTH,
   MAX_ERROR_STACK_LENGTH,
   MAX_FRAME_ID_LENGTH,
+  MAX_INSPECTED_ATTRIBUTES,
+  MAX_INSPECTED_LENGTH,
+  MAX_INSPECTED_PROPERTIES,
   MAX_RECTS,
   MAX_SNAPSHOT_REASON_LENGTH,
   MAX_SNAPSHOT_REPAIRS,
@@ -49,6 +55,7 @@ export {
 export type {
   CaptureMessage,
   FrameMode,
+  GetElementInfoMessage,
   HostMessage,
   HostMessageBody,
   InitMessage,
@@ -237,6 +244,41 @@ export const ElementSelectedMessage = z.object({
 });
 export type ElementSelectedMessage = z.infer<typeof ElementSelectedMessage>;
 
+const InspectedText = z.string().max(MAX_INSPECTED_LENGTH);
+
+export const ElementInfo = z.object({
+  vid: z.string().min(1).max(MAX_VID_LENGTH),
+  tag: z.string().min(1).max(MAX_TAG_LENGTH),
+  attributes: z
+    .array(z.object({ name: InspectedText, value: InspectedText }))
+    .max(MAX_INSPECTED_ATTRIBUTES),
+  text: InspectedText,
+  textOnly: z.boolean(),
+  styles: z
+    .record(InspectedText, InspectedText)
+    .refine((styles) => Object.keys(styles).length <= MAX_INSPECTED_PROPERTIES, {
+      message: `At most ${MAX_INSPECTED_PROPERTIES} properties`,
+    }),
+  rect: VidRect,
+  parent: z
+    .object({
+      tag: z.string().min(1).max(MAX_TAG_LENGTH),
+      display: InspectedText,
+      flexDirection: InspectedText,
+    })
+    .nullable(),
+});
+export type ElementInfo = z.infer<typeof ElementInfo>;
+
+export const ElementInfoMessage = z.object({
+  ...envelope,
+  type: z.literal("elementInfo"),
+  frameId: FrameId,
+  seq: z.number(),
+  info: ElementInfo.nullable(),
+});
+export type ElementInfoMessage = z.infer<typeof ElementInfoMessage>;
+
 export const EscapeMessage = z.object({
   ...envelope,
   type: z.literal("escape"),
@@ -280,6 +322,7 @@ export const FrameMessage = z.discriminatedUnion("type", [
   RectsMessage,
   ThumbnailMessage,
   ElementSelectedMessage,
+  ElementInfoMessage,
   EscapeMessage,
   SnapshotReadyMessage,
   SnapshotErrorMessage,

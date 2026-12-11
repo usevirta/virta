@@ -20,6 +20,12 @@ export const MAX_FRAME_ID_LENGTH = 64;
 export const MAX_VID_LENGTH = 64;
 /** Longest tag name an `elementSelected` carries; longer custom element names are cut. */
 export const MAX_TAG_LENGTH = 64;
+/** Computed properties one `getElementInfo` may ask for; further names are ignored. */
+export const MAX_INSPECTED_PROPERTIES = 128;
+/** Longest property name, computed value, attribute value or text an `elementInfo` carries. */
+export const MAX_INSPECTED_LENGTH = 2000;
+/** Attributes an `elementInfo` carries; further ones are left out. */
+export const MAX_INSPECTED_ATTRIBUTES = 64;
 /** A rect map holds at most this many rects; the rest are dropped and `truncated` is set. */
 export const MAX_RECTS = 5000;
 /** Longest thumbnail data URL, in characters; larger captures are not sent. */
@@ -153,6 +159,19 @@ export interface SelectAtMessage extends Envelope {
   y: number;
 }
 
+/**
+ * Asks for one `elementInfo` carrying the same `seq`: what the visual editor's panels show of the
+ * element carrying `vid` (its first one in document order). `properties` are CSS property names
+ * (`padding-top`, `--brand`) read from its computed style.
+ */
+export interface GetElementInfoMessage extends Envelope {
+  type: "getElementInfo";
+  frameId: string;
+  seq: number;
+  vid: string;
+  properties: string[];
+}
+
 export type HostMessage =
   | InitMessage
   | PingMessage
@@ -161,7 +180,8 @@ export type HostMessage =
   | ReplaceSheetMessage
   | CaptureMessage
   | SetModeMessage
-  | SelectAtMessage;
+  | SelectAtMessage
+  | GetElementInfoMessage;
 
 // Frame → host. `frameId` is null only on `ready`, sent before the host assigned one.
 
@@ -258,6 +278,37 @@ export interface ElementSelectedMessage extends Envelope {
   tag: string;
 }
 
+/**
+ * The rendered state of one element, as the page shows it now (page scripts included). Values are
+ * cut at `MAX_INSPECTED_LENGTH` characters: the page source stays the reference for what is
+ * written.
+ */
+export interface ElementInfo {
+  vid: string;
+  /** Lowercase tag name, cut at `MAX_TAG_LENGTH`. */
+  tag: string;
+  /** Attributes in source order, at most `MAX_INSPECTED_ATTRIBUTES`. */
+  attributes: { name: string; value: string }[];
+  /** `textContent` of the element. */
+  text: string;
+  /** The element has no element children (text only, or empty). */
+  textOnly: boolean;
+  /** Computed values of the properties asked for, by property name. */
+  styles: Record<string, string>;
+  /** Border box relative to the document, as in `rects`. */
+  rect: VidRect;
+  /** The parent element's layout (fill sizing and alignment depend on it); null at the top. */
+  parent: { tag: string; display: string; flexDirection: string } | null;
+}
+
+/** Answers the `getElementInfo` with the same `seq`; `info` is null when no element has the vid. */
+export interface ElementInfoMessage extends Envelope {
+  type: "elementInfo";
+  frameId: string;
+  seq: number;
+  info: ElementInfo | null;
+}
+
 /** Escape was pressed inside the frame in `interact` or `edit` mode, where the frame has the keys. */
 export interface EscapeMessage extends Envelope {
   type: "escape";
@@ -295,6 +346,7 @@ export type FrameMessage =
   | RectsMessage
   | ThumbnailMessage
   | ElementSelectedMessage
+  | ElementInfoMessage
   | EscapeMessage
   | SnapshotReadyMessage
   | SnapshotErrorMessage;

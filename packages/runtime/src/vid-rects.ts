@@ -9,6 +9,17 @@ export interface VidRectMap {
   truncated: boolean;
 }
 
+/** Border box of an element relative to the document (scroll offsets added). */
+export function documentRect(win: Window, element: Element): VidRect {
+  const box = element.getBoundingClientRect();
+  return {
+    x: box.left + win.scrollX,
+    y: box.top + win.scrollY,
+    width: box.width,
+    height: box.height,
+  };
+}
+
 /**
  * Border boxes of the `[data-vid]` elements, relative to the document. Elements without a layout
  * box (`display: none`, `display: contents`, detached) are left out; a vid shared by several
@@ -16,8 +27,6 @@ export interface VidRectMap {
  */
 export function collectVidRects(doc: Document, limit = MAX_RECTS): VidRectMap {
   const win = doc.defaultView as Window;
-  const scrollX = win.scrollX;
-  const scrollY = win.scrollY;
   const rects: Record<string, VidRect[]> = Object.create(null) as Record<string, VidRect[]>;
   let count = 0;
   for (const element of doc.querySelectorAll("[data-vid]")) {
@@ -29,14 +38,7 @@ export function collectVidRects(doc: Document, limit = MAX_RECTS): VidRectMap {
       return { rects, truncated: true };
     }
     count++;
-    const box = element.getBoundingClientRect();
-    const rect = {
-      x: box.left + scrollX,
-      y: box.top + scrollY,
-      width: box.width,
-      height: box.height,
-    };
-    (rects[vid] ??= []).push(rect);
+    (rects[vid] ??= []).push(documentRect(win, element));
   }
   return { rects, truncated: false };
 }
