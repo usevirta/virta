@@ -299,6 +299,58 @@ describe("composeFrameDocument", () => {
     expect(composeFrameDocument(minimal)).not.toContain("data-virta-snapshot");
   });
 
+  const engine = { version: "0123456789abcdef", integrity: `sha384-${"A".repeat(64)}` };
+  const snapshot = { seed: "snap0001", deterministic: false, actions: [] };
+  const scripts = (html: string) =>
+    elements(parse(html), "script").map((script) => [
+      attr(script, "src"),
+      attr(script, "integrity"),
+      attr(script, "crossorigin"),
+    ]);
+
+  it("loads the snapshot engine before the runtime, with its integrity, only with a snapshot", () => {
+    expect(scripts(composeFrameDocument({ ...minimal, snapshot, snapshotEngine: engine }))).toEqual(
+      [
+        [
+          "https://render.virta.test/runtime/snapshot/0123456789abcdef.js",
+          engine.integrity,
+          "anonymous",
+        ],
+        [runtimeUrl(minimal.renderOrigin, RUNTIME), undefined, undefined],
+      ],
+    );
+    expect(scripts(composeFrameDocument({ ...minimal, snapshotEngine: engine }))).toEqual([
+      [runtimeUrl(minimal.renderOrigin, RUNTIME), undefined, undefined],
+    ]);
+    expect(composeFrameDocument({ mode: "export", source: minimal.source })).not.toContain(
+      "/runtime/",
+    );
+  });
+
+  it("marks a recording snapshot and leaves the flag out otherwise", () => {
+    const [root] = elements(
+      parse(composeFrameDocument({ ...minimal, snapshot: { ...snapshot, record: true } })),
+      "html",
+    );
+    expect(JSON.parse(attr(root!, "data-virta-snapshot") ?? "")).toEqual({
+      ...snapshot,
+      record: true,
+    });
+    const [plain] = elements(
+      parse(composeFrameDocument({ ...minimal, snapshot: { ...snapshot, record: false } })),
+      "html",
+    );
+    expect(JSON.parse(attr(plain!, "data-virta-snapshot") ?? "")).toEqual(snapshot);
+  });
+
+  it("rejects an invalid snapshot engine version or integrity", () => {
+    const compose = (snapshotEngine: typeof engine) =>
+      composeFrameDocument({ ...minimal, snapshot, snapshotEngine });
+    expect(() => compose({ ...engine, version: "../x" })).toThrow();
+    expect(() => compose({ ...engine, integrity: "sha256-abc" })).toThrow();
+    expect(() => compose({ ...engine, integrity: `${engine.integrity}"` })).toThrow();
+  });
+
   it("rejects an invalid runtime version or render origin", () => {
     expect(() => composeFrameDocument({ ...minimal, runtimeVersion: "../x" })).toThrow();
     expect(() => composeFrameDocument({ ...minimal, renderOrigin: "render.virta.test" })).toThrow();

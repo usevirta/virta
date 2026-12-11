@@ -56,8 +56,11 @@ export function moduleScriptElement(src: string): string {
   return `<script type="module" src="${escapeHtmlAttribute(src)}"></script>`;
 }
 
-export function classicScriptElement(src: string): string {
-  return `<script src="${escapeHtmlAttribute(src)}"></script>`;
+export function classicScriptElement(src: string, integrity?: string): string {
+  const checked = integrity
+    ? ` integrity="${escapeHtmlAttribute(integrity)}" crossorigin="anonymous"`
+    : "";
+  return `<script src="${escapeHtmlAttribute(src)}"${checked}></script>`;
 }
 
 export function cspMetaElement(policy: string): string {
@@ -114,11 +117,15 @@ export interface FrameSnapshot {
   /** `Page.deterministic`. */
   deterministic: boolean;
   actions: readonly Action[];
+  /** Record the user's interactions once the replay is done (05 · Recorder). */
+  record?: boolean;
 }
 
 /** The ` data-virta-snapshot="…"` attribute for `<html>`. */
 export function snapshotAttribute(snapshot: FrameSnapshot): string {
-  const { seed, deterministic, actions } = snapshot;
-  const json = JSON.stringify({ seed, deterministic, actions });
+  const { seed, deterministic, actions, record } = snapshot;
+  const json = JSON.stringify(
+    record ? { seed, deterministic, actions, record } : { seed, deterministic, actions },
+  );
   return ` ${SNAPSHOT_ATTRIBUTE}="${escapeHtmlAttribute(json)}"`;
 }

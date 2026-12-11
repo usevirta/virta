@@ -6,6 +6,7 @@ export type {
   ComposeFrameInput,
   FrameComponents,
   FrameLibrary,
+  SnapshotEngineBundle,
 } from "./compose";
 export {
   COMPONENT_ENGINE_GLOBAL,

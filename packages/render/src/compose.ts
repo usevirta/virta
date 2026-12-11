@@ -71,6 +71,16 @@ export interface ComposeEditorFrameInput extends ComposeFrameCommon {
   importOrigins?: readonly string[];
   /** The snapshot the runtime replays (`SNAPSHOT_ATTRIBUTE` on `<html>`); none for no replay. */
   snapshot?: FrameSnapshot;
+  /**
+   * The snapshot engine bundle (`/runtime/snapshot/<sha256-16>.js` and its `sha384-` integrity),
+   * loaded only with a `snapshot`. Without it the runtime reports the snapshot as failed.
+   */
+  snapshotEngine?: SnapshotEngineBundle;
+}
+
+export interface SnapshotEngineBundle {
+  version: string;
+  integrity: string;
 }
 
 /** Export (13): no CSP, no runtime, no `data-vid` and no `data-virta-*` attributes. */
@@ -83,12 +93,28 @@ export interface ComposeExportFrameInput extends ComposeFrameCommon {
 export type ComposeFrameInput = ComposeEditorFrameInput | ComposeExportFrameInput;
 
 const RUNTIME_VERSION = /^[0-9a-f]{16}$/;
+/** A sha384 subresource integrity: 48 bytes in base64. */
+const SHA384_INTEGRITY = /^sha384-[A-Za-z0-9+/]{64}$/;
 
 export function runtimeUrl(renderOrigin: string, runtimeVersion: string): string {
   if (!RUNTIME_VERSION.test(runtimeVersion)) {
     throw new Error(`Invalid runtime version: ${runtimeVersion}`);
   }
   return `${normalizeRenderOrigin(renderOrigin)}/runtime/${runtimeVersion}.js`;
+}
+
+/** The `<script>` of the snapshot engine, checked against its integrity. */
+function snapshotEngineScript(renderOrigin: string, engine: SnapshotEngineBundle): string {
+  if (!RUNTIME_VERSION.test(engine.version)) {
+    throw new Error(`Invalid snapshot engine version: ${engine.version}`);
+  }
+  if (!SHA384_INTEGRITY.test(engine.integrity)) {
+    throw new Error(`Invalid snapshot engine integrity: ${engine.integrity}`);
+  }
+  return classicScriptElement(
+    `${renderOrigin}/runtime/snapshot/${engine.version}.js`,
+    engine.integrity,
+  );
 }
 
 function isAllowedModuleUrl(url: string, origins: ReadonlySet<string>): boolean {
@@ -117,6 +143,11 @@ function isAllowedModuleUrl(url: string, origins: ReadonlySet<string>): boolean 
  * - Inline classic scripts in the page `html` run as soon as they are parsed; the storage shim
  *   and error hooks must already be installed when they do.
  *
+ * With a snapshot, the snapshot engine comes just before the runtime, also classic and blocking
+ * (with its integrity: it runs in the frame like the runtime), so the runtime finds it at start
+ * and installs the replay's determinism before any page script; frames without a snapshot do not
+ * load it.
+ *
  * The runtime therefore executes before `<body>` exists. Requirement for the runtime (M1-19,
  * M1-20): install the storage shims and error hooks synchronously at load, and defer any work
  * that needs the body or the page elements (measurement, rect maps, selection) until
@@ -140,10 +171,11 @@ export function composeFrameDocument(input: ComposeFrameInput): string {
       .map(normalizeImportOrigin)
       .filter((origin): origin is string => origin !== null);
     allowedModuleOrigins = new Set([renderOrigin, ...importOrigins]);
-    head.push(
-      cspMetaElement(buildFrameCsp({ renderOrigin, importOrigins })),
-      classicScriptElement(runtimeUrl(renderOrigin, input.runtimeVersion)),
-    );
+    head.push(cspMetaElement(buildFrameCsp({ renderOrigin, importOrigins })));
+    if (input.snapshot && input.snapshotEngine) {
+      head.push(snapshotEngineScript(renderOrigin, input.snapshotEngine));
+    }
+    head.push(classicScriptElement(runtimeUrl(renderOrigin, input.runtimeVersion)));
   }
   head.push(...pageMetaElements(input.meta, resolveAsset));
 
