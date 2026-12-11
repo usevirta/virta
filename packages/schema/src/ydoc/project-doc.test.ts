@@ -136,7 +136,9 @@ describe("project doc with board, frame and page", () => {
       project.snapshots.set(snapshot.id, snapshot, "user");
     }
     project.tokens.update(fixture.tokens, "user");
-    project.library.update(fixture.library, "user");
+    const { components, ...library } = fixture.library;
+    project.library.update(library, "user");
+    for (const component of Object.values(components)) addComponent(project, component, "user");
     for (const [id, entry] of Object.entries(fixture.imports))
       project.imports.set(ImportId.parse(id), entry, "user");
     project.meta.set("settings", fixture.meta.settings, "user");
@@ -183,6 +185,24 @@ describe("project doc with board, frame and page", () => {
     const component = Component.parse(componentFixture);
     addComponent(project, component, "user");
     expect(projectDocToJSON(doc).library.components[component.id]).toEqual(component);
+  });
+
+  it("round-trips a typed component through the components record", () => {
+    const { project } = newProject();
+    const component = Component.parse(componentFixture);
+    const components = project.library.record("components");
+    components?.set(component.id, component, "user");
+    expect(components?.get(component.id)).toEqual(component);
+    expect(components?.get(component.id)?.props.map((prop) => prop.name)).toEqual(["variant"]);
+    expect(project.library.toJSON().components[component.id]).toEqual(component);
+    // The lists are stored keyed, so peers merge them item by item.
+    const stored = components?.at(component.id);
+    expect(stored?.y.get("propItems")).toBeInstanceOf(Y.Map);
+    expect(stored?.y.has("props")).toBe(false);
+    // Field reads and writes on the entry use the typed shape too.
+    expect(stored?.get("slots")).toEqual(component.slots);
+    stored?.set("slots", [{ id: "slot00000002", name: "icon" }], "user");
+    expect(components?.get(component.id)?.slots).toEqual([{ id: "slot00000002", name: "icon" }]);
   });
 
   it("detects invalid content written by a peer", () => {

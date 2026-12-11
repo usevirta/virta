@@ -1,3 +1,4 @@
+import { decodeStoredComponent, encodeStoredComponent } from "../doc/library";
 import { yShape } from "./accessors";
 
 const { value, text, list, objects, record, object } = yShape;
@@ -14,7 +15,8 @@ const entity = object({});
  * Y.Arrays of Y.Maps, so a rename or a field edit never replaces the item
  * (schema versions 2 and 3); small nested values replaced as a whole
  * (viewport, connector ends, wireframe meta, page meta, timer, imports) are
- * plain values. The `text` of sticky, text and shape nodes and the `label` of
+ * plain values; props, slots and variant axes of a component are records of maps ordered by a
+ * fractional key (schema version 6). The `text` of sticky, text and shape nodes and the `label` of
  * connectors are Y.Texts, so collaborators typing in the same note merge
  * character by character.
  */
@@ -38,8 +40,26 @@ export const TokenSetYShape = object({
   effectStyles: record(EffectStyleYShape),
   gridStyles: record(entity),
 });
+/**
+ * A component's props, slots and variant axes are records of item maps, its preview snapshots a
+ * record of order keys (schema version 6); the codec maps them to and from the lists of the typed
+ * `Component` (see `encodeStoredComponent`).
+ */
+export const ComponentYShape = object(
+  {
+    propItems: record(entity),
+    slotItems: record(entity),
+    variantItems: record(entity),
+    previewSnapshots: record(value),
+    legacySync: entity,
+  },
+  {
+    encode: (component, stored) => encodeStoredComponent(component, "", stored),
+    decode: decodeStoredComponent,
+  },
+);
 export const LibraryContentYShape = object({
-  components: record(entity),
+  components: record(ComponentYShape),
   iconSets: record(object({ icons: record(value) })),
 });
 export const ProjectMetaYShape = object({ settings: object({ breakpoints: objects(entity) }) });

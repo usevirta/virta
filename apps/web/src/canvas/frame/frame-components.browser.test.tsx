@@ -8,14 +8,14 @@ import { renderTemplate } from "@virta/render/template";
 import {
   addComponent,
   ComponentId,
-  DocId,
+  componentSourceDocId,
   SnapshotId,
   type Action,
   type ProjectDocAccessor,
 } from "@virta/schema";
 import componentEngine from "virtual:virta-component-engine";
 import { describe, expect, inject, it, vi } from "vitest";
-import { inlineRuntimeDocument, PAGE, renderFrame, SOURCE } from "./frame-test-utils";
+import { inlineRuntimeDocument, PAGE, PROJECT_DOC, renderFrame, SOURCE } from "./frame-test-utils";
 import { COMPONENT_UPDATE_DEBOUNCE_MS } from "./useComponentDefs";
 import type { FrameEnv } from "./frame-env";
 import type { FrameDocumentInput } from "./FrameHost";
@@ -50,7 +50,8 @@ vi.mock("./frame-env", () => {
 runtime.code = inject("runtimeBundle");
 runtime.engine = componentEngine;
 
-const BADGE_SOURCE = DocId.parse("cccccccc-cccc-4ccc-8ccc-cccccccccccc");
+const BADGE = ComponentId.parse("comp00000001");
+const BADGE_SOURCE = componentSourceDocId(PROJECT_DOC, BADGE);
 const SNAPSHOT = SnapshotId.parse("snap00000001");
 
 const BADGE_TEMPLATE =
@@ -60,10 +61,9 @@ function addBadge(project: ProjectDocAccessor) {
   addComponent(
     project,
     {
-      id: ComponentId.parse("comp00000001"),
+      id: BADGE,
       tag: "app-badge",
       name: "Badge",
-      sourceDocId: BADGE_SOURCE,
       props: [{ name: "label", type: "string" }],
       slots: [],
       encapsulation: "light",
@@ -98,11 +98,16 @@ type Probe = {
   sheets: string[];
 };
 
-async function renderBadgeFrame(options: { actions?: Action[]; html?: string } = {}) {
+async function renderBadgeFrame(
+  options: { actions?: Action[]; html?: string; redirect?: boolean } = {},
+) {
   const rendered = await renderFrame(
     { x: 40, y: 120, w: 400, h: 200, snapshotId: options.actions ? SNAPSHOT : null },
     (project, nodes) => {
       addBadge(project);
+      // A peer names another document (here the page source) as the master's source.
+      if (options.redirect)
+        project.library.record("components")?.at(BADGE)?.y.set("sourceDocId", SOURCE);
       project.pages.at(PAGE)?.update({ datasets: { Default: { name: "Ada" } } }, "system");
       if (options.actions) {
         project.snapshots.set(
@@ -168,6 +173,13 @@ describe("frame components", () => {
       .poll(frame.probe, { timeout: 5000 + COMPONENT_UPDATE_DEBOUNCE_MS })
       .toMatchObject({ text: "Ada", color: "rgb(0, 0, 200)" });
     expect(frame.iframe()?.srcdoc).toContain("VirtaComponents.define(");
+  });
+
+  it("renders a master from its own source whatever source a peer names on it", async () => {
+    const frame = await renderBadgeFrame({ redirect: true });
+    await frame.master({ template: BADGE_TEMPLATE });
+    await expect.poll(frame.probe).toMatchObject({ text: "Ada" });
+    expect(frame.collab.subdocsOpened()).toContain(BADGE_SOURCE);
   });
 
   it("runs the component js as a setup hook and places its css after the reset sheet", async () => {

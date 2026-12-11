@@ -8,6 +8,12 @@ import type * as Y from "yjs";
 /** The open project's subdocument pool; provided by the editor route, null outside a project. */
 export const SubdocPoolContext = createContext<SubdocPool | null>(null);
 
+/**
+ * `docs.id` of the open project's root document, which component source ids derive from
+ * (`componentSourceDocId`); provided by the editor route, null outside a project.
+ */
+export const ProjectDocIdContext = createContext<string | null>(null);
+
 export type PageSourceState = CollabSnapshot & {
   /**
    * Typed `Y.Text` accessors (html, css, js, managedCss) over the page source document; null

@@ -337,7 +337,12 @@ export function EditorRoute({
   }, [doc.readOnly, tool, tools]);
 
   return (
-    <EditorContexts subdocs={doc.subdocs} textLocks={textLocks} edits={edits}>
+    <EditorContexts
+      projectDocId={project.rootDocId}
+      subdocs={doc.subdocs}
+      textLocks={textLocks}
+      edits={edits}
+    >
       <NotificationsContext value={notifications}>
         <PageLocksContext value={locksContext}>
           <LeftPanelProvider value={leftPanel}>

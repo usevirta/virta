@@ -1,14 +1,21 @@
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
-import { projectFixture } from "../doc/fixtures";
-import { BoardId, NodeId } from "../doc/ids";
+import { ids, projectFixture } from "../doc/fixtures";
+import { BoardId, ComponentId, NodeId, SnapshotId } from "../doc/ids";
 import { reorderNode } from "../ops/node-ops";
 import { readZOrder } from "../ops/z-order";
 import { transactionOrigin, type DocOrigin } from "../ydoc/accessors";
+import {
+  addComponentItem,
+  addComponentPreviewSnapshot,
+  readComponent,
+  updateComponentItem,
+} from "../ydoc/component-ops";
 import { createProjectDoc, projectDoc, projectDocToJSON } from "../ydoc/project-doc";
 import {
   canOpen,
   CURRENT_SCHEMA_VERSION,
+  followLegacyComponentItems,
   followLegacyNodeText,
   followLegacyZOrder,
   getSchemaVersion,
@@ -444,7 +451,7 @@ describe("schema migrations", () => {
       group0000001: ["group", undefined],
     });
     migrateDoc(doc);
-    expect(getSchemaVersion(doc)).toBe(5);
+    expect(getSchemaVersion(doc)).toBe(CURRENT_SCHEMA_VERSION);
     for (const [id, value] of [
       ["stick0000001", "Express checkout?"],
       ["text00000001", "Open questions"],
@@ -523,6 +530,226 @@ describe("schema migrations", () => {
     syncAll(a, server, b);
     expect((nodeOf(a, "stick0000002").get("text") as Y.Text).toJSON()).toBe("A added offline B");
     expect((nodeOf(b, "stick0000002").get("text") as Y.Text).toJSON()).toBe("A added offline B");
+  });
+
+  /** A version 5 component (lists of props, slots and variant axes) in the project library. */
+  function versionFiveComponent(doc: Y.Doc, id: string, fields: Record<string, unknown> = {}) {
+    const components = doc.getMap("library").get("components") as Y.Map<unknown>;
+    components.set(
+      id,
+      new Y.Map<unknown>(
+        Object.entries({
+          id,
+          tag: "app-button",
+          name: "Button",
+          sourceDocId: "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+          props: [
+            { name: "variant", type: "enum", options: ["primary", "ghost"] },
+            { name: "disabled", type: "boolean" },
+          ],
+          slots: [{ name: "label", default: "Click" }],
+          encapsulation: "light",
+          ...fields,
+        }),
+      ),
+    );
+  }
+
+  const componentOf = (doc: Y.Doc, id: string) =>
+    ((doc.getMap("library").get("components") as Y.Map<unknown>).get(id) as Y.Map<unknown>) ??
+    new Y.Map();
+
+  const readButton = (doc: Y.Doc) =>
+    readComponent(projectDoc(doc), ComponentId.parse("comp00000001"));
+
+  it("version 6 keys the lists of components next to them, idempotently", () => {
+    const doc = versionZeroDoc();
+    migrateDoc(doc);
+    doc.getMap("meta").set("schemaVersion", 5);
+    versionFiveComponent(doc, "comp00000001", { previewSnapshotIds: [ids.snapshot] });
+    migrateDoc(doc);
+    expect(getSchemaVersion(doc)).toBe(6);
+    const component = componentOf(doc, "comp00000001");
+    for (const key of ["propItems", "slotItems", "variantItems", "previewSnapshots"]) {
+      expect(component.get(key)).toBeInstanceOf(Y.Map);
+    }
+    // The lists stay as a version 5 peer wrote them.
+    expect(component.get("props")).toEqual([
+      { name: "variant", type: "enum", options: ["primary", "ghost"] },
+      { name: "disabled", type: "boolean" },
+    ]);
+    expect(readButton(doc)).toMatchObject({
+      props: [
+        { name: "variant", type: "enum", options: ["primary", "ghost"] },
+        { name: "disabled", type: "boolean" },
+      ],
+      slots: [{ name: "label", default: "Click" }],
+      variants: [],
+      previewSnapshotIds: [ids.snapshot],
+    });
+    expect(() => projectDocToJSON(doc)).not.toThrow();
+
+    const items = component.get("propItems");
+    doc.getMap("meta").set("schemaVersion", 5);
+    migrateDoc(doc);
+    expect(componentOf(doc, "comp00000001").get("propItems")).toBe(items);
+    followLegacyComponentItems(doc);
+    expect(readButton(doc)?.props).toHaveLength(2);
+  });
+
+  /**
+   * A server that migrated a version 5 component, a version 5 peer that went offline before the
+   * migration and a version 6 client connected after it.
+   */
+  function versionFiveAndSix(): { server: Y.Doc; old: Y.Doc; client: Y.Doc } {
+    const server = versionZeroDoc();
+    migrateDoc(server);
+    server.getMap("meta").set("schemaVersion", 5);
+    versionFiveComponent(server, "comp00000001", { previewSnapshotIds: [ids.snapshot] });
+    const old = new Y.Doc();
+    Y.applyUpdate(old, Y.encodeStateAsUpdate(server));
+    migrateDoc(server);
+    followLegacyComponentItems(server);
+    const client = new Y.Doc();
+    Y.applyUpdate(client, Y.encodeStateAsUpdate(server));
+    return { server, old, client };
+  }
+
+  const deliver = (from: Y.Doc, to: Y.Doc) =>
+    Y.applyUpdate(to, Y.encodeStateAsUpdate(from, Y.encodeStateVector(to)));
+
+  for (const order of ["version 5 first", "version 6 first"] as const) {
+    it(`version 6 keeps independent edits of a version 5 and a version 6 peer (${order})`, () => {
+      const { server, old, client } = versionFiveAndSix();
+      const id = ComponentId.parse("comp00000001");
+      const project = projectDoc(client);
+      const variant = readComponent(project, id)?.props[0]?.id ?? "";
+      // The version 6 client adds a prop, edits a field of one and adds a preview snapshot.
+      addComponentItem(project, id, "props", { name: "href", type: "string" }, "user");
+      updateComponentItem(project, id, "props", variant, { options: ["primary", "link"] }, "user");
+      addComponentPreviewSnapshot(project, id, SnapshotId.parse("snap00000002"), "user");
+      // Offline, the version 5 peer edits another field of the same prop and another prop, adds
+      // a slot and drops the preview snapshot it had, writing whole lists.
+      const legacy = componentOf(old, "comp00000001");
+      legacy.set("props", [
+        { name: "variant", type: "enum", options: ["primary", "ghost"], default: "primary" },
+        { name: "disabled", type: "boolean", default: true },
+      ]);
+      legacy.set("slots", [{ name: "label", default: "Click" }, { name: "icon" }]);
+      legacy.set("previewSnapshotIds", []);
+
+      if (order === "version 5 first") {
+        deliver(old, server);
+        deliver(client, server);
+      } else {
+        deliver(client, server);
+        deliver(old, server);
+      }
+      for (const doc of [client, old]) deliver(server, doc);
+      deliver(client, server);
+
+      const read = readButton(server);
+      expect(read?.props).toEqual([
+        {
+          id: variant,
+          name: "variant",
+          type: "enum",
+          options: ["primary", "link"],
+          default: "primary",
+        },
+        expect.objectContaining({ name: "disabled", type: "boolean", default: true }),
+        expect.objectContaining({ name: "href", type: "string" }),
+      ]);
+      expect(read?.slots.map((slot) => slot.name)).toEqual(["label", "icon"]);
+      expect(read?.previewSnapshotIds).toEqual(["snap00000002"]);
+      expect(readButton(client)).toEqual(read);
+      expect(readButton(old)).toEqual(read);
+    });
+  }
+
+  it("version 6 applies removals and moves of a version 5 peer without touching new items", () => {
+    const { server, old, client } = versionFiveAndSix();
+    const id = ComponentId.parse("comp00000001");
+    addComponentItem(projectDoc(client), id, "props", { name: "href", type: "string" }, "user");
+    componentOf(old, "comp00000001").set("props", [
+      { name: "disabled", type: "boolean" },
+      { name: "variant", type: "enum", options: ["primary", "ghost"] },
+      { name: "tone", type: "string" },
+    ]);
+    deliver(client, server);
+    deliver(old, server);
+    expect(readButton(server)?.props.map((prop) => prop.name)).toEqual([
+      "disabled",
+      "variant",
+      "tone",
+      "href",
+    ]);
+    componentOf(old, "comp00000001").set("props", [{ name: "variant", type: "string" }]);
+    deliver(old, server);
+    expect(readButton(server)?.props.map((prop) => [prop.name, prop.type])).toEqual([
+      ["variant", "string"],
+      ["href", "string"],
+    ]);
+  });
+
+  it("version 6 applies a version 5 reorder of preview snapshots and clears of optional lists", () => {
+    const server = versionZeroDoc();
+    migrateDoc(server);
+    server.getMap("meta").set("schemaVersion", 5);
+    const [first, second, third] = [ids.snapshot, "snap00000002", "snap00000003"];
+    versionFiveComponent(server, "comp00000001", {
+      variants: [{ name: "size", values: ["sm", "md"] }],
+      previewSnapshotIds: [first, second, third],
+    });
+    const old = new Y.Doc();
+    Y.applyUpdate(old, Y.encodeStateAsUpdate(server));
+    migrateDoc(server);
+    followLegacyComponentItems(server);
+    expect(readButton(server)?.previewSnapshotIds).toEqual([first, second, third]);
+
+    const legacy = componentOf(old, "comp00000001");
+    legacy.set("previewSnapshotIds", [third, first, second]);
+    deliver(old, server);
+    expect(readButton(server)?.previewSnapshotIds).toEqual([third, first, second]);
+
+    // Removing an optional list clears it, as the version 5 peer sees it.
+    legacy.delete("variants");
+    legacy.delete("previewSnapshotIds");
+    deliver(old, server);
+    expect(readButton(server)?.variants).toEqual([]);
+    expect(readButton(server)?.previewSnapshotIds).toEqual([]);
+    expect(componentOf(server, "comp00000001").get("variantItems")).toBeInstanceOf(Y.Map);
+  });
+
+  it("version 6 keys a component a version 5 peer adds after the migration", () => {
+    const { server, old } = versionFiveAndSix();
+    versionFiveComponent(old, "comp00000002", { tag: "app-card", name: "Card" });
+    deliver(old, server);
+    const added = componentOf(server, "comp00000002");
+    expect(added.get("propItems")).toBeInstanceOf(Y.Map);
+    expect(
+      readComponent(projectDoc(server), ComponentId.parse("comp00000002"))?.props.map(
+        (prop) => prop.name,
+      ),
+    ).toEqual(["variant", "disabled"]);
+  });
+
+  it("version 6 lets two clients add props to a migrated component without losing either", () => {
+    const server = versionZeroDoc();
+    migrateDoc(server);
+    server.getMap("meta").set("schemaVersion", 5);
+    versionFiveComponent(server, "comp00000001");
+    migrateDoc(server);
+    const [a, b] = clientsOf(server);
+    const id = ComponentId.parse("comp00000001");
+    addComponentItem(projectDoc(a), id, "props", { name: "href", type: "string" }, "user");
+    addComponentItem(projectDoc(b), id, "props", { name: "size", type: "string" }, "user");
+    syncAll(a, server, b);
+    const read = readButton(server)?.props.map((prop) => prop.name);
+    expect(read?.slice(0, 2)).toEqual(["variant", "disabled"]);
+    expect([...(read ?? [])].sort()).toEqual(["disabled", "href", "size", "variant"]);
+    expect(readButton(a)).toEqual(readButton(server));
+    expect(readButton(b)).toEqual(readButton(server));
   });
 
   it("refuses documents newer than the current version", () => {

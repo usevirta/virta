@@ -10,7 +10,7 @@ import {
 import { BOARD, frame, projectWith } from "@virta/schema/ops/test-utils";
 import { render } from "vitest-browser-react";
 import { createSubdocPool } from "../../collab/subdoc-pool";
-import { SubdocPoolContext } from "../../collab/usePageSource";
+import { ProjectDocIdContext, SubdocPoolContext } from "../../collab/usePageSource";
 import { fakeCollab, projectFixture } from "../../test/fake-collab";
 import { NodeLayer } from "../NodeLayer";
 import { ThumbnailScopeContext, type ThumbnailScope } from "./thumbnail-cache";
@@ -19,6 +19,8 @@ import type { ReactNode } from "react";
 
 export const PAGE = PageId.parse("page00000001");
 export const SOURCE = DocId.parse("eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee");
+/** The project root document id the frames see (component sources derive from it). */
+export const PROJECT_DOC = DocId.parse("dddddddd-dddd-4ddd-8ddd-dddddddddddd");
 export const FRAME = NodeId.parse("frame0000001");
 /** The signed-in user and project frames render for. */
 export const TEST_SCOPE: ThumbnailScope = {
@@ -81,7 +83,9 @@ export async function renderFrames(
     </ThumbnailScopeContext>
   );
   const screen = await render(
-    <SubdocPoolContext value={pool}>{wrap ? wrap(project, layer) : layer}</SubdocPoolContext>,
+    <ProjectDocIdContext value={PROJECT_DOC}>
+      <SubdocPoolContext value={pool}>{wrap ? wrap(project, layer) : layer}</SubdocPoolContext>
+    </ProjectDocIdContext>,
   );
   const node = project.boards
     .at(BOARD)

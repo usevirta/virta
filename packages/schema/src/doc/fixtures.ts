@@ -297,10 +297,17 @@ export const componentFixture = {
   name: "Button",
   description: "A button",
   category: "Actions",
-  sourceDocId: ids.componentSourceDoc,
-  props: [{ name: "variant", type: "enum", default: "primary", options: ["primary", "ghost"] }],
-  slots: [{ name: "label", default: "Click" }],
-  variants: [{ name: "size", values: ["sm", "md", "lg"] }],
+  props: [
+    {
+      id: "prop00000001",
+      name: "variant",
+      type: "enum",
+      default: "primary",
+      options: ["primary", "ghost"],
+    },
+  ],
+  slots: [{ id: "slot00000001", name: "label", default: "Click" }],
+  variants: [{ id: "axis00000001", name: "size", values: ["sm", "md", "lg"] }],
   encapsulation: "light",
   previewSnapshotIds: [ids.snapshot],
 };
@@ -321,7 +328,7 @@ export const libraryFixture = {
 
 export const projectFixture = {
   meta: {
-    schemaVersion: 5,
+    schemaVersion: 6,
     settings: {
       breakpoints: [{ id: "desktop", name: "Desktop", width: 1280 }],
       defaultBreakpointId: "desktop",

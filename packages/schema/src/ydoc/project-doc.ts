@@ -7,6 +7,7 @@ import { ProjectDoc, ProjectSettings } from "../doc/project";
 import { migrateDoc } from "../migrations/run";
 import { keysBetween, zOf, zTag } from "../ops/z-order";
 import { ObjectAccessor, RecordAccessor, transact, type DocOrigin } from "./accessors";
+import { writeComponent } from "./component-ops";
 import {
   BoardsYShape,
   ImportsYShape,
@@ -129,15 +130,17 @@ export function addPage(project: ProjectDocAccessor, page: Page, origin: DocOrig
   return parsed;
 }
 
-/** Adds component metadata (validated) to the project library; its sources live in `component.sourceDocId`. */
+/**
+ * Adds component metadata (validated) to the project library; its sources live in the document
+ * `componentSourceDocId(project document id, component.id)`. Low level: `createComponent` also
+ * checks the tag and item names.
+ */
 export function addComponent(
   project: ProjectDocAccessor,
   component: Component,
   origin: DocOrigin,
 ): Component {
   const parsed = Component.parse(component);
-  const components = project.library.record("components");
-  if (!components) throw new Error("Project library is not initialized");
-  components.set(parsed.id, parsed, origin);
+  writeComponent(project, parsed, origin);
   return parsed;
 }

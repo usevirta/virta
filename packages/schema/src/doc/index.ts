@@ -1,6 +1,7 @@
 export * from "./actions";
 export * from "./anchors";
 export * from "./board";
+export * from "./component-source";
 export * from "./flow";
 export * from "./ids";
 export * from "./imports";

@@ -1,10 +1,12 @@
 import {
   BoardId,
+  ComponentId,
   createPageSourceDoc,
   createProjectDoc,
   CURRENT_SCHEMA_VERSION,
   getSchemaVersion,
   projectDoc,
+  readComponent,
 } from "@virta/schema";
 import { readZOrder } from "@virta/schema/ops";
 import { describe, expect, it, vi } from "vitest";
@@ -224,6 +226,41 @@ describe("loadDocument", () => {
     expect(readZOrder(projectDoc(doc), boardId)).toEqual(["frame000000a", "frame000000b"]);
     for (const update of late) Y.applyUpdate(doc, update);
     expect(readZOrder(projectDoc(doc), boardId)).toEqual(["frame000000b", "frame000000a"]);
+  });
+
+  it("keys the component props a version 5 peer adds after the version 6 migration", async () => {
+    const source = createProjectDoc({ settings, libraryPrefix: "app" }, "system");
+    source.getMap("meta").set("schemaVersion", 5);
+    const checkpoint = Y.encodeStateAsUpdate(source);
+    // The peer adds a component offline, with its props as a list, before the server migrates.
+    const old = new Y.Doc();
+    Y.applyUpdate(old, checkpoint);
+    const late: Uint8Array[] = [];
+    old.on("update", (update: Uint8Array) => late.push(update));
+    const components = old.getMap("library").get("components") as Y.Map<unknown>;
+    components.set(
+      "comp00000001",
+      new Y.Map<unknown>(
+        Object.entries({
+          id: "comp00000001",
+          tag: "app-button",
+          name: "Button",
+          sourceDocId: "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+          props: [{ name: "variant", type: "string" }],
+          slots: [],
+          encapsulation: "light",
+        }),
+      ),
+    );
+
+    const doc = new Y.Doc();
+    await loadDocument(storeWith(stored({ schemaVersion: 5, checkpoint })).store, "doc-1", doc);
+    expect(getSchemaVersion(doc)).toBe(CURRENT_SCHEMA_VERSION);
+    for (const update of late) Y.applyUpdate(doc, update);
+    const id = ComponentId.parse("comp00000001");
+    const stored6 = (doc.getMap("library").get("components") as Y.Map<unknown>).get(id);
+    expect((stored6 as Y.Map<unknown>).get("propItems")).toBeInstanceOf(Y.Map);
+    expect(readComponent(projectDoc(doc), id)?.props.map((prop) => prop.name)).toEqual(["variant"]);
   });
 
   it("fails for a missing document", async () => {

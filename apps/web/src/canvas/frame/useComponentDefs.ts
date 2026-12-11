@@ -4,13 +4,15 @@ import {
   type FrameComponentDefinition,
 } from "@virta/render/components";
 import {
-  Component,
   componentSourceDoc,
+  componentSourceDocId,
+  renderableComponents,
+  type Component,
   type PageSourceDocAccessor,
   type ProjectDocAccessor,
 } from "@virta/schema";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
-import { SubdocPoolContext } from "../../collab/usePageSource";
+import { ProjectDocIdContext, SubdocPoolContext } from "../../collab/usePageSource";
 import { useYValue, type YObservable } from "../../collab/useYValue";
 import type { SubdocHandle } from "../../collab/subdoc-pool";
 import type * as Y from "yjs";
@@ -23,16 +25,11 @@ const NO_TAGS: readonly string[] = [];
 
 const sameJson = <T>(a: T, b: T) => a === b || JSON.stringify(a) === JSON.stringify(b);
 
-/** Components of the project library, validated (entries come from peers). */
-function readLibrary(project: ProjectDocAccessor): Component[] {
-  const components = project.library.record("components");
-  const list: Component[] = [];
-  for (const id of components?.ids() ?? []) {
-    const parsed = Component.safeParse(components?.get(id));
-    if (parsed.success) list.push(parsed.data);
-  }
-  return list.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-}
+/**
+ * Components of the project library, validated (entries come from peers); a tag two components
+ * share renders neither (see `renderableComponents`).
+ */
+const readLibrary = (project: ProjectDocAccessor): Component[] => renderableComponents(project);
 
 /** A whole Y.Doc as something `useYValue` can observe. */
 function observeDoc(doc: Y.Doc): YObservable {
@@ -56,13 +53,14 @@ type Held = { release: () => void };
 /**
  * The component definitions a frame's page uses (07 · Rendering, M5-03): the components of the
  * project library whose tags appear in the page `html` or `js`, and those their templates or js
- * use in turn. Their source subdocuments (template, css and js) are opened through the pool while the frame
- * is mounted; an edit of one of them updates the definitions after
+ * use in turn. Their source subdocuments (template, css and js), found from the project document
+ * id and the component id only (`componentSourceDocId`), are opened through the pool while the
+ * frame is mounted; an edit of one of them updates the definitions after
  * `COMPONENT_UPDATE_DEBOUNCE_MS`, so only the frames using that master reload.
  *
  * Returns null while the sources of used components are still syncing (the frame waits, so it
  * loads once with its components), then the definitions; the same empty list for pages that use
- * none. Without a subdocument pool no component is loaded. Linked library versions (M5-12) are not
+ * none. Without a subdocument pool or a project document id no component is loaded. Linked library versions (M5-12) are not
  * loaded yet.
  */
 export function useComponentDefs(
@@ -70,6 +68,7 @@ export function useComponentDefs(
   page: PageSourceDocAccessor | null,
 ): readonly FrameComponentDefinition[] | null {
   const pool = useContext(SubdocPoolContext);
+  const projectDocId = useContext(ProjectDocIdContext);
   const library = useYValue(project?.library.y ?? null, () => readLibrary(project!), sameJson);
   const pageDoc = useMemo(() => (page ? observeDoc(page.doc) : null), [page]);
   // Only the set of tag-shaped names matters: typing elsewhere in the page re-renders nothing.
@@ -85,20 +84,24 @@ export function useComponentDefs(
 
   // Definitions with the templates loaded so far; the walk widens as more sources load.
   const used = useMemo(() => {
-    if (pool === null || !library || library.length === 0 || pageTags.length === 0) return [];
-    const definitions = library.map((component) => ({
-      sourceDocId: component.sourceDocId,
-      tag: component.tag,
-      props: component.props,
-      slots: component.slots,
-      ...(component.variants === undefined ? {} : { variants: component.variants }),
-      encapsulation: component.encapsulation,
-      template: sources[component.sourceDocId]?.template ?? "",
-      css: sources[component.sourceDocId]?.css ?? "",
-      js: sources[component.sourceDocId]?.js ?? "",
-    }));
+    if (pool === null || projectDocId === null) return [];
+    if (!library || library.length === 0 || pageTags.length === 0) return [];
+    const definitions = library.map((component) => {
+      const sourceDocId = componentSourceDocId(projectDocId, component.id);
+      return {
+        sourceDocId,
+        tag: component.tag,
+        props: component.props,
+        slots: component.slots,
+        ...(component.variants === undefined ? {} : { variants: component.variants }),
+        encapsulation: component.encapsulation,
+        template: sources[sourceDocId]?.template ?? "",
+        css: sources[sourceDocId]?.css ?? "",
+        js: sources[sourceDocId]?.js ?? "",
+      };
+    });
     return usedComponentDefinitions(definitions, pageTags);
-  }, [pool, library, pageTags, sources]);
+  }, [pool, projectDocId, library, pageTags, sources]);
   const ready = used.every((definition) => sources[definition.sourceDocId]?.settled === true);
 
   // Hold the sources of the used components and follow their edits and sync status.

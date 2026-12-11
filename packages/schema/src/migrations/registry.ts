@@ -3,6 +3,7 @@ import { migrateToV2 } from "./v2";
 import { migrateToV3 } from "./v3";
 import { migrateToV4 } from "./v4";
 import { migrateToV5 } from "./v5";
+import { migrateToV6 } from "./v6";
 import type * as Y from "yjs";
 
 /** Moves a document from schema version N to N + 1; the runner records the new version. */
@@ -15,6 +16,7 @@ export const MIGRATIONS: readonly Migration[] = [
   migrateToV3,
   migrateToV4,
   migrateToV5,
+  migrateToV6,
 ];
 
 /** Schema version of a freshly created or fully migrated document (02 §4). */

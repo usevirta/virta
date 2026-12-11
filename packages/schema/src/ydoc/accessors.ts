@@ -47,7 +47,11 @@ export function transact(
  *           identity and its fields merge independently
  * - record: Y.Map keyed by id, each entry laid out by `of`
  * - object: Y.Map with one key per field, so fields merge independently;
- *           fields not listed in `fields` are plain values
+ *           fields not listed in `fields` are plain values. An object whose stored layout
+ *           differs from its JSON type has a `codec`: `encode` maps (part of) the JSON value to
+ *           the stored fields before writing (given the object as stored, when it exists),
+ *           `decode` maps the stored JSON back when reading. Writing a field of such an object
+ *           merges its record fields into the stored maps (see `ObjectAccessor.update`).
  */
 export interface YValueShape {
   readonly kind: "value";
@@ -62,9 +66,14 @@ export interface YRecordShape {
   readonly kind: "record";
   readonly of: YShape;
 }
+export interface YObjectCodec {
+  encode(value: Record<string, unknown>, stored?: unknown): Record<string, unknown>;
+  decode(stored: unknown): unknown;
+}
 export interface YObjectShape {
   readonly kind: "object";
   readonly fields: { readonly [field: string]: YShape };
+  readonly codec?: YObjectCodec;
 }
 export interface YObjectListShape {
   readonly kind: "objects";
@@ -87,7 +96,9 @@ export const yShape = {
   }),
   object: <F extends { readonly [field: string]: YShape }>(
     fields: F,
-  ): { readonly kind: "object"; readonly fields: F } => ({ kind: "object", fields }),
+    codec?: YObjectCodec,
+  ): { readonly kind: "object"; readonly fields: F; readonly codec?: YObjectCodec } =>
+    codec === undefined ? { kind: "object", fields } : { kind: "object", fields, codec },
   objects: <S extends YObjectShape>(of: S): { readonly kind: "objects"; readonly of: S } => ({
     kind: "objects",
     of,
@@ -196,7 +207,7 @@ export function toY(value: unknown, shape: YShape): unknown {
     case "object":
       if (!isPlainObject(value)) throw new TypeError("Expected an object for an object field");
       return new Y.Map(
-        Object.entries(value)
+        Object.entries(shape.codec ? shape.codec.encode(value) : value)
           .filter(([, entry]) => entry !== undefined)
           .map(([key, entry]) => [key, toY(entry, shape.fields[key] ?? VALUE)] as const),
       );
@@ -227,6 +238,74 @@ export function layoutObjectList(owner: Y.Map<unknown>, key: string, shape: YObj
   }
 }
 
+const codecs = new WeakMap<YShape, boolean>();
+
+/** Whether `shape` or a shape nested in it has a codec (cached per shape). */
+function hasCodec(shape: YShape): boolean {
+  const known = codecs.get(shape);
+  if (known !== undefined) return known;
+  let found = false;
+  if (shape.kind === "object") {
+    found = shape.codec !== undefined || Object.values(shape.fields).some(hasCodec);
+  } else if (shape.kind === "record" || shape.kind === "objects") {
+    found = hasCodec(shape.of);
+  }
+  codecs.set(shape, found);
+  return found;
+}
+
+/** Applies the codecs of `shape` (and nested shapes) to stored JSON, giving the JSON type. */
+function decode(json: unknown, shape: YShape): unknown {
+  if (!hasCodec(shape)) return json;
+  switch (shape.kind) {
+    case "object": {
+      let out = json;
+      if (isPlainObject(json)) {
+        const fields: Record<string, unknown> = { ...json };
+        for (const [key, field] of Object.entries(shape.fields)) {
+          if (key in fields) fields[key] = decode(fields[key], field);
+        }
+        out = fields;
+      }
+      return shape.codec ? shape.codec.decode(out) : out;
+    }
+    case "record":
+      if (!isPlainObject(json)) return json;
+      return Object.fromEntries(
+        Object.entries(json).map(([key, entry]) => [key, decode(entry, shape.of)]),
+      );
+    case "objects":
+      return Array.isArray(json) ? json.map((item) => decode(item, shape.of)) : json;
+    default:
+      return json;
+  }
+}
+
+const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** Writes into `map` the fields of `value` that differ and removes those it lacks. */
+function mergeFields(map: Y.Map<unknown>, value: Record<string, unknown>, shape: YObjectShape) {
+  for (const key of [...map.keys()]) if (value[key] === undefined) map.delete(key);
+  for (const [key, entry] of Object.entries(value)) {
+    if (entry === undefined || (map.has(key) && sameJson(fromY(map.get(key)), entry))) continue;
+    map.set(key, toY(entry, shape.fields[key] ?? VALUE));
+  }
+}
+
+/** Writes into the record `map` the entries of `value` that differ and removes those it lacks. */
+function mergeRecord(map: Y.Map<unknown>, value: Record<string, unknown>, shape: YRecordShape) {
+  for (const id of [...map.keys()]) if (value[id] === undefined) map.delete(id);
+  for (const [id, entry] of Object.entries(value)) {
+    if (entry === undefined) continue;
+    const current = map.get(id);
+    if (shape.of.kind === "object" && current instanceof Y.Map && isPlainObject(entry)) {
+      mergeFields(current, entry, shape.of);
+    } else if (!map.has(id) || !sameJson(fromY(current), entry)) {
+      map.set(id, toY(entry, shape.of));
+    }
+  }
+}
+
 /** Converts a stored value (shared type or plain) to a detached JSON copy. */
 function fromY(raw: unknown): unknown {
   if (raw instanceof Y.AbstractType) {
@@ -249,22 +328,39 @@ export class ObjectAccessor<T, S extends YObjectShape> {
   }
 
   get<K extends Key<T>>(key: K): T[K] {
-    return trusted(fromY(this.y.get(key)));
+    if (this.shape.codec) {
+      const json = this.toJSON() as Record<string, unknown>;
+      return trusted(json[key]);
+    }
+    return trusted(decode(fromY(this.y.get(key)), this.fieldShape(key)));
   }
 
   set<K extends Key<T>>(key: K, value: T[K], origin: DocOrigin): void {
-    transact(this.y, origin, () => {
-      if (value === undefined) this.y.delete(key);
-      else this.y.set(key, toY(value, this.fieldShape(key)));
-    });
+    this.update(trusted<Partial<T>>({ [key]: value }), origin);
   }
 
-  /** Sets several fields in one transaction; `undefined` removes a field. */
+  /**
+   * Sets several fields in one transaction; `undefined` removes a field. On an object with a
+   * codec, a record field stored as a shared map is merged rather than replaced: only the entries
+   * and entry fields that change are written, so peers editing other entries keep their edits.
+   */
   update(patch: Partial<T>, origin: DocOrigin): void {
+    const fields: Record<string, unknown> = { ...patch };
+    const codec = this.shape.codec;
+    const stored = codec ? codec.encode(fields, fromY(this.y)) : fields;
     transact(this.y, origin, () => {
-      for (const [key, value] of Object.entries(patch)) {
+      for (const [key, value] of Object.entries(stored)) {
+        const shape = this.fieldShape(key);
+        const current = this.y.get(key);
         if (value === undefined) this.y.delete(key);
-        else this.y.set(key, toY(value, this.fieldShape(key)));
+        else if (
+          codec &&
+          shape.kind === "record" &&
+          current instanceof Y.Map &&
+          isPlainObject(value)
+        )
+          mergeRecord(current, value, shape);
+        else this.y.set(key, toY(value, shape));
       }
     });
   }
@@ -299,7 +395,7 @@ export class ObjectAccessor<T, S extends YObjectShape> {
 
   /** Unvalidated JSON view; use the document-level toJSON helpers to validate. */
   toJSON(): T {
-    return trusted(fromY(this.y));
+    return trusted(decode(fromY(this.y), this.shape));
   }
 }
 
@@ -324,7 +420,7 @@ export class RecordAccessor<R, S extends YRecordShape> {
 
   /** JSON value of an entry. */
   get(id: IdOf<R>): EntryOf<R> | undefined {
-    return this.y.has(id) ? trusted(fromY(this.y.get(id))) : undefined;
+    return this.y.has(id) ? trusted(decode(fromY(this.y.get(id)), this.shape.of)) : undefined;
   }
 
   /** Accessor for an entry stored as a shared type. */
@@ -345,7 +441,7 @@ export class RecordAccessor<R, S extends YRecordShape> {
   }
 
   toJSON(): R {
-    return trusted(fromY(this.y));
+    return trusted(decode(fromY(this.y), this.shape));
   }
 }
 
@@ -403,7 +499,8 @@ export class ObjectListAccessor<I, S extends YObjectShape> {
   }
 
   get(index: number): I | undefined {
-    return index >= 0 && index < this.y.length ? trusted(fromY(this.y.get(index))) : undefined;
+    if (index < 0 || index >= this.y.length) return undefined;
+    return trusted(decode(fromY(this.y.get(index)), this.shape));
   }
 
   /** Accessor for the item at `index`; undefined when out of range or stored as a plain value. */
@@ -434,7 +531,7 @@ export class ObjectListAccessor<I, S extends YObjectShape> {
   }
 
   toArray(): I[] {
-    return trusted(fromY(this.y));
+    return trusted((fromY(this.y) as unknown[]).map((item) => decode(item, this.shape)));
   }
 }
 

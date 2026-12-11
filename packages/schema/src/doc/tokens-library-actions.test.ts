@@ -100,7 +100,10 @@ describe("library", () => {
   });
 
   it("keeps sources out of component metadata", () => {
-    expect(Component.safeParse(omit(componentFixture, "sourceDocId")).success).toBe(false);
+    // The source document derives from the component id: a stored reference is ignored.
+    const stored = { ...componentFixture, sourceDocId: "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d" };
+    expect(Component.parse(stored)).not.toHaveProperty("sourceDocId");
+    expect(Component.safeParse(omit(componentFixture, "tag")).success).toBe(false);
     expect(ComponentSource.parse(componentSourceFixture)).toEqual(componentSourceFixture);
     expect(ComponentSource.safeParse(omit(componentSourceFixture, "template")).success).toBe(false);
   });
