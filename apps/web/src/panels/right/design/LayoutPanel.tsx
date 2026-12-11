@@ -1,5 +1,5 @@
 import { useT } from "../../../i18n/hooks";
-import { Checkbox, Field, Grid, Icon, Section, Segmented, Stack, Tooltip } from "../../../ui";
+import { Checkbox, Grid, Icon, Section, Segmented, Stack } from "../../../ui";
 import { defineDesignSection, type DesignSectionProps } from "./design-sections";
 import {
   alignDecls,
@@ -7,6 +7,7 @@ import {
   directionDecls,
   displayDecls,
   gapDecls,
+  plainDeclarations,
   readLayout,
   rowGapDecls,
   rowsDecls,
@@ -19,33 +20,10 @@ import {
   type LayoutState,
 } from "./layout-mapping";
 import { useApply } from "./use-apply";
-import { useDraft } from "./use-draft";
+import { ValueField } from "./ValueField";
 import type { SegmentedOption } from "../../../ui";
-import type { ReactNode } from "react";
 
 const POSITIONS: readonly AxisPosition[] = [0, 1, 2];
-
-/** A numeric layout field (gap, tracks), written on commit. */
-function LayoutField({
-  pre,
-  label,
-  value,
-  disabled,
-  onCommit,
-}: {
-  pre: ReactNode;
-  label: string;
-  value: string;
-  disabled: boolean;
-  onCommit: (next: string) => void;
-}) {
-  const draft = useDraft(value, onCommit, disabled);
-  return (
-    <Tooltip content={label}>
-      <Field pre={pre} aria-label={label} {...draft} />
-    </Tooltip>
-  );
-}
 
 /** The 3×3 alignment matrix (mock `.ed-align`): where children sit in the container. */
 function AlignMatrix({
@@ -102,7 +80,7 @@ function AlignMatrix({
 export function LayoutPanel({ element }: DesignSectionProps) {
   const t = useT("common");
   const apply = useApply(element);
-  const declared = element.declarations ?? {};
+  const declared = plainDeclarations(element.declarations ?? {});
   const computed = element.computed?.styles ?? {};
   const state = readLayout({ ...computed, ...declared });
   const disabled = !element.editable;
@@ -156,7 +134,7 @@ export function LayoutPanel({ element }: DesignSectionProps) {
                 write(directionDecls(direction));
               }}
             />
-            <LayoutField
+            <ValueField
               pre={gapIcon}
               label={t("design.layout.gap")}
               value={state.gap}
@@ -166,7 +144,7 @@ export function LayoutPanel({ element }: DesignSectionProps) {
               }}
             />
             {state.wrap ? (
-              <LayoutField
+              <ValueField
                 pre={gapIcon}
                 label={t("design.layout.rowGap")}
                 value={state.rowGap}
@@ -208,7 +186,7 @@ export function LayoutPanel({ element }: DesignSectionProps) {
       ) : null}
       {state.display === "grid" ? (
         <Grid columns={2} className="vd-grid">
-          <LayoutField
+          <ValueField
             pre={t("design.layout.columnsShort")}
             label={t("design.layout.columns")}
             value={state.columns}
@@ -217,7 +195,7 @@ export function LayoutPanel({ element }: DesignSectionProps) {
               write(columnsDecls(next));
             }}
           />
-          <LayoutField
+          <ValueField
             pre={t("design.layout.rowsShort")}
             label={t("design.layout.rows")}
             value={state.rows}
@@ -226,7 +204,7 @@ export function LayoutPanel({ element }: DesignSectionProps) {
               write(rowsDecls(next));
             }}
           />
-          <LayoutField
+          <ValueField
             pre={gapIcon}
             label={t("design.layout.gap")}
             value={state.gap}
@@ -235,7 +213,7 @@ export function LayoutPanel({ element }: DesignSectionProps) {
               write(gapDecls(next));
             }}
           />
-          <LayoutField
+          <ValueField
             pre={gapIcon}
             label={t("design.layout.rowGap")}
             value={state.rowGap}
