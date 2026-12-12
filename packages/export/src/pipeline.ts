@@ -1,14 +1,22 @@
-import { ConflictError, migrateDoc, pageSourceToJSON, projectDoc } from "@virta/schema";
+import {
+  componentSourceDocId,
+  componentSourceToJSON,
+  ConflictError,
+  migrateDoc,
+  pageSourceToJSON,
+  projectDoc,
+} from "@virta/schema";
 import { pinnedImports } from "@virta/schema/ops";
 import * as Y from "yjs";
 import { createAssetExport, type AssetCatalog, type PublicDestination } from "./assets";
+import { exportComponents, type ComponentResources } from "./components";
 import { exportLibraryAssets } from "./library-assets";
 import { ExportOptions } from "./options";
-import { composePage, exportPages, type PageResources } from "./pages";
+import { composePage, exportPages } from "./pages";
 import type { FileTree } from "./file-tree";
 
 /** The exact cut returned by loadProjectVersion, including for a freshly captured version. */
-export interface ExportInput extends PageResources {
+export interface ExportInput extends ComponentResources {
   root: { docId: string; state: Uint8Array };
   sources: ReadonlyMap<string, Uint8Array>;
 }
@@ -42,7 +50,22 @@ export function runExport(input: ExportInput, options: ExportOptions = {}) {
       pages.push({ id: page.id, slug, path });
     }
     const markup = pages.map(({ path }) => tree.get(path) as string);
-    exportLibraryAssets(project, tree, input, markup, []);
+    const components = exportComponents(
+      project,
+      tree,
+      input,
+      markup.map((html) => html.slice(html.indexOf("<body>") + 6)),
+      (component) => {
+        const state = input.sources.get(componentSourceDocId(input.root.docId, component.id));
+        if (!state)
+          throw new ConflictError("Missing component source in version", {
+            componentId: component.id,
+          });
+        return readCheckpoint(state, componentSourceToJSON);
+      },
+      parsed.keepVids ?? false,
+    );
+    exportLibraryAssets(project, tree, input, [...markup, ...components.markup], components.styles);
     return { tree, pages };
   });
 }

@@ -39,3 +39,4 @@ export {
   TEMPLATE_LIMITS,
 } from "./template";
 export type { TemplateData, TemplateLimit, TemplateRender } from "./template";
+export { rewriteHtml } from "./html";

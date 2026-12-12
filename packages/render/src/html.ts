@@ -160,6 +160,8 @@ function rewriteAttributeValue(name: string, value: string, resolve: AssetResolv
 }
 
 export interface RewriteHtmlOptions {
+  /** Exported custom elements can receive an asset URL through any prop attribute. */
+  customElementAssets?: boolean;
   /** Remove every `data-vid` attribute (export). */
   stripVids: boolean;
   /** Rewrite `asset://` references in URL attributes, `style` attributes and `<style>` text. */
@@ -209,7 +211,13 @@ export function rewriteHtml(source: string, options: RewriteHtmlOptions): string
             continue;
           }
           if (!resolveAsset) continue;
-          const rewritten = rewriteAttributeValue(name, value, resolveAsset);
+          const rewritten =
+            options.customElementAssets &&
+            child.tagName.includes("-") &&
+            /^\s*asset:\/\//i.test(value) &&
+            name !== "srcset"
+              ? rewriteUrlValue(value, resolveAsset)
+              : rewriteAttributeValue(name, value, resolveAsset);
           if (rewritten !== value) edits.push(valueEdit(spans[0]!, rewritten));
         }
       }

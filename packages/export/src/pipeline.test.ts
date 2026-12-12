@@ -87,6 +87,7 @@ it("composes relative links and managed styles without leaking editor resources"
     "pages/cafe.html",
     "pages/cafe-2.html",
     "pages/cafe-2-2.html",
+    "components/index.js",
     "tokens/tokens.css",
   ]);
   expect(files.get("pages/cafe.html")).toMatchInlineSnapshot(`
@@ -138,7 +139,7 @@ it("allocates safe, unique filenames independently of insertion order", () => {
   const result = runExport(fixture(names));
   const files = result.tree;
   expect(result).toEqual(runExport(fixture(names, true)));
-  expect(files.size).toBe(names.length + 1);
+  expect(files.size).toBe(names.length + 2);
   for (const { path } of result.pages) expect(path).toMatch(/^pages\/[a-z0-9-]{1,105}\.html$/);
   expect(files.has("pages/con.html")).toBe(false);
 });

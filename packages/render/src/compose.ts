@@ -258,6 +258,7 @@ export function composeFrameDocument(input: ComposeFrameInput): string {
   const dataset = input.mode === "editor" || input.resolveDataset === true ? input.dataset : null;
   const page = dataset ? renderTemplate(source.html, dataset) : source.html;
   const html = rewriteHtml(page, {
+    customElementAssets: input.mode === "export",
     stripVids: input.mode === "export" && !input.keepVids,
     resolveAsset,
   });
