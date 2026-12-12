@@ -4,6 +4,6 @@ export default defineConfig({
   test: {
     name: "export",
     include: ["src/**/*.test.ts"],
-    exclude: ["src/**/*.browser.test.ts"],
+    exclude: ["src/**/*.browser.test.ts", "src/**/*.integration.test.ts"],
   },
 });

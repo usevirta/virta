@@ -1,5 +1,7 @@
 import {
   addPage,
+  BoardId,
+  StartId,
   createPageSourceDoc,
   createProjectDoc,
   ImportId,
@@ -56,7 +58,6 @@ function fixture(names = ["Café", "Café", "Café 2"], reverse = false, withImp
   );
   for (const page of reverse ? entries.reverse() : entries) {
     addPage(project, page, "system");
-    if (page.kind === "email") continue;
     const source = createPageSourceDoc(
       {
         html: '<p data-vid="abcdefgh" class="virta-abcdefgh">{{#items}}{{.}}{{/items}}</p>',
@@ -85,9 +86,13 @@ it("composes relative links and managed styles without leaking editor resources"
     { id: first, slug: "cafe", path: "pages/cafe.html" },
     { id: "000000000002", slug: "cafe-2", path: "pages/cafe-2.html" },
     { id: "000000000003", slug: "cafe-2-2", path: "pages/cafe-2-2.html" },
+    { id: "000000000004", slug: "email", path: "emails/email.html" },
   ]);
   expect([...files.keys()].sort()).toEqual(
     [
+      "index.html",
+      "_pages.html",
+      "emails/email.html",
       "pages/cafe.html",
       "pages/cafe-2.html",
       "pages/cafe-2-2.html",
@@ -147,8 +152,9 @@ it("allocates safe, unique filenames independently of insertion order", async ()
   const result = await runExport(fixture(names));
   const files = result.tree;
   expect(result).toEqual(await runExport(fixture(names, true)));
-  expect(result.pages).toHaveLength(names.length);
-  for (const { path } of result.pages) expect(path).toMatch(/^pages\/[a-z0-9-]{1,105}\.html$/);
+  expect(result.pages).toHaveLength(names.length + 1);
+  for (const { path } of result.pages)
+    expect(path).toMatch(/^(pages|emails)\/[a-z0-9-]{1,105}\.html$/);
   expect(files.has("pages/con.html")).toBe(false);
 });
 
@@ -219,4 +225,17 @@ it("exports used library fonts, token assets and Tailwind together", async () =>
   expect(tree.get("assets/hero.png")).toEqual(bytes);
   expect(tree.get("styles/tailwind.css")).toContain("../assets/hero.png");
   expect(ExportManifest.safeParse(JSON.parse(String(tree.get("virta.json")))).success).toBe(true);
+});
+
+it("falls back to the listing for an email-only static export", async () => {
+  const { tree } = await runExport(fixture([]));
+  expect(tree.get("index.html")).toContain('<a href="emails/email.html">Email</a>');
+  expect(tree.get("index.html")).toBe(tree.get("_pages.html"));
+  const stale = await runExport(fixture([]), {
+    mainFlow: { boardId: BoardId.parse("missing00001"), startId: StartId.parse("missing00002") },
+  });
+  expect(stale.tree.get("index.html")).toBe(stale.tree.get("_pages.html"));
+  expect(
+    ExportManifest.parse(JSON.parse(String(stale.tree.get("virta.json")))).warnings,
+  ).toContainEqual({ kind: "stale-main-flow" });
 });

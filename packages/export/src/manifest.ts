@@ -3,8 +3,18 @@ import { readBreakpointSettings, readSnapshot } from "@virta/schema/ops";
 import { z } from "zod";
 import type { exportPages } from "./pages";
 
+const CssWarning = z.strictObject({
+  page: z.string(),
+  kind: z.enum(["unsupported-at-rule", "unsupported-selector", "invalid-css"]),
+  detail: z.string(),
+});
+export type CssWarning = z.infer<typeof CssWarning>;
+const ExportWarning = z.union([CssWarning, z.strictObject({ kind: z.literal("stale-main-flow") })]);
+export type ExportWarning = z.infer<typeof ExportWarning>;
+
 export const ExportManifest = z
   .strictObject({
+    warnings: z.array(ExportWarning).max(50).optional(),
     version: z.uuid().nullable(),
     pages: z.array(
       Page.pick({ id: true, name: true, kind: true }).extend({
@@ -32,6 +42,7 @@ export type ExportManifest = z.infer<typeof ExportManifest>;
 export function exportManifest(
   project: ProjectDocAccessor,
   pages: ReturnType<typeof exportPages>,
+  warnings: ExportWarning[],
   versionId?: string,
 ): ExportManifest {
   const pageFiles = Object.fromEntries(pages.map(({ page, path }) => [page.id, path]));
@@ -42,6 +53,7 @@ export function exportManifest(
     if (entry?.id === id && Object.hasOwn(pageFiles, entry.pageId)) snapshots.push(entry);
   }
   return ExportManifest.parse({
+    ...(warnings.length && { warnings }),
     version: versionId ?? null,
     pages: pages.map(({ page, slug }) => ({ id: page.id, name: page.name, kind: page.kind, slug })),
     snapshots,
