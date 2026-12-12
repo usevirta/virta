@@ -13,6 +13,7 @@
     "test": "vitest run --exclude '**/*.integration.test.ts' --exclude '**/node_modules/**'",
     "test:browser": "pnpm --filter @virta/web --filter @virta/components --filter @virta/export --filter @virta/render --filter @virta/runtime --filter @virta/snapshot test:browser",
     "test:integration": "vitest run --config vitest.integration.config.ts",
+    "seed:demo": "cd apps/api && node --env-file=../../.env.example --env-file-if-exists=../../.env --import tsx ../../scripts/seed-demo.ts",
     "dev:bootstrap": "tsx scripts/dev-bootstrap.ts",
     "typecheck": "turbo run typecheck && pnpm typecheck:root",
     "typecheck:root": "tsc --noEmit -p tsconfig.json",

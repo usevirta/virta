@@ -1,5 +1,9 @@
 {
   "extends": "./tsconfig.base.json",
-  "compilerOptions": { "types": ["node"] },
+  "compilerOptions": {
+    "types": ["node"],
+    "experimentalDecorators": true,
+    "lib": ["ES2022", "DOM"]
+  },
   "include": ["*.config.ts", "e2e", "scripts", "integration"]
 }

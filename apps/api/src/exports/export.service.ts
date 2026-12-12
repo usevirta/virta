@@ -166,7 +166,7 @@ export class ExportService implements OnApplicationShutdown {
     return this.limiter.hit({ key: "export:" + user, limit: 6, windowSeconds: 60 });
   }
 
-  private async dispatch({ projectId, jobId: id, options }: ExportJobPayload) {
+  protected async dispatch({ projectId, jobId: id, options }: ExportJobPayload) {
     if (!this.queue) {
       this.queue = new Queue(QUEUE_NAMES.export, { connection: this.redis });
       this.queue.on("error", (error) => this.logger.error(error.message));

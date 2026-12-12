@@ -88,7 +88,7 @@ test("theme variables, live frame modes, styles and DTCG round trip", async ({
     // A replacement iframe loses the counter, a navigation increments it.
     await iframe.evaluate(
       (node: {
-        dataset: { loads: string };
+        dataset: { loads?: string };
         addEventListener(event: "load", handler: () => void): void;
       }) => {
         let loads = 0;
