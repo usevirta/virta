@@ -1,4 +1,5 @@
 import { navigate, type Action, type Navigation } from "./navigator";
+import { smartOverlay, type Collect } from "./smart-animate";
 import type { Flow } from "@virta/schema";
 
 const translate = (x: number, y = 0) => ({ transform: `translate(${x}%, ${y}%)` });
@@ -68,10 +69,12 @@ export async function playTransition(
   flow: Flow,
   reduced: boolean,
   signal: AbortSignal,
+  collectors: Map<number, Collect>,
 ) {
   if (reduced || !flow.durationMs || flow.animation === "instant") return;
+  const duration = Math.min(60000, flow.durationMs);
   const options: KeyframeAnimationOptions = {
-    duration: Math.min(60000, flow.durationMs),
+    duration,
     easing: flow.easing,
     fill: "both",
   };
@@ -79,7 +82,13 @@ export async function playTransition(
   const animations: Animation[] = [];
   const cancel = () => animations.forEach((animation) => animation.cancel());
   signal.addEventListener("abort", cancel, { once: true });
+  let overlay: HTMLIFrameElement | null = null;
   try {
+    if (flow.animation === "smart" && outgoing) {
+      incoming.style.opacity = "0";
+      overlay = await smartOverlay(incoming, outgoing, collectors, duration, flow.easing, signal);
+      if (signal.aborted) return;
+    }
     animations.push(incoming.animate(frames.incoming, options));
     if (outgoing && frames.outgoing.length)
       animations.push(outgoing.animate(frames.outgoing, options));
@@ -87,6 +96,8 @@ export async function playTransition(
   } catch {
     // An invalid peer-supplied easing degrades to instant navigation.
   } finally {
+    overlay?.remove();
+    incoming.style.opacity = "";
     signal.removeEventListener("abort", cancel);
     cancel();
   }

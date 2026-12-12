@@ -2,7 +2,7 @@ import { assetRefKey, collectAssetRefs, type AssetReference } from "@virta/rende
 import { usedComponentDefinitions, type FrameComponentDefinition } from "@virta/render/components";
 import { iconReferences } from "@virta/render/icons";
 import { renderTemplate } from "@virta/render/template";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useImperativeHandle, type Ref, useEffect, useMemo, useRef, useState } from "react";
 import { usePageSource } from "../../collab/usePageSource";
 import { useIconSets } from "../../features/icons/use-icon-sets";
 import { importReferences, useFrameImports } from "../../features/imports/useFrameImports";
@@ -83,6 +83,7 @@ type Props = {
   /** How the frame is used (03 · Frame modes); `board` by default. */
   mode?: FrameMode;
   prototype?: { frameId: NodeId; flows: readonly Flow[] };
+  smartRef?: Ref<FrameHost["collectSmart"] | null>;
   onPrototypeEvent?: FrameHostOptions["onPrototypeEvent"];
   /** In edit mode, the point (document pixels) whose element should be selected. */
   pick?: FrameModeState["pick"];
@@ -120,6 +121,7 @@ export function FrameView({
   onThumbnail,
   mode = "board",
   prototype,
+  smartRef,
   onPrototypeEvent,
   pick = null,
   onElementSelected,
@@ -188,6 +190,7 @@ export function FrameView({
     };
   }, [env]);
 
+  useImperativeHandle(smartRef, () => host?.collectSmart ?? (() => Promise.resolve([])), [host]);
   const prototypeFlows = prototype?.flows;
   const prototypeFrameId = prototype?.frameId;
   useEffect(() => {

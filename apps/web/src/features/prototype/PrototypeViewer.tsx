@@ -11,6 +11,7 @@ import { begin, externalUrl } from "./navigator";
 import { Screen, type Device } from "./Screen";
 import { playback, playTransition, type Playback } from "./transitions";
 import { ViewerHints, ViewerMenu } from "./ViewerMenu";
+import type { Collect } from "./smart-animate";
 import type { FrameEnv } from "../../canvas/frame/frame-env";
 import type { BoardId, ProjectDocAccessor, StartingPoint, NodeId, Flow } from "@virta/schema";
 import "./viewer.css";
@@ -104,6 +105,7 @@ function Player({
   const reduced = useReducedMotion();
   const [selected, select] = useState(startId);
   const [presenting, present] = useState(false);
+  const collectors = useRef(new Map<number, Collect>());
   const stage = useRef<HTMLDivElement>(null);
   const [size, resize] = useState({ width: 0, height: 0 });
   const top = state.layers.at(-1);
@@ -119,9 +121,14 @@ function Player({
     // Do not strand the controls if a document never finishes loading.
     const timeout = window.setTimeout(finish, transition.ready ? 62000 : 15000);
     if (transition.ready && incoming)
-      void playTransition(incoming, outgoing, transition.flow, reduced, controller.signal).then(
-        finish,
-      );
+      void playTransition(
+        incoming,
+        outgoing,
+        transition.flow,
+        reduced,
+        controller.signal,
+        collectors.current,
+      ).then(finish);
     return () => {
       controller.abort();
       window.clearTimeout(timeout);
@@ -223,6 +230,7 @@ function Player({
                 <div
                   key={layer.key}
                   className="pv-layer"
+                  data-layer={layer.key}
                   data-incoming={incoming ? "" : undefined}
                   data-outgoing={outgoing ? "" : undefined}
                   style={{ opacity: incoming && !transition?.ready ? 0 : undefined }}
@@ -244,6 +252,10 @@ function Player({
                   >
                     <Screen
                       {...{ project, device, env, flows }}
+                      smartRef={(collect) => {
+                        if (collect) collectors.current.set(layer.key, collect);
+                        else collectors.current.delete(layer.key);
+                      }}
                       onEvent={(event) => {
                         if (event.type === "flow:ready") return dispatch({ ready: layer.key });
                         if (!interactive && !(incoming && event.type === "flow:trigger")) return;

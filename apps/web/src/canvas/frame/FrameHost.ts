@@ -12,6 +12,7 @@ import {
   type FrameMessage,
   type FrameMode,
   type PrototypeBinding,
+  type SmartElement,
   type SnapshotRepair,
   type VidRect,
 } from "@virta/runtime/protocol";
@@ -220,13 +221,13 @@ export type FrameHostOptions<Target extends CaptureTarget = CaptureTarget> = {
   onThumbnail?: (image: string, input: FrameDocumentInput, target: Target) => void;
   /** An element was clicked (or picked with `selectAt`) in edit mode. */
   onElementSelected?: (element: SelectedElement) => void;
-  /** Escape was pressed inside the frame while it had the keys (interaction or edit mode). */
   onPrototypeEvent?: (
     event: Extract<
       FrameMessage,
       { type: "flow:ready" | "flow:key" | "flow:trigger" | "flow:end" | "flow:linkWarning" }
     >,
   ) => void;
+  /** Escape was pressed inside the frame while it had the keys (interaction or edit mode). */
   onEscape?: () => void;
   reloadDelayMs?: number;
   navigationCheckMs?: number;
@@ -252,11 +253,13 @@ export type FrameHost<Target extends CaptureTarget = CaptureTarget> = {
    * the iframe shows the target's document.
    */
   setCaptureTarget: (target: Target | null) => void;
+  /** Collect visible elements for the viewer. An empty answer requests a dissolve. */
+  collectSmart: () => Promise<SmartElement[]>;
+  setPrototype: (flows: PrototypeBinding[] | null) => void;
   /**
    * How the frame is used (03 · Frame modes); kept across reloads. Edit mode keeps the rect map in
    * the state current.
    */
-  setPrototype: (flows: PrototypeBinding[] | null) => void;
   setMode: (mode: FrameMode) => void;
   /** Keeps the rect map current in every mode (prototype arrows), not only in edit mode. */
   setTrackRects: (track: boolean) => void;
@@ -721,7 +724,10 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
     }, wait);
   };
 
+  let smartSeq = 0;
+  let answerSmart: ((elements: SmartElement[]) => void) | null = null;
   const onReady = () => {
+    answerSmart?.([]);
     dropPendingSize();
     frameId = createFrameId();
     // Requests to the previous channel get no answer.
@@ -866,6 +872,9 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
         )
           onPrototypeEvent?.(message);
         return;
+      case "flow:elements":
+        if (message.seq === smartSeq) answerSmart?.(message.elements);
+        return;
       case "flow:ready":
       case "flow:key":
       case "flow:linkWarning":
@@ -981,6 +990,19 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
       captureTarget = target;
       requestCapture();
     },
+    collectSmart() {
+      answerSmart?.([]);
+      if (disposed || !prototypeFlows || !post({ type: "flow:collect", seq: ++smartSeq }))
+        return Promise.resolve([]);
+      return new Promise((resolve) => {
+        const timer = setTimeout(() => answerSmart?.([]), 350);
+        answerSmart = (elements) => {
+          clearTimeout(timer);
+          answerSmart = null;
+          resolve(elements);
+        };
+      });
+    },
     setPrototype(flows) {
       if (disposed || flows === prototypeFlows) return;
       prototypeFlows = flows;
@@ -1028,6 +1050,7 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
     },
     dispose() {
       disposed = true;
+      answerSmart?.([]);
       dropPendingSize();
       cancelRecordingFrame?.();
       cancelRecordingFrame = null;

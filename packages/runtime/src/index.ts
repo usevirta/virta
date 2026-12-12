@@ -12,6 +12,7 @@ import { createSizeReporter, observeLayout } from "./measure";
 import { createPrototype } from "./prototype";
 import { createSelection, isFrameMode } from "./select";
 import { replaceSheet } from "./sheets";
+import { collectSmart } from "./smart-animate";
 import { snapshotEngine, startSnapshot } from "./snapshot";
 import { installStorageShim } from "./storage-shim";
 import { installIcons } from "./system/virta-icon";
@@ -51,6 +52,10 @@ function start(win: Window & { [STARTED]?: true }): void {
       configurePrototype(flows);
       if (Array.isArray(flows)) void loaded.then(() => post({ type: "flow:ready" }));
     });
+  });
+  channel.on("flow:collect", ({ seq }) => {
+    if (Number.isSafeInteger(seq) && seq >= 0)
+      post({ type: "flow:elements", seq, elements: collectSmart(win) });
   });
   const capture = createCapture(win, post);
   // Started last, once the runtime's own clocks are bound (see the end of `start`).

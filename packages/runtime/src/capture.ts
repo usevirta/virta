@@ -156,7 +156,7 @@ export async function fetchImage(
 }
 
 /** Draws `source` into a new canvas and reads it back; null when its pixels are not readable. */
-function toDataUrl(
+export function toDataUrl(
   doc: Document,
   source: CanvasImageSource,
   width: number,

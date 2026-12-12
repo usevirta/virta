@@ -2,6 +2,7 @@ import { addPage, DocId, PageId, NodeId, SnapshotId, Vid } from "@virta/schema";
 import { createFlow } from "@virta/schema/ops";
 import { BOARD, frame } from "@virta/schema/ops/test-utils";
 import { expect, inject, it, vi } from "vitest";
+import { commands } from "vitest/browser";
 import {
   FRAME,
   PAGE,
@@ -12,6 +13,12 @@ import {
 import { usePageSource } from "../../collab/usePageSource";
 import { PrototypeViewer } from "./PrototypeViewer";
 import type { FrameEnv } from "../../canvas/frame/frame-env";
+
+declare module "vitest/browser" {
+  interface BrowserCommands {
+    sampleSmartMotion: () => Promise<number[]>;
+  }
+}
 
 const runtime = vi.hoisted(() => ({ code: "" }));
 vi.mock("../../canvas/frame/frame-env", () => {
@@ -69,7 +76,8 @@ async function enter(
         from: { frameId: FRAME, vid: Vid.parse("button01") },
         to: { frameId: destination },
         animation,
-        durationMs: 600,
+        durationMs: duplicate ? 1500 : 600,
+        easing: "linear",
         presentation: position ? "overlay" : "navigate",
         overlayPosition: position,
         closeOnOutsideClick: dismiss,
@@ -166,4 +174,16 @@ it("preloads the incoming screen and removes the outgoing iframe after push", as
   }
   await expect.poll(() => old.isConnected).toBe(false);
   expect(frames()).toHaveLength(1);
+});
+
+it("moves the matching button from its original rect to the checked layout", async () => {
+  const old = await enter("smart");
+  const overlay = () => document.querySelector<HTMLIFrameElement>(".pv-smart");
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    await expect.poll(overlay).not.toBeNull();
+    expect(await commands.sampleSmartMotion()).toEqual([10, 60, 110]);
+    expect(overlay()?.getAttribute("sandbox")).toBe("");
+  }
+  await expect.poll(() => old.isConnected, { timeout: 3500 }).toBe(false);
+  expect(overlay()).toBeNull();
 });

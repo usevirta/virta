@@ -1,3 +1,4 @@
+/// <reference lib="dom" />
 import { playwright } from "@vitest/browser-playwright";
 import { defineConfig, mergeConfig } from "vitest/config";
 import viteConfig from "./vite.config.ts";
@@ -88,6 +89,23 @@ const serveFile: BrowserCommand<
   );
 };
 
+// The scriptless smart overlay has an opaque origin. Sample its actual layout from
+// Playwright without giving the viewer access to its document.
+const sampleSmartMotion: BrowserCommand<[]> = async ({ iframe }) =>
+  iframe
+    .frameLocator(".pv-smart")
+    .locator('[data-vid="button01"]')
+    .evaluate((element: Element) => {
+      const animation = element.getAnimations()[0];
+      const duration = animation?.effect?.getTiming().duration;
+      if (!animation || typeof duration !== "number") return [];
+      animation.pause();
+      return [0, 0.5, 1].map((progress) => {
+        animation.currentTime = duration * progress;
+        return element.getBoundingClientRect().left;
+      });
+    });
+
 export default mergeConfig(
   viteConfig,
   defineConfig({
@@ -102,7 +120,7 @@ export default mergeConfig(
         headless: true,
         provider: playwright(),
         instances: [{ browser: "chromium" }],
-        commands: { watchHost, requestsTo, serveScripts, serveFile },
+        commands: { watchHost, requestsTo, serveScripts, serveFile, sampleSmartMotion },
       },
     },
   }),

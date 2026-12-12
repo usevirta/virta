@@ -239,7 +239,20 @@ export type PrototypeBinding = {
   delayMs?: number;
 };
 
+export type SmartElement = {
+  image?: string;
+  vid: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  opacity: number;
+  css: string;
+  text: string;
+};
+
 export type HostMessage =
+  | (Envelope & { type: "flow:collect"; frameId: string; seq: number })
   | (Envelope & { type: "setPrototype"; frameId: string; flows: PrototypeBinding[] | null })
   | InitMessage
   | PingMessage
@@ -440,6 +453,7 @@ export interface RecordingMessage extends Envelope {
 }
 
 export type FrameMessage =
+  | (Envelope & { type: "flow:elements"; frameId: string; seq: number; elements: SmartElement[] })
   | (Envelope & { type: "flow:ready"; frameId: string })
   | (Envelope & { type: "flow:key"; frameId: string; key: "ArrowLeft" | "Escape" | "r" })
   | (Envelope & { type: "flow:trigger"; frameId: string; flowId: string })

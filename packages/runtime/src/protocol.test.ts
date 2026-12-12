@@ -360,3 +360,55 @@ describe("utf8Length", () => {
     }
   });
 });
+
+describe("flow:elements", () => {
+  const visual = {
+    vid: "image001",
+    x: 0,
+    y: 0,
+    width: 1,
+    height: 1,
+    opacity: 1,
+    css: "",
+    text: "",
+  };
+  const read = (elements: unknown[]) =>
+    readFrameMessage(
+      {
+        source: frame,
+        data: {
+          channel: "virta",
+          v: PROTOCOL_VERSION,
+          frameId: "f1",
+          type: "flow:elements",
+          seq: 1,
+          elements,
+        },
+      },
+      filter,
+    );
+
+  it("accepts only PNG and WebP base64 URLs and known element fields", () => {
+    for (const image of ["data:image/png;base64,QQ==", "data:image/webp;base64,+/8="])
+      expect(read([{ ...visual, image }])).not.toBeNull();
+    for (const image of [
+      "https://example.org/a.png",
+      "data:image/svg+xml;base64,QQ==",
+      "data:image/png,QQ==",
+      "data:image/png;base64,",
+      "data:image/webp;base64,Q!Q=",
+    ])
+      expect(read([{ ...visual, image }])).toBeNull();
+    expect(read([{ ...visual, html: "<div>" }])).toBeNull();
+  });
+
+  it("bounds individual images, total image length and element count", () => {
+    const image = "data:image/webp;base64,".padEnd(128000, "A");
+    const full = Array.from({ length: 4 }, () => ({ ...visual, image }));
+    expect(read(full)).not.toBeNull();
+    expect(read([{ ...visual, image: image + "A" }])).toBeNull();
+    expect(read([...full, { ...visual, image: "data:image/png;base64,QQ==" }])).toBeNull();
+    expect(read(Array.from({ length: 400 }, () => visual))).not.toBeNull();
+    expect(read(Array.from({ length: 401 }, () => visual))).toBeNull();
+  });
+});

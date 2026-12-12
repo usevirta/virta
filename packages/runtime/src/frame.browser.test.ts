@@ -564,3 +564,55 @@ it("pairs hover and press lifetimes and filters submit and key events", async ()
   ]);
   expect(h.pageData).toContain(true);
 });
+
+it("lets widgets and page handlers claim keys before viewer shortcuts", async () => {
+  const h = mountFrame(`
+    <input><textarea></textarea><select></select><div contenteditable></div>
+    <div role="slider"></div><div role="tab"></div><div role="menu"><span></span></div>
+    <div role="listbox"></div><button data-vid="button01"></button>
+    <script>
+      onmessage = e => {
+        if (e.data !== "keys") return;
+        const press = (key, target = document.body, options = {}) =>
+          target.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key, ...options }));
+        const widgets = [...document.querySelectorAll("input,textarea,select,div,span")];
+        const ignored = widgets.map(el => press("ArrowLeft", el));
+        for (const flag of ["shiftKey","altKey","ctrlKey","metaKey","isComposing","repeat"])
+          ignored.push(press("ArrowLeft", document.body, { [flag]: true }));
+        ignored.push(press("x"), press("r", document.querySelector("button")));
+        document.addEventListener("keydown", event => {
+          parent.postMessage({ alreadyCanceled: event.defaultPrevented }, "*");
+          event.preventDefault();
+        }, { once: true });
+        press("Escape");
+        parent.postMessage({ ignored: ignored.every(Boolean), taken: ["ArrowLeft","R","Escape"].map(k => press(k)) }, "*");
+      };
+    </script>`);
+  await vi.waitFor(() => expect(lastSize(h)).toBeDefined());
+  h.send("frame-1", {
+    type: "setPrototype",
+    flows: [{ vid: "button01", flowId: "key000000001", trigger: "keydown", key: "r" }],
+  });
+  h.toPage("keys");
+  await vi.waitFor(() =>
+    expect(ofType(h.messages, "flow:key").map((m) => m.key)).toEqual(["ArrowLeft", "r", "Escape"]),
+  );
+  expect(ofType(h.messages, "flow:trigger")).toMatchObject([{ flowId: "key000000001" }]);
+  expect(h.pageData).toContainEqual({ alreadyCanceled: false });
+  expect(h.pageData).toContainEqual({ ignored: true, taken: [false, false, false] });
+});
+
+it("collects visible elements only for valid sequence numbers", async () => {
+  const h = mountFrame(`<div data-vid="visible1">Hello</div>
+    <div data-vid="hidden01" style="visibility:hidden">Hidden</div>
+    <div data-vid="outside1" style="position:absolute;left:100vw">Outside</div>`);
+  await vi.waitFor(() => expect(lastSize(h)).toBeDefined());
+  for (const seq of [-1, 0.1, Number.MAX_SAFE_INTEGER + 1, 0])
+    h.send("frame-1", { type: "flow:collect", seq });
+  await vi.waitFor(() =>
+    expect(ofType(h.messages, "flow:elements")).toMatchObject([
+      { seq: 0, elements: [{ vid: "visible1", text: "Hello" }] },
+    ]),
+  );
+  expect(h.pageData).toEqual([]);
+});

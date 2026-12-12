@@ -150,6 +150,34 @@ describe("FrameHost", () => {
     expect(FRAME_SANDBOX.split(/\s+/)).toEqual(["allow-scripts", "allow-forms"]);
   });
 
+  it("collects bounded smart visuals only from the requested document and sequence", async () => {
+    const { host, frame } = setup();
+    host.update(source());
+    host.setPrototype([]);
+    frame.fromFrame({ type: "ready", frameId: null });
+    const pending = host.collectSmart();
+    expect(frame.posted.at(-1)).toMatchObject({ type: "flow:collect", seq: 1 });
+    const element = {
+      vid: "button01",
+      x: 0,
+      y: 0,
+      width: 20,
+      height: 30,
+      opacity: 1,
+      css: "",
+      text: "Next",
+    };
+    const answer = { type: "flow:elements", frameId: "id-1", seq: 1, elements: [element] };
+    frame.fromFrame({ ...answer, seq: 2, elements: [] });
+    frame.fromFrame({ ...answer, frameId: "old", elements: [] });
+    frame.fromFrame({ ...answer, elements: [{ ...element, width: 0 }] });
+    frame.fromFrame(answer);
+    await expect(pending).resolves.toEqual([element]);
+    const abandoned = host.collectSmart();
+    host.dispose();
+    await expect(abandoned).resolves.toEqual([]);
+  });
+
   it("accepts only configured flow ids on the current prototype channel", () => {
     const callback = vi.fn();
     const { host, frame } = setup({ onPrototypeEvent: callback });

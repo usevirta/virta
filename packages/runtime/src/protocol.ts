@@ -73,6 +73,7 @@ export {
   utf8Length,
 } from "./messages";
 export type {
+  SmartElement,
   PrototypeBinding,
   CaptureMessage,
   FrameMode,
@@ -430,7 +431,32 @@ export const RecordingMessage = z.object({
 });
 export type RecordingMessage = z.infer<typeof RecordingMessage>;
 
+const SmartElementSchema = z.strictObject({
+  image: z
+    .string()
+    .max(128000)
+    .regex(/^data:image\/(?:webp|png);base64,[A-Za-z0-9+/]+=*$/)
+    .optional(),
+  vid: z.string().regex(/^[a-z0-9]{8}$/),
+  x: z.number().min(-100000).max(100000),
+  y: z.number().min(-100000).max(100000),
+  width: z.number().min(0.01).max(100000),
+  height: z.number().min(0.01).max(100000),
+  opacity: z.number().min(0).max(1),
+  css: z.string().max(4096),
+  text: z.string().max(4096),
+});
 export const FrameMessage = z.discriminatedUnion("type", [
+  z.strictObject({
+    ...envelope,
+    type: z.literal("flow:elements"),
+    frameId: FrameId,
+    seq: z.number().int().nonnegative(),
+    elements: z
+      .array(SmartElementSchema)
+      .max(400)
+      .refine((items) => items.reduce((sum, item) => sum + (item.image?.length ?? 0), 0) <= 512000),
+  }),
   z.strictObject({ ...envelope, type: z.literal("flow:ready"), frameId: FrameId }),
   z.strictObject({
     ...envelope,

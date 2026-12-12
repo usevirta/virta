@@ -1,5 +1,5 @@
 import { frameDataset, readPageDatasets } from "@virta/schema/ops";
-import { useState } from "react";
+import { useState, type Ref } from "react";
 import {
   readFramePage,
   readSnapshotReplay,
@@ -13,7 +13,7 @@ import { useYValue } from "../../collab/useYValue";
 import { useT } from "../../i18n/hooks";
 import { useTailwindCss } from "../tailwind/useTailwindCss";
 import type { FrameEnv } from "../../canvas/frame/frame-env";
-import type { FrameHostOptions } from "../../canvas/frame/FrameHost";
+import type { FrameHost, FrameHostOptions } from "../../canvas/frame/FrameHost";
 import type { NodeId, PageId, ProjectDocAccessor, Flow } from "@virta/schema";
 
 export type Device = {
@@ -32,11 +32,13 @@ export function Screen({
   env,
   flows,
   onEvent,
+  smartRef,
 }: {
   device: Device;
   project: ProjectDocAccessor;
   env: FrameEnv;
   flows: Flow[];
+  smartRef: Ref<FrameHost["collectSmart"] | null>;
   onEvent: NonNullable<FrameHostOptions["onPrototypeEvent"]>;
 }) {
   const { id, pageId, settings, dataset, width, height, title } = device;
@@ -79,6 +81,7 @@ export function Screen({
         width={width}
         height={height}
         title={title}
+        smartRef={smartRef}
         prototype={{ frameId: id, flows }}
         onPrototypeEvent={onEvent}
         onState={(state) => setFailed(!!state.snapshot?.failure)}
