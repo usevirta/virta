@@ -17,6 +17,7 @@ import { exportFlows, staticFlowLinks } from "./flows";
 import { exportManifest, type ExportWarning } from "./manifest";
 import { ExportOptions } from "./options";
 import { composePage, exportPages } from "./pages";
+import { packageAgent, type AgentResources } from "./profiles/agent";
 import { packageStatic } from "./profiles/static";
 import { packageVite } from "./profiles/vite";
 import {
@@ -28,7 +29,7 @@ import {
 } from "./tokens";
 import type { FileTree } from "./file-tree";
 
-export interface ExportResources extends ComponentResources, TokenResources {
+export interface ExportResources extends ComponentResources, TokenResources, AgentResources {
   catalog?: AssetCatalog;
   destination?: PublicDestination;
 }
@@ -69,8 +70,7 @@ export async function runExport(
   const isStatic = (parsed.profile ?? "static") === "static";
   if (input.destination && !input.catalog)
     throw new ConflictError("Public export requires an asset catalog");
-  const assets =
-    input.catalog && createAssetExport(input.catalog, input.destination, parsed.profile === "vite");
+  const assets = input.catalog && createAssetExport(input.catalog, input.destination, !isStatic);
   const resources = { ...input, resolveAsset: assets?.resolveAsset ?? input.resolveAsset };
   const doc = new Y.Doc();
   try {
@@ -88,6 +88,7 @@ export async function runExport(
       throw new ConflictError("Pinned imports require resolveAsset");
     const tailwind = hasTailwindImport(project);
     if (tailwind) resources.libraryStyles = [...(input.libraryStyles ?? []), TAILWIND_PATH];
+    const frameSources = new Map<string, ReturnType<typeof pageSourceToJSON>>();
     const documents: string[] = [];
 
     const links = exportFlows(project, entries, tree);
@@ -95,6 +96,7 @@ export async function runExport(
       const state = input.sources.get(page.sourceDocId);
       if (!state) throw new ConflictError("Missing page source in version", { pageId: page.id });
       const source = readCheckpoint(state, pageSourceToJSON);
+      if (parsed.profile === "agent") frameSources.set(page.id, { ...source });
       if (page.kind === "email") source.js = "";
       else if (isStatic && parsed.staticLinks)
         source.html = staticFlowLinks(source.html, links.get(page.id));
@@ -143,7 +145,18 @@ export async function runExport(
       warnings,
       input.catalog,
     );
-    if (parsed.profile === "vite") tree = packageVite(entries, tree);
+    if (!isStatic) tree = packageVite(entries, tree);
+    if (parsed.profile === "agent")
+      await packageAgent(
+        project,
+        entries,
+        tree,
+        resources,
+        frameSources,
+        components.originals,
+        parsed.includeComments ?? false,
+        warnings,
+      );
     tree.set(
       "virta.json",
       JSON.stringify(exportManifest(project, entries, warnings, input.versionId), null, 2),

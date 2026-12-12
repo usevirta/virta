@@ -45,11 +45,17 @@ export async function checkChromium() {
 }
 
 /** The browser has no direct network route. The host supplies only named render resources. */
-export function captureFrame(input: CaptureInput) {
-  return withFrame(input, async (page, error) => ({
-    png: await page.screenshot({ type: "png", timeout: 5000 }),
-    error,
-  }));
+export function captureFrame(input: CaptureInput, signal?: AbortSignal) {
+  return withFrame(
+    input,
+    async (page, error) => ({
+      png: await page.screenshot({ type: "png", timeout: 5000 }),
+      error,
+    }),
+    false,
+    25_000,
+    signal,
+  );
 }
 
 export async function withFrame<T>(
@@ -57,17 +63,24 @@ export async function withFrame<T>(
   read: (page: Page, error: string | null) => Promise<T>,
   staticBoard = false,
   timeoutMs = 25_000,
+  signal?: AbortSignal,
 ) {
+  signal?.throwIfAborted();
   const browser = await launchBrowser();
+  const close = () => {
+    void browser.close().catch(() => undefined);
+  };
+  signal?.addEventListener("abort", close, { once: true });
   let timedOut = false;
   const deadline = setTimeout(
     () => {
       timedOut = true;
-      void browser.close().catch(() => undefined);
+      close();
     },
     Math.min(25_000, Math.max(0, timeoutMs)),
   );
   try {
+    signal?.throwIfAborted();
     const context = await browser.newContext({
       viewport: { width: viewportDimension(input.width), height: viewportDimension(input.height) },
       serviceWorkers: "block",
@@ -215,6 +228,7 @@ export async function withFrame<T>(
     if (timedOut) throw new Error("Render timed out", { cause: error });
     throw error;
   } finally {
+    signal?.removeEventListener("abort", close);
     clearTimeout(deadline);
     await browser.close();
   }

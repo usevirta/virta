@@ -82,9 +82,11 @@ it("falls back to the first screen when no valid start remains", async () => {
 });
 
 it.each(["vite", "agent"] as const)("leaves static entry points out of %s", async (profile) => {
-  const { tree } = await runExport(flowFixture(), { profile, staticLinks: true });
-  const path = profile === "vite" ? "src/pages/cafe.html" : "pages/cafe.html";
-  expect(tree.get(path)).not.toContain('href="cafe-2.html"');
+  const { tree } = await runExport(
+    { ...flowFixture(), renderFrame: () => Promise.resolve(new Uint8Array()) },
+    { profile, staticLinks: true },
+  );
+  expect(tree.get("src/pages/cafe.html")).not.toContain('href="cafe-2.html"');
   expect(tree.has("index.html")).toBe(false);
   expect(tree.has("_pages.html")).toBe(false);
 });

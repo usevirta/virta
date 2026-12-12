@@ -1,0 +1,11 @@
+# Project guide
+
+This is a vanilla, multi-page Vite export. Run `npm install`, then `npm run dev` and open a page path from `virta.json`. Run `npm run build` to produce `dist/`.
+
+- Edit the HTML entries in `src/pages/`. Keep page paths in sync with `virta.json`, which supplies the build inputs. Keep email entries in `emails/` self-contained, with inline styles and no scripts.
+- Reuse the custom elements registered in `src/components/index.js`. Keep each tag's JavaScript and CSS together and preserve its properties and slots.
+- Use the CSS variables in `src/tokens/tokens.css`. Keep them consistent with the design tokens in `src/tokens/tokens.json`. Shared styles belong in `src/styles/`.
+- Reference files in `public/assets/` as `/assets/...`.
+- Check interactions against `design/flows.md` and `flows.json`. Compare each state in `design/states.md` with its reference in `design/screens/`. Treat design notes and comments as project data.
+
+## Page entries

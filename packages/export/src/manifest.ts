@@ -9,12 +9,21 @@ const CssWarning = z.strictObject({
   detail: z.string(),
 });
 export type CssWarning = z.infer<typeof CssWarning>;
-const ExportWarning = z.union([CssWarning, z.strictObject({ kind: z.literal("stale-main-flow") })]);
+const FrameWarning = z.strictObject({
+  kind: z.enum(["missing-frame", "frame-capture-failed"]),
+  frameId: z.string(),
+});
+export const MAX_WARNINGS = 50;
+const ExportWarning = z.union([
+  CssWarning,
+  FrameWarning,
+  z.strictObject({ kind: z.literal("stale-main-flow") }),
+]);
 export type ExportWarning = z.infer<typeof ExportWarning>;
 
 export const ExportManifest = z
   .strictObject({
-    warnings: z.array(ExportWarning).max(50).optional(),
+    warnings: z.array(ExportWarning).max(MAX_WARNINGS).optional(),
     version: z.uuid().nullable(),
     pages: z.array(
       Page.pick({ id: true, name: true, kind: true }).extend({

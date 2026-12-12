@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { runExport } from "@virta/export";
 import { Action, addPage, createPageSourceDoc, DocId, SnapshotId } from "@virta/schema";
 import {
   createDb,
@@ -20,6 +21,7 @@ import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import { z } from "zod";
+import { agentResources } from "./agent-export";
 import { frameThumbnail } from "./frame-thumbnail";
 import { renderProject } from "./render-png";
 import { readAll } from "./sanitize-svg";
@@ -88,6 +90,77 @@ describe.skipIf(!existsSync(executable))("Chromium frame thumbnails", () => {
       storage?.close();
     }
   });
+  it("exports a PNG for each versioned frame, including replayed states", async () => {
+    const db = createDb(process.env["DATABASE_URL"]!);
+    const viewport = { width: 120, height: 100, breakpointId: "desktop" };
+    const normal = frame("frame0000001", { viewport });
+    const snapshotId = SnapshotId.parse("snap00000001");
+    const project = projectWith([normal, frame("frame0000002", { viewport, snapshotId })]);
+    const source = createPageSourceDoc(input.source, "system");
+    try {
+      const sourceDocId = DocId.parse(randomUUID());
+      addPage(
+        project,
+        {
+          id: normal.pageId,
+          name: "Form",
+          sourceDocId,
+          meta: { tags: [] },
+          attachments: [],
+          datasets: {},
+          kind: "screen",
+          deterministic: false,
+        },
+        "system",
+      );
+      project.snapshots.set(
+        snapshotId,
+        {
+          id: snapshotId,
+          pageId: normal.pageId,
+          name: "Checked",
+          actions: [Action.parse({ t: "check", target: { vid: "aaaaaaaa" }, checked: true })],
+        },
+        "system",
+      );
+      const resources = await agentResources(
+        db,
+        origin,
+        { kid: "test", secret: "x".repeat(32) },
+        { projectId: randomUUID(), workspaceId: randomUUID() },
+        false,
+      );
+      const { tree } = await runExport(
+        {
+          ...resources,
+          root: { docId: randomUUID(), state: Y.encodeStateAsUpdate(project.doc) },
+          sources: new Map([[sourceDocId, Y.encodeStateAsUpdate(source)]]),
+        },
+        { profile: "agent" },
+      );
+      expect([...tree.keys()].filter((path) => path.endsWith(".png"))).toHaveLength(2);
+      for (const [state, color] of [
+        ["default", [255, 0, 0]],
+        ["checked", [0, 0, 255]],
+      ] as const) {
+        const png = tree.get(`design/screens/form__${state}__desktop.png`);
+        if (!(png instanceof Uint8Array)) throw new Error("Missing frame PNG");
+        const image = sharp(png);
+        expect(await image.metadata()).toMatchObject({ width: 120, height: 100, format: "png" });
+        expect([
+          ...(await image
+            .extract({ left: 60, top: 50, width: 1, height: 1 })
+            .removeAlpha()
+            .raw()
+            .toBuffer()),
+        ]).toEqual(color);
+      }
+    } finally {
+      source.destroy();
+      project.doc.destroy();
+      await db.$client.end();
+    }
+  }, 60000);
   it("renders stored frames at their viewport, reuses hash hits and records failed replays", async () => {
     const dbUrl = new URL(process.env["DATABASE_URL"]!);
     const admin = createDb(dbUrl.href);

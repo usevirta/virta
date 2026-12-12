@@ -5,6 +5,7 @@ import { z } from "zod";
 export const ExportOptions = z.strictObject({
   profile: z.enum(["static", "vite", "agent"]).optional(),
   mainFlow: z.strictObject({ boardId: BoardId, startId: StartId }).optional(),
+  includeComments: z.boolean().optional(),
   keepVids: z.boolean().optional(),
   staticLinks: z.boolean().optional(),
   datasets: z.record(PageId, z.string().min(1)).optional(),

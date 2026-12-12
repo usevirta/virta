@@ -41,6 +41,7 @@ import { z } from "zod";
 import { captureFrame, viewportDimension } from "../render/headless";
 import { thumbnailAssets } from "../render/thumbnail-assets";
 import { thumbnailComponents } from "../render/thumbnail-components";
+import type { ExportFrame } from "@virta/export";
 import type { SigningKey } from "@virta/schema/signing";
 import type { ObjectStorage } from "@virta/schema/storage";
 
@@ -248,6 +249,33 @@ export async function prepareFrame(
   } finally {
     sourceDoc.destroy();
   }
+  const linked = await libraries.linked(owner.projectId);
+  const tokens = mergeTokenSets(
+    readTokenSet(project).tokens,
+    linked.map((library) => publishedTokenSet(library.tokens)),
+  );
+  const components = await thumbnailComponents(
+    db,
+    rootDocId,
+    project,
+    [source.html, source.js],
+    linked.flatMap((library) => library.components),
+  );
+  return prepareCapture(db, origin, key, owner, project, page, frame, source, tokens, components);
+}
+
+export async function prepareCapture(
+  db: Db,
+  origin: string,
+  key: SigningKey,
+  owner: { projectId: string; workspaceId: string },
+  project: ExportFrame["project"],
+  page: Page,
+  frame: Pick<FrameNode, "pageId" | "snapshotId" | "viewport" | "dataset" | "modes" | "h">,
+  source: ExportFrame["source"],
+  tokens: ReturnType<typeof mergeTokenSets>,
+  { componentDocIds, ...components }: Awaited<ReturnType<typeof thumbnailComponents>>,
+) {
   const { snapshotId, pageId, viewport, modes, dataset } = frame;
   const replay = snapshotId && Snapshot.safeParse(project.snapshots.get(snapshotId));
   const deterministic = page.deterministic;
@@ -263,21 +291,9 @@ export async function prepareFrame(
   });
   if (!response.ok) throw new Error("Runtime manifest unavailable");
   const manifest = manifestSchema.parse(await response.json());
-  const linked = await libraries.linked(owner.projectId);
-  const tokens = mergeTokenSets(
-    readTokenSet(project).tokens,
-    linked.map((library) => publishedTokenSet(library.tokens)),
-  );
   const tokensCss = [generateTokenCss(tokens).css, generateStylesCss(tokens).css]
     .filter(Boolean)
     .join("\n");
-  const { componentDocIds, ...components } = await thumbnailComponents(
-    db,
-    rootDocId,
-    project,
-    [source.html, source.js],
-    linked.flatMap((library) => library.components),
-  );
   const imports = pinnedImports(project);
   const values = frameDataset(readPageDatasets(project, pageId), dataset)?.values;
   const html = values ? renderTemplate(source.html, values) : source.html;

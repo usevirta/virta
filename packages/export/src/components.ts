@@ -109,5 +109,5 @@ export function exportComponents(
     imports.push(`import "./${tag}.js";\n`);
   }
   tree.set(COMPONENTS_PATH, imports.join(""));
-  return { markup, styles, definitions };
+  return { markup, styles, definitions, originals: used };
 }

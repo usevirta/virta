@@ -11,9 +11,9 @@ import {
 import { ConflictError } from "@virta/schema";
 import { parse, parseFragment, serialize, type DefaultTreeAdapterTypes } from "parse5";
 import { inlineStyles } from "./email-css";
+import { MAX_WARNINGS, type ExportWarning } from "./manifest";
 import type { AssetCatalog } from "./assets";
 import type { FileTree } from "./file-tree";
-import type { ExportWarning } from "./manifest";
 import type { FrameImport } from "@virta/render";
 
 type Element = DefaultTreeAdapterTypes.Element;
@@ -104,7 +104,7 @@ export function exportEmails(
     }
     visit(doc);
     const styles = inlineStyles(elements, css, (kind, detail) => {
-      if (warnings.length >= 50) return;
+      if (warnings.length >= MAX_WARNINGS) return;
       if (warnings.some((w) => w.kind === kind && w.page === slug && w.detail === detail)) return;
       warnings.push({ page: slug, kind, detail });
     });

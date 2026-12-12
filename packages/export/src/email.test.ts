@@ -22,7 +22,7 @@ it.each(["static", "vite", "agent"] as const)(
       "Slot",
       "Pinned",
       "Text",
-      profile === "vite" ? "/assets/brand.svg" : "../assets/brand.svg",
+      profile === "static" ? "../assets/brand.svg" : "/assets/brand.svg",
       "display: grid",
       "font-size: 20px",
       "font-weight: 700",
@@ -31,7 +31,7 @@ it.each(["static", "vite", "agent"] as const)(
       "padding: 12px",
     ])
       expect(html).toContain(part);
-    expect(tree.get(profile === "vite" ? "src/pages/home.html" : "pages/home.html")).toContain(
+    expect(tree.get(profile === "static" ? "pages/home.html" : "src/pages/home.html")).toContain(
       "<shop-card",
     );
   },
