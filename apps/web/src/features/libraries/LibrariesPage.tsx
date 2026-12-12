@@ -10,16 +10,20 @@ import {
 import { useId, useRef, useState, type FormEvent } from "react";
 import { isApiError } from "../../app/api-client";
 import { useApi } from "../../app/api-context";
-import { useApiResource } from "../../app/use-api-resource";
+import { initialsOf } from "../../app/layout/initials";
+import { useApiResource, type Resource } from "../../app/use-api-resource";
 import { useErrorMessage } from "../../app/use-error-message";
 import { useProjectDoc } from "../../collab/useProjectDoc";
 import { useYValue } from "../../collab/useYValue";
-import { useT } from "../../i18n/hooks";
+import { useFormat, useT } from "../../i18n/hooks";
+import { nameColor } from "../../locks/holder";
 import { newComponentTag } from "../../panels/left/components/components-model";
 import { definePanel, openPanel, type PanelProps } from "../../shell/panels/registry";
 import {
+  Avatar,
   Badge,
   Button,
+  Dot,
   EmptyState,
   Icon,
   Input,
@@ -33,19 +37,25 @@ import {
 } from "../../ui";
 import { NameModal } from "../workspaces/NameModal";
 import { useWorkspaces } from "../workspaces/workspaces-context";
+import { ChangeRow } from "./ChangeRow";
 import {
   LIBRARY_NAME_MAX,
   LIBRARY_PREFIX_MAX,
+  LibraryChangesSchema,
   LibraryListSchema,
+  LibraryVersionListSchema,
   librariesApi,
   type Library,
+  type LibraryChanges,
+  type LibraryVersion,
 } from "./libraries-api";
 import { LIBRARY_COMPONENT_EDITOR } from "./LibraryComponentPage";
+import { PublishDialog } from "./PublishDialog";
 import "./libraries.css";
 
-export type LibrariesParams = { workspaceId?: string; libraryId?: string };
+export type LibrariesParams = { workspaceId?: string; libraryId?: string; tab?: string };
 
-const TABS = ["components"] as const;
+const TABS = ["versions", "components"] as const;
 type Tab = (typeof TABS)[number];
 
 const sameJson = <T,>(a: T, b: T) => a === b || JSON.stringify(a) === JSON.stringify(b);
@@ -62,11 +72,13 @@ const combinations = (component: Component) =>
 export function LibrariesPage({
   workspaceId,
   initialLibraryId,
+  initialTab,
   canCreate,
   close,
 }: {
   workspaceId: string;
   initialLibraryId: string | null;
+  initialTab?: string | undefined;
   /** Workspace admin or editor. */
   canCreate: boolean;
   close: () => void;
@@ -81,8 +93,21 @@ export function LibrariesPage({
     LibraryListSchema,
   );
   const [selectedId, setSelectedId] = useState(initialLibraryId);
-  const [tab, setTab] = useState<Tab>(TABS[0]);
-  const [dialog, setDialog] = useState<"create" | "rename" | "delete" | null>(null);
+  const [tab, setTab] = useState<Tab>(
+    TABS.find((candidate) => candidate === initialTab) ?? TABS[0],
+  );
+  const [dialog, setDialog] = useState<"create" | "rename" | "delete" | "publish" | null>(null);
+  const list = resource.status === "ready" ? resource.data : [];
+  const selected = list.find((library) => library.id === selectedId) ?? list[0] ?? null;
+  const changes = useApiResource(
+    selected === null ? null : libraries.changesPath(selected.id),
+    LibraryChangesSchema,
+  );
+  const versions = useApiResource(
+    selected === null ? null : libraries.versionsPath(selected.id),
+    LibraryVersionListSchema,
+  );
+  const pending = changes.resource.status === "ready" ? changes.resource.data.changes.length : 0;
 
   if (resource.status === "loading") return <p role="status">{t("libraries.loading")}</p>;
   if (resource.status === "error") {
@@ -92,8 +117,6 @@ export function LibrariesPage({
       </EmptyState>
     );
   }
-  const list = resource.data;
-  const selected = list.find((library) => library.id === selectedId) ?? list[0] ?? null;
   const replace = (next: Library) => {
     setData((current) => current.map((library) => (library.id === next.id ? next : library)));
   };
@@ -209,12 +232,30 @@ export function LibrariesPage({
               {TABS.map((id) => (
                 <Tab key={id} value={id}>
                   {t(`libraries.tabs.${id}`)}
+                  {id === "versions" && pending > 0 ? (
+                    <Dot className="cl-draftdot" title={t("libraries.draft.unpublished")} />
+                  ) : null}
                 </Tab>
               ))}
             </TabList>
           </Tabs>
           <div className="cl-pane__body">
-            <LibraryComponents key={selected.id} library={selected} close={close} />
+            {tab === "versions" ? (
+              <LibraryVersions
+                library={selected}
+                changes={changes.resource}
+                versions={versions.resource}
+                onRetry={() => {
+                  changes.reload();
+                  versions.reload();
+                }}
+                onPublish={() => {
+                  setDialog("publish");
+                }}
+              />
+            ) : (
+              <LibraryComponents key={selected.id} library={selected} close={close} />
+            )}
           </div>
         </section>
       )}
@@ -226,6 +267,22 @@ export function LibrariesPage({
               [...current, created].sort((a, b) => a.name.localeCompare(b.name)),
             );
             setSelectedId(created.id);
+            setDialog(null);
+          }}
+          onClose={() => {
+            setDialog(null);
+          }}
+        />
+      ) : null}
+      {dialog === "publish" && selected && changes.resource.status === "ready" ? (
+        <PublishDialog
+          library={selected}
+          changes={changes.resource.data.changes}
+          base={changes.resource.data.base}
+          onPublished={(version) => {
+            replace({ ...selected, latestVersion: version.number });
+            versions.setData((current) => [version, ...current]);
+            changes.setData(() => ({ base: version.number, changes: [] }));
             setDialog(null);
           }}
           onClose={() => {
@@ -303,6 +360,106 @@ export function LibrariesPage({
         </Modal>
       ) : null}
     </div>
+  );
+}
+
+/** The draft's pending changes with the publish action, then the published versions. */
+function LibraryVersions({
+  library,
+  changes,
+  versions,
+  onRetry,
+  onPublish,
+}: {
+  library: Library;
+  changes: Resource<LibraryChanges>;
+  versions: Resource<LibraryVersion[]>;
+  onRetry: () => void;
+  onPublish: () => void;
+}) {
+  const t = useT("common");
+  const format = useFormat();
+  if (changes.status === "error" || versions.status === "error") {
+    return (
+      <EmptyState icon="warning" title={t("libraries.versions.unavailable")}>
+        <Button onClick={onRetry}>{t("libraries.retry")}</Button>
+      </EmptyState>
+    );
+  }
+  if (changes.status === "loading" || versions.status === "loading") {
+    return <p role="status">{t("libraries.loading")}</p>;
+  }
+  const pending = changes.data.changes;
+  const canPublish = can(library.role, "editGlobalLibrary");
+  return (
+    <>
+      <div className="cl-card">
+        <div className="cl-card__row">
+          <div>
+            <div className="v-title cl-hstack">
+              {t("libraries.draft.title")}
+              {pending.length > 0 ? (
+                <Badge tone="warning">{t("libraries.draft.unpublished")}</Badge>
+              ) : (
+                <Badge>{t("libraries.draft.clean")}</Badge>
+              )}
+            </div>
+            <Text variant="micro">{t("libraries.draft.note")}</Text>
+          </div>
+          {canPublish ? (
+            <Button size="sm" variant="primary" disabled={pending.length === 0} onClick={onPublish}>
+              {t("libraries.publish.action")}
+            </Button>
+          ) : null}
+        </div>
+        {pending.length > 0 ? (
+          <div className="cl-draftlist">
+            {pending.map((change) => (
+              <ChangeRow key={`${change.kind}:${change.id}`} change={change} />
+            ))}
+          </div>
+        ) : null}
+      </div>
+      <h3 className="v-section__head cl-section-head">{t("libraries.versions.title")}</h3>
+      {versions.data.length === 0 ? (
+        <Text variant="micro">{t("libraries.versions.none")}</Text>
+      ) : (
+        <ol className="cl-timeline">
+          {versions.data.map((version, index) => (
+            <li key={version.id} className="cl-ver">
+              <span className={`cl-ver__dot${index === 0 ? " is-latest" : ""}`} />
+              <div className="cl-ver__body">
+                <div className="cl-hstack">
+                  <b className="v-mono">{`v${version.number}`}</b>
+                  {index === 0 ? (
+                    <Badge tone="accent">{t("libraries.versions.latest")}</Badge>
+                  ) : null}
+                  <Text variant="micro">
+                    {format.date(Date.parse(version.publishedAt), { dateStyle: "medium" })}
+                  </Text>
+                  <span className="cl-user">
+                    <Avatar
+                      name={version.publishedBy.name}
+                      initials={initialsOf(version.publishedBy.name, "")}
+                      color={nameColor(version.publishedBy.name)}
+                      size="sm"
+                      aria-hidden="true"
+                      role="presentation"
+                    />
+                    <Text variant="micro">{version.publishedBy.name}</Text>
+                  </span>
+                </div>
+                <p className="cl-changelog">
+                  {version.changelog === ""
+                    ? t("libraries.versions.noChangelog")
+                    : version.changelog}
+                </p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      )}
+    </>
   );
 }
 
@@ -553,6 +710,7 @@ function LibrariesPanel({ params, close }: PanelProps<LibrariesParams>) {
     <LibrariesPage
       workspaceId={workspace.id}
       initialLibraryId={params?.libraryId ?? null}
+      initialTab={params?.tab}
       canCreate={can(workspace.role, "editGlobalLibrary")}
       close={close}
     />

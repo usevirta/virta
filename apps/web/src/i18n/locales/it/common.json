@@ -2024,6 +2024,7 @@
       "viewer": "Admin ed editor del workspace possono creare librerie."
     },
     "tabs": {
+      "versions": "Bozza e versioni",
       "components": "Componenti"
     },
     "fields": {
@@ -2065,6 +2066,41 @@
       "noVariants": "nessuna",
       "edit": "Modifica",
       "open": "Apri"
+    },
+    "change": {
+      "added": "Aggiunto",
+      "changed": "Modificato",
+      "removed": "Rimosso"
+    },
+    "tokenType": {
+      "variable": "Variabile",
+      "textStyle": "Stile di testo",
+      "effectStyle": "Stile effetto",
+      "gridStyle": "Stile griglia"
+    },
+    "draft": {
+      "title": "Bozza",
+      "unpublished": "Non pubblicata",
+      "clean": "Pulita",
+      "note": "Le modifiche alla bozza non toccano i progetti collegati. Pubblica per creare una versione."
+    },
+    "versions": {
+      "title": "Versioni pubblicate",
+      "none": "Non ancora pubblicata.",
+      "latest": "Ultima",
+      "noChangelog": "Nessun changelog.",
+      "unavailable": "Versioni non disponibili"
+    },
+    "publish": {
+      "action": "Pubblica…",
+      "title": "Pubblica {{name}}",
+      "next": "Prossima",
+      "changelog": "Changelog",
+      "included": "Modifiche incluse",
+      "note": "I progetti collegati restano sulla versione fissata finché non accettano l'aggiornamento.",
+      "submit": "Pubblica",
+      "done": "{{name}} v{{version}} pubblicata",
+      "nothing": "La bozza non ha modifiche rispetto all'ultima versione."
     }
   }
 }

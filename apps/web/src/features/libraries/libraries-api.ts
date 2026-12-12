@@ -24,6 +24,45 @@ export const LibraryListSchema = z.array(LibrarySchema);
 export const LIBRARY_NAME_MAX = 120;
 export const LIBRARY_PREFIX_MAX = 32;
 
+export const LibraryVersionSchema = z.object({
+  id: z.string(),
+  number: z.number().int().positive(),
+  changelog: z.string(),
+  publishedAt: z.string(),
+  publishedBy: z.object({ id: z.string(), name: z.string() }),
+});
+export type LibraryVersion = z.infer<typeof LibraryVersionSchema>;
+export const LibraryVersionListSchema = z.array(LibraryVersionSchema);
+
+const ChangeKind = z.enum(["added", "changed", "removed"]);
+/** A component or token of the draft that differs from the latest published version. */
+export const LibraryChangeSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("component"),
+    change: ChangeKind,
+    id: z.string(),
+    name: z.string(),
+    tag: z.string(),
+  }),
+  z.object({
+    kind: z.literal("token"),
+    change: ChangeKind,
+    type: z.enum(["variable", "textStyle", "effectStyle", "gridStyle"]),
+    id: z.string(),
+    name: z.string(),
+  }),
+]);
+export type LibraryChange = z.infer<typeof LibraryChangeSchema>;
+export const LibraryChangesSchema = z.object({
+  /** Latest published version the draft is compared to; null before the first publish. */
+  base: z.number().int().positive().nullable(),
+  changes: z.array(LibraryChangeSchema),
+});
+export type LibraryChanges = z.infer<typeof LibraryChangesSchema>;
+const Published = LibraryVersionSchema.extend({ changes: z.array(LibraryChangeSchema) });
+
+export const CHANGELOG_MAX = 5_000;
+
 const SourceResponse = z.object({ sourceDocId: DocId });
 const Deleted = z.object({ deleted: z.literal(true) });
 
@@ -41,6 +80,11 @@ export function librariesApi(api: Pick<ApiClient, "json">) {
     remove: async (libraryId: string) => {
       await api.json("DELETE", `/libraries/${libraryId}`, Deleted);
     },
+    versionsPath: (libraryId: string) => `/libraries/${libraryId}/versions`,
+    changesPath: (libraryId: string) => `/libraries/${libraryId}/changes`,
+    /** Publishes the draft as the next version; rejects with `conflict` when nothing changed. */
+    publish: (libraryId: string, changelog: string) =>
+      api.json("POST", `/libraries/${libraryId}/versions`, Published, { changelog }),
     /** Creates the source subdocument of a new component of the draft (idempotent). */
     createComponent: async (libraryId: string, componentId: ComponentId) =>
       (

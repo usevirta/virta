@@ -86,6 +86,25 @@ export const libraryVersions = pgTable(
   ],
 );
 
+// The component sources of a published version: each source subdocument is checkpointed with the
+// library document, so a version holds the templates, css and js as they were at publish time.
+export const libraryVersionSources = pgTable(
+  "library_version_sources",
+  {
+    versionId: uuid("version_id")
+      .notNull()
+      .references(() => libraryVersions.id, { onDelete: "cascade" }),
+    componentId: text("component_id").notNull(),
+    docCheckpointId: uuid("doc_checkpoint_id")
+      .notNull()
+      .references(() => docCheckpoints.id),
+  },
+  (t) => [
+    primaryKey({ columns: [t.versionId, t.componentId] }),
+    index("library_version_sources_doc_checkpoint_id_idx").on(t.docCheckpointId),
+  ],
+);
+
 // pinnedVersionId null means the project follows the latest published version.
 export const projectLibraryLinks = pgTable(
   "project_library_links",

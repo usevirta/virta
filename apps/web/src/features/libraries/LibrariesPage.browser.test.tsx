@@ -29,8 +29,27 @@ const library = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
+const VERSIONS = [
+  {
+    id: "f2222222-2222-4222-8222-222222222222",
+    number: 2,
+    changelog: "Card gets a compact density.",
+    publishedAt: "2026-11-20T10:00:00.000Z",
+    publishedBy: { id: ADA.id, name: ADA.name },
+  },
+  {
+    id: "f1111111-1111-4111-8111-111111111111",
+    number: 1,
+    changelog: "",
+    publishedAt: "2026-11-02T10:00:00.000Z",
+    publishedBy: { id: "99999999-9999-4999-8999-999999999999", name: "Grace Hopper" },
+  },
+];
+
 function routes(role: string, extra: Record<string, unknown> = {}) {
   return {
+    [`GET /libraries/${LIB}/changes`]: jsonResponse({ base: null, changes: [] }),
+    [`GET /libraries/${LIB}/versions`]: jsonResponse([]),
     "GET /auth/me": jsonResponse(ADA),
     "GET /workspaces": jsonResponse([
       { id: WS, name: "Acme", slug: "acme", role, createdAt: "2026-10-01T10:00:00.000Z" },
@@ -93,6 +112,8 @@ describe("libraries manager", () => {
     });
     await expect.element(dialog.getByRole("heading", { name: "Acme UI" })).toBeVisible();
     await expect.element(dialog.getByText("Global · workspace")).toBeVisible();
+    await expect.element(dialog.getByText("Not published yet.")).toBeVisible();
+    await dialog.getByRole("tab", { name: "Components" }).click();
     await expect.element(dialog.getByText("No components in this library yet")).toBeVisible();
 
     await dialog.getByRole("button", { name: "New library" }).click();
@@ -124,6 +145,9 @@ describe("libraries manager", () => {
     );
     const dialog = await openLibraries();
     await expect.element(dialog.getByText("Latest v3")).toBeVisible();
+    await expect.element(dialog.getByText("Clean")).toBeVisible();
+    expect(dialog.getByRole("button", { name: "Publish…" }).elements()).toHaveLength(0);
+    await dialog.getByRole("tab", { name: "Components" }).click();
     await expect.element(dialog.getByRole("cell", { name: "app-button" })).toBeVisible();
     await expect.element(dialog.getByRole("button", { name: "Open" })).toBeVisible();
     expect(dialog.getByRole("button", { name: "New library" }).elements()).toHaveLength(0);
@@ -165,6 +189,7 @@ describe("libraries manager", () => {
       fakeCollab(doc, { status: "synced" }),
     );
     const dialog = await openLibraries();
+    await dialog.getByRole("tab", { name: "Components" }).click();
     await dialog.getByRole("button", { name: "Edit" }).click();
     await expect.element(dialog).not.toBeInTheDocument();
     await expect.element(page.getByText("<app-button>")).toBeVisible();
@@ -176,5 +201,58 @@ describe("libraries manager", () => {
         ),
       )
       .toBe(true);
+  });
+
+  it("publishes the draft as the next version with a changelog of its changes", async () => {
+    const { calls } = await renderApp(
+      `/p/${PID}`,
+      routes("editor", {
+        [`GET /workspaces/${WS}/libraries`]: jsonResponse([library({ latestVersion: 2 })]),
+        [`GET /libraries/${LIB}/versions`]: jsonResponse(VERSIONS),
+        [`GET /libraries/${LIB}/changes`]: jsonResponse({
+          base: 2,
+          changes: [
+            { kind: "component", change: "added", id: "c1", name: "Badge", tag: "acme-badge" },
+            { kind: "component", change: "changed", id: "c2", name: "Card", tag: "acme-card" },
+            { kind: "token", change: "removed", type: "variable", id: "v1", name: "color/old" },
+          ],
+        }),
+        [`POST /libraries/${LIB}/versions`]: (call: FakeCall) =>
+          jsonResponse(
+            {
+              id: "f3333333-3333-4333-8333-333333333333",
+              number: 3,
+              changelog: (call.body as { changelog: string }).changelog,
+              publishedAt: "2026-12-12T10:00:00.000Z",
+              publishedBy: { id: ADA.id, name: ADA.name },
+              changes: [],
+            },
+            { status: 201 },
+          ),
+      }),
+    );
+    const dialog = await openLibraries();
+    await expect.element(dialog.getByText("Unpublished")).toBeVisible();
+    await expect.element(dialog.getByText("<acme-badge>")).toBeVisible();
+    await expect.element(dialog.getByText("Card gets a compact density.")).toBeVisible();
+    await expect.element(dialog.getByText("Grace Hopper")).toBeVisible();
+
+    await dialog.getByRole("button", { name: "Publish…" }).click();
+    const publish = page.getByRole("dialog", { name: "Publish Acme UI" });
+    await expect.element(publish.getByText("v3")).toBeVisible();
+    const changelog = publish.getByLabelText("Changelog");
+    await expect
+      .element(changelog)
+      .toHaveValue("acme-badge: added\nacme-card: changed\ncolor/old: removed");
+    await changelog.fill("Badge, and a denser card.");
+    await publish.getByRole("button", { name: "Publish", exact: true }).click();
+    await expect.element(publish).not.toBeInTheDocument();
+    expect(calls.find((call) => call.method === "POST")?.body).toEqual({
+      changelog: "Badge, and a denser card.",
+    });
+    await expect.element(page.getByText("Acme UI v3 published")).toBeVisible();
+    await expect.element(dialog.getByText("Badge, and a denser card.")).toBeVisible();
+    await expect.element(dialog.getByText("Clean")).toBeVisible();
+    await expect.element(dialog.getByText("Latest v3")).toBeVisible();
   });
 });

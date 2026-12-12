@@ -14,6 +14,8 @@ import { z } from "zod";
 import { CurrentUser } from "../auth/current-user";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import { LibrariesService, type LibraryDto } from "./libraries.service";
+import { PublishService, type LibraryChangesDto, type LibraryVersionDto } from "./publish.service";
+import type { LibraryChange } from "./library-diff";
 
 const IdParam = z.uuid();
 const Name = z.string().trim().min(1).max(120);
@@ -29,6 +31,10 @@ const ComponentBody = z.object({
   source: z.object({ template: InitialText, css: InitialText, js: InitialText }).optional(),
 });
 type ComponentBody = z.infer<typeof ComponentBody>;
+
+const MAX_CHANGELOG = 5_000;
+const PublishBody = z.object({ changelog: z.string().trim().max(MAX_CHANGELOG) });
+type PublishBody = z.infer<typeof PublishBody>;
 
 /** Workspace libraries of a workspace (07 · Global library). */
 @Controller("workspaces/:id/libraries")
@@ -57,7 +63,10 @@ export class WorkspaceLibrariesController {
 
 @Controller("libraries/:id")
 export class LibrariesController {
-  constructor(@Inject(LibrariesService) private readonly libraries: LibrariesService) {}
+  constructor(
+    @Inject(LibrariesService) private readonly libraries: LibrariesService,
+    @Inject(PublishService) private readonly publishing: PublishService,
+  ) {}
 
   @Get()
   get(
@@ -99,5 +108,34 @@ export class LibrariesController {
     @CurrentUser() userId: string,
   ): Promise<{ sourceDocId: string }> {
     return this.libraries.createComponentSource(libraryId, body.componentId, userId, body.source);
+  }
+
+  /** Published versions, newest first. */
+  @Get("versions")
+  versions(
+    @Param("id", new ZodValidationPipe(IdParam)) libraryId: string,
+    @CurrentUser() userId: string,
+  ): Promise<LibraryVersionDto[]> {
+    return this.publishing.versions(libraryId, userId);
+  }
+
+  /** What publishing now would include: the draft compared to the latest version. */
+  @Get("changes")
+  changes(
+    @Param("id", new ZodValidationPipe(IdParam)) libraryId: string,
+    @CurrentUser() userId: string,
+  ): Promise<LibraryChangesDto> {
+    return this.publishing.changes(libraryId, userId);
+  }
+
+  /** Publishes the draft as the next version; 409 `conflict` when nothing changed. */
+  @Post("versions")
+  @HttpCode(201)
+  publish(
+    @Param("id", new ZodValidationPipe(IdParam)) libraryId: string,
+    @Body(new ZodValidationPipe(PublishBody)) body: PublishBody,
+    @CurrentUser() userId: string,
+  ): Promise<LibraryVersionDto & { changes: LibraryChange[] }> {
+    return this.publishing.publish(libraryId, userId, body.changelog);
   }
 }

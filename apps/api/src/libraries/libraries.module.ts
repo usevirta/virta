@@ -1,13 +1,15 @@
 import { Module } from "@nestjs/common";
 import { AuditModule } from "../audit/audit.module";
+import { CollabModule } from "../collab/collab.module";
 import { LibrariesController, WorkspaceLibrariesController } from "./libraries.controller";
 import { LibrariesService } from "./libraries.service";
 import { LibraryLocksController, LibraryLocksService } from "./library-locks";
+import { PublishService } from "./publish.service";
 
 @Module({
-  imports: [AuditModule],
+  imports: [AuditModule, CollabModule],
   controllers: [WorkspaceLibrariesController, LibrariesController, LibraryLocksController],
-  providers: [LibrariesService, LibraryLocksService],
+  providers: [LibrariesService, LibraryLocksService, PublishService],
   exports: [LibrariesService],
 })
 export class LibrariesModule {}

@@ -1981,6 +1981,7 @@
       "viewer": "Admins and editors of the workspace can create libraries."
     },
     "tabs": {
+      "versions": "Draft & versions",
       "components": "Components"
     },
     "fields": {
@@ -2021,6 +2022,41 @@
       "noVariants": "none",
       "edit": "Edit",
       "open": "Open"
+    },
+    "change": {
+      "added": "Added",
+      "changed": "Changed",
+      "removed": "Removed"
+    },
+    "tokenType": {
+      "variable": "Variable",
+      "textStyle": "Text style",
+      "effectStyle": "Effect style",
+      "gridStyle": "Grid style"
+    },
+    "draft": {
+      "title": "Draft",
+      "unpublished": "Unpublished",
+      "clean": "Clean",
+      "note": "Edits to the draft never touch linked projects. Publish to create a version."
+    },
+    "versions": {
+      "title": "Published versions",
+      "none": "Not published yet.",
+      "latest": "Latest",
+      "noChangelog": "No changelog provided.",
+      "unavailable": "Versions unavailable"
+    },
+    "publish": {
+      "action": "Publish…",
+      "title": "Publish {{name}}",
+      "next": "Next",
+      "changelog": "Changelog",
+      "included": "Included changes",
+      "note": "Linked projects keep their pinned version until they accept the update.",
+      "submit": "Publish",
+      "done": "{{name}} v{{version}} published",
+      "nothing": "The draft has no changes since the latest version."
     }
   }
 }
