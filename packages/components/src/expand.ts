@@ -87,6 +87,21 @@ function renderAttribute(
   input: RenderInput<unknown>,
 ): RenderedAttribute | null {
   const tag = input.component.tag;
+  // Native boolean attributes are enabled by presence, even when their text is "false".
+  const single = attr.parts.length === 1 ? attr.parts[0] : undefined;
+  if (single && typeof single !== "string") {
+    const prop = input.values.get(single.name);
+    if ((attr.name === "disabled" || attr.name === "required") && typeof prop === "boolean")
+      return prop ? { name: attr.name, value: "" } : null;
+    if (
+      (prop == null || prop === "") &&
+      single.name === "field-id" &&
+      (attr.name === "id" || attr.name === "for")
+    )
+      return input.hostVid ? { name: attr.name, value: "field-" + input.hostVid } : null;
+    if ((prop == null || prop === "") && ["src", "aria-label", "name"].includes(attr.name))
+      return null;
+  }
   let value = "";
   let dynamic = false;
   for (const part of attr.parts) {

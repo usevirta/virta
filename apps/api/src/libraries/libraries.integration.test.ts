@@ -34,6 +34,7 @@ import {
   projectLibraryLinks,
   type Db,
 } from "@virta/schema/db";
+import { hasTailwindImport } from "@virta/schema/ops";
 import { and, eq } from "drizzle-orm";
 import { Redis } from "ioredis";
 import postgres from "postgres";
@@ -42,6 +43,8 @@ import * as Y from "yjs";
 import { AppModule } from "../app.module";
 import { configureHttp } from "../common/http";
 import { CONFIG, loadConfig } from "../config/config";
+import { LibrariesService } from "./libraries.service";
+import { seedShadcn } from "./shadcn";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 
 const root = resolve(import.meta.dirname, "../../../..");
@@ -192,6 +195,37 @@ describe("libraries", () => {
 
   const createLibrary = async (cookie: string, workspaceId: string, body: unknown) =>
     call(cookie, "POST", `/workspaces/${workspaceId}/libraries`, body);
+
+  it("seeds editable recipes and Tailwind under a fresh workspace prefix", async () => {
+    const { workspaceId, editor, viewer } = await setup();
+    const librariesService = app.get(LibrariesService);
+    await expect(seedShadcn(librariesService, workspaceId, viewer.id)).rejects.toMatchObject({
+      code: "forbidden",
+    });
+    const library = await seedShadcn(librariesService, workspaceId, editor.id, "kit");
+    expect((await seedShadcn(librariesService, workspaceId, editor.id, "kit", true)).id).toBe(
+      library.id,
+    );
+    const state = await loadDocState(db, library.docId);
+    if (!state) throw new Error("Missing draft");
+    const draft = new Y.Doc();
+    applyStoredDoc(draft, state);
+    const project = projectDoc(draft);
+    expect(hasTailwindImport(project)).toBe(true);
+    const masters = readComponents(project);
+    expect(masters).toHaveLength(10);
+    for (const master of masters) {
+      expect(master.tag).toMatch(/^kit-/);
+      const source = await loadDocState(db, componentSourceDocId(library.docId, master.id));
+      if (!source) throw new Error("Missing recipe");
+      const doc = new Y.Doc();
+      applyStoredDoc(doc, source);
+      expect(doc.getText("template").toJSON()).toContain("class=");
+    }
+    await expect(seedShadcn(librariesService, workspaceId, editor.id, "kit")).rejects.toMatchObject(
+      { code: "conflict" },
+    );
+  });
 
   it("creates a workspace library with its own document holding the prefix", async () => {
     const { editor, viewer, workspaceId } = await setup();

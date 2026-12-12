@@ -1,0 +1,311 @@
+[
+  {
+    "component": {
+      "id": "shadcn000001",
+      "tag": "ui-button",
+      "name": "Button",
+      "category": "Actions",
+      "props": [
+        {
+          "name": "disabled",
+          "type": "boolean",
+          "default": false
+        },
+        {
+          "name": "type",
+          "type": "enum",
+          "default": "button",
+          "options": ["button", "submit", "reset"]
+        },
+        {
+          "name": "aria-label",
+          "type": "string"
+        }
+      ],
+      "slots": [
+        {
+          "name": "icon"
+        },
+        {
+          "name": ""
+        }
+      ],
+      "encapsulation": "light"
+    },
+    "source": {
+      "template": "<button data-vid=\"sc010001\" type=\"{{type}}\" disabled=\"{{disabled}}\" aria-label=\"{{aria-label}}\" class=\"inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white shadow-xs transition-colors hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-500 disabled:pointer-events-none disabled:opacity-50\"><slot data-vid=\"sc010002\" name=\"icon\"></slot><slot data-vid=\"sc010003\">Continue</slot></button>",
+      "css": ":host { display: inline-block; }",
+      "js": ""
+    }
+  },
+  {
+    "component": {
+      "id": "shadcn000002",
+      "tag": "ui-badge",
+      "name": "Badge",
+      "category": "Display",
+      "props": [],
+      "slots": [
+        {
+          "name": ""
+        }
+      ],
+      "encapsulation": "light"
+    },
+    "source": {
+      "template": "<span data-vid=\"sc020001\" class=\"inline-flex items-center gap-1 rounded-full border border-transparent bg-zinc-100 px-2 py-0.5 text-xs font-medium text-zinc-900\"><slot data-vid=\"sc020002\">In review</slot></span>",
+      "css": ":host { display: inline-block; }",
+      "js": ""
+    }
+  },
+  {
+    "component": {
+      "id": "shadcn000003",
+      "tag": "ui-card",
+      "name": "Card",
+      "category": "Layout",
+      "props": [
+        {
+          "name": "heading-level",
+          "type": "enum",
+          "default": "3",
+          "options": ["1", "2", "3", "4", "5", "6"]
+        }
+      ],
+      "slots": [
+        {
+          "name": "title"
+        },
+        {
+          "name": "description"
+        },
+        {
+          "name": ""
+        },
+        {
+          "name": "footer"
+        }
+      ],
+      "encapsulation": "light"
+    },
+    "source": {
+      "template": "<section data-vid=\"sc030001\" class=\"flex flex-col gap-6 rounded-xl border border-zinc-200 bg-white py-6 text-zinc-950 shadow-sm\"><header data-vid=\"sc030002\" class=\"grid gap-1.5 px-6\"><div role=\"heading\" aria-level=\"{{heading-level}}\" data-vid=\"sc030003\" class=\"font-semibold leading-none\"><slot data-vid=\"sc030004\" name=\"title\">Project settings</slot></div><p data-vid=\"sc030005\" class=\"text-sm text-zinc-500\"><slot data-vid=\"sc030006\" name=\"description\">Manage access to this project.</slot></p></header><div data-vid=\"sc030007\" class=\"px-6 text-sm\"><slot data-vid=\"sc030008\">Only invited people can view this project.</slot></div><footer data-vid=\"sc030009\" class=\"flex items-center px-6\"><slot data-vid=\"sc030010\" name=\"footer\"></slot></footer></section>",
+      "css": ":host { display: block; }",
+      "js": ""
+    }
+  },
+  {
+    "component": {
+      "id": "shadcn000004",
+      "tag": "ui-alert",
+      "name": "Alert",
+      "category": "Feedback",
+      "props": [
+        {
+          "name": "variant",
+          "type": "enum",
+          "default": "status",
+          "options": ["status", "alert"]
+        }
+      ],
+      "slots": [
+        {
+          "name": "title"
+        },
+        {
+          "name": ""
+        }
+      ],
+      "encapsulation": "light"
+    },
+    "source": {
+      "template": "<div data-vid=\"sc040001\" role=\"{{variant}}\" class=\"grid gap-1 rounded-lg border border-zinc-200 bg-white px-4 py-3 text-sm text-zinc-950\"><div data-vid=\"sc040002\" class=\"font-medium tracking-tight\"><slot data-vid=\"sc040003\" name=\"title\">Changes saved</slot></div><p data-vid=\"sc040004\" class=\"text-zinc-500\"><slot data-vid=\"sc040005\">Your changes are visible to the team.</slot></p></div>",
+      "css": ":host { display: block; }",
+      "js": ""
+    }
+  },
+  {
+    "component": {
+      "id": "shadcn000005",
+      "tag": "ui-input",
+      "name": "Input",
+      "category": "Forms",
+      "props": [
+        {
+          "name": "label",
+          "type": "string",
+          "default": "Project name"
+        },
+        {
+          "name": "placeholder",
+          "type": "string",
+          "default": "Enter a project name"
+        },
+        {
+          "name": "field-id",
+          "type": "string"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "required",
+          "type": "boolean",
+          "default": false
+        },
+        {
+          "name": "disabled",
+          "type": "boolean",
+          "default": false
+        }
+      ],
+      "slots": [],
+      "encapsulation": "light"
+    },
+    "source": {
+      "template": "<label data-vid=\"sc050002\" for=\"{{field-id}}\" class=\"grid gap-2 text-sm font-medium text-zinc-950\">{{label}}<input data-vid=\"sc050001\" type=\"text\" id=\"{{field-id}}\" name=\"{{name}}\" required=\"{{required}}\" disabled=\"{{disabled}}\" placeholder=\"{{placeholder}}\" class=\"h-9 w-full rounded-md border border-zinc-200 bg-transparent px-3 py-2 text-sm text-zinc-950 shadow-xs placeholder:text-zinc-500 focus-visible:border-zinc-400 focus-visible:ring-3 focus-visible:ring-zinc-400/40 focus-visible:outline-none disabled:opacity-50\"></label>",
+      "css": ":host { display: block; }",
+      "js": ""
+    }
+  },
+  {
+    "component": {
+      "id": "shadcn000006",
+      "tag": "ui-textarea",
+      "name": "Textarea",
+      "category": "Forms",
+      "props": [
+        {
+          "name": "label",
+          "type": "string",
+          "default": "Description"
+        },
+        {
+          "name": "placeholder",
+          "type": "string",
+          "default": "Add a description"
+        },
+        {
+          "name": "field-id",
+          "type": "string"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "required",
+          "type": "boolean",
+          "default": false
+        },
+        {
+          "name": "disabled",
+          "type": "boolean",
+          "default": false
+        }
+      ],
+      "slots": [],
+      "encapsulation": "light"
+    },
+    "source": {
+      "template": "<label data-vid=\"sc060002\" for=\"{{field-id}}\" class=\"grid gap-2 text-sm font-medium text-zinc-950\">{{label}}<textarea data-vid=\"sc060001\" id=\"{{field-id}}\" name=\"{{name}}\" required=\"{{required}}\" disabled=\"{{disabled}}\" placeholder=\"{{placeholder}}\" class=\"min-h-20 w-full rounded-md border border-zinc-200 bg-transparent px-3 py-2 text-sm text-zinc-950 shadow-xs placeholder:text-zinc-500 focus-visible:border-zinc-400 focus-visible:ring-3 focus-visible:ring-zinc-400/40 focus-visible:outline-none disabled:opacity-50\"></textarea></label>",
+      "css": ":host { display: block; }",
+      "js": ""
+    }
+  },
+  {
+    "component": {
+      "id": "shadcn000007",
+      "tag": "ui-checkbox",
+      "name": "Checkbox",
+      "category": "Forms",
+      "props": [],
+      "slots": [
+        {
+          "name": ""
+        }
+      ],
+      "encapsulation": "light"
+    },
+    "source": {
+      "template": "<label data-vid=\"sc070001\" class=\"inline-flex items-center gap-2 text-sm font-medium text-zinc-950\"><input data-vid=\"sc070002\" type=\"checkbox\" class=\"size-4 shrink-0 rounded-sm border border-zinc-200 accent-zinc-900 shadow-xs focus-visible:ring-2 focus-visible:ring-zinc-400\"><slot data-vid=\"sc070003\">Send me updates</slot></label>",
+      "css": ":host { display: inline-block; }",
+      "js": ""
+    }
+  },
+  {
+    "component": {
+      "id": "shadcn000008",
+      "tag": "ui-avatar",
+      "name": "Avatar",
+      "category": "Display",
+      "props": [
+        {
+          "name": "src",
+          "type": "string"
+        },
+        {
+          "name": "alt",
+          "type": "string",
+          "default": ""
+        },
+        {
+          "name": "initials",
+          "type": "string",
+          "default": "JD"
+        }
+      ],
+      "slots": [
+        {
+          "name": ""
+        }
+      ],
+      "encapsulation": "light"
+    },
+    "source": {
+      "template": "<span data-vid=\"sc080001\" class=\"relative flex size-9 shrink-0 overflow-hidden rounded-full\"><span data-vid=\"sc080002\" class=\"flex size-full items-center justify-center rounded-full bg-zinc-100 text-sm font-medium text-zinc-700\"><slot data-vid=\"sc080003\">{{initials}}</slot></span><img data-vid=\"sc080004\" src=\"{{src}}\" alt=\"{{alt}}\" class=\"absolute inset-0 size-full object-cover\"></span>",
+      "css": ":host { display: inline-block; } :host img:not([src]) { display: none; } :host:has(img[src]) > span > span { visibility: hidden; }",
+      "js": ""
+    }
+  },
+  {
+    "component": {
+      "id": "shadcn000009",
+      "tag": "ui-separator",
+      "name": "Separator",
+      "category": "Layout",
+      "props": [
+        {
+          "name": "variant",
+          "type": "enum",
+          "default": "none",
+          "options": ["none", "separator"]
+        }
+      ],
+      "slots": [],
+      "encapsulation": "light"
+    },
+    "source": {
+      "template": "<div data-vid=\"sc090001\" role=\"{{variant}}\" class=\"h-px w-full shrink-0 bg-zinc-200\"></div>",
+      "css": ":host { display: block; }",
+      "js": ""
+    }
+  },
+  {
+    "component": {
+      "id": "shadcn000010",
+      "tag": "ui-skeleton",
+      "name": "Skeleton",
+      "category": "Feedback",
+      "props": [],
+      "slots": [],
+      "encapsulation": "light"
+    },
+    "source": {
+      "template": "<div data-vid=\"sc100001\" aria-hidden=\"true\" class=\"h-5 w-48 rounded-md bg-zinc-100 motion-safe:animate-pulse\"></div>",
+      "css": ":host { display: block; }",
+      "js": ""
+    }
+  }
+]

@@ -1,7 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
 import {
+  addComponent,
   can,
+  ImportId,
+  projectDoc,
+  type Component,
   componentSourceDocId,
   createComponentSourceDoc,
   createProjectDoc,
@@ -121,6 +125,8 @@ export class LibrariesService {
     workspaceId: string,
     userId: string,
     input: { name: string; prefix: string },
+    starter?: readonly { component: Component; source: ComponentSource }[],
+    skipExisting = false,
   ): Promise<LibraryDto> {
     const prefix = LibraryPrefix.parse(input.prefix);
     return this.db.transaction(async (tx) => {
@@ -130,9 +136,10 @@ export class LibrariesService {
         throw new ForbiddenError("Admin or editor role required to create libraries");
       }
       const [taken] = await tx
-        .select({ id: libraries.id })
+        .select()
         .from(libraries)
         .where(and(eq(libraries.workspaceId, workspaceId), eq(libraries.prefix, prefix)));
+      if (taken && skipExisting) return this.toDto(taken, role, await this.stats([taken.id], tx));
       if (taken) throw new ConflictError("Another library of the workspace uses this prefix");
 
       const id = randomUUID();
@@ -145,6 +152,26 @@ export class LibrariesService {
         { settings: DEFAULT_PROJECT_SETTINGS, libraryPrefix: prefix },
         "system",
       );
+      if (starter) {
+        const draft = projectDoc(state);
+        draft.imports.set(
+          ImportId.parse("tailwindcss4"),
+          { kind: "tailwind", version: "4.3.5", css: '@import "tailwindcss";' },
+          "system",
+        );
+        for (const { component, source } of starter) {
+          addComponent(draft, component, "system");
+          const sourceId = componentSourceDocId(doc.id, component.id);
+          await tx
+            .insert(docs)
+            .values({ id: sourceId, kind: "component", ownerId: id, parentDocId: doc.id });
+          await tx.insert(docCheckpoints).values({
+            docId: sourceId,
+            state: Buffer.from(Y.encodeStateAsUpdate(createComponentSourceDoc(source, "system"))),
+            uptoUpdateId: 0n,
+          });
+        }
+      }
       await tx.insert(docCheckpoints).values({
         docId: doc.id,
         state: Buffer.from(Y.encodeStateAsUpdate(state)),

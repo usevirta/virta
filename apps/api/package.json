@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch --env-file-if-exists=../../.env src/main.ts",
+    "seed:shadcn": "tsx --env-file-if-exists=../../.env src/libraries/seed-shadcn.ts",
     "build": "tsdown",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"

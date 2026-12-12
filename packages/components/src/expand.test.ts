@@ -25,6 +25,48 @@ const button: ComponentDefinitionInput = {
 };
 
 describe("expandHtml", () => {
+  it("renders disabled and required by presence only when true", () => {
+    const field: ComponentDefinitionInput = {
+      tag: "v-field",
+      props: [
+        { name: "disabled", type: "boolean" },
+        { name: "required", type: "boolean" },
+      ],
+      template: '<input disabled="{{disabled}}" required="{{required}}">',
+    };
+    expect(expand([field], '<v-field disabled required="false"></v-field>').html).toContain(
+      '<input disabled="">',
+    );
+    expect(expand([field], "<v-field required></v-field>").html).toContain('<input required="">');
+  });
+
+  it("omits empty src, aria-label and name bindings and keeps non-empty values", () => {
+    const image: ComponentDefinitionInput = {
+      tag: "v-image",
+      props: [{ name: "value", type: "string" }],
+      template: '<img src="{{value}}" aria-label="{{value}}" name="{{value}}">',
+    };
+    expect(expand([image], '<v-image value=""></v-image>').html).toContain("<img>");
+    expect(expand([image], '<v-image value="avatar.png"></v-image>').html).toContain(
+      '<img src="avatar.png" aria-label="avatar.png" name="avatar.png">',
+    );
+  });
+
+  it("defaults field-id to the host vid for both label and input unless set explicitly", () => {
+    const field: ComponentDefinitionInput = {
+      tag: "v-field",
+      props: [{ name: "field-id", type: "string" }],
+      template: '<label for="{{field-id}}">Email</label><input id="{{field-id}}">',
+    };
+    expect(expand([field], '<v-field data-vid="a8f2k1m4"></v-field>').html).toContain(
+      '<label for="field-a8f2k1m4">Email</label><input id="field-a8f2k1m4">',
+    );
+    expect(expand([field], "<v-field></v-field>").html).toContain("<label>Email</label><input>");
+    expect(
+      expand([field], '<v-field data-vid="a8f2k1m4" field-id="email"></v-field>').html,
+    ).toContain('<label for="email">Email</label><input id="email">');
+  });
+
   it("expands only the given instances when shallow", () => {
     const { components } = compileComponents([
       button,
