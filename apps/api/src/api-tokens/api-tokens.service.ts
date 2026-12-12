@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { can, resolveProjectRole, withImpliedScopes, type McpScope } from "@virta/schema";
+import { can, resolveProjectRole, effectiveScopes, type McpScope } from "@virta/schema";
 import {
   createApiTokenVerifier,
   generateApiToken,
@@ -102,7 +102,7 @@ export class ApiTokensService {
         workspaceId,
         name: input.name,
         // `read` is implied by every token (an agent always opens the project first).
-        scopes: withImpliedScopes(input.scopes),
+        scopes: effectiveScopes(input.scopes, role),
         hash,
         prefix,
         expiresAt,

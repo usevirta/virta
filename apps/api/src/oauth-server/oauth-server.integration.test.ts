@@ -24,8 +24,13 @@ import { Test } from "@nestjs/testing";
 import { createBearerAuthenticate, protectedResourceMetadata } from "@virta/mcp/auth";
 import { createServer as createMcpServer } from "@virta/mcp/server";
 import { defineTool, ToolRegistry } from "@virta/mcp/tools";
-import { createCredentialVerifier } from "@virta/schema/api-tokens";
+import { registerWorkspaceTools } from "@virta/mcp/workspace";
+import { MCP_SCOPES } from "@virta/schema";
+import { generateApiToken, createCredentialVerifier } from "@virta/schema/api-tokens";
 import {
+  apiTokens,
+  projectGuests,
+  projects,
   auditLog,
   createDb,
   oauthClients,
@@ -37,18 +42,25 @@ import {
   type Db,
 } from "@virta/schema/db";
 import { findMcpCredential, generateOAuthSecret } from "@virta/schema/oauth";
+import { createSession, sessionCookieName } from "@virta/schema/session";
 import { and, eq, lte } from "drizzle-orm";
 import { Redis } from "ioredis";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { AccessEventsService } from "../access/access-events.service";
+import { AgentApiController } from "../agent-api/agent-api.controller";
+import { AuditModule } from "../audit/audit.module";
+import { MagicLinkService } from "../auth/magic-link.service";
 import { RateLimiter } from "../auth/rate-limiter";
 import { DomainExceptionFilter } from "../common/errors";
 import { configureHttp } from "../common/http";
 import { CONFIG, type Config } from "../config/config";
 import { DB } from "../db/db.module";
+import { I18nService } from "../i18n/i18n.service";
+import { MailerService } from "../mail/mailer.service";
 import { REDIS } from "../redis/redis.module";
+import { WorkspacesModule } from "../workspaces/workspaces.module";
 import { CLIENT_METADATA_RESOLVER, createClientMetadataResolver } from "./client-metadata";
 import { OAuthServerModule } from "./oauth-server.module";
 import type { AuthenticatedRequest } from "../auth/current-user";
@@ -143,14 +155,18 @@ describe("OAuth 2.1 authorization for MCP clients", () => {
         { provide: DB, useValue: db },
         { provide: REDIS, useValue: redis },
         { provide: CONFIG, useValue: config },
+        { provide: MagicLinkService, useValue: {} },
+        { provide: I18nService, useValue: {} },
+        { provide: MailerService, useValue: {} },
         RateLimiter,
       ],
-      exports: [DB, REDIS, CONFIG, RateLimiter],
+      exports: [DB, REDIS, CONFIG, RateLimiter, MagicLinkService, I18nService, MailerService],
     })
     class TestInfraModule {}
 
     @Module({
-      imports: [TestInfraModule, OAuthServerModule],
+      imports: [TestInfraModule, OAuthServerModule, AuditModule, WorkspacesModule],
+      controllers: [AgentApiController],
       providers: [
         { provide: APP_FILTER, useClass: DomainExceptionFilter },
         { provide: APP_GUARD, useClass: TestAuthGuard },
@@ -210,7 +226,10 @@ describe("OAuth 2.1 authorization for MCP clients", () => {
           handler: () => Promise.resolve({ content: [] }),
         }),
       );
+    registerWorkspaceTools(registry, { apiUrl: api.url });
     const verifier = createCredentialVerifier({
+      // Revocation cases share one loopback address throughout this suite.
+      maxFailures: 30,
       db,
       redis,
       lookup: (database, secret, now) => findMcpCredential(database, secret, resource, now),
@@ -253,12 +272,12 @@ describe("OAuth 2.1 authorization for MCP clients", () => {
     ...extra,
   });
 
-  const approve = async (consentUrl: URL, user = editor) => {
+  const approve = async (consentUrl: URL, user = editor, approved: string[] = []) => {
     const id = consentUrl.searchParams.get("request") ?? "";
     return fetch(`${api.url}/oauth/requests/${id}/approve`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-test-user": user },
-      body: JSON.stringify({ workspaceId }),
+      body: JSON.stringify({ workspaceId, approved }),
     });
   };
 
@@ -302,7 +321,11 @@ describe("OAuth 2.1 authorization for MCP clients", () => {
     return (await res.json()) as Tokens;
   };
 
-  const callMcp = async (token: string, tool = "stub.whoami") => {
+  const callMcp = async (
+    token: string,
+    tool = "stub.whoami",
+    args: Record<string, unknown> = {},
+  ) => {
     const client = new Client({ name: "test", version: "1.0.0" });
     await client.connect(
       new StreamableHTTPClientTransport(new URL(resource), {
@@ -310,7 +333,7 @@ describe("OAuth 2.1 authorization for MCP clients", () => {
       }),
     );
     try {
-      return await client.callTool({ name: tool, arguments: {} });
+      return await client.callTool({ name: tool, arguments: args });
     } finally {
       await client.close();
     }
@@ -410,7 +433,7 @@ describe("OAuth 2.1 authorization for MCP clients", () => {
       redirectUri: REDIRECT_URI,
       verified: true,
       localRedirect: true,
-      scopes: ["read", "write", "comment", "lock", "wireframe"],
+      scopes: ["read"],
     });
     const approved = await approve(consentUrl);
     const callback = new URL(((await approved.json()) as { redirectTo: string }).redirectTo);
@@ -428,7 +451,7 @@ describe("OAuth 2.1 authorization for MCP clients", () => {
     expect(result.structuredContent).toEqual({
       userId: editor,
       workspaceId,
-      scopes: ["read", "write", "comment", "lock", "wireframe"],
+      scopes: ["read"],
     });
     await client.close();
     expect(metadataFetches).toEqual([CLIENT_ID]);
@@ -889,6 +912,194 @@ describe("OAuth 2.1 authorization for MCP clients", () => {
     expect(revocation).toHaveBeenCalledExactlyOnceWith({ workspaceId, userId: editor });
     revocation.mockRestore();
     expect(await mcpStatus(second.access_token)).toBe(401);
+  });
+
+  it("only grants requested opt-in scopes that the user approved and may hold", async () => {
+    const verifier = `v-${randomUUID()}-${randomUUID()}`;
+    const consent = await authorize(validParams(verifier, { scope: "projects members git" }));
+    const response = await approve(consent, editor, ["projects", "members", "export"]);
+    const { redirectTo } = (await response.json()) as { redirectTo: string };
+    const token = await exchange(new URL(redirectTo).searchParams.get("code") ?? "", verifier);
+    expect(await token.json()).toMatchObject({ scope: "read projects" });
+  });
+
+  const issueMembersToken = async (userId: string, workspaceId: string) => {
+    const { secret, hash, prefix } = generateApiToken();
+    await db
+      .insert(apiTokens)
+      .values({ userId, workspaceId, name: "Desk", hash, prefix, scopes: ["members"] });
+    return secret;
+  };
+
+  it("rejects a browser session without a bearer on every agent API route", async () => {
+    const sessionId = await createSession(redis, editor, {
+      ttlSeconds: 300,
+      absoluteTtlSeconds: 600,
+    });
+    for (const path of ["session.whoami", "workspace.get", "member.list", "audit.list"]) {
+      const response = await fetch(`${api.url}/agent-api/${path}`, {
+        method: "POST",
+        headers: {
+          cookie: `${sessionCookieName(false)}=${sessionId}`,
+          "x-test-user": editor,
+          "content-type": "application/json",
+        },
+        body: "{}",
+      });
+      expect(response.status, path).toBe(401);
+      expect(await response.json()).toMatchObject({ error: { code: "unauthenticated" } });
+    }
+  });
+
+  it("isolates member and audit pages by credential workspace for the same admin", async () => {
+    const owner = randomUUID();
+    await db.insert(users).values({ id: owner, email: `${owner}@example.com`, name: "Owner" });
+    const seed = async (member: string) => {
+      const id = randomUUID();
+      await db.insert(workspaces).values({ id, name: "Workspace", slug: `w-${id}` });
+      await db.insert(workspaceMembers).values([
+        { workspaceId: id, userId: owner, role: "admin" },
+        { workspaceId: id, userId: member, role: "viewer" },
+      ]);
+      await db.insert(auditLog).values([
+        { workspaceId: id, actorId: owner, actorKind: "user", action: "workspace.create" },
+        { workspaceId: id, actorId: owner, actorKind: "user", action: "workspace.update" },
+      ]);
+      return { id, token: await issueMembersToken(owner, id), members: [owner, member].sort() };
+    };
+    const left = await seed(editor);
+    const right = await seed(viewer);
+    for (const [current, other] of [
+      [left, right],
+      [right, left],
+    ] as const) {
+      for (const tool of ["member.list", "audit.list"] as const) {
+        const first = await callMcp(current.token, tool, { limit: 1 });
+        const cursor = z
+          .object({ nextCursor: z.string().min(1) })
+          .parse(first.structuredContent).nextCursor;
+        const args = { limit: 1, cursor };
+        const second = await callMcp(current.token, tool, args);
+        expect(second.structuredContent).toMatchObject({ nextCursor: null });
+        if (tool === "member.list") {
+          expect(first.structuredContent).toMatchObject({
+            members: [{ userId: current.members[0] }],
+          });
+          expect(second.structuredContent).toMatchObject({
+            members: [{ userId: current.members[1] }],
+          });
+        } else {
+          expect(first.structuredContent).toMatchObject({
+            entries: [{ workspaceId: current.id, action: "workspace.update" }],
+          });
+          expect(second.structuredContent).toMatchObject({
+            entries: [{ workspaceId: current.id, action: "workspace.create" }],
+          });
+        }
+        expect(await callMcp(other.token, tool, args)).toMatchObject({
+          isError: true,
+          structuredContent: { code: "validation" },
+        });
+      }
+    }
+  });
+
+  it("checks workspace reads, pagination and grant changes at both boundaries", async () => {
+    const metadata = await fetch(`${mcp.url}/.well-known/oauth-protected-resource/mcp`);
+    expect(await metadata.json()).toMatchObject({ scopes_supported: MCP_SCOPES });
+    const { access_token } = await tokensFor();
+    expect((await callMcp(access_token, "session.whoami")).structuredContent).toEqual({
+      userId: editor,
+      workspaceId,
+      role: "editor",
+      scopes: ["read", "write"],
+      credentialKind: "oauth",
+      clientName: "Claude Code",
+    });
+    const direct = (token: string, path: string, body: unknown = {}) =>
+      fetch(`${api.url}/agent-api/${path}`, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${token}`,
+          "content-type": "application/json",
+          "x-test-user": viewer,
+        },
+        body: JSON.stringify(body),
+      });
+    expect((await direct(access_token, "audit.list")).status).toBe(403);
+    expect(
+      (await direct(access_token, "workspace.get", { workspaceId: randomUUID() })).status,
+    ).toBe(400);
+    expect((await direct(access_token, "member.list", { userId: viewer })).status).toBe(400);
+    const owner = randomUUID();
+    await db.insert(users).values({ id: owner, email: `${owner}@example.com`, name: "Owner" });
+    await db.insert(workspaceMembers).values({ workspaceId, userId: owner, role: "admin" });
+    const secret = await issueMembersToken(owner, workspaceId);
+    expect((await callMcp(secret, "session.whoami")).structuredContent).toEqual({
+      userId: owner,
+      workspaceId,
+      role: "admin",
+      scopes: ["read", "members"],
+      credentialKind: "api_token",
+      clientName: "Desk",
+    });
+    expect((await callMcp(secret, "workspace.get")).structuredContent).toMatchObject({
+      id: workspaceId,
+      role: "admin",
+      importOrigins: [],
+      limits: { importOrigins: 50 },
+    });
+    const first = (await callMcp(secret, "member.list", { limit: 2 })).structuredContent as {
+      nextCursor: string;
+      members: unknown[];
+    };
+    expect(first.members).toHaveLength(2);
+    expect(
+      (await callMcp(secret, "member.list", { cursor: first.nextCursor })).structuredContent,
+    ).toMatchObject({ members: [{ userId: expect.any(String) as string }], nextCursor: null });
+    await db.insert(auditLog).values(
+      [owner, owner, editor].map((actorId) => ({
+        workspaceId,
+        actorId,
+        actorKind: "user" as const,
+        action: "workspace.update",
+      })),
+    );
+    await db
+      .insert(auditLog)
+      .values({ workspaceId, actorId: owner, actorKind: "user", action: "workspace.create" });
+    const filter = { action: "workspace.update", actorId: owner, limit: 1 };
+    const audit = (await callMcp(secret, "audit.list", filter)).structuredContent as {
+      nextCursor: string;
+    };
+    expect(audit).toMatchObject({ entries: [{ actorId: owner, action: filter.action }] });
+    expect(
+      (await callMcp(secret, "audit.list", { ...filter, cursor: audit.nextCursor }))
+        .structuredContent,
+    ).toMatchObject({ entries: [{ actorId: owner, action: filter.action }], nextCursor: null });
+    await db
+      .update(workspaceMembers)
+      .set({ role: "viewer" })
+      .where(eq(workspaceMembers.userId, owner));
+    expect((await direct(secret, "audit.list")).status).toBe(403);
+    expect((await callMcp(secret, "session.whoami")).structuredContent).toMatchObject({
+      scopes: ["read"],
+    });
+    await db.update(apiTokens).set({ revokedAt: new Date() }).where(eq(apiTokens.userId, owner));
+    expect((await direct(secret, "workspace.get")).status).toBe(401);
+    expect(await mcpStatus(secret)).toBe(401);
+    const guest = randomUUID(),
+      projectId = randomUUID();
+    await db.insert(users).values({ id: guest, email: `${guest}@example.com`, name: "Guest" });
+    await db
+      .insert(projects)
+      .values({ id: projectId, workspaceId, createdBy: editor, name: "Demo", slug: "demo" });
+    await db
+      .insert(projectGuests)
+      .values({ projectId, userId: guest, invitedBy: editor, permission: "edit" });
+    const guestToken = await issueMembersToken(guest, workspaceId);
+    expect((await direct(guestToken, "member.list")).status).toBe(401);
+    expect(await mcpStatus(guestToken)).toBe(401);
   });
 
   it("caps scopes by role: viewers cannot authorize, a downgrade narrows live tokens", async () => {

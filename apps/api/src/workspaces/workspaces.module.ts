@@ -8,6 +8,7 @@ import { WorkspacesService } from "./workspaces.service";
 @Module({
   imports: [AuditModule],
   controllers: [WorkspacesController, MembersController],
+  exports: [WorkspacesService, MembersService],
   providers: [WorkspacesService, MembersService],
 })
 export class WorkspacesModule {}

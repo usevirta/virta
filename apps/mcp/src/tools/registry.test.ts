@@ -21,6 +21,29 @@ const echo = defineTool({
 });
 
 describe("ToolRegistry", () => {
+  it("requires every scope before dispatch and during step-up", async () => {
+    const registry = new ToolRegistry().register({
+      ...echo,
+      permission: ["library", "libraryPublish"],
+    });
+    const message = { method: "tools/call", params: { name: echo.name } };
+    expect(registry.missingScope(message, ["library"])).toBe("libraryPublish");
+    expect(registry.missingScope(message, ["libraryPublish"])).toBe("library");
+    expect(
+      (await registry.call(echo.name, { text: "ok" }, { ...actor, scopes: ["library"] }))
+        .structuredContent,
+    ).toMatchObject({ code: "forbidden" });
+    expect(
+      (
+        await registry.call(
+          echo.name,
+          { text: "ok" },
+          { ...actor, scopes: ["library", "libraryPublish"] },
+        )
+      ).isError,
+    ).toBeFalsy();
+  });
+
   it("refuses a second tool with the same name", () => {
     const registry = new ToolRegistry().register(echo);
     expect(() => registry.register(echo)).toThrow(/already registered/);

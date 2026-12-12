@@ -2,6 +2,7 @@ import { Module, type MiddlewareConsumer, type NestModule } from "@nestjs/common
 import { APP_FILTER } from "@nestjs/core";
 import { AccessEventsModule } from "./access/access-events.module";
 import { AgentActionsController } from "./agent-actions.controller";
+import { AgentApiController } from "./agent-api/agent-api.controller";
 import { AgentRenderService } from "./agent-render.service";
 import { ApiTokensModule } from "./api-tokens/api-tokens.module";
 import { AssetsModule } from "./assets/assets.module";
@@ -66,6 +67,7 @@ import { WorkspacesModule } from "./workspaces/workspaces.module";
     GitImportsController,
     FigmaImportController,
     AgentActionsController,
+    AgentApiController,
     ConnectionsController,
   ],
   providers: [

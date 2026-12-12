@@ -1914,12 +1914,22 @@
       "0": "Never"
     },
     "scope": {
-      "read": "Read pages and boards",
+      "read": "Read projects and workspace member emails",
       "write": "Edit pages",
       "comment": "Comment",
       "lock": "Acquire locks",
-      "wireframe": "Propose wireframes"
-    }
+      "wireframe": "Propose wireframes",
+      "projects": "Manage projects",
+      "guests": "Invite and manage guests",
+      "shareLinks": "Create and revoke share links",
+      "members": "Manage members and read the audit log",
+      "overrides": "Change project access restrictions",
+      "library": "Edit shared libraries",
+      "libraryPublish": "Publish libraries to linked projects",
+      "export": "Export project data",
+      "git": "Connect Git and push changes"
+    },
+    "scopeWarning": "Only grant access you trust. Clients can share data, publish changes or manage access on your behalf."
   },
   "components": {
     "editor": {

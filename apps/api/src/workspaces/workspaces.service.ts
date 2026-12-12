@@ -2,7 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import { readImportAllowlist, type ImportOriginRule, type WorkspaceRole } from "@virta/schema";
 import { workspaceMembers, workspaces, type Db } from "@virta/schema/db";
 import { ConflictError, ForbiddenError } from "@virta/schema/errors";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { AuditService } from "../audit/audit.service";
 import { DB } from "../db/db.module";
 import { lockWorkspaceAsAdmin, memberRole, type Tx } from "./access";
@@ -68,6 +68,18 @@ export class WorkspacesService {
       );
       return toDto(workspace, "admin");
     });
+  }
+
+  async getForMember(workspaceId: string, userId: string): Promise<WorkspaceDto> {
+    const [row] = await this.db
+      .select({ workspace: workspaces, role: workspaceMembers.role })
+      .from(workspaceMembers)
+      .innerJoin(workspaces, eq(workspaces.id, workspaceMembers.workspaceId))
+      .where(
+        and(eq(workspaceMembers.workspaceId, workspaceId), eq(workspaceMembers.userId, userId)),
+      );
+    if (!row) throw new ForbiddenError("Not a member of this workspace");
+    return toDto(row.workspace, row.role);
   }
 
   async listForUser(userId: string): Promise<WorkspaceDto[]> {

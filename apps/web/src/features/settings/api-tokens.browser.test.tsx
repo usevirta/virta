@@ -97,9 +97,14 @@ describe("API tokens", () => {
     await dialog.getByRole("textbox", { name: "Name" }).fill("Claude Code on laptop");
     await dialog.getByRole("combobox", { name: "Expires" }).selectOptions("90");
     // `read` is implied by every token: always checked, never optional.
-    const read = dialog.getByRole("checkbox", { name: "Read pages and boards" });
+    const read = dialog.getByRole("checkbox", {
+      name: "Read projects and workspace member emails",
+    });
     await expect.element(read).toBeChecked();
     await expect.element(read).toBeDisabled();
+    await expect
+      .element(dialog.getByRole("checkbox", { name: "Manage projects" }))
+      .not.toBeChecked();
 
     await dialog.getByRole("checkbox", { name: "Edit pages" }).click();
     await dialog.getByRole("button", { name: "Create token" }).click();

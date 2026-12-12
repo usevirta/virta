@@ -1,3 +1,4 @@
+import { MCP_SCOPES } from "@virta/schema";
 import { RateLimitedError } from "@virta/schema/errors";
 import { afterEach, describe, expect, it } from "vitest";
 import { createBearerAuthenticate, protectedResourceMetadata, resourceMetadataUrl } from "./auth";
@@ -35,7 +36,7 @@ describe("resource metadata", () => {
     ).toEqual({
       resource: RESOURCE,
       authorization_servers: ["http://api.test"],
-      scopes_supported: ["read", "write", "comment", "lock", "wireframe"],
+      scopes_supported: MCP_SCOPES,
       bearer_methods_supported: ["header"],
       resource_name: "Virta",
     });
@@ -85,7 +86,7 @@ describe("bearer authentication over HTTP", () => {
     const header = res.headers.get("www-authenticate") ?? "";
     expect(header).toMatch(/^Bearer /);
     expect(header).toContain(`resource_metadata="${METADATA_URL}"`);
-    expect(header).toContain('scope="read write comment lock wireframe"');
+    expect(header).toContain('scope="read"');
     expect(header).not.toContain("error=");
     expect(seen).toEqual([]);
   });

@@ -10,6 +10,7 @@ import {
 } from "@nestjs/core";
 import { Test } from "@nestjs/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { AgentGuard, AgentScope } from "../agent-api/agent.guard";
 import { AppModule } from "../app.module";
 import { configureHttp } from "../common/http";
 import { CONFIG, type Config } from "../config/config";
@@ -19,7 +20,21 @@ import { AuthGuard } from "./auth.guard";
 import { IS_PUBLIC } from "./public.decorator";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 
-type Route = { method: string; path: string; isPublic: boolean; guarded: boolean };
+type Route = {
+  method: string;
+  path: string;
+  isPublic: boolean;
+  guarded: boolean;
+  agentGuarded: boolean;
+  agentScope: string | undefined;
+};
+
+const AGENT_ROUTES = {
+  "POST /agent-api/session.whoami": "read",
+  "POST /agent-api/workspace.get": "read",
+  "POST /agent-api/member.list": "read",
+  "POST /agent-api/audit.list": "members",
+};
 
 /**
  * Routes reachable without a session. Adding one is a security decision: mark it `@Public()` and
@@ -39,6 +54,7 @@ const PUBLIC_ROUTES = [
   "POST /agent-actions/:sessionId/comment.resolve",
   "POST /agent-actions/:sessionId/render",
   "POST /agent-actions/:sessionId/version.create",
+  ...Object.keys(AGENT_ROUTES),
   "POST /agent-uploads/:sessionId/confirm",
   "POST /agent-uploads/:sessionId/request",
   "POST /agent-uploads/:sessionId/urls",
@@ -63,10 +79,9 @@ function joinPath(...parts: (string | string[] | undefined)[]): string {
 
 const isAuthGuard = (guard: unknown) => guard === AuthGuard || guard instanceof AuthGuard;
 
-/** Whether `AuthGuard` is bound with `@UseGuards` on the handler or its controller. */
-function hasAuthGuard(...targets: object[]): boolean {
+function hasGuard(matches: (guard: unknown) => boolean, ...targets: object[]): boolean {
   return targets.some((target) =>
-    ((Reflect.getMetadata(GUARDS_METADATA, target) ?? []) as unknown[]).some(isAuthGuard),
+    ((Reflect.getMetadata(GUARDS_METADATA, target) ?? []) as unknown[]).some(matches),
   );
 }
 
@@ -105,7 +120,13 @@ function listRoutes(app: INestApplication): Route[] {
         method: RequestMethod[method],
         path: joinPath(prefix, path),
         isPublic,
-        guarded: global || hasAuthGuard(handler, metatype),
+        guarded: global || hasGuard(isAuthGuard, handler, metatype),
+        agentGuarded: hasGuard(
+          (guard) => guard === AgentGuard || guard instanceof AgentGuard,
+          handler,
+          metatype,
+        ),
+        agentScope: reflector.get(AgentScope, handler),
       });
     }
   }
@@ -185,14 +206,18 @@ describe("route authentication coverage", () => {
       ["GET", "/projects/:id/exports/options"],
       ["GET", "/projects/:id/exports/:jobId"],
     ]) {
-      expect(routes).toContainEqual({ method, path, isPublic: false, guarded: true });
+      expect(routes).toContainEqual(
+        expect.objectContaining({ method, path, isPublic: false, guarded: true }),
+      );
     }
-    expect(routes).toContainEqual({
-      method: "POST",
-      path: "/projects/:id/pages/:sourceDocId/duplicate",
-      isPublic: false,
-      guarded: true,
-    });
+    expect(routes).toContainEqual(
+      expect.objectContaining({
+        method: "POST",
+        path: "/projects/:id/pages/:sourceDocId/duplicate",
+        isPublic: false,
+        guarded: true,
+      }),
+    );
   });
 
   it("serves no HTTP route that the controller inventory does not list", () => {
@@ -235,6 +260,12 @@ describe("route authentication coverage", () => {
       .map((route) => `${route.method} ${route.path}`)
       .sort();
     expect(listed).toEqual([...PUBLIC_ROUTES].sort());
+  });
+
+  it.each(Object.entries(AGENT_ROUTES))("requires AgentGuard on %s with scope %s", (key, scope) => {
+    expect(routes.filter(({ method, path }) => `${method} ${path}` === key)).toMatchObject([
+      { agentGuarded: true, agentScope: scope },
+    ]);
   });
 
   it("refuses every other route without a session", async () => {

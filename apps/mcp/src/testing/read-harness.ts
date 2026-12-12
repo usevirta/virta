@@ -9,6 +9,7 @@ import { createCollabServer, type CollabServer } from "@virta/collab/server";
 import { startTestAccess } from "@virta/collab/testing/test-access";
 import { startTestLocks } from "@virta/collab/testing/test-locks";
 import {
+  AssetId,
   addBoard,
   addNode,
   addPage,
@@ -45,7 +46,7 @@ import {
   workspaces,
   type Db,
 } from "@virta/schema/db";
-import { createFlow, createSnapshot } from "@virta/schema/ops";
+import { addImport, createFlow, createSnapshot } from "@virta/schema/ops";
 import { createCollection, createVariable } from "@virta/tokens";
 import { Redis } from "ioredis";
 import postgres from "postgres";
@@ -427,6 +428,12 @@ export async function startReadHarness(
   // The main project: boards, a page with sources, a snapshot, a flow, tokens and a component.
   const mainDoc = createProjectDoc({ settings, libraryPrefix: "site" }, "system");
   const main = projectDoc(mainDoc);
+  addImport(main, {
+    kind: "css",
+    name: "reset.css",
+    assetId: AssetId.parse(randomUUID()),
+    sha256: "a".repeat(64),
+  });
   const pageSourceDocId = randomUUID();
   const hugeSourceDocId = randomUUID();
   const built = buildProject(main, pageSourceDocId, hugeSourceDocId);

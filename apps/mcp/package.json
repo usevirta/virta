@@ -6,6 +6,7 @@
   "exports": {
     "./auth": "./src/auth.ts",
     "./server": "./src/server.ts",
+    "./workspace": "./src/tools/read/workspace.ts",
     "./tools": "./src/tools/registry.ts"
   },
   "scripts": {

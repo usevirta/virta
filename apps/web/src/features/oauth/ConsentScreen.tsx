@@ -1,4 +1,4 @@
-import { MCP_SCOPES, can, effectiveScopes } from "@virta/schema";
+import { MCP_SCOPES, requiresOptIn, type McpScope, can, effectiveScopes } from "@virta/schema";
 import { useEffect, useId, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { z } from "zod";
@@ -6,7 +6,7 @@ import { useApi } from "../../app/api-context";
 import { useApiResource } from "../../app/use-api-resource";
 import { useErrorMessage } from "../../app/use-error-message";
 import { useT } from "../../i18n/hooks";
-import { Badge, Button, EmptyState, Icon, Logo, Select } from "../../ui";
+import { Badge, Button, Checkbox, EmptyState, Icon, Logo, Select } from "../../ui";
 import { useUser } from "../auth/auth-context";
 import { AuthGate } from "../auth/AuthGate";
 import { AuthLayout } from "../auth/AuthLayout";
@@ -160,6 +160,7 @@ function ConsentDecision({
   const [busy, setBusy] = useState<"allow" | "deny" | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const workspace = eligible.find((candidate) => candidate.id === workspaceId);
+  const [approved, setApproved] = useState<McpScope[]>([]);
   const granted = workspace ? effectiveScopes(request.scopes, workspace.role) : [];
   const redirectHost = hostOf(request.redirectUri);
   // A verified client is known by the site serving its metadata; a registered one by its id.
@@ -174,6 +175,7 @@ function ConsentDecision({
         decision === "allow"
           ? await api.json("POST", `/oauth/requests/${requestId}/approve`, RedirectSchema, {
               workspaceId,
+              ...(approved.length ? { approved } : {}),
             })
           : await api.json("POST", `/oauth/requests/${requestId}/deny`, RedirectSchema);
       consentNavigation.assign(redirectTo);
@@ -244,6 +246,7 @@ function ConsentDecision({
               id={workspaceFieldId}
               value={workspaceId}
               onChange={(event) => {
+                setApproved([]);
                 setWorkspaceId(event.target.value);
               }}
             >
@@ -258,9 +261,32 @@ function ConsentDecision({
             <span className="v-label" id={`${workspaceFieldId}-scopes`}>
               {t("oauthConsent.scopes")}
             </span>
+            {granted.some(requiresOptIn) ? (
+              <p className="oc-note" role="note">
+                <Icon name="warning" />
+                <span>{t("apiTokens.scopeWarning")}</span>
+              </p>
+            ) : null}
             <ul className="oc-scopes" aria-labelledby={`${workspaceFieldId}-scopes`}>
               {request.scopes.map((scope) => {
                 const allowed = granted.includes(scope);
+                if (allowed && requiresOptIn(scope))
+                  return (
+                    <li key={scope}>
+                      <Checkbox
+                        checked={approved.includes(scope)}
+                        onChange={(event) => {
+                          setApproved(
+                            event.target.checked
+                              ? [...approved, scope]
+                              : approved.filter((item) => item !== scope),
+                          );
+                        }}
+                      >
+                        {t(`apiTokens.scope.${scope}`)}
+                      </Checkbox>
+                    </li>
+                  );
                 return (
                   <li key={scope} className={allowed ? undefined : "is-denied"}>
                     <Icon name={allowed ? "check" : "minus"} />

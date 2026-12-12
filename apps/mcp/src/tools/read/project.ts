@@ -14,7 +14,7 @@ import {
   type Db,
 } from "@virta/schema/db";
 import { ForbiddenError } from "@virta/schema/errors";
-import { readBoards } from "@virta/schema/ops";
+import { readBoards, readImports } from "@virta/schema/ops";
 import { and, asc, eq, gt, isNull, or } from "drizzle-orm";
 import * as Y from "yjs";
 import { z } from "zod";
@@ -203,6 +203,7 @@ export async function projectStructure(db: Db, session: AgentSession) {
     archived: info.archivedAt !== null,
     defaultFont: settings.data?.defaultFont ?? null,
     writeTailwind: settings.data?.visualEditor.writeTailwind ?? false,
+    imports: readImports(project),
     breakpoints: settings.success ? settings.data.breakpoints : [],
     defaultBreakpointId: settings.success ? settings.data.defaultBreakpointId : null,
     boards: boards.items.map((board) => boardCounts(project, board.id, board.name)),
@@ -298,7 +299,7 @@ export function registerProjectTools(registry: ToolRegistry, deps: { db: Db }): 
       name: "project.get",
       title: "Get a project",
       description:
-        "Structure of a project: breakpoints, boards (with node, frame and flow counts), pages (with snapshot counts) and the libraries it uses.",
+        "Structure of a project: imports, breakpoints, boards (with node, frame and flow counts), pages (with snapshot counts) and the libraries it uses.",
       input: z.strictObject({ projectId: ProjectIdInput }),
       permission: "read",
       annotations: { readOnlyHint: true },

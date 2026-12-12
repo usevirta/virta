@@ -1,0 +1,73 @@
+import {
+  createParamDecorator,
+  Inject,
+  Injectable,
+  type CanActivate,
+  type ExecutionContext,
+} from "@nestjs/common";
+import { Reflector } from "@nestjs/core";
+import {
+  MCP_CREDENTIAL_LIMITS,
+  requiresOptIn,
+  effectiveScopes,
+  resolveProjectRole,
+  type McpScope,
+} from "@virta/schema";
+import { createCredentialVerifier } from "@virta/schema/api-tokens";
+import { ForbiddenError, UnauthenticatedError } from "@virta/schema/errors";
+import { findMcpCredential, mcpResourceUrl, type McpCredential } from "@virta/schema/oauth";
+import { RateLimiter } from "../auth/rate-limiter";
+import { CONFIG, type Config } from "../config/config";
+import { DB } from "../db/db.module";
+import { REDIS } from "../redis/redis.module";
+import type { Db } from "@virta/schema/db";
+import type { Request } from "express";
+import type { Redis } from "ioredis";
+
+export const AgentScope = Reflector.createDecorator<McpScope>();
+type AgentRequest = Request & { agent?: McpCredential };
+export const CurrentAgent = createParamDecorator((_data: unknown, ctx: ExecutionContext) => {
+  const { agent } = ctx.switchToHttp().getRequest<AgentRequest>();
+  if (!agent) throw new UnauthenticatedError();
+  return agent;
+});
+
+@Injectable()
+export class AgentGuard implements CanActivate {
+  private readonly verifier;
+  constructor(
+    @Inject(DB) db: Db,
+    @Inject(REDIS) redis: Redis,
+    @Inject(CONFIG) config: Config,
+    @Inject(RateLimiter) private readonly limiter: RateLimiter,
+    @Inject(Reflector) private readonly reflector: Reflector,
+  ) {
+    const resource = mcpResourceUrl(config.MCP_URL);
+    this.verifier = createCredentialVerifier({
+      db,
+      redis,
+      lookup: (database, secret, now) => findMcpCredential(database, secret, resource, now),
+    });
+  }
+
+  async canActivate(ctx: ExecutionContext) {
+    const req = ctx.switchToHttp().getRequest<AgentRequest>();
+    const secret = /^Bearer +([!-~]+)$/i.exec(req.headers.authorization ?? "")?.[1];
+    if (!secret) throw new UnauthenticatedError();
+    const credential = await this.verifier.verify(secret, req.ip ?? "unknown");
+    if (!credential) throw new UnauthenticatedError();
+    const required = this.reflector.get(AgentScope, ctx.getHandler());
+    const role = resolveProjectRole(credential.role, null, null);
+    if (!role || !required) throw new ForbiddenError();
+    const scopes = effectiveScopes(credential.scopes, role);
+    if (!scopes.includes(required)) throw new ForbiddenError();
+    // Direct API requests and forwarded calls share this budget independently of the MCP transport.
+    const kind = requiresOptIn(required) ? "sensitive" : required === "read" ? "read" : "write";
+    await this.limiter.hit({
+      key: `agent-api:${kind}:${credential.credentialId}`,
+      ...MCP_CREDENTIAL_LIMITS[kind],
+    });
+    req.agent = { ...credential, scopes };
+    return true;
+  }
+}

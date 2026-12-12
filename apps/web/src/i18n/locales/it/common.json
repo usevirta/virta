@@ -1947,12 +1947,22 @@
       "0": "Mai"
     },
     "scope": {
-      "read": "Leggere pagine e board",
+      "read": "Leggere progetti e indirizzi email dei membri del workspace",
       "write": "Modificare pagine",
       "comment": "Commentare",
       "lock": "Prendere lock",
-      "wireframe": "Proporre wireframe"
-    }
+      "wireframe": "Proporre wireframe",
+      "projects": "Gestire progetti",
+      "guests": "Invitare e gestire ospiti",
+      "shareLinks": "Creare e revocare link di condivisione",
+      "members": "Gestire membri e leggere il registro attività",
+      "overrides": "Modificare le restrizioni di accesso ai progetti",
+      "library": "Modificare librerie condivise",
+      "libraryPublish": "Pubblicare librerie nei progetti collegati",
+      "export": "Esportare dati dei progetti",
+      "git": "Collegare Git e inviare modifiche"
+    },
+    "scopeWarning": "Concedi solo i permessi necessari. I client possono condividere dati, pubblicare modifiche o gestire gli accessi per tuo conto."
   },
   "components": {
     "editor": {

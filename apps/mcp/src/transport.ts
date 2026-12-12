@@ -43,7 +43,7 @@ export type McpTransport = {
 const ACTOR_KEY = "virtaActor";
 
 function toAuthInfo(actor: McpActor): AuthInfo {
-  // The secret never travels further than authentication: the SDK only sees the credential id.
+  // Only the credential id is exposed to the SDK as its token.
   return {
     token: actor.credentialId,
     clientId: actor.credentialId,

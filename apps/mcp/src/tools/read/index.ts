@@ -10,6 +10,7 @@ import { registerSnapshotTools } from "./snapshot";
 import { registerTokenTools } from "./tokens";
 import { registerVersionReads } from "./version";
 import { registerWireframeRead } from "./wireframe";
+import { registerWorkspaceTools } from "./workspace";
 import type { AgentApi } from "../../lib/agent-api";
 import type { ToolRegistry } from "../registry";
 import type { Db } from "@virta/schema/db";
@@ -19,6 +20,7 @@ export function registerReadTools(
   registry: ToolRegistry,
   deps: AgentApi & { db: Db },
 ): ToolRegistry {
+  registerWorkspaceTools(registry, deps);
   registerProjectTools(registry, deps);
   registerBoardTools(registry);
   registerFlowTools(registry);

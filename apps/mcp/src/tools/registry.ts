@@ -66,7 +66,7 @@ export type ToolDefinition<S extends z.ZodObject = z.ZodObject> = {
   /** Arguments schema: advertised in `tools/list` and enforced before the handler runs. */
   input: S;
   /** Scope the credential must grant. The user's role on the target is checked by the handler. */
-  permission: McpScope;
+  permission: McpScope | readonly [McpScope, ...McpScope[]];
   annotations?: ToolAnnotations;
   /** Throw a `DomainError` to fail with a structured payload; any other throw is `internal`. */
   handler: (input: z.output<S>, ctx: ToolContext) => Promise<CallToolResult>;
@@ -107,6 +107,10 @@ export function defineTool<S extends z.ZodObject>(
   definition: ToolDefinition<S>,
 ): ToolDefinition<S> {
   return definition;
+}
+
+function requiredScopes({ permission }: ToolDefinition): readonly McpScope[] {
+  return typeof permission === "string" ? [permission] : permission;
 }
 
 /**
@@ -156,7 +160,10 @@ export class ToolRegistry {
       }
       if (method !== "tools/call" || typeof params?.name !== "string") continue;
       const definition = this.tools.get(params.name);
-      if (definition && !scopes.includes(definition.permission)) return definition.permission;
+      if (definition) {
+        const missing = requiredScopes(definition).find((scope) => !scopes.includes(scope));
+        if (missing) return missing;
+      }
     }
     return null;
   }
@@ -172,12 +179,11 @@ export class ToolRegistry {
     actor: McpActor | null,
   ): { ok: true; actor: McpActor; input: unknown } | { ok: false; result: CallToolResult } {
     if (!actor) return { ok: false, result: toolError(new UnauthenticatedError()) };
-    if (!actor.scopes.includes(definition.permission)) {
+    const missing = requiredScopes(definition).find((scope) => !actor.scopes.includes(scope));
+    if (missing) {
       return {
         ok: false,
-        result: toolError(
-          new ForbiddenError(`The credential lacks the ${definition.permission} scope`),
-        ),
+        result: toolError(new ForbiddenError(`The credential lacks the ${missing} scope`)),
       };
     }
     const parsed = definition.input.safeParse(args ?? {});
@@ -349,10 +355,11 @@ export class ToolRegistry {
     actor: McpActor,
     projectId: string,
     mcpSessionId: string | null,
+    required: readonly McpScope[] = ["read"],
   ): Promise<AgentSession> {
     const { sessions } = this.options;
     if (!sessions) throw new ConflictError(AGENT_SESSIONS_DISABLED);
-    return sessions.forProject(actor, projectId, mcpSessionId);
+    return sessions.forProject(actor, projectId, mcpSessionId, required);
   }
 
   /**
@@ -367,13 +374,14 @@ export class ToolRegistry {
     mcpSessionId: string | null,
   ): Promise<CallToolResult> {
     const { limiter } = this.options;
-    const kind = callKindOf(definition.permission);
+    const required = requiredScopes(definition);
+    const kind = callKindOf(required);
     const call: { session: AgentSession | null } = { session: null };
     let result: CallToolResult;
     try {
       await limiter?.credential(actor.credentialId, kind);
       const session = async (projectId: string) => {
-        const opened = await this.openSession(actor, projectId, mcpSessionId);
+        const opened = await this.openSession(actor, projectId, mcpSessionId, required);
         if (call.session !== opened) await limiter?.session(opened.id, actor.credentialId, kind);
         call.session = opened;
         return opened;
@@ -383,7 +391,7 @@ export class ToolRegistry {
     } catch (error) {
       result = toolError(error, definition.name);
     }
-    if (call.session && kind === "write") {
+    if (call.session && kind !== "read" && !definition.annotations?.readOnlyHint) {
       await call.session.audit("agent.action", definition.name, { ok: result.isError !== true });
     }
     return result;

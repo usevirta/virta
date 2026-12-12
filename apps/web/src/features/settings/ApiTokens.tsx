@@ -1,4 +1,4 @@
-import { MCP_SCOPES, can, type McpScope } from "@virta/schema";
+import { DEFAULT_MCP_SCOPES, MCP_SCOPES, effectiveScopes, can, type McpScope } from "@virta/schema";
 import { useId, useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
 import { useApi } from "../../app/api-context";
@@ -53,7 +53,11 @@ function isExpiryOption(value: string): value is ExpiryOption {
 }
 
 type Draft = { name: string; scopes: McpScope[]; expiry: ExpiryOption };
-const emptyDraft = (): Draft => ({ name: "", scopes: ["read"], expiry: DEFAULT_EXPIRY });
+const emptyDraft = (): Draft => ({
+  name: "",
+  scopes: [...DEFAULT_MCP_SCOPES],
+  expiry: DEFAULT_EXPIRY,
+});
 
 export function useCopy(): (text: string) => void {
   const t = useT("common");
@@ -111,6 +115,7 @@ export function ApiTokens({ workspace }: { workspace: Workspace }) {
       ) : null}
       {creating ? (
         <CreateForm
+          allowed={effectiveScopes(MCP_SCOPES, workspace.role)}
           path={path}
           onCancel={() => {
             setCreating(false);
@@ -342,11 +347,13 @@ function SecretBox({
 }
 
 function CreateForm({
+  allowed,
   path,
   onCancel,
   onCreated,
 }: {
   path: string;
+  allowed: McpScope[];
   onCancel: () => void;
   onCreated: (token: ApiToken, secret: string) => void;
 }) {
@@ -380,7 +387,7 @@ function CreateForm({
     try {
       const created = await api.json("POST", path, CreatedApiTokenSchema, {
         name,
-        scopes: draft.scopes,
+        scopes: draft.scopes.filter((scope) => allowed.includes(scope)),
         expiresInDays: draft.expiry === "0" ? null : Number(draft.expiry),
       });
       onCreated(created.token, created.secret);
@@ -440,8 +447,12 @@ function CreateForm({
         <span className="at-label" id={scopesId}>
           {t("apiTokens.form.scopes")}
         </span>
+        <p className="at-notice" role="note">
+          <Icon name="warning" />
+          <span>{t("apiTokens.scopeWarning")}</span>
+        </p>
         <div className="at-scopes">
-          {MCP_SCOPES.map((scope) => (
+          {allowed.map((scope) => (
             <Checkbox
               key={scope}
               value={scope}

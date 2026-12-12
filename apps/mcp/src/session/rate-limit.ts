@@ -1,5 +1,5 @@
+import { MCP_CREDENTIAL_LIMITS, requiresOptIn, type McpScope } from "@virta/schema";
 import { RateLimitedError } from "@virta/schema/errors";
-import type { McpScope } from "@virta/schema";
 import type { Redis } from "ioredis";
 
 // Fixed window counter: the first hit in a window sets its expiry atomically with the increment.
@@ -9,10 +9,12 @@ if count == 1 then redis.call('PEXPIRE', KEYS[1], ARGV[1]) end
 return { count, redis.call('PTTL', KEYS[1]) }
 `;
 
-/** Read calls only look; every other scope changes something and has the tighter budget. */
-export type CallKind = "read" | "write";
+/** Sensitive operations use a tighter budget, including read-only admin calls. */
+export type CallKind = "read" | "write" | "sensitive";
 
-export type CallLimits = Record<CallKind, { limit: number; windowSeconds: number }>;
+export type CallLimits = Record<"read" | "write", { limit: number; windowSeconds: number }> & {
+  sensitive?: { limit: number; windowSeconds: number };
+};
 
 export type RateLimits = {
   /** Every call made with one API token or OAuth grant, in any project. */
@@ -21,20 +23,24 @@ export type RateLimits = {
   session: CallLimits;
 };
 
-/** Calls per minute; the credential budget is the one the MCP access tab lists. */
+/** Calls per minute, shared across instances. */
 export const DEFAULT_RATE_LIMITS: RateLimits = {
-  credential: {
-    read: { limit: 600, windowSeconds: 60 },
-    write: { limit: 60, windowSeconds: 60 },
-  },
+  credential: MCP_CREDENTIAL_LIMITS,
   session: {
     read: { limit: 300, windowSeconds: 60 },
+    sensitive: { limit: 8, windowSeconds: 60 },
     write: { limit: 30, windowSeconds: 60 },
   },
 };
 
-export function callKindOf(permission: McpScope): CallKind {
-  return permission === "read" ? "read" : "write";
+/**
+ * Admin scopes get the tight budget. Destructive edits inside a project (deleting a node, a
+ * flow, a page) stay on the write budget so agents can work at a normal pace; they are already
+ * bounded by the write limit and recoverable from version history.
+ */
+export function callKindOf(scopes: readonly McpScope[]): CallKind {
+  if (scopes.some(requiresOptIn)) return "sensitive";
+  return scopes.every((scope) => scope === "read") ? "read" : "write";
 }
 
 export type RateLimitLog = (entry: {
@@ -73,7 +79,7 @@ export class CallRateLimiter {
     kind: CallKind,
     subject: { credentialId: string; agentSessionId: string | null },
   ): Promise<void> {
-    const { limit, windowSeconds } = this.limits[scope][kind];
+    const { limit, windowSeconds } = this.limits[scope][kind] ?? this.limits[scope].write;
     const [count, ttlMs] = (await this.redis.eval(
       HIT_SCRIPT,
       1,

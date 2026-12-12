@@ -1,9 +1,15 @@
-import { MCP_SCOPES } from "@virta/schema";
+import { DEFAULT_MCP_SCOPES, MCP_SCOPES } from "@virta/schema";
 import { RateLimitedError } from "@virta/schema/errors";
 import type { McpActor } from "./tools/registry";
 import type { CredentialVerifier } from "@virta/schema/api-tokens";
 import type { McpCredential } from "@virta/schema/oauth";
 import type { IncomingMessage } from "node:http";
+
+// Keep the request credential out of serialized actors, logs and project sessions.
+const bearers = new WeakMap<McpActor, string>();
+export function requestBearer(actor: McpActor) {
+  return bearers.get(actor);
+}
 
 export const PROTECTED_RESOURCE_METADATA_PATH = "/.well-known/oauth-protected-resource";
 
@@ -98,7 +104,7 @@ export function createBearerAuthenticate(
         "www-authenticate": `Bearer ${Object.entries({
           ...params,
           resource_metadata: metadataUrl,
-          scope: MCP_SCOPES.join(" "),
+          scope: DEFAULT_MCP_SCOPES.join(" "),
         })
           .map(([key, value]) => `${key}=${quoted(value)}`)
           .join(", ")}`,
@@ -128,7 +134,7 @@ export function createBearerAuthenticate(
       throw error;
     }
     if (!credential) throw challenge({ error: "invalid_token" }, "Invalid or expired token");
-    return {
+    const actor: McpActor = {
       userId: credential.userId,
       workspaceId: credential.workspaceId,
       scopes: credential.scopes,
@@ -137,5 +143,7 @@ export function createBearerAuthenticate(
       clientName: credential.clientName,
       ...(credential.tokenRowId === undefined ? {} : { tokenRowId: credential.tokenRowId }),
     };
+    bearers.set(actor, match[1]);
+    return actor;
   };
 }

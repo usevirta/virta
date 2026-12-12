@@ -104,7 +104,7 @@ export function registerPageTools(registry: ToolRegistry, { db }: { db: Db }) {
       title: "Update page sources",
       description:
         "Replace supplied source fields or apply one unified diff per field. Patch requires the page resource's baseHash. Acquires a temporary page lock unless the session holds one.",
-      permission: "write",
+      permission: ["write", "lock"],
       input: z.strictObject({
         ...target,
         mode: z.enum(["replace", "patch"]),

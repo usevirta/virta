@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
 import {
+  DEFAULT_MCP_SCOPES,
+  requiresOptIn,
   MCP_SCOPES,
   can,
   effectiveScopes,
@@ -214,9 +216,9 @@ function presentsCode(issued: z.infer<typeof IssuedCode>, request: CodePresentat
 /** A dynamically registered client: its name and callbacks are whatever it registered. */
 const isRegisteredClient = (clientId: string) => clientId.startsWith(REGISTERED_CLIENT_PREFIX);
 
-/** Requested scopes, with the implied `read`; all of them when none are named. */
+/** Requested scopes, with the implied `read`; read only when none are named. */
 function parseScopes(value: string | undefined): McpScope[] | null {
-  if (value === undefined || value.trim() === "") return [...MCP_SCOPES];
+  if (value === undefined || value.trim() === "") return [...DEFAULT_MCP_SCOPES];
   const requested = value.trim().split(/\s+/);
   if (!requested.every(isMcpScope)) return null;
   return withImpliedScopes(requested);
@@ -398,7 +400,12 @@ export class OAuthServerService {
    * The user's consent: creates the grant for the chosen workspace (replacing an earlier grant of
    * the same client there) with the requested scopes the user's role allows, and issues a code.
    */
-  async approve(id: string, userId: string, workspaceId: string): Promise<{ redirectTo: string }> {
+  async approve(
+    id: string,
+    userId: string,
+    workspaceId: string,
+    approved: readonly McpScope[] = [],
+  ): Promise<{ redirectTo: string }> {
     const pending = await this.readRequest(id);
     const { grantId, replaced } = await this.db.transaction(async (tx) => {
       const { role } = await lockWorkspaceAsMember(tx, workspaceId, userId);
@@ -406,7 +413,9 @@ export class OAuthServerService {
       if (effective === null || !can(effective, "connectGitAndTokens")) {
         throw new ForbiddenError("Your role cannot connect agents");
       }
-      const scopes = effectiveScopes(pending.scopes, role);
+      const scopes = effectiveScopes(pending.scopes, role).filter(
+        (scope) => !requiresOptIn(scope) || approved.includes(scope),
+      );
       const replaced = await this.revokeClientGrants(tx, workspaceId, userId, pending.clientId);
       const [grant] = await tx
         .insert(oauthGrants)

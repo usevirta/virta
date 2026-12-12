@@ -80,6 +80,33 @@ describe("OAuth consent screen", () => {
     expect(approve?.body).toEqual({ workspaceId: ACME });
   });
 
+  it("requires explicit approval for additional permissions", async () => {
+    const { calls } = await renderApp(CONSENT, {
+      "GET /auth/me": jsonResponse(ADA),
+      "GET /workspaces": workspaces(),
+      [`GET /oauth/requests/${REQUEST}`]: jsonResponse({
+        ...REQUEST_DTO,
+        scopes: ["read", "projects", "members", "git"],
+      }),
+      [`POST /oauth/requests/${REQUEST}/approve`]: jsonResponse({
+        redirectTo: "http://localhost:43123/callback",
+      }),
+    });
+    const projects = page.getByRole("checkbox", { name: "Manage projects" });
+    await expect.element(projects).not.toBeChecked();
+    await expect
+      .element(page.getByRole("checkbox", { name: /Manage members/ }))
+      .not.toBeInTheDocument();
+    await projects.click();
+    await page.getByRole("button", { name: "Allow" }).click();
+    await vi.waitFor(() =>
+      expect(calls.find((call) => call.url.endsWith("/approve"))?.body).toEqual({
+        workspaceId: ACME,
+        approved: ["projects"],
+      }),
+    );
+  });
+
   it("shows a dynamically registered client by its opaque id, its name unverified", async () => {
     // The shape of an id returned by `POST /oauth/register`.
     const clientId = `vcl_${"Ab3_-".repeat(8)}xyz`;

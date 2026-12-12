@@ -12,6 +12,7 @@ import {
   Req,
   Res,
 } from "@nestjs/common";
+import { OPT_IN_SCOPES } from "@virta/schema";
 import { z } from "zod";
 import { CurrentUser } from "../auth/current-user";
 import { Public } from "../auth/public.decorator";
@@ -28,7 +29,10 @@ import type { Request, Response } from "express";
 
 export const RequestIdParam = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 export const GrantIdParam = z.uuid();
-export const ApproveBody = z.strictObject({ workspaceId: z.uuid() });
+export const ApproveBody = z.strictObject({
+  workspaceId: z.uuid(),
+  approved: z.array(z.enum(OPT_IN_SCOPES)).max(OPT_IN_SCOPES.length).optional(),
+});
 
 /**
  * Endpoints MCP clients call directly (metadata, token, revocation, registration) carry no
@@ -127,7 +131,7 @@ export class OAuthConsentController {
     @Body(new ZodValidationPipe(ApproveBody)) body: z.infer<typeof ApproveBody>,
     @CurrentUser() userId: string,
   ): Promise<{ redirectTo: string }> {
-    return this.oauth.approve(id, userId, body.workspaceId);
+    return this.oauth.approve(id, userId, body.workspaceId, body.approved);
   }
 
   @Post(":id/deny")

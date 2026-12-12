@@ -70,6 +70,7 @@ describe("MCP read tools", () => {
       "asset.get",
       "asset.list",
       "asset.upload",
+      "audit.list",
       "board.create",
       "board.delete",
       "board.get",
@@ -90,6 +91,7 @@ describe("MCP read tools", () => {
       "flow.list",
       "flow.update",
       "frame.duplicateAs",
+      "member.list",
       "node.create",
       "node.delete",
       "node.duplicate",
@@ -113,6 +115,7 @@ describe("MCP read tools", () => {
       "project.get",
       "project.list",
       "project.setSettings",
+      "session.whoami",
       "snapshot.get",
       "snapshot.list",
       "startingPoint.update",
@@ -121,6 +124,7 @@ describe("MCP read tools", () => {
       "version.create",
       "version.list",
       "wireframe.read",
+      "workspace.get",
     ]);
     const writes: Record<string, { destructiveHint: boolean; idempotentHint: boolean }> = {
       "board.create": { destructiveHint: false, idempotentHint: false },
@@ -286,6 +290,7 @@ describe("MCP read tools", () => {
       name: "Site",
       role: "editor",
       defaultBreakpointId: "desktop",
+      imports: [{ entry: { kind: "css", name: "reset.css" } }],
       boards: [
         { id: seeded.board, name: "Main", nodeCount: 4, frameCount: 2, flowCount: 1 },
         { id: seeded.emptyBoard, name: "Scratch", nodeCount: 0 },

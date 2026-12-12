@@ -2,6 +2,7 @@ import {
   can,
   projectDoc,
   resolveProjectRole,
+  type McpScope,
   type AuditAction,
   type ProjectDocAccessor,
 } from "@virta/schema";
@@ -424,6 +425,25 @@ export class AgentSessions {
     actor: McpActor,
     projectId: string,
     mcpSessionId: string | null = null,
+    required: readonly McpScope[] = ["read"],
+  ) {
+    const session = await this.openProject(actor, projectId, mcpSessionId);
+    const live = await findLiveAgentSession(this.options.db, session.id);
+    if (
+      !live ||
+      live.userId !== actor.userId ||
+      live.workspaceId !== actor.workspaceId ||
+      live.projectId !== projectId ||
+      !required.every((scope) => live.scopes.includes(scope))
+    )
+      throw new ForbiddenError();
+    return session;
+  }
+
+  private async openProject(
+    actor: McpActor,
+    projectId: string,
+    mcpSessionId: string | null = null,
   ): Promise<AgentSession> {
     const key = `${actor.credentialId}:${mcpSessionId ?? "-"}:${projectId}`;
     let pending = this.open.get(key);
@@ -559,7 +579,7 @@ export class AgentSessions {
       row.id,
       projectId,
       project.workspaceId,
-      actor,
+      { ...actor },
       mcpSessionId,
       actor.tokenRowId,
       label,

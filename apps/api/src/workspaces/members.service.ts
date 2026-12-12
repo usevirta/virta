@@ -2,7 +2,7 @@ import { Inject, Injectable, Logger } from "@nestjs/common";
 import { isLocale, type Locale, type WorkspaceRole } from "@virta/schema";
 import { users, workspaceMembers, type Db } from "@virta/schema/db";
 import { ConflictError, ForbiddenError, NotFoundError } from "@virta/schema/errors";
-import { and, asc, count, eq } from "drizzle-orm";
+import { and, asc, count, eq, gt } from "drizzle-orm";
 import { AccessEventsService } from "../access/access-events.service";
 import { AuditService } from "../audit/audit.service";
 import { MagicLinkService, normalizeEmail } from "../auth/magic-link.service";
@@ -86,16 +86,27 @@ export class MembersService {
   ) {}
 
   /** Any member can see who else is in the workspace. */
-  async list(workspaceId: string, actorId: string): Promise<MemberDto[]> {
+  async list(
+    workspaceId: string,
+    actorId: string,
+    page?: { cursor?: string | undefined; limit: number },
+  ): Promise<MemberDto[]> {
     if ((await memberRole(this.db, workspaceId, actorId)) === null) {
       throw new ForbiddenError("Not a member of this workspace");
     }
-    return this.db
+    const query = this.db
       .select(memberColumns)
       .from(workspaceMembers)
       .innerJoin(users, eq(users.id, workspaceMembers.userId))
-      .where(eq(workspaceMembers.workspaceId, workspaceId))
-      .orderBy(asc(users.email));
+      .where(
+        and(
+          eq(workspaceMembers.workspaceId, workspaceId),
+          page?.cursor ? gt(workspaceMembers.userId, page.cursor) : undefined,
+        ),
+      );
+    return page
+      ? query.orderBy(asc(workspaceMembers.userId)).limit(page.limit + 1)
+      : query.orderBy(asc(users.email));
   }
 
   /**

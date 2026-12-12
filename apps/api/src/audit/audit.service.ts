@@ -88,7 +88,12 @@ export class AuditService {
   async listForAdmin(
     workspaceId: string,
     userId: string,
-    query: { limit: number; cursor?: string | undefined },
+    query: {
+      limit: number;
+      cursor?: string | undefined;
+      action?: string | undefined;
+      actorId?: string | undefined;
+    },
   ): Promise<AuditPage> {
     await this.assertAdmin(workspaceId, userId);
 
@@ -109,7 +114,14 @@ export class AuditService {
         cursorTs: sql<string>`${auditLog.createdAt}::text`,
       })
       .from(auditLog)
-      .where(and(eq(auditLog.workspaceId, workspaceId), after))
+      .where(
+        and(
+          eq(auditLog.workspaceId, workspaceId),
+          query.action ? eq(auditLog.action, query.action) : undefined,
+          query.actorId ? eq(auditLog.actorId, query.actorId) : undefined,
+          after,
+        ),
+      )
       .orderBy(desc(auditLog.createdAt), desc(auditLog.id))
       .limit(query.limit + 1);
 
