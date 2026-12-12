@@ -261,6 +261,23 @@ describe("CodePanel", () => {
       .toBe('<main data-vid="mainmain"><p data-vid="pppppppp">Hi</p></main>\n');
   });
 
+  it("keeps LF line breaks in the model so multi-line source edits land at the right offsets", async () => {
+    const { locks, source } = await setup({ [`POST ${PATH}`]: jsonResponse(GRANT) });
+    cleanup = () => locks.stop();
+    const html = source().getText("html");
+    html.insert(0, "<main></main>");
+    await expect.poll(() => editors().length, { timeout: 15_000 }).toBe(1);
+    const model = () => editors()[0]?.getModel();
+    await expect.poll(() => model()?.getValue()).toBe("<main></main>");
+    expect(model()?.getEOL()).toBe("\n");
+    // One transaction with several inserts, as Format document makes.
+    source().transact(() => {
+      html.insert(6, "\n  <p>a</p>\n");
+      html.insert(html.length, "\n");
+    });
+    await expect.poll(() => model()?.getValue()).toBe(html.toJSON());
+  });
+
   it("formats with the Shift+Alt+F shortcut from inside the editor", async () => {
     const { screen, locks, source } = await setup({ [`POST ${PATH}`]: jsonResponse(GRANT) });
     cleanup = () => locks.stop();

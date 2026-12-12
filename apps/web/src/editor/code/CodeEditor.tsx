@@ -206,6 +206,12 @@ export function CodeEditor({
       stickyScroll: { enabled: false },
       scrollbar: { verticalScrollbarSize: 8, horizontalScrollbarSize: 8, useShadows: false },
     });
+    // The shared text only ever holds `\n`. A model that starts with a single line takes the
+    // platform's default line ending (CRLF on Windows), which makes the binding apply every later
+    // multi-line edit at the wrong offset. Fix it before the binding listens: changing the line
+    // ending later reports the whole text as replaced and would write it back to the source.
+    model.setValue(text.toJSON());
+    model.setEOL(monaco.editor.EndOfLineSequence.LF);
     const binding = new MonacoBinding(text, model, new Set([instance]));
     const undo = sourceUndo(text, MonacoBinding);
     // Undo and redo are the user's own source history, never Monaco's model stack.
