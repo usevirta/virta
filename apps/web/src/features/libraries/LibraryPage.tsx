@@ -1,5 +1,5 @@
 import { can, readComponents, type Component, type ProjectDocAccessor } from "@virta/schema";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useYValue } from "../../collab/useYValue";
 import { useT } from "../../i18n/hooks";
 import {
@@ -119,6 +119,13 @@ function SectionPreview({
     viewportFirst: true,
   });
   const box = useRef<HTMLDivElement | null>(null);
+  const observeBox = useCallback(
+    (element: HTMLDivElement | null) => {
+      box.current = element;
+      observe(element);
+    },
+    [observe],
+  );
   const [reserved, setReserved] = useState<number | null>(null);
   useEffect(() => {
     const element = box.current;
@@ -132,13 +139,7 @@ function SectionPreview({
     };
   }, [on]);
   return (
-    <div
-      ref={(element) => {
-        box.current = element;
-        observe(element);
-      }}
-      style={on ? undefined : { height: reserved ?? PLACEHOLDER_HEIGHT }}
-    >
+    <div ref={observeBox} style={on ? undefined : { height: reserved ?? PLACEHOLDER_HEIGHT }}>
       {on ? (
         <PreviewFrame
           project={project}

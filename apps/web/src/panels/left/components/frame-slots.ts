@@ -16,7 +16,7 @@ export const MAX_LIVE_FRAMES = 8;
 
 export type FrameSlots = {
   request: (id: string, priority?: number) => void;
-  release: (id: string) => void;
+  release: (id: string, deferNotification?: boolean) => void;
   isLive: (id: string) => boolean;
   subscribe: (listener: () => void) => () => void;
 };
@@ -68,11 +68,12 @@ export function createFrameSlots(max = MAX_LIVE_FRAMES): FrameSlots {
       }
       if (settle()) emit();
     },
-    release(id) {
+    release(id, deferNotification = false) {
       waiting.delete(id);
       if (!live.delete(id)) return;
       settle();
-      emit();
+      if (deferNotification) queueMicrotask(emit);
+      else emit();
     },
     isLive: (id) => live.has(id),
     subscribe(listener) {
@@ -137,7 +138,7 @@ export function useFrameSlot(id: string, slots: FrameSlots, options: SlotOptions
     ];
     return () => {
       for (const observer of observers) observer.disconnect();
-      slots.release(id);
+      slots.release(id, true);
     };
   }, [element, id, slots, margin, root, viewportFirst]);
   const on = useSyncExternalStore(slots.subscribe, () => slots.isLive(id));

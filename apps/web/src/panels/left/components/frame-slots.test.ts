@@ -16,6 +16,20 @@ describe("live thumbnail slots", () => {
     expect(listener).toHaveBeenCalledTimes(3);
   });
 
+  it("hands off a cleanup slot immediately and notifies subscribers after cleanup", async () => {
+    const slots = createFrameSlots(1);
+    slots.request("a");
+    slots.request("b");
+    const listener = vi.fn();
+    slots.subscribe(listener);
+    slots.release("a", true);
+    slots.release("a", true);
+    expect(slots.isLive("b")).toBe(true);
+    expect(listener).not.toHaveBeenCalled();
+    await Promise.resolve();
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
   it("gives slots to higher priority first, taking them from lower priority holders", () => {
     const slots = createFrameSlots(2);
     const live = () => ["a", "b", "c", "d"].filter(slots.isLive);
