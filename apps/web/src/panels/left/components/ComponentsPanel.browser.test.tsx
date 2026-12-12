@@ -266,7 +266,16 @@ async function setup({ role = "editor", routes = {}, extra = 0, conflict = false
   };
   const html = () => collab.subdoc(SOURCE)?.getText("html").toJSON() ?? "";
   const countCalls = () => counts.mock.calls.length;
-  return { screen, project, modes, cards, select, html, opened, calls, countCalls };
+  /** Resolves once this tab holds the page lock: a click then inserts. */
+  const lockHeld = async () => {
+    const lease = locks.watch(SOURCE);
+    try {
+      await expect.poll(() => lease.lock.getSnapshot().status).toBe("held");
+    } finally {
+      lease.release();
+    }
+  };
+  return { screen, project, modes, cards, select, html, opened, calls, countCalls, lockHeld };
 }
 
 /** Clicks `card` until `done` (the lock may still be on its way), never twice in a double-click. */
@@ -367,17 +376,19 @@ describe("ComponentsPanel", () => {
   });
 
   it("inserts into the element selected at the click, not when the delay ends", async () => {
-    const { screen, modes, select, html } = await setup();
+    const { screen, modes, select, html, lockHeld } = await setup();
     await select("pa1b2c3d", "p");
     await expect.poll(() => html()).toBe(HTML);
     const card = screen.getByRole("button", { name: "Insert Badge" });
-    // Wait for the lock: a click then inserts (into the paragraph).
-    await clickUntil(
-      () => card.click(),
-      () => html() !== HTML,
-    );
+    // One click once the lock is held, so no earlier click can still be waiting to insert.
+    await lockHeld();
+    await card.click();
+    await expect.poll(() => html()).not.toBe(HTML);
     const first = html();
     expect(first).toMatch(/<p data-vid="pa1b2c3d">Hi<app-badge data-vid="\w+"><\/app-badge><\/p>/);
+    // The insert selects the new instance: wait for that before selecting the paragraph again.
+    const created = /<app-badge data-vid="(\w+)"/.exec(first)![1];
+    await expect.poll(() => modes.getSnapshot().element?.vid).toBe(created);
     modes.selectElement(FRAME, {
       vid: "pa1b2c3d",
       tag: "p",
