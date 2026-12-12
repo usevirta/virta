@@ -30,6 +30,7 @@ import {
 } from "@virta/schema";
 import * as Y from "yjs";
 import { z } from "zod";
+import { mergeTokenSets } from "./merge";
 import { collectionSlug, modeSlug, normalizeCssNameOverride, slugify } from "./names";
 import { readTokenSet } from "./normalize";
 import { createsAliasCycle, indexVariables, isAlias, resolveValue } from "./values";
@@ -655,7 +656,8 @@ export function setValue(
 
 /**
  * Makes a mode value an alias of another variable; rejects type mismatches and cycles that a mode
- * selection can realize (opposite aliases in two modes of the same collection are allowed).
+ * selection can realize (opposite aliases in two modes of the same collection are allowed). The
+ * target may be a variable of a linked library (`linked`, from `publishedTokenSet`, M5-14).
  */
 export function setAlias(
   project: Project,
@@ -664,10 +666,11 @@ export function setAlias(
   modeId: ModeId,
   target: VarId,
   origin: DocOrigin,
+  linked: readonly TokenSet[] = [],
 ): void {
   const variable = liveVariable(project, collectionId, id);
   liveMode(liveCollection(project, collectionId), modeId);
-  const index = indexVariables(snapshot(project));
+  const index = indexVariables(mergeTokenSets(snapshot(project), linked));
   const targetEntry = index.get(target);
   if (!targetEntry) throw new NotFoundError(`Variable ${target} not found`);
   if (targetEntry.variable.type !== variable.type) {

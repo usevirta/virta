@@ -2,16 +2,20 @@ import {
   generateStylesCss,
   generateTokenCss,
   htmlAttributes,
+  mergeTokenSets,
   readTokenSet,
   type ModeSelection,
 } from "@virta/tokens";
 import { useMemo, useSyncExternalStore } from "react";
+import { linkedLibrariesStore, linkedTokenSets } from "./linked-libraries";
 import type { ProjectDocAccessor, TokenSet } from "@virta/schema";
 
 /*
  * The project's token sheet in frames (08 · CSS generation, M3-06): the variables and styles of
  * the project generated once per token change and shared by every frame, which swaps it in
- * without reloading; and the token modes each frame shows, set on its `<html>`.
+ * without reloading; and the token modes each frame shows, set on its `<html>`. The tokens of
+ * linked libraries (M5-14, at the version the project reads them at) are merged in, so their
+ * variables are defined and project variables can alias them.
  */
 
 export type TokenSheet = {
@@ -51,24 +55,36 @@ function sheetStore(project: ProjectDocAccessor): Store<TokenSheet> {
   if (store) return store;
   let cached: TokenSheet | null = null;
   const listeners = new Set<() => void>();
+  const linked = linkedLibrariesStore(project);
+  let unsubscribeLinked: (() => void) | null = null;
   const handler = () => {
     cached = null;
     for (const listener of [...listeners]) listener();
   };
   store = {
     subscribe: (onChange) => {
-      if (listeners.size === 0) project.tokens.y.observeDeep(handler);
+      if (listeners.size === 0) {
+        project.tokens.y.observeDeep(handler);
+        unsubscribeLinked = linked.subscribe(handler);
+      }
       listeners.add(onChange);
       return () => {
         listeners.delete(onChange);
         if (listeners.size === 0) {
           project.tokens.y.unobserveDeep(handler);
+          unsubscribeLinked?.();
+          unsubscribeLinked = null;
           cached = null;
         }
       };
     },
     getSnapshot: () => {
-      cached ??= tokenSheetOf(readTokenSet(project).tokens);
+      cached ??= tokenSheetOf(
+        mergeTokenSets(
+          readTokenSet(project).tokens,
+          linkedTokenSets(linked.getSnapshot()).map((library) => library.tokens),
+        ),
+      );
       return cached;
     },
   };

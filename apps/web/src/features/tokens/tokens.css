@@ -84,6 +84,16 @@
   flex-direction: column;
 }
 
+/* A linked library's collection (M5-14): read-only, said above its table. */
+.tk-libnote {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+}
+
 .tk-top {
   display: flex;
   align-items: center;

@@ -1,14 +1,22 @@
+import { newId } from "@virta/schema";
 import { createVariable, readTokenSet, setValue } from "@virta/tokens";
 import { describe, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { linkedLibrariesStore } from "../../canvas/frame/linked-libraries";
 import { ThemeProvider } from "../../ui";
 import { tokenFixture } from "./test-fixture";
 import { VIRTUALIZE_ABOVE } from "./token-model";
 import { TokensEditorView } from "./TokensEditor";
 
-async function setup(options: { readOnly?: boolean } = {}) {
+async function setup(options: { readOnly?: boolean; linked?: unknown } = {}) {
   const fixture = tokenFixture();
+  if (options.linked !== undefined) {
+    linkedLibrariesStore(fixture.project).set({
+      components: [],
+      tokens: [{ libraryId: "acme", name: "Acme UI", tokens: options.linked }],
+    });
+  }
   await render(
     <ThemeProvider>
       <div style={{ height: 700, display: "flex" }}>
@@ -270,5 +278,63 @@ describe("TokensEditor", () => {
     grid.scrollTop = grid.scrollHeight;
     await expect.element(page.getByLabelText("bulk/item-0349, Value")).toBeVisible();
     expect(page.getByLabelText("bulk/item-0000, Value").elements()).toHaveLength(0);
+  });
+
+  it("shows linked library tokens read-only and offers them as alias targets", async () => {
+    const mode = newId<"ModeId">();
+    const primary = newId<"VarId">();
+    const hidden = newId<"VarId">();
+    const acme = newId<"CollectionId">();
+    const fixture = await setup({
+      linked: {
+        collections: {
+          [acme]: {
+            id: acme,
+            name: "Acme",
+            modes: [{ id: mode, name: "Default" }],
+            defaultModeId: mode,
+            variables: {
+              [primary]: {
+                id: primary,
+                name: "acme/primary",
+                type: "color",
+                values: { [mode]: "#2A5BD7" },
+              },
+              [hidden]: {
+                id: hidden,
+                name: "acme/internal",
+                type: "color",
+                values: { [mode]: "#123456" },
+                hiddenFromPublishing: true,
+              },
+            },
+          },
+        },
+        textStyles: {},
+        effectStyles: {},
+        gridStyles: {},
+      },
+    });
+    await expect.element(page.getByRole("list", { name: "From libraries" })).toBeVisible();
+    await collection("Acme").click();
+    await expect.element(page.getByText("Read-only · Acme UI")).toBeVisible();
+    await expect.element(page.getByLabelText("acme/primary, Default")).toHaveTextContent("#2A5BD7");
+    expect(page.getByText("acme/internal").elements()).toHaveLength(0);
+    expect(page.getByRole("textbox").elements()).toHaveLength(0);
+    expect(page.getByRole("button", { name: "Create variable" }).elements()).toHaveLength(0);
+
+    await collection("Theme").click();
+    await page
+      .getByRole("button", { name: "Alias color/bg/card (Light) to another variable" })
+      .click({ force: true });
+    await userEvent.type(page.getByRole("searchbox", { name: "Find a variable" }), "acme");
+    expect(page.getByRole("button", { name: /acme\/internal/ }).elements()).toHaveLength(0);
+    await page.getByRole("button", { name: /acme\/primary/ }).click();
+    await expect
+      .poll(() => variableNamed(fixture, "color/bg/card").values[fixture.light])
+      .toEqual({ alias: primary });
+    await expect
+      .element(page.getByRole("button", { name: "color/bg/card, Light, alias" }))
+      .toHaveTextContent("acme/primary");
   });
 });

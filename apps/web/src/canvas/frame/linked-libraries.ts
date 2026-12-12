@@ -1,5 +1,6 @@
+import { publishedTokenSet } from "@virta/tokens";
 import { useSyncExternalStore } from "react";
-import type { Component, ComponentSource, ProjectDocAccessor } from "@virta/schema";
+import type { Component, ComponentSource, ProjectDocAccessor, TokenSet } from "@virta/schema";
 
 /** A master of a linked workspace library, at the version the project reads it at (M5-12). */
 export type LinkedComponent = Component & ComponentSource;
@@ -11,8 +12,12 @@ export type LinkedComponent = Component & ComponentSource;
  */
 export type LinkedLibraries = {
   components: readonly LinkedComponent[];
-  tokens: readonly unknown[];
+  /** Each library's token set as stored (`linkedTokenSets` reads them). */
+  tokens: readonly { libraryId: string; name: string; tokens: unknown }[];
 };
+
+/** A linked library's published token set (M5-14), read-only in the project. */
+export type LinkedTokenSet = { libraryId: string; name: string; tokens: TokenSet };
 
 export const NO_LINKED_LIBRARIES: LinkedLibraries = { components: [], tokens: [] };
 
@@ -51,6 +56,25 @@ export function linkedLibrariesStore(project: ProjectDocAccessor): Store {
   };
   stores.set(project, store);
   return store;
+}
+
+const published = new WeakMap<LinkedLibraries, readonly LinkedTokenSet[]>();
+
+/**
+ * The published token sets of linked libraries (`publishedTokenSet`: normalized, hidden variables
+ * left out), computed once per load and shared by the token sheet and the token editor.
+ */
+export function linkedTokenSets(linked: LinkedLibraries): readonly LinkedTokenSet[] {
+  let sets = published.get(linked);
+  if (!sets) {
+    sets = linked.tokens.map((entry) => ({
+      libraryId: entry.libraryId,
+      name: entry.name,
+      tokens: publishedTokenSet(entry.tokens),
+    }));
+    published.set(linked, sets);
+  }
+  return sets;
 }
 
 /** The linked libraries of `project`, re-rendering when they change (none without a project). */

@@ -1,4 +1,5 @@
 import { createContext, useContext } from "react";
+import type { LinkedTokenSet } from "../../canvas/frame/linked-libraries";
 import type { ProjectDocAccessor, TokenSet, VarId } from "@virta/schema";
 import type { TokenDependents, VariableEntry } from "@virta/tokens";
 
@@ -16,7 +17,13 @@ export type RunOptions = {
 
 export type EditorValue = {
   project: ProjectDocAccessor;
+  /** The project's own tokens, which the editor edits. */
   tokens: TokenSet;
+  /** The project's tokens with the linked libraries' ones (`mergeTokenSets`), for resolving. */
+  all: TokenSet;
+  /** Linked libraries' published tokens (M5-14): read-only, alias targets of project variables. */
+  linked: readonly LinkedTokenSet[];
+  /** Variables of `all` by id. */
   index: ReadonlyMap<VarId, VariableEntry>;
   /** Viewers and locked sessions read the table without editing it. */
   readOnly: boolean;

@@ -36,7 +36,7 @@ type CellProps = { collection: Collection; variable: Variable; mode: Mode };
 
 function ValueCell({ collection, variable, mode }: CellProps) {
   const t = useT("tokens");
-  const { project, index, readOnly, run, fail } = useEditor();
+  const { project, index, linked, readOnly, run, fail } = useEditor();
   const raw = variable.values[mode.id] ?? variable.values[collection.defaultModeId];
   const label = t("value.label", { variable: variable.name, mode: mode.name });
   const write = (value: string | number | boolean) => {
@@ -62,9 +62,18 @@ function ValueCell({ collection, variable, mode }: CellProps) {
       excludeId={variable.id}
       current={isAlias(raw) ? raw.alias : undefined}
       trigger={trigger}
+      linkedTargets
       onPick={(target) => {
         run(() => {
-          setAlias(project, collection.id, variable.id, mode.id, target, "user");
+          setAlias(
+            project,
+            collection.id,
+            variable.id,
+            mode.id,
+            target,
+            "user",
+            linked.map((library) => library.tokens),
+          );
         });
       }}
       onDetach={() => {

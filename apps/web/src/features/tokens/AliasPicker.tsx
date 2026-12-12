@@ -29,6 +29,8 @@ type Props = {
   /** Offered when `current` is set: turns the binding into a literal. */
   onDetach: () => void;
   detachLabel?: string;
+  /** Also offers the variables of linked libraries (M5-14): aliases of project variables. */
+  linkedTargets?: boolean;
 };
 
 /**
@@ -45,9 +47,11 @@ export function AliasPicker({
   onPick,
   onDetach,
   detachLabel,
+  linkedTargets = false,
 }: Props) {
   const t = useT("tokens");
-  const { tokens, index } = useEditor();
+  const { tokens, all, index } = useEditor();
+  const source = linkedTargets ? all : tokens;
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
 
@@ -55,7 +59,7 @@ export function AliasPicker({
     if (!open) return [];
     const needle = query.trim().toLowerCase();
     const list: { variable: Variable; collection: string }[] = [];
-    for (const collection of Object.values(tokens.collections)) {
+    for (const collection of Object.values(source.collections)) {
       for (const candidate of Object.values(collection.variables)) {
         if (!types.includes(candidate.type) || candidate.id === excludeId) continue;
         if (!inScope(candidate, scopes)) continue;
@@ -70,7 +74,7 @@ export function AliasPicker({
       }
     }
     return list.sort((a, b) => a.variable.name.localeCompare(b.variable.name));
-  }, [open, query, tokens, types, scopes, excludeId]);
+  }, [open, query, source, types, scopes, excludeId]);
 
   const close = () => {
     setOpen(false);

@@ -41,7 +41,7 @@ export function LinkedLibrariesLoader({
     if (resource.status !== "ready") return;
     linkedLibrariesStore(project).set({
       components: resource.data.flatMap((library) => library.components),
-      tokens: resource.data.map((library) => library.tokens),
+      tokens: resource.data.map(({ libraryId, name, tokens }) => ({ libraryId, name, tokens })),
     });
   }, [project, resource]);
 
