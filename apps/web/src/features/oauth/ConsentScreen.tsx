@@ -6,7 +6,7 @@ import { useApi } from "../../app/api-context";
 import { useApiResource } from "../../app/use-api-resource";
 import { useErrorMessage } from "../../app/use-error-message";
 import { useT } from "../../i18n/hooks";
-import { Badge, Button, EmptyState, Icon, Select } from "../../ui";
+import { Badge, Button, EmptyState, Icon, Logo, Select } from "../../ui";
 import { useUser } from "../auth/auth-context";
 import { AuthGate } from "../auth/AuthGate";
 import { AuthLayout } from "../auth/AuthLayout";
@@ -190,7 +190,7 @@ function ConsentDecision({
           <Icon name="spark" />
         </span>
         <span className="oc-client__link" />
-        <span className="auth-logo">{t("app.name").charAt(0)}</span>
+        <Logo variant="mark" size={32} decorative />
       </div>
       <h1 className="v-display">{t("oauthConsent.title", { client: request.clientName })}</h1>
       <p className="v-muted auth-lead">

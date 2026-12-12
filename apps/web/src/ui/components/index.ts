@@ -20,6 +20,7 @@ export {
   type MenuProps,
   type PointMenuProps,
 } from "./Menu";
+export { Logo, type LogoProps } from "./Logo";
 export { Modal, type ModalProps, type ModalSize } from "./Modal";
 export { PageView, type PageViewProps } from "./PageView";
 export { Popover, type PopoverProps } from "./Popover";

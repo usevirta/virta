@@ -37,27 +37,12 @@
   background: var(--hover);
 }
 
-.v-logo__mark {
-  width: 26px;
-  height: 26px;
-  display: block;
+.v-logo .v-brand {
   transition: transform var(--dur-pop) var(--ease-pop);
 }
 
-.v-logo:hover .v-logo__mark {
+.v-logo:hover .v-brand {
   transform: rotate(-8deg) scale(1.05);
-}
-
-.v-logo__disc {
-  fill: var(--accent);
-}
-
-.v-logo__v {
-  fill: none;
-  stroke: var(--on-accent);
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 
 .v-crumb {

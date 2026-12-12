@@ -151,6 +151,7 @@ describe("shell modes", () => {
     await renderShell();
     expect(appMode()).toBe("classic");
     await expect.element(page.getByRole("button", { name: "Main menu" })).toBeVisible();
+    expect(element(".v-logo .v-brand").getAttribute("aria-hidden")).toBe("true");
     expect(element(".cl-top").getBoundingClientRect().height).toBe(52);
     await expect
       .element(page.getByRole("complementary", { name: "Project navigation" }))

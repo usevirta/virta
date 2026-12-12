@@ -29,11 +29,6 @@
   border-top: 2px dotted var(--line-strong);
 }
 
-.oc-client .auth-logo {
-  background: var(--accent);
-  color: var(--on-accent);
-}
-
 .oc-facts {
   display: grid;
   gap: var(--sp-2);

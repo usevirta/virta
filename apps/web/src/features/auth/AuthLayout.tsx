@@ -1,5 +1,6 @@
 import { useT } from "../../i18n/hooks";
 import { LocaleSwitcher } from "../../i18n/LocaleSwitcher";
+import { Logo } from "../../ui";
 import type { ReactNode } from "react";
 import "./auth.css";
 
@@ -10,8 +11,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
     <div className="auth-page">
       <aside className="auth-art" aria-hidden="true">
         <div className="auth-art__brand">
-          <span className="auth-logo">{t("app.name").charAt(0)}</span>
-          <span>{t("app.name")}</span>
+          <Logo variant="lockup" size={32} decorative />
         </div>
         <div className="auth-art__quote">
           <div className="v-display">{t("auth.login.art.quote")}</div>

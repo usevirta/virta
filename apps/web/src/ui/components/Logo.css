@@ -1,0 +1,7 @@
+.v-brand {
+  --logo-accent: var(--accent);
+
+  display: block;
+  flex: none;
+  color: var(--text);
+}

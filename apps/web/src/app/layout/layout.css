@@ -21,22 +21,6 @@
 .app-topbar__brand {
   display: flex;
   align-items: center;
-  gap: var(--sp-2);
-}
-
-.app-topbar__name {
-  font: 400 22px / 1 var(--font-display);
-}
-
-.app-logo {
-  width: 28px;
-  height: 28px;
-  border-radius: var(--r-md);
-  display: grid;
-  place-items: center;
-  background: var(--accent);
-  color: var(--on-accent);
-  font: 400 19px / 1 var(--font-display);
 }
 
 .app-user {

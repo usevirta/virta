@@ -61,6 +61,11 @@ function offlineShell(): Plugin {
     generateBundle(_, bundle) {
       const assets = [
         "/",
+        "/favicon.svg",
+        "/favicon-32.png",
+        "/apple-touch-icon.png",
+        "/icon-192.png",
+        "/icon-512.png",
         ...Object.keys(bundle)
           .filter((file) => file.startsWith("assets/") && !file.endsWith(".map"))
           .map((file) => "/" + file),

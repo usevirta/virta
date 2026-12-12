@@ -2,7 +2,7 @@ import { PREFERENCES_PANEL } from "../features/account/PreferencesModal";
 import { useT } from "../i18n/hooks";
 import { HELP_PANEL, HELP_SHORTCUT } from "../shortcuts/HelpPanel";
 import { formatShortcut } from "../shortcuts/registry";
-import { Icon, Menu, useTheme, type MenuEntry } from "../ui";
+import { Icon, Logo, Menu, useTheme, type MenuEntry } from "../ui";
 import { openPanel } from "./panels/registry";
 import { useShell } from "./shell-context";
 import { useUiPrefs } from "./ui-prefs";
@@ -66,10 +66,7 @@ export function MainMenu() {
       aria-label={t("shell.mainMenu")}
       trigger={
         <button type="button" className="v-logo" aria-label={t("shell.mainMenu")}>
-          <svg viewBox="0 0 22 22" aria-hidden="true" className="v-logo__mark">
-            <circle cx="11" cy="11" r="10.5" className="v-logo__disc" />
-            <path d="M6.5 7.5c1.5 4 2.8 6.5 4.5 7.5 1.7-1 3-3.5 4.5-7.5" className="v-logo__v" />
-          </svg>
+          <Logo variant="mark" size={26} decorative />
           <Icon name="chevD" size="sm" />
         </button>
       }
