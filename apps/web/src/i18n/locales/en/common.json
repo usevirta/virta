@@ -1496,7 +1496,9 @@
     "copyHtml": "Copy HTML",
     "notInSource": "This element is not in the page source.",
     "copied": "Copied",
-    "copyFailed": "Could not copy to the clipboard"
+    "copyFailed": "Could not copy to the clipboard",
+    "originSelf": "Instance of <{{tag}}> from {{library}}",
+    "originInside": "Inside <{{tag}}> from {{library}}"
   },
   "emailLint": {
     "title": "Email compatibility",

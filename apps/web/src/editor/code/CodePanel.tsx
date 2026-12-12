@@ -38,6 +38,7 @@ import {
 import { formatDocument } from "./format";
 import { CODE_DRAWER, CODE_TABS, codeTab, isCodeTabId } from "./tabs";
 import { useCodePage, type CodePage } from "./useCodePage";
+import { useComponentCatalog } from "./useComponentCatalog";
 import { useHtmlProblems } from "./useHtmlProblems";
 import type { CodeEditorHandle, CodeEditorLabels, EditorProblem } from "./CodeEditor";
 import type { HtmlProblem } from "./diagnostics";
@@ -125,6 +126,7 @@ function CodeView({ page, expanded, initialTab }: ViewProps) {
   const left = useLeftPanel();
   const emailWarnings = useEmailWarnings(left?.project ?? null, page.kind, page.sourceDocId);
   const { tokens } = useTokenSheet(left?.project ?? null);
+  const components = useComponentCatalog(left?.project ?? null);
   const ruleText = useEmailRuleText();
   const editorProblems = useMemo<EditorProblem[]>(
     () => [
@@ -285,6 +287,7 @@ function CodeView({ page, expanded, initialTab }: ViewProps) {
               key={`${page.sourceDocId}:${tab.id}`}
               text={text}
               tokens={tokens}
+              components={components}
               language={tab.language}
               normalizeVids={tab.id === "html"}
               pageId={page.id}

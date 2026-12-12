@@ -1,5 +1,16 @@
-import { addPage, BoardId, DocId, ImportId, NodeId, PageId, projectDoc } from "@virta/schema";
-import { addBreakpoint, createNode } from "@virta/schema/ops";
+import {
+  addPage,
+  AssetId,
+  BoardId,
+  ComponentId,
+  createComponent,
+  DocId,
+  ImportId,
+  NodeId,
+  PageId,
+  projectDoc,
+} from "@virta/schema";
+import { addBreakpoint, addImport, createNode } from "@virta/schema/ops";
 import { afterEach, describe, expect, it } from "vitest";
 import { render } from "vitest-browser-react";
 import { createFrameModeStore, FrameModeContext } from "../../../canvas/frame/frame-mode";
@@ -177,6 +188,41 @@ describe("InspectTab", () => {
 
     // Nothing asked for the lock.
     expect(calls.filter((call) => call.method === "POST" && call.url.startsWith(PATH))).toEqual([]);
+  });
+
+  it("names the library and tag of the component an element comes from", async () => {
+    const { screen, project, source } = await setup("viewer");
+    const html = source.getText("html");
+    html.delete(0, html.length);
+    html.insert(0, HTML.replaceAll("acme-card", "app-card"));
+    const created = createComponent(
+      project,
+      { id: ComponentId.parse("comp00000001"), tag: "app-card", name: "Card" },
+      {},
+      "user",
+    );
+    expect(created.ok).toBe(true);
+    const picker = screen.getByRole("combobox", { name: "Element" });
+    await picker.selectOptions("h1.title · tl2y8c4r");
+    const origin = screen.getByTestId("inspect-origin");
+    await expect.element(origin.getByText("Card")).toBeVisible();
+    await expect.element(origin.getByText("Inside <app-card> from Project library")).toBeVisible();
+    await picker.selectOptions("app-card · cd4r9t2a");
+    await expect
+      .element(origin.getByText("Instance of <app-card> from Project library"))
+      .toBeVisible();
+
+    // A tag of an ESM import: its bundle is the library.
+    addImport(project, {
+      kind: "esm",
+      assetId: AssetId.parse("6f9619ff-8b86-4011-b42d-00c04fc96501"),
+      name: "Acme Kit",
+      sha256: "a".repeat(64),
+      registers: ["ext-badge"],
+    });
+    html.insert(html.length - "</main>".length, '<ext-badge data-vid="eb1a2b3c"></ext-badge>');
+    await picker.selectOptions("ext-badge · eb1a2b3c");
+    await expect.element(origin.getByText("Instance of <ext-badge> from Acme Kit")).toBeVisible();
   });
 
   it("reads the Tailwind utility classes of a Tailwind project like managed declarations", async () => {

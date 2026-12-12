@@ -1,4 +1,5 @@
 import { useWantInspectTokens } from "../../../canvas/frame/inspect-demand";
+import { useComponentCatalog } from "../../../editor/code/useComponentCatalog";
 import { useT } from "../../../i18n/hooks";
 import { definePanel } from "../../../shell/panels/registry";
 import {
@@ -13,6 +14,7 @@ import {
   Tooltip,
   useToast,
 } from "../../../ui";
+import { useLeftPanel } from "../../left/left-context";
 import {
   computedCssText,
   declarationOf,
@@ -24,10 +26,15 @@ import {
   type PickableElement,
 } from "./inspect-model";
 import { useInspection, type InspectedTarget } from "./useInspection";
+import type { ComponentCatalog } from "../../../editor/code/completions/components";
 import "./inspect.css";
 
 const label = (element: PickableElement) =>
   `${element.tag}${element.className ? `.${element.className}` : ""} · ${element.vid}`;
+
+/** The library an origin comes from, with its version when it has one. */
+const libraryLabel = (component: { library: string; version: string | null }) =>
+  component.version ? `${component.library} ${component.version}` : component.library;
 
 /** A value a swatch can show: the browser parses it as a color. */
 const isColor = (value: string) =>
@@ -48,9 +55,17 @@ function useCopy(): (text: string) => void {
   };
 }
 
-function Target({ target, pageName }: { target: InspectedTarget; pageName: string }) {
+type TargetProps = {
+  target: InspectedTarget;
+  pageName: string;
+  /** The component tags the project sees: the library an origin comes from. */
+  catalog: ComponentCatalog | null;
+};
+
+function Target({ target, pageName, catalog }: TargetProps) {
   const t = useT("common");
   const copy = useCopy();
+  const known = target.origin ? catalog?.get(target.origin.tag) : undefined;
   const unbound = unboundDeclarations(target.declarations ?? {});
   const tokens = target.computed?.tokens ?? [];
 
@@ -87,13 +102,25 @@ function Target({ target, pageName }: { target: InspectedTarget; pageName: strin
         <div className="ins-row">
           <span className="ins-key">{t("inspect.origin")}</span>
           {target.origin ? (
-            <span className="ins-origin">
+            <span className="ins-origin" data-testid="inspect-origin">
               <Badge tone="accent">
                 <Icon name="component" size="sm" />
-                {target.origin.tag}
+                {known?.name ?? target.origin.tag}
               </Badge>
               <Text tone="muted" className="ins-sub">
-                {target.origin.self ? t("inspect.componentSelf") : t("inspect.componentInside")}
+                {known
+                  ? target.origin.self
+                    ? t("inspect.originSelf", {
+                        tag: known.tag,
+                        library: libraryLabel(known),
+                      })
+                    : t("inspect.originInside", {
+                        tag: known.tag,
+                        library: libraryLabel(known),
+                      })
+                  : target.origin.self
+                    ? t("inspect.componentSelf")
+                    : t("inspect.componentInside")}
               </Text>
             </span>
           ) : (
@@ -163,6 +190,7 @@ function Target({ target, pageName }: { target: InspectedTarget; pageName: strin
 export function InspectTab() {
   const t = useT("common");
   const inspection = useInspection();
+  const catalog = useComponentCatalog(useLeftPanel()?.project ?? null);
   useWantInspectTokens();
   if (inspection.status === "none") {
     return (
@@ -194,7 +222,7 @@ export function InspectTab() {
             ))}
           </Select>
           {target ? (
-            <Target target={target} pageName={pageName} />
+            <Target target={target} pageName={pageName} catalog={catalog} />
           ) : (
             <Text tone="muted" className="ins-sub" as="p">
               {t("inspect.pickBody")}

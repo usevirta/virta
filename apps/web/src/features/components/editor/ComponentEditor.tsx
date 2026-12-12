@@ -16,6 +16,7 @@ import { lazy, Suspense, useContext, useState } from "react";
 import { useApi } from "../../../app/api-context";
 import { ProjectDocIdContext, useComponentSource } from "../../../collab/usePageSource";
 import { useYValue } from "../../../collab/useYValue";
+import { useComponentCatalog } from "../../../editor/code/useComponentCatalog";
 import { useT } from "../../../i18n/hooks";
 import { LockIndicator } from "../../../locks/LockIndicator";
 import { usePageLock } from "../../../locks/usePageLock";
@@ -159,6 +160,7 @@ export function ComponentEditor({
             projectId={projectId}
           />
           <SourceSection
+            project={project}
             sourceDocId={sourceDocId}
             name={component.name}
             readOnly={!editable}
@@ -368,6 +370,7 @@ function IdentitySection({ project, component, editable, projectId }: IdentityPr
 }
 
 type SourceProps = {
+  project: ProjectDocAccessor;
   sourceDocId: string;
   name: string;
   readOnly: boolean;
@@ -375,8 +378,9 @@ type SourceProps = {
 };
 
 /** Template, CSS and JS of the master, each a Monaco editor bound to its source text. */
-function SourceSection({ sourceDocId, name, readOnly, readOnlyMessage }: SourceProps) {
+function SourceSection({ project, sourceDocId, name, readOnly, readOnlyMessage }: SourceProps) {
   const t = useT("common");
+  const components = useComponentCatalog(project);
   const { source, awareness } = useComponentSource(sourceDocId);
   const [tab, setTab] = useState<ComponentSourceField>("template");
   const current = SOURCE_TABS.find((entry) => entry.id === tab) ?? SOURCE_TABS[0]!;
@@ -416,6 +420,7 @@ function SourceSection({ sourceDocId, name, readOnly, readOnlyMessage }: SourceP
             <CodeEditor
               key={`${sourceDocId}:${tab}`}
               text={source.text(tab)}
+              components={components}
               language={current.language}
               readOnly={readOnly}
               normalizeVids={tab === "template"}
