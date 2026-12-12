@@ -99,6 +99,13 @@
       "when": 1797042298095,
       "tag": "0013_workspace_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797042409776,
+      "tag": "0014_library_component_pins",
+      "breakpoints": true
     }
   ]
 }

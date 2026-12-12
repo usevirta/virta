@@ -2026,6 +2026,7 @@
       "viewer": "Admins and editors of the workspace can create libraries."
     },
     "tabs": {
+      "link": "Project link",
       "versions": "Draft & versions",
       "components": "Components"
     },
@@ -2102,6 +2103,49 @@
       "submit": "Publish",
       "done": "{{name}} v{{version}} published",
       "nothing": "The draft has no changes since the latest version."
+    },
+    "link": {
+      "thisProject": "this project",
+      "notLinked": "Not linked to {{project}}",
+      "body": "Link {{name}} to use its components and tokens here. The project stays on the version you pin until you accept an update.",
+      "action": "Link at v{{version}}",
+      "unpublished": "Publish a version to link it",
+      "linkedToast": "Linked {{name}} at v{{version}}",
+      "unlinkedToast": "Unlinked {{name}}",
+      "linked": "Linked to {{project}}",
+      "note": "The project keeps using the pinned version until you accept an update.",
+      "componentPinsNotice": "Choosing a pinned version or selecting “Accept all” clears all per-component pins.",
+      "pinned": "Pinned",
+      "pinnedToast": "Pinned {{name}} to v{{version}}",
+      "unlink": "Unlink",
+      "upToDate": "Up to date on v{{version}}.",
+      "draftPending_one": "The library has {{count}} unpublished draft change that this project does not see.",
+      "draftPending_other": "The library has {{count}} unpublished draft changes that this project does not see.",
+      "noNewer": "No newer version has been published.",
+      "unlinkTitle": "Unlink {{name}}?",
+      "unlinkBody_one": "{{count}} instance of its components in this project stops rendering until you link the library again.",
+      "unlinkBody_other": "{{count}} instances of its components in this project stop rendering until you link the library again.",
+      "unlinkUncounted": "Instances of its components in this project could not be counted. Those in use stop rendering until you link the library again.",
+      "railLinked": "Linked · pinned v{{version}}",
+      "railNotLinked": "Not linked · v{{version}}",
+      "unavailable": "Project links unavailable"
+    },
+    "updates": {
+      "unavailable": "Updates unavailable",
+      "title": "Updates available",
+      "range": "{{from}} to {{to}} · {{date}}",
+      "stay": "Stay on v{{version}}",
+      "stayed": "Staying on v{{version}}",
+      "acceptAll_one": "Accept all ({{count}})",
+      "acceptAll_other": "Accept all ({{count}})",
+      "acceptedAll": "Accepted all updates. Pinned to v{{version}}",
+      "acceptedOne": "Accepted <{{tag}}> from v{{version}}",
+      "accept": "Accept",
+      "accepted": "Accepted",
+      "preview": "Preview",
+      "hidePreview": "Hide preview",
+      "pinnedLabel": "Pinned v{{version}}",
+      "absent": "Not in this version"
     }
   },
   "imports": {

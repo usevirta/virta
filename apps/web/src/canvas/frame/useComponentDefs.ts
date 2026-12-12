@@ -14,6 +14,7 @@ import {
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { ProjectDocIdContext, SubdocPoolContext } from "../../collab/usePageSource";
 import { useYValue, type YObservable } from "../../collab/useYValue";
+import { useLinkedLibraries } from "./linked-libraries";
 import type { SubdocHandle } from "../../collab/subdoc-pool";
 import type * as Y from "yjs";
 
@@ -60,8 +61,9 @@ type Held = { release: () => void };
  *
  * Returns null while the sources of used components are still syncing (the frame waits, so it
  * loads once with its components), then the definitions; the same empty list for pages that use
- * none. Without a subdocument pool or a project document id no component is loaded. Linked library versions (M5-12) are not
- * loaded yet.
+ * none. Without a subdocument pool or a project document id no component is loaded. The components
+ * of linked workspace libraries (M5-12) come with their sources, at the version the project reads
+ * them at (`useLinkedLibraries`); a project component with the same tag wins over them.
  */
 export function useComponentDefs(
   project: ProjectDocAccessor | null,
@@ -70,6 +72,7 @@ export function useComponentDefs(
   const pool = useContext(SubdocPoolContext);
   const projectDocId = useContext(ProjectDocIdContext);
   const library = useYValue(project?.library.y ?? null, () => readLibrary(project!), sameJson);
+  const linked = useLinkedLibraries(project).components;
   const pageDoc = useMemo(() => (page ? observeDoc(page.doc) : null), [page]);
   // Only the set of tag-shaped names matters: typing elsewhere in the page re-renders nothing.
   const pageTags =
@@ -85,8 +88,8 @@ export function useComponentDefs(
   // Definitions with the templates loaded so far; the walk widens as more sources load.
   const used = useMemo(() => {
     if (pool === null || projectDocId === null) return [];
-    if (!library || library.length === 0 || pageTags.length === 0) return [];
-    const definitions = library.map((component) => {
+    if (pageTags.length === 0) return [];
+    const own = (library ?? []).map((component) => {
       const sourceDocId = componentSourceDocId(projectDocId, component.id);
       return {
         sourceDocId,
@@ -100,12 +103,30 @@ export function useComponentDefs(
         js: sources[sourceDocId]?.js ?? "",
       };
     });
-    return usedComponentDefinitions(definitions, pageTags);
-  }, [pool, projectDocId, library, pageTags, sources]);
-  const ready = used.every((definition) => sources[definition.sourceDocId]?.settled === true);
+    const fromLinks = linked.map((component) => ({
+      sourceDocId: null,
+      tag: component.tag,
+      props: component.props,
+      slots: component.slots,
+      ...(component.variants === undefined ? {} : { variants: component.variants }),
+      encapsulation: component.encapsulation,
+      template: component.template,
+      css: component.css,
+      js: component.js,
+    }));
+    // The first definition of a tag is used: the project's own components come first.
+    return usedComponentDefinitions<(typeof own)[number] | (typeof fromLinks)[number]>(
+      [...own, ...fromLinks],
+      pageTags,
+    );
+  }, [pool, projectDocId, library, linked, pageTags, sources]);
+  const ready = used.every(
+    (definition) =>
+      definition.sourceDocId === null || sources[definition.sourceDocId]?.settled === true,
+  );
 
   // Hold the sources of the used components and follow their edits and sync status.
-  const wanted = used.map((definition) => definition.sourceDocId).join(" ");
+  const wanted = used.flatMap((definition) => definition.sourceDocId ?? []).join(" ");
   useEffect(() => {
     if (pool === null) return;
     const ids = new Set(wanted === "" ? [] : wanted.split(" "));

@@ -1,5 +1,5 @@
 import { collectAssetRefs } from "@virta/render/assets";
-import { usedComponentDefinitions } from "@virta/render/components";
+import { usedComponentDefinitions, type FrameComponentDefinition } from "@virta/render/components";
 import {
   createPageSourceDoc,
   pageSourceDoc,
@@ -42,6 +42,11 @@ type FrameProps = {
   fit?: "content" | "fill";
   /** Page css instead of the default one, which follows the interface's color scheme. */
   css?: string;
+  /**
+   * The component definitions to render with instead of the project's (a linked library's master
+   * at another version, M5-12); the project still gives the tokens.
+   */
+  definitions?: readonly FrameComponentDefinition[];
 };
 
 /** The document the preview frames reload for (their only document). */
@@ -63,6 +68,7 @@ export function PreviewFrame({
   className,
   fit = "content",
   css,
+  definitions,
 }: FrameProps) {
   const env = useFrameEnv(true);
   const { resolvedTheme } = useTheme();
@@ -72,7 +78,8 @@ export function PreviewFrame({
     if (page.get("html") !== html) page.replace("html", html, "system");
   }, [page, html]);
   useEffect(() => () => page.doc.destroy(), [page]);
-  const components = useComponentDefs(project, page);
+  const own = useComponentDefs(definitions ? null : project, page);
+  const components = definitions ?? own;
   // The project's tokens in the board preview modes, swapped in like a frame's (08).
   const tokensCss = useTokenSheet(project).css;
   const htmlAttributes = useFrameTokenAttributes(project, undefined);

@@ -24,6 +24,7 @@ import {
   libraryVersions,
   libraryVersionSources,
   loadDocState,
+  projectLibraryComponentPins,
   projectLibraryLinks,
   type Db,
 } from "@virta/schema/db";
@@ -627,6 +628,342 @@ describe("libraries", () => {
         { kind: "token", change: "added", type: "textStyle", id: "textStyle:body", name: "Body" },
       ],
     });
+  });
+
+  type Link = {
+    libraryId: string;
+    pinned: { id: string; number: number } | null;
+    latest: { id: string; number: number } | null;
+    componentPins: { componentId: string; number: number }[];
+    updates: number;
+  };
+  type Linked = {
+    libraryId: string;
+    components: { id: string; tag: string; template: string }[];
+    tokens: unknown;
+  };
+
+  const publish = async (cookie: string, libraryId: string) => {
+    const res = await call(cookie, "POST", `/libraries/${libraryId}/versions`, { changelog: "" });
+    expect(res.status).toBe(201);
+    return (await res.json()) as { id: string; number: number };
+  };
+
+  const setTemplate = (libraryDocId: string, actorId: string, componentId: string, html: string) =>
+    editStored(componentSourceDocId(libraryDocId, componentId), actorId, (doc) => {
+      const text = doc.getText("template");
+      text.delete(0, text.length);
+      text.insert(0, html);
+    });
+
+  const linkedContent = async (cookie: string, projectId: string) =>
+    (await (
+      await call(cookie, "GET", `/projects/${projectId}/libraries/content`)
+    ).json()) as Linked[];
+
+  it("links at the latest version and keeps rendering it after a newer publish", async () => {
+    const { editor, viewer, project, library, componentId, workspaceId } =
+      await libraryWithButton();
+    const unpublished = await call(editor.cookie, "POST", `/projects/${project.id}/libraries`, {
+      libraryId: library.id,
+    });
+    expect(unpublished.status).toBe(409);
+    const v1 = await publish(editor.cookie, library.id);
+
+    expect(
+      (
+        await call(viewer.cookie, "POST", `/projects/${project.id}/libraries`, {
+          libraryId: library.id,
+        })
+      ).status,
+    ).toBe(403);
+    const linked = await call(editor.cookie, "POST", `/projects/${project.id}/libraries`, {
+      libraryId: library.id,
+    });
+    expect(linked.status).toBe(201);
+    expect((await linked.json()) as Link).toMatchObject({
+      libraryId: library.id,
+      pinned: { id: v1.id, number: 1 },
+      latest: { number: 1 },
+      updates: 0,
+    });
+    const twice = await call(editor.cookie, "POST", `/projects/${project.id}/libraries`, {
+      libraryId: library.id,
+    });
+    expect(twice.status).toBe(409);
+    const [audit] = await db
+      .select()
+      .from(auditLog)
+      .where(and(eq(auditLog.workspaceId, workspaceId), eq(auditLog.action, "library.link")));
+    expect(audit).toMatchObject({
+      target: project.id,
+      meta: { libraryId: library.id, version: 1 },
+    });
+
+    await setTemplate(library.docId, editor.id, componentId, "<button>Buy</button>");
+    const v2 = await publish(editor.cookie, library.id);
+
+    // Viewers of the project render the pinned version.
+    const content = await linkedContent(viewer.cookie, project.id);
+    expect(content.map((entry) => entry.components)).toEqual([
+      [
+        expect.objectContaining({
+          id: componentId,
+          tag: "acme-button",
+          template: "<button>Go</button>",
+        }),
+      ],
+    ]);
+    const [listed] = (await (
+      await call(viewer.cookie, "GET", `/projects/${project.id}/libraries`)
+    ).json()) as Link[];
+    expect(listed).toMatchObject({ pinned: { number: 1 }, latest: { number: 2 }, updates: 1 });
+    const updates = (await (
+      await call(viewer.cookie, "GET", `/projects/${project.id}/libraries/${library.id}/updates`)
+    ).json()) as {
+      versions: { number: number }[];
+      changes: {
+        id: string;
+        change: string;
+        before: { template: string };
+        after: { template: string };
+      }[];
+    };
+    expect(updates.versions.map((version) => version.number)).toEqual([2]);
+    expect(
+      updates.changes.map((change) => [
+        change.id,
+        change.change,
+        change.before.template,
+        change.after.template,
+      ]),
+    ).toEqual([[componentId, "changed", "<button>Go</button>", "<button>Buy</button>"]]);
+
+    // Accept all moves the pin; the next render reads the new version.
+    expect(
+      (
+        await call(viewer.cookie, "PUT", `/projects/${project.id}/libraries/${library.id}/pin`, {
+          versionId: v2.id,
+        })
+      ).status,
+    ).toBe(403);
+    const accepted = await call(
+      editor.cookie,
+      "PUT",
+      `/projects/${project.id}/libraries/${library.id}/pin`,
+      { versionId: v2.id },
+    );
+    expect(((await accepted.json()) as Link).updates).toBe(0);
+    const [after] = await linkedContent(viewer.cookie, project.id);
+    expect(after?.components[0]?.template).toBe("<button>Buy</button>");
+
+    // Only the project's own workspace libraries link; outsiders see nothing.
+    const outsider = await signIn();
+    expect(
+      (await call(outsider.cookie, "GET", `/projects/${project.id}/libraries/content`)).status,
+    ).toBe(403);
+    const elsewhere = await setup();
+    const foreign = await call(
+      elsewhere.owner.cookie,
+      "POST",
+      `/projects/${elsewhere.project.id}/libraries`,
+      { libraryId: library.id },
+    );
+    expect(foreign.status).toBe(403);
+  });
+
+  it("accepts updates one component at a time, then moves the link when none is left", async () => {
+    const { editor, project, library, componentId } = await libraryWithButton();
+    const second = newId<"ComponentId">();
+    await call(editor.cookie, "POST", `/libraries/${library.id}/components`, {
+      componentId: second,
+    });
+    await editStored(library.docId, editor.id, (doc) => {
+      createComponent(
+        projectDoc(doc),
+        { id: second, tag: "acme-badge", name: "Badge", slots: [{ name: "" }] },
+        {},
+        "user",
+      );
+    });
+    await setTemplate(library.docId, editor.id, second, "<span>New</span>");
+    await publish(editor.cookie, library.id);
+    await call(editor.cookie, "POST", `/projects/${project.id}/libraries`, {
+      libraryId: library.id,
+    });
+    await setTemplate(library.docId, editor.id, componentId, "<button>Buy</button>");
+    await setTemplate(library.docId, editor.id, second, "<span>Sale</span>");
+    const v2 = await publish(editor.cookie, library.id);
+
+    const one = await call(
+      editor.cookie,
+      "POST",
+      `/projects/${project.id}/libraries/${library.id}/components/${componentId}/accept`,
+    );
+    expect(one.status).toBe(200);
+    expect((await one.json()) as Link).toMatchObject({
+      pinned: { number: 1 },
+      componentPins: [{ componentId, number: 2 }],
+      updates: 1,
+    });
+    const [mixed] = await linkedContent(editor.cookie, project.id);
+    expect(
+      Object.fromEntries((mixed?.components ?? []).map((entry) => [entry.tag, entry.template])),
+    ).toEqual({ "acme-button": "<button>Buy</button>", "acme-badge": "<span>New</span>" });
+
+    const last = await call(
+      editor.cookie,
+      "POST",
+      `/projects/${project.id}/libraries/${library.id}/components/${second}/accept`,
+    );
+    expect((await last.json()) as Link).toMatchObject({
+      pinned: { id: v2.id, number: 2 },
+      componentPins: [],
+      updates: 0,
+    });
+    expect(
+      await db
+        .select()
+        .from(projectLibraryComponentPins)
+        .where(eq(projectLibraryComponentPins.projectId, project.id)),
+    ).toEqual([]);
+    const unknown = await call(
+      editor.cookie,
+      "POST",
+      `/projects/${project.id}/libraries/${library.id}/components/${newId<"ComponentId">()}/accept`,
+    );
+    expect(unknown.status).toBe(404);
+  });
+
+  it("keeps a pinned component after deletion until its removal is accepted", async () => {
+    const { editor, viewer, project, library, componentId } = await libraryWithButton();
+    const links = `/projects/${project.id}/libraries`;
+    const link = `${links}/${library.id}`;
+    const accept = `${link}/components/${componentId}/accept`;
+    await publish(editor.cookie, library.id);
+    expect((await call(editor.cookie, "POST", links, { libraryId: library.id })).status).toBe(201);
+
+    // A second pending change keeps the library pinned to v1 throughout.
+    const badge = newId<"ComponentId">();
+    await call(editor.cookie, "POST", `/libraries/${library.id}/components`, {
+      componentId: badge,
+    });
+    await editStored(library.docId, editor.id, (doc) => {
+      createComponent(projectDoc(doc), { id: badge, tag: "acme-badge", name: "Badge" }, {}, "user");
+    });
+    await setTemplate(library.docId, editor.id, componentId, "<button>Buy</button>");
+    await publish(editor.cookie, library.id);
+    expect((await call(viewer.cookie, "DELETE", link)).status).toBe(403);
+    expect((await call(viewer.cookie, "POST", accept)).status).toBe(403);
+    const pinned = await call(editor.cookie, "POST", accept);
+    expect(await pinned.json()).toMatchObject({
+      pinned: { number: 1 },
+      componentPins: [{ componentId, number: 2 }],
+      updates: 1,
+    });
+
+    await editStored(library.docId, editor.id, (doc) => {
+      projectDoc(doc).library.record("components")!.y.delete(componentId);
+    });
+    await publish(editor.cookie, library.id);
+    const [before] = await linkedContent(viewer.cookie, project.id);
+    expect(before?.components).toEqual([
+      expect.objectContaining({ id: componentId, template: "<button>Buy</button>" }),
+    ]);
+    const updates = await call(viewer.cookie, "GET", `${link}/updates`);
+    const { changes } = (await updates.json()) as { changes: { id: string }[] };
+    expect(changes.find((change) => change.id === componentId)).toMatchObject({
+      change: "removed",
+      before: { template: "<button>Buy</button>" },
+      after: null,
+    });
+    const removed = await call(editor.cookie, "POST", accept);
+    expect(removed.status).toBe(200);
+    expect(await removed.json()).toMatchObject({
+      pinned: { number: 1 },
+      componentPins: [{ componentId, number: 3 }],
+      updates: 1,
+    });
+    const [after] = await linkedContent(viewer.cookie, project.id);
+    expect(after?.components).toEqual([]);
+  });
+
+  it("counts the instances in use before unlinking", async () => {
+    const { editor, project, library } = await libraryWithButton();
+    await publish(editor.cookie, library.id);
+    await call(editor.cookie, "POST", `/projects/${project.id}/libraries`, {
+      libraryId: library.id,
+    });
+    const card = newId<"ComponentId">();
+    await call(editor.cookie, "POST", `/projects/${project.id}/components`, {
+      componentId: card,
+      source: {
+        template: "<acme-button>Go</acme-button><acme-button></acme-button>",
+        css: "",
+        js: "",
+      },
+    });
+    await editStored(project.rootDocId, editor.id, (doc) => {
+      createComponent(projectDoc(doc), { id: card, tag: "app-card", name: "Card" }, {}, "user");
+    });
+    const usage = await call(
+      editor.cookie,
+      "GET",
+      `/projects/${project.id}/libraries/${library.id}/usage`,
+    );
+    expect(await usage.json()).toEqual({ instances: 2 });
+
+    expect(
+      (await call(editor.cookie, "DELETE", `/projects/${project.id}/libraries/${library.id}`))
+        .status,
+    ).toBe(204);
+    expect(await linkedContent(editor.cookie, project.id)).toEqual([]);
+    expect(
+      (await call(editor.cookie, "DELETE", `/projects/${project.id}/libraries/${library.id}`))
+        .status,
+    ).toBe(404);
+  });
+
+  it("never links a library being deleted, nor deletes one being linked", async () => {
+    const { editor, project, library } = await libraryWithButton();
+    await publish(editor.cookie, library.id);
+
+    // A delete holds the row: the link waits for it, then finds no library.
+    const holder = postgres(testUrl, { max: 1 });
+    let linking!: Promise<Response>;
+    await holder.begin(async (tx) => {
+      await tx`select id from libraries where id = ${library.id} for update`;
+      linking = call(editor.cookie, "POST", `/projects/${project.id}/libraries`, {
+        libraryId: library.id,
+      });
+      await waitForLockWaiters(1);
+      await tx`delete from libraries where id = ${library.id}`;
+    });
+    await holder.end();
+    const refused = await linking;
+    expect(refused.status).toBe(404);
+    expect(
+      await db
+        .select()
+        .from(projectLibraryLinks)
+        .where(eq(projectLibraryLinks.projectId, project.id)),
+    ).toEqual([]);
+
+    // A link in progress holds the row (shared): the delete waits for it, then sees the link.
+    const other = await libraryWithButton();
+    await publish(other.editor.cookie, other.library.id);
+    const linker = postgres(testUrl, { max: 1 });
+    let deleting!: Promise<Response>;
+    await linker.begin(async (tx) => {
+      await tx`select id from libraries where id = ${other.library.id} for share`;
+      await tx`insert into project_library_links (project_id, library_id)
+        values (${other.project.id}, ${other.library.id})`;
+      deleting = call(other.editor.cookie, "DELETE", `/libraries/${other.library.id}`);
+      await waitForLockWaiters(1);
+    });
+    await linker.end();
+    const conflict = await deleting;
+    expect(conflict.status).toBe(409);
   });
 
   it("refuses outsiders, removed members and project-only users", async () => {

@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
   check,
+  foreignKey,
   index,
   integer,
   pgEnum,
@@ -123,5 +124,29 @@ export const projectLibraryLinks = pgTable(
     primaryKey({ columns: [t.projectId, t.libraryId] }),
     index("project_library_links_library_id_idx").on(t.libraryId),
     index("project_library_links_pinned_version_id_idx").on(t.pinnedVersionId),
+  ],
+);
+
+// Per-component pins of a link (07 · Global library, M5-12): a component with a pin is read at that
+// version, every other one at the link's version. Accepting one component's update moves its pin;
+// accepting all moves the link's version and drops these pins.
+export const projectLibraryComponentPins = pgTable(
+  "project_library_component_pins",
+  {
+    projectId: uuid("project_id").notNull(),
+    libraryId: uuid("library_id").notNull(),
+    componentId: text("component_id").notNull(),
+    versionId: uuid("version_id")
+      .notNull()
+      .references(() => libraryVersions.id, { onDelete: "cascade" }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.projectId, t.libraryId, t.componentId] }),
+    foreignKey({
+      name: "project_library_component_pins_link_fk",
+      columns: [t.projectId, t.libraryId],
+      foreignColumns: [projectLibraryLinks.projectId, projectLibraryLinks.libraryId],
+    }).onDelete("cascade"),
+    index("project_library_component_pins_version_id_idx").on(t.versionId),
   ],
 );

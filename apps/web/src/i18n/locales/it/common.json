@@ -2070,6 +2070,7 @@
       "viewer": "Admin ed editor del workspace possono creare librerie."
     },
     "tabs": {
+      "link": "Collegamento al progetto",
       "versions": "Bozza e versioni",
       "components": "Componenti"
     },
@@ -2147,6 +2148,52 @@
       "submit": "Pubblica",
       "done": "{{name}} v{{version}} pubblicata",
       "nothing": "La bozza non ha modifiche rispetto all'ultima versione."
+    },
+    "link": {
+      "thisProject": "questo progetto",
+      "notLinked": "Non collegata a {{project}}",
+      "body": "Collega {{name}} per usarne qui componenti e token. Il progetto resta sulla versione fissata finché non accetti un aggiornamento.",
+      "action": "Collega alla v{{version}}",
+      "unpublished": "Pubblica una versione per collegarla",
+      "linkedToast": "{{name}} collegata alla v{{version}}",
+      "unlinkedToast": "{{name}} scollegata",
+      "linked": "Collegata a {{project}}",
+      "note": "Il progetto continua a usare la versione fissata finché non accetti un aggiornamento.",
+      "componentPinsNotice": "Se cambi la versione fissata o selezioni «Accetta tutto», vengono rimosse tutte le versioni fissate per i singoli componenti.",
+      "pinned": "Fissata",
+      "pinnedToast": "{{name}} fissata alla v{{version}}",
+      "unlink": "Scollega",
+      "upToDate": "Aggiornata alla v{{version}}.",
+      "draftPending_one": "La libreria ha {{count}} modifica in bozza non pubblicata che questo progetto non vede.",
+      "draftPending_many": "La libreria ha {{count}} modifiche in bozza non pubblicate che questo progetto non vede.",
+      "draftPending_other": "La libreria ha {{count}} modifiche in bozza non pubblicate che questo progetto non vede.",
+      "noNewer": "Non è stata pubblicata nessuna versione più recente.",
+      "unlinkTitle": "Scollegare {{name}}?",
+      "unlinkBody_one": "{{count}} istanza dei suoi componenti in questo progetto smette di essere resa finché non ricolleghi la libreria.",
+      "unlinkBody_many": "{{count}} istanze dei suoi componenti in questo progetto smettono di essere rese finché non ricolleghi la libreria.",
+      "unlinkBody_other": "{{count}} istanze dei suoi componenti in questo progetto smettono di essere rese finché non ricolleghi la libreria.",
+      "unlinkUncounted": "Non è stato possibile contare le istanze dei suoi componenti in questo progetto. Quelle in uso smettono di essere rese finché non ricolleghi la libreria.",
+      "railLinked": "Collegata · fissata v{{version}}",
+      "railNotLinked": "Non collegata · v{{version}}",
+      "unavailable": "Collegamenti del progetto non disponibili"
+    },
+    "updates": {
+      "unavailable": "Aggiornamenti non disponibili",
+      "title": "Aggiornamenti disponibili",
+      "range": "Da {{from}} a {{to}} · {{date}}",
+      "stay": "Resta sulla v{{version}}",
+      "stayed": "Resti sulla v{{version}}",
+      "acceptAll_one": "Accetta tutto ({{count}})",
+      "acceptAll_many": "Accetta tutto ({{count}})",
+      "acceptAll_other": "Accetta tutto ({{count}})",
+      "acceptedAll": "Aggiornamenti accettati. Fissata alla v{{version}}",
+      "acceptedOne": "<{{tag}}> accettato dalla v{{version}}",
+      "accept": "Accetta",
+      "accepted": "Accettato",
+      "preview": "Anteprima",
+      "hidePreview": "Nascondi anteprima",
+      "pinnedLabel": "Fissata v{{version}}",
+      "absent": "Assente in questa versione"
     }
   },
   "imports": {

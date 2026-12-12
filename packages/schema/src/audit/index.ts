@@ -33,6 +33,9 @@ export const AUDIT_ACTIONS = [
   "library.rename",
   "library.delete",
   "library.publish",
+  "library.link",
+  "library.unlink",
+  "library.update",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

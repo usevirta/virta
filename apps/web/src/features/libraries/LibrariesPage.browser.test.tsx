@@ -50,6 +50,8 @@ function routes(role: string, extra: Record<string, unknown> = {}) {
   return {
     [`GET /libraries/${LIB}/changes`]: jsonResponse({ base: null, changes: [] }),
     [`GET /libraries/${LIB}/versions`]: jsonResponse([]),
+    [`GET /projects/${PID}/libraries`]: jsonResponse([]),
+    [`GET /projects/${PID}/libraries/content`]: jsonResponse([]),
     "GET /auth/me": jsonResponse(ADA),
     "GET /workspaces": jsonResponse([
       { id: WS, name: "Acme", slug: "acme", role, createdAt: "2026-10-01T10:00:00.000Z" },
@@ -68,11 +70,13 @@ function routes(role: string, extra: Record<string, unknown> = {}) {
   } as Parameters<typeof renderApp>[1];
 }
 
-async function openLibraries() {
+/** Opens the manager from the project, on `tab` (it starts on the project link). */
+async function openLibraries(tab?: string) {
   await page.getByRole("button", { name: "Main menu" }).click();
   await page.getByRole("menuitem", { name: "Libraries" }).click();
   const dialog = page.getByRole("dialog", { name: "Libraries" });
   await expect.element(dialog).toBeVisible();
+  if (tab) await dialog.getByRole("tab", { name: tab }).click();
   return dialog;
 }
 
@@ -112,6 +116,7 @@ describe("libraries manager", () => {
     });
     await expect.element(dialog.getByRole("heading", { name: "Acme UI" })).toBeVisible();
     await expect.element(dialog.getByText("Global · workspace")).toBeVisible();
+    await dialog.getByRole("tab", { name: "Draft & versions" }).click();
     await expect.element(dialog.getByText("Not published yet.")).toBeVisible();
     await dialog.getByRole("tab", { name: "Components" }).click();
     await expect.element(dialog.getByText("No components in this library yet")).toBeVisible();
@@ -143,8 +148,8 @@ describe("libraries manager", () => {
       }),
       fakeCollab(doc, { status: "synced" }),
     );
-    const dialog = await openLibraries();
-    await expect.element(dialog.getByText("Latest v3")).toBeVisible();
+    const dialog = await openLibraries("Draft & versions");
+    await expect.element(dialog.getByText("Not linked · v3")).toBeVisible();
     await expect.element(dialog.getByText("Clean")).toBeVisible();
     expect(dialog.getByRole("button", { name: "Publish…" }).elements()).toHaveLength(0);
     await dialog.getByRole("tab", { name: "Components" }).click();
@@ -231,7 +236,7 @@ describe("libraries manager", () => {
           ),
       }),
     );
-    const dialog = await openLibraries();
+    const dialog = await openLibraries("Draft & versions");
     await expect.element(dialog.getByText("Unpublished")).toBeVisible();
     await expect.element(dialog.getByText("<acme-badge>")).toBeVisible();
     await expect.element(dialog.getByText("Card gets a compact density.")).toBeVisible();
@@ -253,6 +258,165 @@ describe("libraries manager", () => {
     await expect.element(page.getByText("Acme UI v3 published")).toBeVisible();
     await expect.element(dialog.getByText("Badge, and a denser card.")).toBeVisible();
     await expect.element(dialog.getByText("Clean")).toBeVisible();
-    await expect.element(dialog.getByText("Latest v3")).toBeVisible();
+    await expect.element(dialog.getByText("Not linked · v3")).toBeVisible();
+  });
+
+  const [V2, V1] = VERSIONS as [(typeof VERSIONS)[number], (typeof VERSIONS)[number]];
+  const link = (overrides: Record<string, unknown> = {}) => ({
+    libraryId: LIB,
+    name: "Acme UI",
+    prefix: "acme",
+    pinned: { id: V1.id, number: 1 },
+    latest: { id: V2.id, number: 2, changelog: V2.changelog, publishedAt: V2.publishedAt },
+    componentPins: [],
+    updates: 0,
+    ...overrides,
+  });
+  const CARD = "cardcardcard";
+  const card = (template: string) => ({
+    id: CARD,
+    name: "Card",
+    tag: "acme-card",
+    props: [],
+    slots: [{ name: "" }],
+    encapsulation: "light",
+    template,
+    css: "",
+    js: "",
+  });
+
+  it("links the library to the project at its latest version", async () => {
+    let links: unknown[] = [];
+    const { calls } = await renderApp(
+      `/p/${PID}`,
+      routes("editor", {
+        [`GET /workspaces/${WS}/libraries`]: jsonResponse([library({ latestVersion: 2 })]),
+        [`GET /libraries/${LIB}/versions`]: jsonResponse(VERSIONS),
+        [`GET /projects/${PID}/libraries`]: () => jsonResponse(links),
+        [`POST /projects/${PID}/libraries`]: () => {
+          links = [link({ pinned: { id: V2.id, number: 2 } })];
+          return jsonResponse(links[0], { status: 201 });
+        },
+      }),
+      fakeCollab(projectFixture(), { status: "synced" }),
+    );
+    const dialog = await openLibraries();
+    await expect.element(dialog.getByText("Not linked to Checkout")).toBeVisible();
+    await dialog.getByRole("button", { name: "Link at v2" }).click();
+    expect(calls.find((call) => call.method === "POST")?.body).toEqual({ libraryId: LIB });
+    await expect.element(dialog.getByText("Linked to Checkout")).toBeVisible();
+    await expect
+      .element(dialog.getByText("Up to date on v2. No newer version has been published."))
+      .toBeVisible();
+    await expect.element(dialog.getByLabelText("Pinned")).toHaveValue(V2.id);
+    await expect.element(dialog.getByText("Linked · pinned v2")).toBeVisible();
+    // The editor reloads what frames render from the linked libraries.
+    await expect
+      .poll(() => calls.filter((call) => call.url === `/projects/${PID}/libraries/content`).length)
+      .toBe(2);
+  });
+
+  it("previews and accepts updates per component, then all of them", async () => {
+    let current = link({ updates: 2 });
+    let accepted = false;
+    const { calls } = await renderApp(
+      `/p/${PID}`,
+      routes("editor", {
+        [`GET /workspaces/${WS}/libraries`]: jsonResponse([library({ latestVersion: 2 })]),
+        [`GET /libraries/${LIB}/versions`]: jsonResponse(VERSIONS),
+        [`GET /projects/${PID}/libraries`]: () => jsonResponse([current]),
+        [`GET /projects/${PID}/libraries/${LIB}/updates`]: () =>
+          jsonResponse({
+            pinned: { id: V1.id, number: 1 },
+            latest: current.latest,
+            versions: [current.latest],
+            changes: [
+              ...(accepted
+                ? []
+                : [
+                    {
+                      kind: "component",
+                      change: "changed",
+                      id: CARD,
+                      name: "Card",
+                      tag: "acme-card",
+                      before: card("<div>Old</div>"),
+                      after: card("<div>New</div>"),
+                    },
+                  ]),
+              { kind: "token", change: "added", type: "variable", id: "v1", name: "color/brand" },
+            ],
+          }),
+        [`POST /projects/${PID}/libraries/${LIB}/components/${CARD}/accept`]: () => {
+          accepted = true;
+          current = link({ updates: 1, componentPins: [{ componentId: CARD, number: 2 }] });
+          return jsonResponse(current);
+        },
+        [`PUT /projects/${PID}/libraries/${LIB}/pin`]: () => {
+          current = link({ pinned: { id: V2.id, number: 2 } });
+          return jsonResponse(current);
+        },
+      }),
+      fakeCollab(projectFixture(), { status: "synced" }),
+    );
+    const dialog = await openLibraries();
+    await expect.element(dialog.getByRole("tab", { name: "Project link 2" })).toBeVisible();
+    await expect.element(dialog.getByText("Updates available")).toBeVisible();
+    await expect.element(dialog.getByText("Card gets a compact density.")).toBeVisible();
+    await expect.element(dialog.getByText("color/brand")).toBeVisible();
+
+    await dialog.getByRole("button", { name: "Preview" }).click();
+    await expect.element(dialog.getByText("Pinned v1", { exact: true })).toBeVisible();
+    await expect.element(dialog.getByTitle("Preview of <acme-card>").first()).toBeVisible();
+    await dialog.getByRole("button", { name: "Accept", exact: true }).click();
+    await expect.element(page.getByText("Accepted <acme-card> from v2")).toBeVisible();
+    await expect.element(dialog.getByText("Accepted", { exact: true })).toBeVisible();
+    await expect.element(dialog.getByRole("button", { name: "Accept all (1)" })).toBeVisible();
+
+    await expect
+      .element(
+        dialog.getByText(
+          "Choosing a pinned version or selecting “Accept all” clears all per-component pins.",
+        ),
+      )
+      .toBeVisible();
+    await dialog.getByRole("button", { name: "Accept all (1)" }).click();
+    expect(calls.find((call) => call.method === "PUT")?.body).toEqual({ versionId: V2.id });
+    await expect
+      .element(dialog.getByText("Up to date on v2. No newer version has been published."))
+      .toBeVisible();
+    await expect.element(page.getByText("Accepted all updates. Pinned to v2")).toBeVisible();
+  });
+
+  it("asks before unlinking a library whose components are in use", async () => {
+    let links = [link({ pinned: { id: V2.id, number: 2 } })];
+    await renderApp(
+      `/p/${PID}`,
+      routes("editor", {
+        [`GET /workspaces/${WS}/libraries`]: jsonResponse([library({ latestVersion: 2 })]),
+        [`GET /libraries/${LIB}/versions`]: jsonResponse(VERSIONS),
+        [`GET /projects/${PID}/libraries`]: () => jsonResponse(links),
+        [`GET /projects/${PID}/libraries/${LIB}/usage`]: jsonResponse({ instances: 3 }),
+        [`DELETE /projects/${PID}/libraries/${LIB}`]: () => {
+          links = [];
+          return new Response(null, { status: 204 });
+        },
+      }),
+      fakeCollab(projectFixture(), { status: "synced" }),
+    );
+    const dialog = await openLibraries();
+    await dialog.getByRole("button", { name: "Unlink" }).click();
+    const confirm = page.getByRole("dialog", { name: "Unlink Acme UI?" });
+    await expect
+      .element(
+        confirm.getByText(
+          "3 instances of its components in this project stop rendering until you link the library again.",
+        ),
+      )
+      .toBeVisible();
+    await confirm.getByRole("button", { name: "Unlink" }).click();
+    await expect.element(confirm).not.toBeInTheDocument();
+    await expect.element(dialog.getByText("Not linked to Checkout")).toBeVisible();
+    await expect.element(page.getByText("Unlinked Acme UI")).toBeVisible();
   });
 });

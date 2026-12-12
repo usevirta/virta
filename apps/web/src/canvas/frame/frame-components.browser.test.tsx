@@ -16,6 +16,7 @@ import {
 import componentEngine from "virtual:virta-component-engine";
 import { describe, expect, inject, it, vi } from "vitest";
 import { inlineRuntimeDocument, PAGE, PROJECT_DOC, renderFrame, SOURCE } from "./frame-test-utils";
+import { linkedLibrariesStore, type LinkedComponent } from "./linked-libraries";
 import { COMPONENT_UPDATE_DEBOUNCE_MS } from "./useComponentDefs";
 import type { FrameEnv } from "./frame-env";
 import type { FrameDocumentInput } from "./FrameHost";
@@ -99,12 +100,20 @@ type Probe = {
 };
 
 async function renderBadgeFrame(
-  options: { actions?: Action[]; html?: string; redirect?: boolean } = {},
+  options: {
+    actions?: Action[];
+    html?: string;
+    redirect?: boolean;
+    /** Linked library components (M5-12) the project reads. */
+    linked?: LinkedComponent[];
+  } = {},
 ) {
   const rendered = await renderFrame(
     { x: 40, y: 120, w: 400, h: 200, snapshotId: options.actions ? SNAPSHOT : null },
     (project, nodes) => {
       addBadge(project);
+      if (options.linked)
+        linkedLibrariesStore(project).set({ components: options.linked, tokens: [] });
       // A peer names another document (here the page source) as the master's source.
       if (options.redirect)
         project.library.record("components")?.at(BADGE)?.y.set("sourceDocId", SOURCE);
@@ -160,6 +169,19 @@ async function renderBadgeFrame(
   };
   return { ...rendered, master, probe };
 }
+
+/** A master of a linked workspace library at some version (M5-12). */
+const linkedBadge = (color: string): LinkedComponent => ({
+  id: ComponentId.parse("acmebadge001"),
+  tag: "acme-badge",
+  name: "Badge",
+  props: [{ name: "label", type: "string" }],
+  slots: [],
+  encapsulation: "light",
+  template: BADGE_TEMPLATE,
+  css: `.badge { color: ${color}; }`,
+  js: "",
+});
 
 describe("frame components", () => {
   it("expands a library component used by the page and follows edits of its master", async () => {
@@ -220,5 +242,22 @@ describe("frame components", () => {
       .poll(frame.probe)
       .toMatchObject({ text: "Ada", color: "rgb(200, 0, 0)", checked: true });
     expect(document.querySelector("[data-testid=frame-snapshot-error]")).toBeNull();
+  });
+
+  it("renders a linked library's component at the version the project reads, then the next", async () => {
+    const frame = await renderBadgeFrame({
+      html: '<acme-badge data-vid="a1b2c3d4" label="{{name}}"></acme-badge>',
+      linked: [linkedBadge("rgb(0, 120, 0)")],
+    });
+    await expect.poll(frame.probe).toMatchObject({ text: "Ada", color: "rgb(0, 120, 0)" });
+    // Its master is read-only content from the API: no source document is opened for it.
+    expect(frame.collab.subdocsOpened()).not.toContain(BADGE_SOURCE);
+
+    // Accepting an update swaps the linked content: the frame reloads with the new version.
+    linkedLibrariesStore(frame.project).set({
+      components: [linkedBadge("rgb(0, 0, 200)")],
+      tokens: [],
+    });
+    await expect.poll(frame.probe).toMatchObject({ text: "Ada", color: "rgb(0, 0, 200)" });
   });
 });

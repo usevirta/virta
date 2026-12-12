@@ -85,6 +85,7 @@ import {
 import "../components/editor/ComponentEditor";
 // Defines the library page.
 import "../libraries/LibraryPage";
+import { LinkedLibrariesLoader } from "../libraries/LinkedLibrariesLoader";
 import { NotificationsBell } from "../notifications/NotificationsBell";
 // Defines the notifications drawer the bell opens.
 import "../notifications/NotificationsPanel";
@@ -409,6 +410,9 @@ export function EditorRoute({
               <AssetUrlStoreContext value={assetUrls}>
                 <ImportAllowlistContext value={importAllowlist}>
                   <AssetAliasEvents source={doc.events} />
+                  {doc.project ? (
+                    <LinkedLibrariesLoader projectId={project.id} project={doc.project} />
+                  ) : null}
                   {/* Frame modes reach the canvas and the panels (code selection sync). */}
                   <FrameModeScope modes={frameModes}>
                     <Shell

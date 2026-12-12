@@ -8,5 +8,6 @@ import { ComponentsService } from "./components.service";
   imports: [ProjectsModule, CollabModule],
   controllers: [ComponentsController],
   providers: [ComponentsService],
+  exports: [ComponentsService],
 })
 export class ComponentsModule {}

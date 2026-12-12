@@ -169,6 +169,32 @@ export class ComponentsService {
   }
 
   /**
+   * Instances of elements with one of `tags` in the project's pages and component templates,
+   * counted live like `instanceCounts` (the tags of linked library components, M5-12). Fails like
+   * `instances`.
+   */
+  async tagInstances(
+    projectId: string,
+    rootDocId: string,
+    tags: readonly string[],
+  ): Promise<number> {
+    if (tags.length === 0) return 0;
+    const root = await this.readLive(rootDocId);
+    try {
+      const { sources } = projectInstanceSources(projectDoc(root), rootDocId);
+      const texts = await readInstanceSources(sources, this.sourceReader(projectId, rootDocId));
+      const counts = countAllInstances(
+        [...new Set(tags)].map((tag) => ({ id: tag as ComponentId, tag, docId: "", defaults: [] })),
+        texts,
+      );
+      return Object.values(counts).reduce((total, count) => total + count, 0);
+    } catch (error) {
+      if (!(error instanceof IncompleteInstanceCountError)) throw error;
+      throw new ConflictError(`Instances cannot be counted: ${error.message}`);
+    }
+  }
+
+  /**
    * Reads the text a count looks into (page html, component template) from a source of this
    * project, live; null for a document that is not one of its sources.
    */

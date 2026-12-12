@@ -18,6 +18,7 @@ import { useYValue } from "../../collab/useYValue";
 import { useFormat, useT } from "../../i18n/hooks";
 import { nameColor } from "../../locks/holder";
 import { newComponentTag } from "../../panels/left/components/components-model";
+import { useLeftPanel } from "../../panels/left/left-context";
 import { definePanel, openPanel, type PanelProps } from "../../shell/panels/registry";
 import {
   Avatar,
@@ -44,19 +45,30 @@ import {
   LibraryChangesSchema,
   LibraryListSchema,
   LibraryVersionListSchema,
+  LinkListSchema,
   librariesApi,
+  linksPath,
   type Library,
   type LibraryChanges,
   type LibraryVersion,
 } from "./libraries-api";
 import { LIBRARY_COMPONENT_EDITOR } from "./LibraryComponentPage";
+import { LibraryUpdates, type LinkProject } from "./LibraryUpdates";
 import { PublishDialog } from "./PublishDialog";
 import "./libraries.css";
 
-export type LibrariesParams = { workspaceId?: string; libraryId?: string; tab?: string };
+export type LibrariesParams = {
+  workspaceId?: string;
+  libraryId?: string;
+  tab?: string;
+  /** Name of the project the manager is opened from, for its link tab. */
+  projectName?: string;
+};
 
 const TABS = ["versions", "components"] as const;
-type Tab = (typeof TABS)[number];
+/** Opened from a project, the manager starts on the library's link to it (M5-12). */
+const PROJECT_TABS = ["link", ...TABS] as const;
+type Tab = (typeof PROJECT_TABS)[number];
 
 const sameJson = <T,>(a: T, b: T) => a === b || JSON.stringify(a) === JSON.stringify(b);
 
@@ -68,12 +80,14 @@ const combinations = (component: Component) =>
  * The libraries manager (07 · Global library, M5-10): the workspace libraries in a rail, and the
  * selected one with its components. Admins and editors create, rename and delete libraries
  * (delete only while no project links them) and edit the draft's components; viewers browse.
+ * Opened from a project, each library also shows its link to it (`LibraryUpdates`, M5-12).
  */
 export function LibrariesPage({
   workspaceId,
   initialLibraryId,
   initialTab,
   canCreate,
+  linkProject = null,
   close,
 }: {
   workspaceId: string;
@@ -81,6 +95,8 @@ export function LibrariesPage({
   initialTab?: string | undefined;
   /** Workspace admin or editor. */
   canCreate: boolean;
+  /** The project the manager is opened from; null outside a project. */
+  linkProject?: LinkProject | null;
   close: () => void;
 }) {
   const t = useT("common");
@@ -93,9 +109,18 @@ export function LibrariesPage({
     LibraryListSchema,
   );
   const [selectedId, setSelectedId] = useState(initialLibraryId);
+  const tabs: readonly Tab[] = linkProject ? PROJECT_TABS : TABS;
   const [tab, setTab] = useState<Tab>(
-    TABS.find((candidate) => candidate === initialTab) ?? TABS[0],
+    tabs.find((candidate) => candidate === initialTab) ?? tabs[0] ?? "versions",
   );
+  const links = useApiResource(
+    linkProject ? linksPath(linkProject.projectId) : null,
+    LinkListSchema,
+  );
+  const linkOf = (libraryId: string) =>
+    links.resource.status === "ready"
+      ? (links.resource.data.find((link) => link.libraryId === libraryId) ?? null)
+      : null;
   const [dialog, setDialog] = useState<"create" | "rename" | "delete" | "publish" | null>(null);
   const list = resource.status === "ready" ? resource.data : [];
   const selected = list.find((library) => library.id === selectedId) ?? list[0] ?? null;
@@ -141,11 +166,22 @@ export function LibrariesPage({
             <span className="cl-rail__t">
               <b>{library.name}</b>
               <small>
-                {library.latestVersion === null
-                  ? t("libraries.unpublished")
-                  : t("libraries.latest", { version: library.latestVersion })}
+                {linkProject && linkOf(library.id)
+                  ? t("libraries.link.railLinked", {
+                      version: linkOf(library.id)?.pinned?.number ?? "",
+                    })
+                  : library.latestVersion === null
+                    ? t("libraries.unpublished")
+                    : linkProject
+                      ? t("libraries.link.railNotLinked", { version: library.latestVersion })
+                      : t("libraries.latest", { version: library.latestVersion })}
               </small>
             </span>
+            {(linkOf(library.id)?.updates ?? 0) > 0 ? (
+              <Badge tone="warning" count>
+                {linkOf(library.id)?.updates}
+              </Badge>
+            ) : null}
           </button>
         ))}
         {canCreate ? (
@@ -229,9 +265,14 @@ export function LibrariesPage({
             }}
           >
             <TabList className="cl-pane__tabs" aria-label={selected.name}>
-              {TABS.map((id) => (
+              {tabs.map((id) => (
                 <Tab key={id} value={id}>
                   {t(`libraries.tabs.${id}`)}
+                  {id === "link" && (linkOf(selected.id)?.updates ?? 0) > 0 ? (
+                    <Badge tone="warning" count>
+                      {linkOf(selected.id)?.updates}
+                    </Badge>
+                  ) : null}
                   {id === "versions" && pending > 0 ? (
                     <Dot className="cl-draftdot" title={t("libraries.draft.unpublished")} />
                   ) : null}
@@ -240,7 +281,34 @@ export function LibrariesPage({
             </TabList>
           </Tabs>
           <div className="cl-pane__body">
-            {tab === "versions" ? (
+            {tab === "link" && linkProject ? (
+              links.resource.status === "ready" ? (
+                <LibraryUpdates
+                  key={selected.id}
+                  library={selected}
+                  context={linkProject}
+                  link={linkOf(selected.id)}
+                  versions={versions.resource}
+                  draftChanges={pending}
+                  onLinkChange={(next) => {
+                    links.setData((current) =>
+                      next === null
+                        ? current.filter((link) => link.libraryId !== selected.id)
+                        : current.some((link) => link.libraryId === selected.id)
+                          ? current.map((link) => (link.libraryId === selected.id ? next : link))
+                          : [...current, next],
+                    );
+                    reload();
+                  }}
+                />
+              ) : links.resource.status === "error" ? (
+                <EmptyState icon="warning" title={t("libraries.link.unavailable")}>
+                  <Button onClick={links.reload}>{t("libraries.retry")}</Button>
+                </EmptyState>
+              ) : (
+                <p role="status">{t("libraries.loading")}</p>
+              )
+            ) : tab === "versions" ? (
               <LibraryVersions
                 library={selected}
                 changes={changes.resource}
@@ -698,6 +766,7 @@ function CreateLibraryModal({
 function LibrariesPanel({ params, close }: PanelProps<LibrariesParams>) {
   const t = useT("common");
   const { workspaces } = useWorkspaces();
+  const panel = useLeftPanel();
   const workspace = workspaces.find((candidate) => candidate.id === params?.workspaceId);
   if (!workspace) {
     return (
@@ -712,6 +781,16 @@ function LibrariesPanel({ params, close }: PanelProps<LibrariesParams>) {
       initialLibraryId={params?.libraryId ?? null}
       initialTab={params?.tab}
       canCreate={can(workspace.role, "editGlobalLibrary")}
+      linkProject={
+        panel
+          ? {
+              projectId: panel.pageOps.projectId,
+              projectName: params?.projectName ?? null,
+              project: panel.project,
+              canEdit: !panel.readOnly && can(panel.pageOps.role, "editProject"),
+            }
+          : null
+      }
       close={close}
     />
   );

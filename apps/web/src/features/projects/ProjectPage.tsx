@@ -140,7 +140,10 @@ export function ProjectPage() {
             label: t("libraries.title"),
             icon: "library",
             onSelect: () => {
-              openPanel(LIBRARIES_PANEL.id, { workspaceId: workspace.id });
+              openPanel(LIBRARIES_PANEL.id, {
+                workspaceId: workspace.id,
+                projectName: project.name,
+              });
             },
           },
           {
