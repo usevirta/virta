@@ -2,6 +2,7 @@ import { createTextStyle, deleteTextStyle, slugify, updateTextStyle } from "@vir
 import { useMemo } from "react";
 import { useT } from "../../../i18n/hooks";
 import { Row, RowLabel, Select } from "../../../ui";
+import { FamilyPicker } from "../../fonts/FontsManager";
 import { useEditor } from "../editor-context";
 import { BindableField } from "./BindableField";
 import {
@@ -72,6 +73,11 @@ function TextStyleCard({ style }: { style: TextStyle }) {
       }}
     >
       {field("fontFamily", t("styles.text.pre.fontFamily"), parseFontFamily, INVALID.value)}
+      <FamilyPicker
+        project={project}
+        disabled={readOnly}
+        onPick={(fontFamily) => patch({ fontFamily })}
+      />
       {field("fontSize", t("styles.text.pre.fontSize"), parseNumber, INVALID.number)}
       {field("fontWeight", t("styles.text.pre.fontWeight"), parseNumber, INVALID.number)}
       {field("lineHeight", t("styles.text.pre.lineHeight"), parseLineHeight, INVALID.value)}

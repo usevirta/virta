@@ -82,7 +82,7 @@ describe("createProjectDoc", () => {
       pages: {},
       snapshots: {},
       tokens: { collections: {}, textStyles: {}, effectStyles: {}, gridStyles: {} },
-      library: { prefix: "v", components: {}, iconSets: {} },
+      library: { prefix: "v", components: {}, iconSets: {}, fonts: {} },
       imports: {},
     });
   });

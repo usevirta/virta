@@ -1,6 +1,7 @@
 import { ASSET_ALIAS_PATTERN } from "@virta/schema/storage/keys";
 import { useId, useRef, useState } from "react";
 import { useErrorMessage } from "../../../app/use-error-message";
+import { FontsManager, FontSpecimen } from "../../../features/fonts/FontsManager";
 import { useFormat, useT } from "../../../i18n/hooks";
 import {
   Badge,
@@ -335,7 +336,11 @@ export function AssetDetails({
         </div>
       ) : null}
       <div className={`as-hero as-hero--${asset.kind}`}>
-        <AssetThumb asset={asset} store={assets.previews} />
+        {asset.kind === "font" ? (
+          <FontSpecimen asset={asset} />
+        ) : (
+          <AssetThumb asset={asset} store={assets.previews} />
+        )}
       </div>
       <div className="as-dtitle">
         <div className="as-dname">{asset.name}</div>
@@ -412,6 +417,7 @@ export function AssetDetails({
             </section>
           ) : null}
 
+          {asset.kind === "font" && <FontsManager asset={asset} editable={assets.canEdit} />}
           <section className="as-sec" aria-label={t("assets.details.metadata")}>
             <h3 className="as-h">{t("assets.details.metadata")}</h3>
             <Table className="as-meta">

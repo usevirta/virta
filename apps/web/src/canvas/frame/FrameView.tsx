@@ -258,7 +258,9 @@ export function FrameView({
           ...importReferences(imports),
         ]);
         const documentRefs = [...document.values()];
-        const sheetRefs = collectAssetRefs({ css: [json.css, json.managedCss, tailwindCss ?? ""] });
+        const sheetRefs = collectAssetRefs({
+          css: [json.css, json.managedCss, tailwindCss ?? "", tokensCss ?? ""],
+        });
         const references = [...byKey([...documentRefs, ...sheetRefs]).values()];
         assetUrls.use(assetConsumer, references);
         if (references.length > 0) {

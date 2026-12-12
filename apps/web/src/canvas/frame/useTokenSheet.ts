@@ -1,4 +1,6 @@
+import { readFontFaces } from "@virta/schema/ops";
 import {
+  generateFontFaces,
   generateStylesCss,
   generateTokenCss,
   htmlAttributes,
@@ -54,6 +56,7 @@ function sheetStore(project: ProjectDocAccessor): Store<TokenSheet> {
   let store = sheets.get(project);
   if (store) return store;
   let cached: TokenSheet | null = null;
+  const fonts = project.library.record("fonts")?.y ?? project.library.y;
   const listeners = new Set<() => void>();
   const linked = linkedLibrariesStore(project);
   let unsubscribeLinked: (() => void) | null = null;
@@ -65,6 +68,7 @@ function sheetStore(project: ProjectDocAccessor): Store<TokenSheet> {
     subscribe: (onChange) => {
       if (listeners.size === 0) {
         project.tokens.y.observeDeep(handler);
+        fonts.observeDeep(handler);
         unsubscribeLinked = linked.subscribe(handler);
       }
       listeners.add(onChange);
@@ -72,6 +76,7 @@ function sheetStore(project: ProjectDocAccessor): Store<TokenSheet> {
         listeners.delete(onChange);
         if (listeners.size === 0) {
           project.tokens.y.unobserveDeep(handler);
+          fonts.unobserveDeep(handler);
           unsubscribeLinked?.();
           unsubscribeLinked = null;
           cached = null;
@@ -79,12 +84,17 @@ function sheetStore(project: ProjectDocAccessor): Store<TokenSheet> {
       };
     },
     getSnapshot: () => {
-      cached ??= tokenSheetOf(
-        mergeTokenSets(
-          readTokenSet(project).tokens,
-          linkedTokenSets(linked.getSnapshot()).map((library) => library.tokens),
-        ),
-      );
+      if (!cached) {
+        cached = tokenSheetOf(
+          mergeTokenSets(
+            readTokenSet(project).tokens,
+            linkedTokenSets(linked.getSnapshot()).map((library) => library.tokens),
+          ),
+        );
+        cached.css = [generateFontFaces(readFontFaces(project), (ref) => ref), cached.css]
+          .filter(Boolean)
+          .join("\n");
+      }
       return cached;
     },
   };

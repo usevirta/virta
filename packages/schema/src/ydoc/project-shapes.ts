@@ -66,6 +66,7 @@ export const ComponentYShape = object(
 );
 export const LibraryContentYShape = object({
   components: record(ComponentYShape),
+  fonts: record(entity),
   iconSets: record(object({ icons: record(value) })),
   pageOrder: record(value),
 });

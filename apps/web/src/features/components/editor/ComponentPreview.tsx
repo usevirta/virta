@@ -132,6 +132,7 @@ export function PreviewFrame({
     if (assetUrls) {
       const references = [
         ...collectAssetRefs({
+          css: [tokensCss, input.source.css],
           html,
           components: usedComponentDefinitions(components, [html]),
         }),

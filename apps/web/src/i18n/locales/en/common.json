@@ -1987,6 +1987,17 @@
         "image": "image",
         "iconSet": "icon set"
       }
+    },
+    "fonts": {
+      "sample": "Quiet luxury for the weekend",
+      "families": "Uploaded families",
+      "family": "Font family",
+      "available": "Available in text styles",
+      "weight": "Weight",
+      "style": "Style",
+      "normal": "Normal",
+      "italic": "Italic",
+      "oblique": "Oblique"
     }
   },
   "libraryPage": {

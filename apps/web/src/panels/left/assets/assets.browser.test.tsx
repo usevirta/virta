@@ -1,11 +1,18 @@
+import fontUrl from "@fontsource/instrument-serif/files/instrument-serif-latin-400-normal.woff2?url";
+import { composeFrameDocument } from "@virta/render";
+import { createTextStyle } from "@virta/tokens";
 import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { useTokenSheet } from "../../../canvas/frame/useTokenSheet";
+import { tokenFixture } from "../../../features/tokens/test-fixture";
 import { errorResponse, jsonResponse, type FakeCall } from "../../../test/fake-fetch";
 import { ThemeProvider, ToastProvider } from "../../../ui";
+import { LeftPanelContext, type LeftPanelValue } from "../left-context";
 import { ProjectAssetsContext, type ProjectAssets } from "./assets-store";
 import { assetFixture, fakeProjectAssets, LIMITS, PROJECT } from "./assets-test-utils";
 import { AssetsDrawer, AssetsTab } from "./AssetsPanel";
+import type { ProjectDocAccessor } from "@virta/schema";
 
 const HERO = "c0c0c0c0-0000-4000-8000-000000000001";
 const FONT = "c0c0c0c0-0000-4000-8000-000000000002";
@@ -32,17 +39,23 @@ afterEach(() => {
   stores = [];
 });
 
-async function renderDrawer(setup: ReturnType<typeof fakeProjectAssets>, params?: object) {
+async function renderDrawer(
+  setup: ReturnType<typeof fakeProjectAssets>,
+  params?: object,
+  project?: ProjectDocAccessor,
+) {
   setup.store.start();
   stores.push(setup.store);
   const screen = await render(
     <ThemeProvider defaultTheme="light">
       <ToastProvider>
-        <ProjectAssetsContext value={setup.store}>
-          <div style={{ width: 560 }}>
-            <AssetsDrawer params={params} placement="drawer" mode="classic" close={() => {}} />
-          </div>
-        </ProjectAssetsContext>
+        <LeftPanelContext value={project ? ({ project } as LeftPanelValue) : null}>
+          <ProjectAssetsContext value={setup.store}>
+            <div style={{ width: 560 }}>
+              <AssetsDrawer params={params} placement="drawer" mode="classic" close={() => {}} />
+            </div>
+          </ProjectAssetsContext>
+        </LeftPanelContext>
       </ToastProvider>
     </ThemeProvider>,
   );
@@ -55,6 +68,70 @@ const sent = (calls: FakeCall[], method: string, url: string) =>
 const hello = (name = "hero.png", type = "image/png") => new File(["hello"], name, { type });
 
 describe("AssetsDrawer", () => {
+  it("renders a text style with the WOFF2 file uploaded through the drawer", async () => {
+    const { project } = tokenFixture();
+    const bytes = await (await fetch(fontUrl)).blob();
+    const file = new File([bytes], "Specimen.woff2", { type: "font/woff2" });
+    let stored: Blob | undefined;
+    const fake = fakeProjectAssets({
+      put: (_url, _headers, body) => {
+        stored = body;
+        return Promise.resolve();
+      },
+      routes: {
+        "POST /assets/upload-requests": TICKET,
+        "POST /assets/confirm": jsonResponse(
+          assetFixture({ id: FONT, kind: "font", mime: file.type, name: file.name }),
+        ),
+      },
+    });
+    const { screen } = await renderDrawer(fake, undefined, project);
+    await userEvent.upload(screen.getByTestId("assets-file"), file);
+    await expect.element(screen.getByRole("listitem").getByText(file.name)).toBeVisible();
+    createTextStyle(
+      project,
+      {
+        name: "Heading",
+        fontFamily: "Specimen",
+        fontWeight: 400,
+        fontSize: 24,
+        lineHeight: 30,
+        letterSpacing: 0,
+      },
+      "user",
+    );
+    const url = URL.createObjectURL(stored!);
+    function Preview() {
+      const { css } = useTokenSheet(project);
+      return (
+        <iframe
+          title="Specimen"
+          srcDoc={composeFrameDocument({
+            mode: "export",
+            tokensCss: css,
+            source: { html: '<p class="ts-heading">Sample</p>', css: "", managedCss: "", js: "" },
+            resolveAsset: (ref) => (ref.kind === "id" && ref.id === FONT ? url : undefined),
+          })}
+        />
+      );
+    }
+    try {
+      const preview = await render(<Preview />);
+      const iframe = preview.container.querySelector("iframe")!;
+      await expect
+        .poll(() => iframe.contentDocument?.querySelector("p")?.className)
+        .toBe("ts-heading");
+      const doc = iframe.contentDocument!;
+      expect(iframe.contentWindow!.getComputedStyle(doc.querySelector("p")!).fontFamily).toBe(
+        "Specimen",
+      );
+      expect(await doc.fonts.load("24px Specimen")).toHaveLength(1);
+      expect(doc.fonts.check("24px Specimen")).toBe(true);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  });
+
   it("uploads a file: hashes it, requests an upload, PUTs it and confirms, then lists it", async () => {
     const created = assetFixture({ id: NEW, name: "hero.png", size: 5, sha256: HELLO_SHA256 });
     const { screen, calls, puts } = await renderDrawer(

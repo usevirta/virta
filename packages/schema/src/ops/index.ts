@@ -8,6 +8,7 @@ export * from "./create-frame";
 export * from "./dataset-ops";
 export * from "./duplicate";
 export * from "./frame-ops";
+export * from "./font-ops";
 export * from "./geometry";
 export * from "./flow-ops";
 export * from "./z-order";

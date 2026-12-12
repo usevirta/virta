@@ -678,3 +678,21 @@
 .as-usagefoot {
   margin: 10px 0 0;
 }
+
+.as-specimen {
+  padding: var(--sp-4);
+  font: var(--fs-h2) / 1.4 var(--font-display);
+}
+
+.as-specimen-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-3);
+}
+
+.as-font-code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: var(--fs-label);
+}

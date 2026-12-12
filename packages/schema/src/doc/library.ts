@@ -367,6 +367,19 @@ export const ComponentSource = z.object({
 });
 export type ComponentSource = z.infer<typeof ComponentSource>;
 
+export const FontFace = z.object({
+  family: z
+    .string()
+    .trim()
+    .min(1)
+    .max(128)
+    .regex(/^[\p{L}\p{N} _.-]+$/u),
+  weight: z.number().int().min(1).max(1000),
+  style: z.enum(["normal", "italic", "oblique"]),
+  order: ZKey,
+});
+export type FontFace = z.infer<typeof FontFace>;
+
 export const IconSet = z.object({
   id: IconSetId,
   name: z.string(),
@@ -378,6 +391,7 @@ export const LibraryContent = z
   .object({
     prefix: LibraryPrefix,
     components: z.record(ComponentId, Component),
+    fonts: z.record(AssetId, FontFace).optional(),
     iconSets: z.record(IconSetId, IconSet),
     /**
      * The library page's order set by hand (07 · Library page): component id to a fractional

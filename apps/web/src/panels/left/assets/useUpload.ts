@@ -1,5 +1,7 @@
+import { defaultFontFamily, editFontFace } from "@virta/schema/ops";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isApiError, type ApiErrorCode } from "../../../app/api-client";
+import { useLeftPanel } from "../left-context";
 import { describeFile, hashFile, imageSize, isAbort, isRaster } from "./upload-files";
 import type { Asset } from "./assets-api";
 import type { ProjectAssets } from "./assets-store";
@@ -57,6 +59,7 @@ function failureOf(error: unknown, stage: UploadStage): UploadFailure {
  * bytes are reused (`deduplicated`). A pending SVG is followed until it is ready, or rejected.
  */
 export function useUpload(assets: ProjectAssets | null) {
+  const project = useLeftPanel()?.project;
   const [uploads, setUploads] = useState<readonly UploadRow[]>([]);
   const [deduplicated, setDeduplicated] = useState<Asset | null>(null);
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
@@ -148,6 +151,9 @@ export function useUpload(assets: ProjectAssets | null) {
         const size = isRaster(type.mime) ? await imageSize(file) : undefined;
         const asset = await assets.api.confirm(ticket.uploadId, size);
         assets.add(asset);
+        if (project && asset.kind === "font") {
+          editFontFace(project, asset.id, defaultFontFamily(file.name), {}, "user");
+        }
         if (mounted.current && ticket.status === "exists") setDeduplicated(asset);
         if (asset.status === "pending") {
           stage = "checking";
@@ -178,7 +184,7 @@ export function useUpload(assets: ProjectAssets | null) {
         controllers.current.delete(id);
       }
     },
-    [assets, update, dismiss],
+    [assets, project, update, dismiss],
   );
 
   /** Uploads the files side by side; resolves to the assets created, in order (null: failed). */

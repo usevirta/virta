@@ -4,6 +4,7 @@ export * from "./values";
 export * from "./generate-css";
 export * from "./merge";
 export * from "./styles";
+export * from "./fonts";
 export * from "./ops";
 export * from "./normalize";
 export * from "./tailwind";

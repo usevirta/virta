@@ -1,7 +1,9 @@
 import { detachedValue, varReference } from "../../../editor/visual/token-binding";
 import { TokenPicker, useProjectTokens } from "../../../editor/visual/TokenPicker";
+import { FamilyPicker } from "../../../features/fonts/FontsManager";
 import { useT } from "../../../i18n/hooks";
 import { Field, Grid, Icon, Section, Segmented, Select } from "../../../ui";
+import { useLeftPanel } from "../../left/left-context";
 import { ColorRow } from "./ColorRow";
 import { defineDesignSection, type DesignSectionProps } from "./design-sections";
 import { fieldToLength, lengthToField, plainDeclarations } from "./layout-mapping";
@@ -28,6 +30,7 @@ import type { SegmentedOption } from "../../../ui";
  */
 export function TypographyPanel({ element }: DesignSectionProps) {
   const t = useT("common");
+  const project = useLeftPanel()?.project ?? null;
   const apply = useApply(element);
   const tokens = useProjectTokens();
   const declared = plainDeclarations(element.declarations ?? {});
@@ -163,6 +166,7 @@ export function TypographyPanel({ element }: DesignSectionProps) {
         onCommit={familyField.onCommit}
         disabled={disabled}
       />
+      <FamilyPicker project={project} disabled={disabled} onPick={familyField.onCommit} />
       <Grid columns={2} className="vd-typo">
         <TokenField
           scope="size"

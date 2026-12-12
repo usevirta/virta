@@ -1,3 +1,4 @@
+import * as Y from "yjs";
 import { migrateToV1 } from "./v1";
 import { migrateToV2 } from "./v2";
 import { migrateToV3 } from "./v3";
@@ -5,7 +6,6 @@ import { migrateToV4 } from "./v4";
 import { migrateToV5 } from "./v5";
 import { migrateToV6 } from "./v6";
 import { migrateToV7 } from "./v7";
-import type * as Y from "yjs";
 
 /** Moves a document from schema version N to N + 1; the runner records the new version. */
 export type Migration = (doc: Y.Doc) => void;
@@ -21,6 +21,11 @@ export const MIGRATIONS: readonly Migration[] = [
   migrateToV7,
   // Version 8 adds optional overlay properties. Existing flows use center and outside dismissal.
   () => undefined,
+  // Version 9 adds the project font list.
+  (doc) => {
+    const library = doc.getMap("library");
+    if (!library.has("fonts")) library.set("fonts", new Y.Map());
+  },
 ];
 
 /** Schema version of a freshly created or fully migrated document (02 §4). */

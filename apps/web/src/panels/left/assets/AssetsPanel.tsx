@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
+import { useFontFaces } from "../../../features/fonts/FontsManager";
 import { useFormat, useLocale, useT } from "../../../i18n/hooks";
 import {
   closePanel,
@@ -19,6 +20,7 @@ import {
   Search,
   Segmented,
 } from "../../../ui";
+import { useLeftPanel } from "../left-context";
 import {
   filterOf,
   KIND_FILTERS,
@@ -435,6 +437,7 @@ export function AssetsTab() {
   const bytes = useBytes();
   const assets = useProjectAssets();
   const snapshot = useAssetsSnapshot(assets);
+  const faces = useFontFaces(useLeftPanel()?.project ?? null);
   if (!assets) return null;
   const open = (params?: AssetsPanelParams) => {
     openPanel(ASSETS_PANEL, params);
@@ -442,6 +445,14 @@ export function AssetsTab() {
   const images = snapshot.assets.filter((asset) => asset.kind === "image");
   const icons = snapshot.assets.filter((asset) => asset.kind === "icon");
   const fonts = snapshot.assets.filter((asset) => asset.kind === "font");
+  const fontNames = new Map<string, string>(faces.map((face) => [face.id, face.family]));
+  const families = new Map<string, Asset[]>();
+  for (const font of fonts) {
+    const family = fontNames.get(font.id) ?? font.name;
+    const members = families.get(family);
+    if (members) members.push(font);
+    else families.set(family, [font]);
+  }
   const others = snapshot.assets.filter(
     (asset) => asset.kind !== "image" && asset.kind !== "icon" && asset.kind !== "font",
   );
@@ -510,8 +521,20 @@ export function AssetsTab() {
         </TabSection>
       ) : null}
       {fonts.length > 0 ? (
-        <TabSection title={t("assets.sidebar.fonts")} count={fonts.length}>
-          {rows(fonts)}
+        <TabSection title={t("assets.sidebar.fonts")} count={families.size}>
+          <List>
+            {Array.from(families, ([family, members]) => (
+              <Row
+                as="button"
+                key={family}
+                icon="type"
+                onClick={() => open({ assetId: members[0]!.id })}
+              >
+                <span className="v-row__label v-ellipsis">{family}</span>
+                <RowMeta>{members.length}</RowMeta>
+              </Row>
+            ))}
+          </List>
         </TabSection>
       ) : null}
       {others.length > 0 ? (

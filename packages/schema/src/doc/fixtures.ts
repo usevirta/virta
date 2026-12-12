@@ -321,6 +321,7 @@ export const componentSourceFixture = {
 export const libraryFixture = {
   prefix: "v",
   components: { comp00000001: componentFixture },
+  fonts: {},
   iconSets: {
     icons0000001: { id: "icons0000001", name: "Core", icons: { home: ids.asset } },
   },
@@ -328,7 +329,7 @@ export const libraryFixture = {
 
 export const projectFixture = {
   meta: {
-    schemaVersion: 8,
+    schemaVersion: 9,
     settings: {
       breakpoints: [{ id: "desktop", name: "Desktop", width: 1280 }],
       defaultBreakpointId: "desktop",
