@@ -1,0 +1,105 @@
+.ws-timer,
+.ws-voting {
+  gap: var(--sp-4);
+}
+.ws-timer {
+  text-align: center;
+}
+.ws-clock {
+  font: 500 calc(var(--fs-display) * 2) var(--font-num);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.04em;
+}
+.ws-progress {
+  height: var(--sp-2);
+  background: var(--sunken);
+  border-radius: var(--r-pill);
+  overflow: hidden;
+}
+.ws-progress span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: inherit;
+}
+.ws-center,
+.ws-people,
+.ws-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+.ws-center {
+  justify-content: center;
+  overflow-wrap: anywhere;
+}
+.ws-center input {
+  width: 7em;
+}
+.ws-actions {
+  justify-content: flex-end;
+}
+.ws-box {
+  background: var(--sunken);
+  padding: var(--sp-3);
+  border-radius: var(--r-md);
+}
+.ws-row {
+  padding: var(--sp-2) var(--sp-1);
+  border-bottom: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.ws-row .ws-progress {
+  flex: 1;
+}
+.ws-label {
+  flex: 1.5;
+}
+.ws-dots {
+  display: flex;
+  gap: var(--sp-1);
+  color: var(--accent);
+}
+.ws-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: var(--z-canvas-ui);
+}
+.ws-live {
+  position: absolute;
+  bottom: var(--sp-4);
+  left: var(--sp-4);
+  flex-direction: column;
+  align-items: flex-start;
+  font-variant-numeric: tabular-nums;
+}
+.ws-live .v-btn {
+  pointer-events: auto;
+  box-shadow: var(--shadow-dock);
+}
+.ws-target {
+  position: absolute;
+  pointer-events: auto;
+}
+.ws-hit.v-btn {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border-radius: var(--r-sm);
+}
+.ws-hit.v-btn:hover:not(:disabled),
+.ws-hit.v-btn:focus-visible {
+  background: transparent;
+  outline: 2px solid var(--accent);
+}
+.ws-mine.v-btn {
+  position: absolute;
+  top: 0;
+  right: 0;
+  transform: translateY(-50%);
+}
+.ws-clock[data-done="true"] {
+  color: var(--danger);
+}

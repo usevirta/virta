@@ -1,4 +1,4 @@
-import { Controller, Get, HttpStatus, Inject, Res } from "@nestjs/common";
+import { Controller, Get, Header, HttpStatus, Inject, Res } from "@nestjs/common";
 import { sql } from "drizzle-orm";
 import { Public } from "../auth/public.decorator";
 import { DB } from "../db/db.module";
@@ -36,6 +36,12 @@ export class HealthController {
     @Inject(DB) private readonly db: Db,
     @Inject(REDIS) private readonly redis: Redis,
   ) {}
+
+  @Get("time")
+  @Header("Cache-Control", "no-store")
+  time() {
+    return { now: Date.now() };
+  }
 
   @Get()
   async check(@Res({ passthrough: true }) res: Response): Promise<HealthReport> {

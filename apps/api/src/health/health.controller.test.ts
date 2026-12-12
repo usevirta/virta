@@ -23,6 +23,14 @@ function setup(opts: { db?: boolean; redis?: boolean }) {
 }
 
 describe("HealthController", () => {
+  it("returns server time in milliseconds independently of dependency health", () => {
+    const { controller } = setup({ db: false, redis: false });
+    const before = Date.now();
+    const { now } = controller.time();
+    expect(now).toBeGreaterThanOrEqual(before);
+    expect(now).toBeLessThanOrEqual(Date.now());
+  });
+
   it("reports ok with 200 when both dependencies are up", async () => {
     const { controller, res, status } = setup({});
     expect(await controller.check(res)).toEqual({ status: "ok", db: "up", redis: "up" });

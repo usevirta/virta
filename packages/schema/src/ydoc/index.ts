@@ -6,3 +6,4 @@ export * from "./page-doc";
 export * from "./project-doc";
 export * from "./page-meta";
 export * from "./instance-rewrite";
+export * from "./workshop-ops";

@@ -32,6 +32,7 @@ const PUBLIC_ROUTES = [
   "GET /auth/oauth/:provider/start",
   "GET /auth/providers",
   "GET /health",
+  "GET /health/time",
   "GET /oauth/authorize",
   "POST /agent-actions/:sessionId/comment.create",
   "POST /agent-actions/:sessionId/comment.reply",

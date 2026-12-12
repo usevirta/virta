@@ -1,4 +1,4 @@
-import { can, type BoardId, type NodeId } from "@virta/schema";
+import { UserId, can, type BoardId, type NodeId } from "@virta/schema";
 import { ensureBoard, readBoards, type BoardSummary } from "@virta/schema/ops";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useApi } from "../../app/api-context";
@@ -99,6 +99,9 @@ import {
 } from "../notifications/useNotifications";
 import { prototypePath } from "../prototype/prototype-link";
 import { TOKENS_PANEL, TOKENS_SHORTCUT } from "../tokens/tokens-panel";
+import { useServerOffset } from "../workshop/clock";
+import { WorkshopLayer, WorkshopMenu } from "../workshop/Voting";
+import { VOTING, TIMER } from "../workshop/workshop";
 import { sameBoards } from "./boards";
 import { EditorContexts } from "./EditorContexts";
 import { useFileDropGuard } from "./file-drop-guard";
@@ -133,6 +136,7 @@ export function EditorRoute({
 }: Props) {
   const t = useT("common");
   const api = useApi();
+  const offset = useServerOffset(api);
   const [attempt, setAttempt] = useState(0);
   const [timedOut, setTimedOut] = useState(false);
   // The active board is local view state: the first board by order until another is chosen.
@@ -466,6 +470,8 @@ export function EditorRoute({
           icon: "comment" as const,
           onSelect: () => openPanel("comments.panel"),
         },
+        { label: t("workshop.voting"), icon: "vote" as const, onSelect: () => openPanel(VOTING) },
+        { label: t("workshop.timer"), icon: "timer" as const, onSelect: () => openPanel(TIMER) },
         { label: t("versions.history"), icon: "history" as const, onSelect: () => openHistory() },
         {
           label: t("tokensEditor.title"),
@@ -492,8 +498,29 @@ export function EditorRoute({
     if (doc.readOnly && tool !== "select" && tool !== "hand" && tool !== "comment") tools.reset();
   }, [doc.readOnly, tool, tools]);
 
+  const board = activeId && doc.project?.boards.at(activeId);
+  const participants = new Map(
+    peers
+      .filter((p) => p.boardId === activeId && p.actor.kind === "user")
+      .map((p) => [p.actor.id, p.actor.name]),
+  );
+  if (actor) participants.set(actor.id, actor.name);
   return (
     <EditorContexts
+      workshop={
+        board && activeId && doc.project
+          ? {
+              project: doc.project,
+              board,
+              boardId: activeId,
+              offset,
+              selection,
+              camera,
+              editor: editable ? (UserId.safeParse(selfId).data ?? null) : null,
+              people: [...participants.values()],
+            }
+          : null
+      }
       comments={
         doc.project
           ? {
@@ -549,7 +576,14 @@ export function EditorRoute({
                       boards={ready ? boards : []}
                       boardId={currentBoard?.id ?? null}
                       onBoardChange={setActiveBoard}
-                      tools={showBoard ? <Toolbar store={tools} /> : null}
+                      tools={
+                        showBoard ? (
+                          <>
+                            <Toolbar store={tools} />
+                            {currentBoard && <WorkshopMenu />}
+                          </>
+                        ) : null
+                      }
                       zoom={showBoard ? <ZoomPill camera={camera} /> : null}
                       notifications={notifications ? <NotificationsBell /> : null}
                       presence={
@@ -670,6 +704,7 @@ export function EditorRoute({
                                     publisher={presence}
                                     selection={presenceSelection}
                                   />
+                                  <WorkshopLayer select={tool === "select"} />
                                   <CommentPins
                                     key={currentBoard.id}
                                     project={doc.project}

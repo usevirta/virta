@@ -3,6 +3,7 @@ import { TextEditContext, type TextEditStore } from "../../canvas/whiteboard/tex
 import { ProjectDocIdContext, SubdocPoolContext } from "../../collab/usePageSource";
 import { CommentsContext } from "../comments/CommentsPanel";
 import { HistoryContext } from "../versions/HistoryPanel";
+import { WorkshopContext } from "../workshop/workshop";
 import type { ComponentProps, ReactNode } from "react";
 
 type Props = {
@@ -11,6 +12,7 @@ type Props = {
   subdocs: ComponentProps<typeof SubdocPoolContext>["value"];
   textLocks: TextLockScope | null;
   edits: TextEditStore;
+  workshop: ComponentProps<typeof WorkshopContext>["value"];
   comments: ComponentProps<typeof CommentsContext>["value"];
   history: ComponentProps<typeof HistoryContext>["value"];
   children: ReactNode;
@@ -26,6 +28,7 @@ export function EditorContexts({
   subdocs,
   textLocks,
   edits,
+  workshop,
   comments,
   history,
   children,
@@ -36,7 +39,9 @@ export function EditorContexts({
         <TextLockContext value={textLocks}>
           <TextEditContext value={edits}>
             <HistoryContext value={history}>
-              <CommentsContext value={comments}>{children}</CommentsContext>
+              <CommentsContext value={comments}>
+                <WorkshopContext value={workshop}>{children}</WorkshopContext>
+              </CommentsContext>
             </HistoryContext>
           </TextEditContext>
         </TextLockContext>
