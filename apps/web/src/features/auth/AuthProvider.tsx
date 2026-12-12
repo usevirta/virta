@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { ApiError, isApiError } from "../../app/api-client";
 import { useApi } from "../../app/api-context";
 import { thumbnailCache } from "../../canvas/frame/thumbnail-cache";
+import { changeOfflineAccount, recall } from "../../collab/offline-session";
 import { getI18n, setLocalePersister, setUserLocalePreference } from "../../i18n";
 import { useToast } from "../../ui";
 import { AuthContext, type AuthContextValue, type AuthState } from "./auth-context";
@@ -21,13 +22,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
     api.json("GET", "/auth/me", UserSchema).then(
       (user) => {
-        if (!cancelled) setState({ status: "authenticated", user });
+        if (!cancelled) {
+          void changeOfflineAccount(user);
+          setState({ status: "authenticated", user });
+        }
       },
       (error: unknown) => {
         if (cancelled) return;
         if (isApiError(error) && error.code === "unauthenticated") {
+          void changeOfflineAccount(null);
           setState({ status: "unauthenticated" });
         } else {
+          const cached =
+            isApiError(error) && error.code === "network" && recall("account", UserSchema);
+          if (cached) {
+            setState({ status: "authenticated", user: cached });
+            return;
+          }
           setState({
             status: "error",
             error: isApiError(error) ? error : new ApiError("internal", 0, "Unexpected failure"),
@@ -72,6 +83,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     try {
       await api.send("POST", "/auth/logout");
+      // A failed logout (especially offline) leaves the session and its drafts usable.
+      await changeOfflineAccount(null);
     } finally {
       // Frame thumbnails show project content: none stay behind in this browser.
       if (userId) await thumbnailCache.clearUser(userId);

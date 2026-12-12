@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { APP_CSP } from "@virta/render/csp";
 import react from "@vitejs/plugin-react";
@@ -52,8 +54,30 @@ function componentEngine(): Plugin {
   };
 }
 
+function offlineShell(): Plugin {
+  return {
+    name: "virta-offline-shell",
+    apply: "build",
+    generateBundle(_, bundle) {
+      const assets = [
+        "/",
+        ...Object.keys(bundle)
+          .filter((file) => file.startsWith("assets/") && !file.endsWith(".map"))
+          .map((file) => "/" + file),
+      ];
+      const version = createHash("sha256").update(assets.join("\n")).digest("hex");
+      const worker = readFileSync(new URL("./offline-worker.js", import.meta.url), "utf8");
+      this.emitFile({
+        type: "asset",
+        fileName: "offline.js",
+        source: `self.virtaAssets=${JSON.stringify(assets)};self.virtaVersion="${version}";\n${worker}`,
+      });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), componentEngine()],
+  plugins: [react(), componentEngine(), offlineShell()],
   resolve: {
     alias: [
       // y-monaco imports `monaco-editor/esm/vs/...` by file path; the package's exports map

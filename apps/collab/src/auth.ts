@@ -390,7 +390,8 @@ export function createAuthenticator(deps: AuthDeps) {
         scope: agent.scope,
       };
     }
-    if (payload.token !== "") {
+    // An offline replica belongs to one account. The hint only restricts cookie auth.
+    if (payload.token !== "" && !payload.token.startsWith("user:")) {
       if (!isServiceToken(payload.token, deps.serviceToken)) {
         throw new ConnectionDenied("unauthenticated");
       }
@@ -400,7 +401,8 @@ export function createAuthenticator(deps: AuthDeps) {
       const userId = sessionId
         ? await resolveSession(deps.redis, sessionId, deps.sessionLifetime)
         : null;
-      if (userId === null) throw new ConnectionDenied("unauthenticated");
+      if (userId === null || (payload.token && payload.token !== "user:" + userId))
+        throw new ConnectionDenied("unauthenticated");
       actor = { kind: "user", userId };
     }
 

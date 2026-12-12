@@ -333,7 +333,7 @@
   }
 
   .v-app[data-mode="classic"] .v-modeswitch > button span,
-  .v-app[data-mode="classic"] .shell-save > * > span {
+  .v-app[data-mode="classic"] .shell-save > :not(.ed-sync--offline) > span {
     position: absolute;
     width: 1px;
     height: 1px;

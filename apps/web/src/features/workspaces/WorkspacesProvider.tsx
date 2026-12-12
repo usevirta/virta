@@ -4,6 +4,7 @@ import { useApiResource } from "../../app/use-api-resource";
 import { useErrorMessage } from "../../app/use-error-message";
 import { useT } from "../../i18n/hooks";
 import { Button, EmptyState } from "../../ui";
+import { useAuth } from "../auth/auth-context";
 import "./workspaces.css";
 import { WorkspaceListSchema, WorkspaceSchema } from "./workspace-schemas";
 import { WorkspacesContext, type WorkspacesContextValue } from "./workspaces-context";
@@ -13,7 +14,12 @@ export function WorkspacesProvider({ children }: { children: ReactNode }) {
   const t = useT("common");
   const message = useErrorMessage();
   const api = useApi();
-  const { resource, reload, setData } = useApiResource("/workspaces", WorkspaceListSchema);
+  const { state } = useAuth();
+  const { resource, reload, setData } = useApiResource(
+    "/workspaces",
+    WorkspaceListSchema,
+    state.status === "authenticated" ? state.user.id : undefined,
+  );
 
   const workspaces = resource.status === "ready" ? resource.data : null;
   const value = useMemo<WorkspacesContextValue | null>(() => {

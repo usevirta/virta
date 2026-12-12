@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { page } from "vitest/browser";
 import { createThumbnailCache, thumbnailCache } from "../canvas/frame/thumbnail-cache";
 import { pngHeader } from "../canvas/frame/thumbnail-test-utils";
+import { offlineStore } from "../collab/offline";
+import { changeOfflineAccount } from "../collab/offline-session";
 import { getI18n, LOCALE_STORAGE_KEY, setUserLocalePreference } from "../i18n";
 import { errorResponse, jsonResponse } from "../test/fake-fetch";
 import { renderApp } from "../test/render-app";
@@ -31,6 +33,25 @@ describe("routing and session", () => {
     await expect.element(page.getByRole("button", { name: "Google" })).toBeVisible();
     await expect.element(page.getByRole("button", { name: "GitHub" })).not.toBeInTheDocument();
   });
+
+  it.each(["expired", "switched"])(
+    "clears the previous account's replicas when the session is %s",
+    async (reason) => {
+      const previous = { ...ADA, id: crypto.randomUUID() };
+      await changeOfflineAccount(previous);
+      const cache = offlineStore(previous.id, "project", () => {
+        throw new Error("Offline storage failed");
+      });
+      cache.save("page", { update: new Uint8Array([0, 0]), readOnly: false });
+      expect(await cache.load("page")).toBeDefined();
+
+      await renderApp("/", {
+        "GET /auth/me": reason === "expired" ? SIGNED_OUT : jsonResponse(ADA),
+        "GET /auth/providers": PROVIDERS,
+      });
+      await expect.poll(() => cache.load("page")).toBeUndefined();
+    },
+  );
 
   it("lands a signed-in user on the home page with the top bar", async () => {
     await renderApp("/", { "GET /auth/me": jsonResponse(ADA) });

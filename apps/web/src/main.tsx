@@ -35,3 +35,7 @@ createRoot(root).render(
     </ThemeProvider>
   </StrictMode>,
 );
+
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  void navigator.serviceWorker.register("/offline.js").catch(() => undefined);
+}

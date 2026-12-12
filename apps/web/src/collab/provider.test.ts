@@ -1,6 +1,7 @@
 import { WebSocketStatus } from "@hocuspocus/provider";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
+import { FakeSocket, server, syncPayload } from "../test/collab-socket";
 import { connectionStatus, createCollabConnection, failureOf, resolveCollabUrl } from "./provider";
 import { MAX_SYNC_FRAME_BYTES } from "./sync-frames";
 
@@ -77,92 +78,6 @@ describe("failureOf", () => {
   });
 });
 
-/** A WebSocket the test plays the collab server on. */
-class FakeSocket extends EventTarget {
-  static last: FakeSocket | null = null;
-  readyState = 0;
-  binaryType = "";
-  readonly sent: Uint8Array[] = [];
-
-  constructor(readonly url: string) {
-    super();
-    FakeSocket.last = this;
-  }
-
-  send(data: Uint8Array): void {
-    this.sent.push(new Uint8Array(data));
-  }
-
-  close(): void {
-    this.readyState = 3;
-  }
-
-  open(): void {
-    this.readyState = 1;
-    this.dispatchEvent(new Event("open"));
-  }
-
-  receive(data: Uint8Array): void {
-    this.dispatchEvent(new MessageEvent("message", { data: data.slice().buffer }));
-  }
-}
-
-function varUint(value: number): number[] {
-  const out: number[] = [];
-  let rest = value;
-  while (rest > 0x7f) {
-    out.push((rest % 0x80) | 0x80);
-    rest = Math.floor(rest / 0x80);
-  }
-  out.push(rest);
-  return out;
-}
-
-const varBytes = (bytes: Uint8Array) => [...varUint(bytes.byteLength), ...bytes];
-const varString = (text: string) => varBytes(new TextEncoder().encode(text));
-
-/** Hocuspocus messages from the server, and the parts of a client message. */
-const server = {
-  authenticated: (address: string) =>
-    Uint8Array.from([...varString(address), 2, 2, ...varString("read-write")]),
-  syncStep1: (address: string, stateVector: Uint8Array) =>
-    Uint8Array.from([...varString(address), 0, 0, ...varBytes(stateVector)]),
-  syncStep2: (address: string, update: Uint8Array) =>
-    Uint8Array.from([...varString(address), 0, 1, ...varBytes(update)]),
-  persistence: (address: string, saved: boolean, accepting: boolean) =>
-    Uint8Array.from([
-      ...varString(address),
-      5,
-      ...varString(JSON.stringify({ type: "persistence", saved, accepting })),
-    ]),
-  stateless: (address: string, payload: unknown) =>
-    Uint8Array.from([...varString(address), 5, ...varString(JSON.stringify(payload))]),
-  syncStatus: (address: string, applied: boolean) =>
-    Uint8Array.from([...varString(address), 8, applied ? 1 : 0]),
-};
-
-/** The sync type and update of a client sync message, or null for any other message. */
-function syncPayload(frame: Uint8Array): { syncType: number; update: Uint8Array } | null {
-  let at = 0;
-  const read = () => {
-    let value = 0;
-    let scale = 1;
-    for (;;) {
-      const byte = frame[at] ?? 0;
-      at += 1;
-      value += (byte & 0x7f) * scale;
-      if (byte < 0x80) return value;
-      scale *= 0x80;
-    }
-  };
-  const addressLength = read();
-  at += addressLength;
-  if (read() !== 0) return null;
-  const syncType = read();
-  const length = read();
-  return { syncType, update: frame.subarray(at, at + length) };
-}
-
 describe("createCollabConnection", () => {
   const docId = "7c1d2a52-6a0e-4c0b-9d5c-2f6f7b1c9e11";
   const address = `doc:${docId}`;
@@ -200,6 +115,44 @@ describe("createCollabConnection", () => {
 
   afterEach(() => {
     FakeSocket.last = null;
+  });
+
+  it("answers reconnect sync from the clean transport before the lease is confirmed", async () => {
+    const { connection, socket } = await connected();
+    const id = crypto.randomUUID();
+    const key = "doc:" + id;
+    const source = connection.openSubdoc(id);
+    const shared = new Y.Doc();
+    shared.getText("html").insert(0, "initial");
+    await vi.waitFor(() =>
+      expect(socket.sent.some((frame) => new TextDecoder().decode(frame).includes(key))).toBe(true),
+    );
+    socket.receive(server.authenticated(key));
+    socket.receive(server.syncStep2(key, Y.encodeStateAsUpdate(shared)));
+    socket.receive(server.syncStep1(key, Y.encodeStateVector(shared)));
+    socket.receive(server.syncStatus(key, true));
+    socket.receive(server.persistence(key, true, true));
+    expect(source.doc.getText("html").toJSON()).toBe("initial");
+    socket.drop();
+    expect(source.getSnapshot().status).toBe("offline");
+    source.doc.getText("html").insert(0, "mine ");
+    shared.getText("html").insert(0, "theirs ");
+    await vi.waitFor(() => expect(FakeSocket.last).not.toBe(socket), { timeout: 3500 });
+    const next = FakeSocket.last!;
+    next.open();
+    await vi.waitFor(() =>
+      expect(next.sent.some((frame) => syncPayload(frame)?.syncType === 0)).toBe(true),
+    );
+    next.receive(server.authenticated(key, "readonly"));
+    next.receive(server.syncStep1(key, Y.encodeStateVector(shared)));
+    next.receive(server.syncStep2(key, Y.encodeStateAsUpdate(shared)));
+    next.receive(server.syncStatus(key, true));
+    next.receive(server.persistence(key, true, true));
+    applySent(next, 0, shared);
+    expect(shared.getText("html").toJSON()).toBe("theirs initial");
+    expect(source.doc.getText("html").toJSON()).toBe("theirs initial");
+    expect(connection.drafts?.getSnapshot()).toHaveLength(1);
+    connection.destroy();
   });
 
   it("keeps edits the server refused while it could not store them and sends them again", async () => {

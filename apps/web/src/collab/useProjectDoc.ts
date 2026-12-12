@@ -8,6 +8,7 @@ import {
   type ConnectCollab,
 } from "./provider";
 import { createSubdocPool, type SubdocPool } from "./subdoc-pool";
+import type { PageLocks } from "../locks/page-locks";
 import type { Awareness } from "y-protocols/awareness";
 
 /**
@@ -26,6 +27,7 @@ export type ProjectDocState = CollabSnapshot & {
   /** Presence of the project's actors (collab/presence); null without a connection. */
   awareness: Awareness | null;
   /** Project events relayed on the root document; null without a connection or without events. */
+  drafts?: CollabConnection["drafts"];
   events: NonNullable<CollabConnection["onProjectEvent"]> | null;
 };
 
@@ -52,6 +54,8 @@ function createProjectDocStore(
   connect: ConnectCollab,
   rootDocId: string,
   subdocGraceMs: number | undefined,
+  userId?: string,
+  locks?: PageLocks,
 ): ProjectDocStore {
   let live: {
     connection: ReturnType<ConnectCollab>;
@@ -63,9 +67,20 @@ function createProjectDocStore(
 
   return {
     subscribe: (onChange) => {
-      const connection = connect(rootDocId);
+      const connection = connect(rootDocId, userId, locks);
       const subdocs = createSubdocPool(connection.openSubdoc, { graceMs: subdocGraceMs });
       live = { connection, project: projectDoc(connection.doc), subdocs };
+      void connection.pending?.then((ids) => {
+        if (live?.connection !== connection) return;
+        for (const id of ids) {
+          const handle = subdocs.acquire(id);
+          const stop = handle.connection.subscribe(() => {
+            if (handle.connection.getSnapshot().status !== "synced") return;
+            stop();
+            handle.release();
+          });
+        }
+      });
       const unsubscribe = connection.subscribe(onChange);
       onChange();
       return () => {
@@ -86,6 +101,7 @@ function createProjectDocStore(
           project: live.project,
           subdocs: live.subdocs,
           awareness: live.connection.awareness ?? null,
+          drafts: live.connection.drafts,
           events: live.connection.onProjectEvent ?? null,
         };
         source = snapshot;
@@ -99,12 +115,17 @@ function createProjectDocStore(
  * Opens a project's root document while the component is mounted. Changing `attempt` closes the
  * connection and opens a fresh one, which is how a retry works.
  */
-export function useProjectDoc(rootDocId: string, attempt = 0): ProjectDocState {
+export function useProjectDoc(
+  rootDocId: string,
+  attempt = 0,
+  userId?: string,
+  locks?: PageLocks,
+): ProjectDocState {
   const { connect, subdocGraceMs } = useContext(CollabContext);
   const store = useMemo(() => {
     // A new attempt means a new store, and with it a new connection.
     void attempt;
-    return createProjectDocStore(connect, rootDocId, subdocGraceMs);
-  }, [connect, rootDocId, attempt, subdocGraceMs]);
+    return createProjectDocStore(connect, rootDocId, subdocGraceMs, userId, locks);
+  }, [connect, rootDocId, attempt, subdocGraceMs, userId, locks]);
   return useSyncExternalStore(store.subscribe, store.getSnapshot);
 }

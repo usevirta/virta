@@ -79,6 +79,10 @@ describe("authenticate", () => {
     );
   });
 
+  it("does not accept an offline account hint as authentication", async () => {
+    expect(await denial(authenticate(payload({ token: "user:alice" })))).toBe("unauthenticated");
+  });
+
   it("rejects a wrong service token without falling back to the cookie", async () => {
     expect(
       await denial(authenticate(payload({ token: "wrong", cookie: "__Host-virta_session=x" }))),

@@ -1,4 +1,4 @@
-import { Page, type PageId, type ProjectDocAccessor, type ProjectRole } from "@virta/schema";
+import { can, Page, type PageId, type ProjectDocAccessor, type ProjectRole } from "@virta/schema";
 import { createContext, useCallback, useContext, useMemo, useSyncExternalStore } from "react";
 import { usePageSource } from "../collab/usePageSource";
 import { useYValue } from "../collab/useYValue";
@@ -106,16 +106,29 @@ export function usePageLock(sourceDocId: string | null, active: boolean): PageLo
   const snapshot = useLeaseSnapshot(store);
   const source = usePageSource(objectId);
   const holdsLock = snapshot.status === "held";
+  const role = useContext(PageLocksContext)?.role;
+  // Only the isolated replica is editable while disconnected. A server lease is still
+  // mandatory for replay and for any write through a live connection.
+  const local =
+    active &&
+    source.status === "offline" &&
+    source.openable === true &&
+    !source.denied &&
+    !source.failure &&
+    !!role &&
+    can(role, "editProject") &&
+    snapshot.status !== "denied" &&
+    snapshot.status !== "locked";
   const writable = source.openable === true && !source.readOnly && !source.denied;
   // The lease is read live; the connection turns read-only only after the lease is gone.
   const canWriteNow = useCallback(
-    () => writable && store?.getSnapshot().status === "held",
-    [store, writable],
+    () => local || (writable && store?.getSnapshot().status === "held"),
+    [store, writable, local],
   );
   return {
     ...snapshot,
     holdsLock,
-    canWrite: holdsLock && writable,
+    canWrite: local || (holdsLock && writable),
     canWriteNow,
     lockedBy: lockedBy(snapshot),
   };

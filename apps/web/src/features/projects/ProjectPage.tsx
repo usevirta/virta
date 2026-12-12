@@ -29,12 +29,14 @@ export function ProjectPage() {
   const navigate = useNavigate();
   const errorMessage = useErrorMessage();
   const { workspaces } = useWorkspaces();
+  const { signOut, state } = useAuth();
   const { resource, reload } = useApiResource(
     projectId ? `/projects/${projectId}` : null,
     ProjectSchema,
+    state.status === "authenticated" ? state.user.id : undefined,
   );
   const actions = useProjectActions(reload);
-  const { signOut } = useAuth();
+
   const [renaming, setRenaming] = useState(false);
   const [sharing, setSharing] = useState(false);
 

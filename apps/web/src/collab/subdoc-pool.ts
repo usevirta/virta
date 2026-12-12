@@ -89,6 +89,10 @@ export function createSubdocPool(open: OpenSubdoc, options: { graceMs?: number }
         reopen(docId, entry);
         return;
       }
+      if (!entry.refs && entry.closeTimer === null && !connection.getSnapshot().pendingLocal) {
+        close(docId, entry);
+        return;
+      }
       notify(entry);
     });
   };
@@ -151,7 +155,8 @@ export function createSubdocPool(open: OpenSubdoc, options: { graceMs?: number }
           claimed.refs -= 1;
           if (claimed.refs > 0) return;
           claimed.closeTimer = setTimeout(() => {
-            close(docId, claimed);
+            claimed.closeTimer = null;
+            if (!claimed.connection.getSnapshot().pendingLocal) close(docId, claimed);
           }, graceMs);
         },
       };

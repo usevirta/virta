@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { remember, recall } from "../collab/offline-session";
 import { ApiError, isApiError } from "./api-client";
 import { useApi } from "./api-context";
 import type { z } from "zod";
@@ -16,6 +17,7 @@ type Settled<T> = { key: string; result: Exclude<Resource<T>, { status: "loading
 export function useApiResource<T>(
   path: string | null,
   schema: z.ZodType<T>,
+  offlineUser?: string,
 ): { resource: Resource<T>; reload: () => void; setData: (update: (current: T) => T) => void } {
   const api = useApi();
   const [attempt, setAttempt] = useState(0);
@@ -24,8 +26,10 @@ export function useApiResource<T>(
   useEffect(() => {
     if (path === null) return;
     let cancelled = false;
+    const key = offlineUser && offlineUser + path;
     api.json("GET", path, schema).then(
       (data) => {
+        if (!cancelled && key) remember(key, data);
         if (!cancelled) setSettled({ key: path, result: { status: "ready", data } });
       },
       (error: unknown) => {
@@ -33,13 +37,21 @@ export function useApiResource<T>(
         const failure = isApiError(error)
           ? error
           : new ApiError("internal", 0, "Unexpected failure");
-        setSettled({ key: path, result: { status: "error", error: failure } });
+        if (key && failure.code !== "network") remember(key, undefined);
+        const cached = key && failure.code === "network" ? recall(key, schema) : undefined;
+        setSettled({
+          key: path,
+          result:
+            cached === undefined
+              ? { status: "error", error: failure }
+              : { status: "ready", data: cached },
+        });
       },
     );
     return () => {
       cancelled = true;
     };
-  }, [api, path, schema, attempt]);
+  }, [api, path, schema, attempt, offlineUser]);
 
   const reload = useCallback(() => {
     setAttempt((value) => value + 1);
