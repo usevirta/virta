@@ -28,5 +28,9 @@ export async function composeExportJob(
   if (version === null) {
     throw new ConflictError("Project version too large to export", { maxBytes: MAX_EXPORT_BYTES });
   }
-  return runExport({ ...resources, ...version }, options, compileTailwind);
+  return runExport(
+    { ...resources, ...version, versionId: job.versionId },
+    options,
+    compileTailwind,
+  );
 }

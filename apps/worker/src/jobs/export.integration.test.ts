@@ -132,8 +132,9 @@ async function capturedJob(tailwind = false) {
 }
 
 it("composes only the job's captured project and source checkpoints", async () => {
-  const { projectId, jobId } = await capturedJob();
+  const { projectId, jobId, versionId } = await capturedJob();
   const { tree: files } = await composeExportJob(db, projectId, jobId);
+  expect(JSON.parse(String(files.get("virta.json")))).toMatchObject({ version: versionId });
   expect(files.get("pages/sale.html")).toContain("<body><p>Captured</p></body>");
   await expect(composeExportJob(db, randomUUID(), jobId)).rejects.toMatchObject({
     code: "not_found",

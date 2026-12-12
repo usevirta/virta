@@ -11,6 +11,7 @@ import { editFontFace } from "@virta/schema/ops";
 import { createCollection, createVariable } from "@virta/tokens";
 import { expect, it } from "vitest";
 import * as Y from "yjs";
+import { ExportManifest } from "./manifest";
 import { relativeTo, runExport } from "./index";
 
 const first = "000000000001";
@@ -93,6 +94,8 @@ it("composes relative links and managed styles without leaking editor resources"
       "components/index.js",
       "tokens/tokens.css",
       "tokens/tokens.json",
+      "flows.json",
+      "virta.json",
     ].sort(),
   );
   expect(files.get("pages/cafe.html")).toMatchInlineSnapshot(`
@@ -215,4 +218,5 @@ it("exports used library fonts, token assets and Tailwind together", async () =>
   expect(css).not.toContain("Unused");
   expect(tree.get("assets/hero.png")).toEqual(bytes);
   expect(tree.get("styles/tailwind.css")).toContain("../assets/hero.png");
+  expect(ExportManifest.safeParse(JSON.parse(String(tree.get("virta.json")))).success).toBe(true);
 });

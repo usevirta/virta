@@ -12,6 +12,8 @@ import { parse, serialize } from "parse5";
 import * as Y from "yjs";
 import { createAssetExport, type AssetCatalog, type PublicDestination } from "./assets";
 import { exportComponents, type ComponentResources } from "./components";
+import { exportFlows, staticFlowLinks } from "./flows";
+import { exportManifest } from "./manifest";
 import { ExportOptions } from "./options";
 import { composePage, exportPages } from "./pages";
 import {
@@ -30,6 +32,7 @@ export interface ExportResources extends ComponentResources, TokenResources {
 
 /** The exact cut returned by loadProjectVersion, including for a freshly captured version. */
 export interface ExportInput extends ExportResources {
+  versionId?: string;
   root: { docId: string; state: Uint8Array };
   sources: ReadonlyMap<string, Uint8Array>;
 }
@@ -78,10 +81,16 @@ export async function runExport(
     const documents: string[] = [];
     const pages = [];
     const entries = exportPages(project);
+    const links = exportFlows(project, entries, tree);
+    tree.set(
+      "virta.json",
+      JSON.stringify(exportManifest(project, entries, input.versionId), null, 2),
+    );
     for (const { page, slug, path } of entries) {
       const state = input.sources.get(page.sourceDocId);
       if (!state) throw new ConflictError("Missing page source in version", { pageId: page.id });
       const source = readCheckpoint(state, pageSourceToJSON);
+      if (parsed.staticLinks) source.html = staticFlowLinks(source.html, links.get(page.id));
       const html = composePage(page, path, source, parsed, imports, resources);
       tree.set(path, html);
       documents.push(html);
