@@ -8,6 +8,7 @@ import {
   docCheckpoints,
   docs,
   exportJobs,
+  gitConnections,
   migrateDb,
   projectGuests,
   projects,
@@ -24,7 +25,9 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import * as Y from "yjs";
 import { AuditService } from "../audit/audit.service";
 import { RateLimiter } from "../auth/rate-limiter";
+import { SyncController, SyncRequest } from "../git/sync.controller";
 import { ProjectsService } from "../projects/projects.service";
+import { ExportService } from "./export.service";
 import { ExportsController } from "./exports.controller";
 import type { AccessEventsService } from "../access/access-events.service";
 import type { DocFlushService } from "../collab/doc-flush.service";
@@ -43,14 +46,22 @@ redisUrl.pathname = "/13";
 const redis = new Redis(redisUrl.href);
 const queue = new Queue(QUEUE_NAMES.export, { connection: redis });
 const audit = new AuditService(db);
-const controller = new ExportsController(
+const flush = { flush: () => Promise.resolve() } as unknown as DocFlushService;
+const service = new ExportService(
   db,
   new ProjectsService(db, audit, {} as AccessEventsService),
   redis,
   new RateLimiter(redis),
-  {} as ObjectStorage,
   audit,
-  { flush: () => Promise.resolve() } as unknown as DocFlushService,
+  flush,
+  {} as Config,
+);
+const controller = new ExportsController(
+  db,
+  service,
+  new RateLimiter(redis),
+  {} as ObjectStorage,
+  flush,
   {} as Config,
 );
 const member = randomUUID(),
@@ -81,7 +92,7 @@ beforeAll(async () => {
   project.doc.destroy();
 });
 afterAll(async () => {
-  await controller.onApplicationShutdown();
+  await service.onApplicationShutdown();
   for (const id of jobs) await queue.remove(id);
   await queue.close();
   await redis.quit();
@@ -117,4 +128,46 @@ it("pins the same unchanged draft, audits and enqueues each download for a viewe
     expect(event).toMatchObject({ workspaceId, actorId: member, action: "export.create" });
   }
   expect(cuts.size).toBe(1);
+});
+
+it("audits Git dispatch and exposes a folder conflict only to editors of the connected project", async () => {
+  const editor = randomUUID();
+  await db.insert(users).values({ id: editor, email: editor + "@example.com", name: "Editor" });
+  await db.insert(workspaceMembers).values({ workspaceId, userId: editor, role: "editor" });
+  await db.insert(gitConnections).values({
+    projectId,
+    provider: "github",
+    installationRef: "12",
+    repo: "org/site",
+    branch: "main",
+    pathPrefix: "dist",
+    exportProfile: "static",
+    createdBy: editor,
+  });
+  const sync = new SyncController(db, service, new RateLimiter(redis));
+  const input = SyncRequest.parse({ message: "Release" });
+  await expect(sync.create(projectId, member, input)).rejects.toMatchObject({ code: "forbidden" });
+  const { id } = await sync.create(projectId, editor, input);
+  jobs.push(id);
+  expect((await queue.getJob(id))?.data).toEqual({
+    projectId,
+    jobId: id,
+    options: { assetMode: "local" },
+  });
+  const [event] = await db.select().from(auditLog).where(eq(auditLog.target, id));
+  expect(event).toMatchObject({ action: "git.sync", actorId: editor, workspaceId });
+  await db
+    .update(exportJobs)
+    .set({ status: "failed", log: "queued\ncompose\ngit\nexternal_changes" })
+    .where(eq(exportJobs.id, id));
+  await expect(sync.history(projectId, member)).rejects.toMatchObject({ code: "forbidden" });
+  expect(await sync.history(projectId, editor)).toMatchObject({
+    author: "Editor",
+    history: [{ id, author: "Editor", message: "Release", proposePullRequest: true }],
+  });
+  await db
+    .update(gitConnections)
+    .set({ pathPrefix: "other" })
+    .where(eq(gitConnections.projectId, projectId));
+  expect((await sync.history(projectId, editor)).history).toEqual([]);
 });

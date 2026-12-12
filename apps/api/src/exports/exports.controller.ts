@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import {
   Body,
   Controller,
@@ -6,13 +5,11 @@ import {
   Header,
   HttpCode,
   Inject,
-  Logger,
   Param,
   Post,
   Query,
-  type OnApplicationShutdown,
 } from "@nestjs/common";
-import { can, migrateDoc, projectDoc } from "@virta/schema";
+import { migrateDoc, projectDoc } from "@virta/schema";
 import {
   applyStoredDoc,
   docCheckpoints,
@@ -21,57 +18,36 @@ import {
   projectVersions,
   type Db,
 } from "@virta/schema/db";
-import { ProjectVersions } from "@virta/schema/db/project-versions";
-import { ConflictError, ForbiddenError, NotFoundError } from "@virta/schema/errors";
+import { NotFoundError } from "@virta/schema/errors";
 import { readBoards, readPageDatasets, readStartingPoints } from "@virta/schema/ops";
-import { exportKey, exportRequest, QUEUE_NAMES, type ExportJobPayload } from "@virta/schema/queues";
-import { Queue } from "bullmq";
+import { exportKey, exportRequest } from "@virta/schema/queues";
 import { and, eq } from "drizzle-orm";
 import * as Y from "yjs";
 import { z } from "zod";
-import { AuditService } from "../audit/audit.service";
 import { CurrentUser } from "../auth/current-user";
 import { RateLimiter } from "../auth/rate-limiter";
 import { DocFlushService } from "../collab/doc-flush.service";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import { CONFIG, type Config } from "../config/config";
 import { DB } from "../db/db.module";
-import { ProjectsService } from "../projects/projects.service";
-import { REDIS } from "../redis/redis.module";
 import { STORAGE } from "../storage/storage.module";
+import { ExportService } from "./export.service";
 import type { ObjectStorage } from "@virta/schema/storage";
-import type { Redis } from "ioredis";
 
 const uuid = new ZodValidationPipe(z.uuid());
 const versionWhere = (projectId: string, id: string) =>
   and(eq(projectVersions.projectId, projectId), eq(projectVersions.id, id));
 
 @Controller("projects/:id/exports")
-export class ExportsController implements OnApplicationShutdown {
-  private queue?: Queue<ExportJobPayload>;
-  private readonly logger = new Logger(ExportsController.name);
+export class ExportsController {
   constructor(
     @Inject(DB) private readonly db: Db,
-    @Inject(ProjectsService) private readonly projects: ProjectsService,
-    @Inject(REDIS) private readonly redis: Redis,
+    @Inject(ExportService) private readonly service: ExportService,
     @Inject(RateLimiter) private readonly limiter: RateLimiter,
     @Inject(STORAGE) private readonly storage: ObjectStorage,
-    @Inject(AuditService) private readonly audit: AuditService,
     @Inject(DocFlushService) private readonly flush: DocFlushService,
     @Inject(CONFIG) private readonly config: Config,
   ) {}
-
-  async onApplicationShutdown() {
-    await this.queue?.close();
-  }
-
-  private async access(projectId: string, user: string, db: Pick<Db, "select"> = this.db) {
-    const access = await this.projects.resolve(db, projectId, user);
-    if (!can(access.role, "export")) throw new ForbiddenError("Export permission required");
-    if (access.project.archivedAt) throw new NotFoundError();
-    return access;
-  }
-
   @Get("options")
   @Header("Cache-Control", "private, no-store")
   async options(
@@ -79,7 +55,7 @@ export class ExportsController implements OnApplicationShutdown {
     @CurrentUser() user: string,
     @Query("versionId", new ZodValidationPipe(z.uuid().optional())) versionId?: string,
   ) {
-    const { rootDocId } = await this.access(projectId, user);
+    const { rootDocId } = await this.service.access(projectId, user);
     await this.limiter.hit({ key: "export-options:" + user, limit: 60, windowSeconds: 60 });
     const doc = new Y.Doc();
     try {
@@ -127,77 +103,7 @@ export class ExportsController implements OnApplicationShutdown {
     @CurrentUser() user: string,
     @Body(new ZodValidationPipe(exportRequest)) body: z.infer<typeof exportRequest>,
   ) {
-    await this.access(projectId, user);
-    await this.limiter.hit({ key: "export:" + user, limit: 6, windowSeconds: 60 });
-    const { profile, options, target, versionId } = body;
-    if (options.assetMode === "public" && !this.config.EXPORT_PUBLIC_BASE_URL)
-      throw new ConflictError("Public assets unavailable");
-    const id = randomUUID();
-    const pin = async (cut: string, tx: Pick<Db, "select" | "insert">) => {
-      const { project } = await this.access(projectId, user, tx);
-      await tx
-        .insert(exportJobs)
-        .values({ id, projectId, profile, target, versionId: cut, log: "queued" });
-      await this.audit.record(
-        {
-          workspaceId: project.workspaceId,
-          actorId: user,
-          actorKind: "user",
-          action: "export.create",
-          target: id,
-          meta: {
-            projectId,
-            versionId: cut,
-            profile,
-            target,
-            assetMode: options.assetMode,
-            includeComments: options.includeComments === true,
-          },
-        },
-        tx,
-      );
-    };
-    if (versionId) {
-      await this.db.transaction(async (tx) => {
-        const [row] = await tx
-          .select({ id: projectVersions.id })
-          .from(projectVersions)
-          .where(versionWhere(projectId, versionId))
-          .for("key share");
-        if (!row) throw new NotFoundError();
-        await pin(row.id, tx);
-      });
-    } else {
-      const snapshots = new ProjectVersions(this.db, (id) => this.flush.flush(id));
-      await snapshots.captureProjectVersion(
-        projectId,
-        "auto",
-        undefined,
-        undefined,
-        user,
-        pin,
-        false,
-        pin,
-      );
-    }
-    try {
-      if (!this.queue) {
-        this.queue = new Queue(QUEUE_NAMES.export, { connection: this.redis });
-        this.queue.on("error", (error) => this.logger.error(error.message));
-      }
-      await this.queue.add(
-        QUEUE_NAMES.export,
-        { projectId, jobId: id, options },
-        { jobId: id, removeOnComplete: true, removeOnFail: 100 },
-      );
-    } catch (error) {
-      this.logger.error({ message: "Export dispatch failed", id, error });
-      await this.db
-        .update(exportJobs)
-        .set({ status: "failed", log: "queued\ndispatch_failed" })
-        .where(and(eq(exportJobs.id, id), eq(exportJobs.status, "queued")));
-    }
-    return { id };
+    return this.service.enqueue(projectId, user, body);
   }
 
   @Get(":jobId")
@@ -207,7 +113,7 @@ export class ExportsController implements OnApplicationShutdown {
     @Param("jobId", uuid) id: string,
     @CurrentUser() user: string,
   ) {
-    const { project } = await this.access(projectId, user);
+    const { project } = await this.service.access(projectId, user);
     const [job] = await this.db
       .select()
       .from(exportJobs)

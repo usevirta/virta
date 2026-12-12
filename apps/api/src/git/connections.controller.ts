@@ -17,7 +17,7 @@ import {
 import { can } from "@virta/schema";
 import { gitConnections as connections, gitImports, projects, type Db } from "@virta/schema/db";
 import { ConflictError, ForbiddenError, ValidationError } from "@virta/schema/errors";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { AuditService } from "../audit/audit.service";
 import { CurrentUser } from "../auth/current-user";
@@ -187,7 +187,12 @@ export class ConnectionsController {
       if (existing) {
         const rows = await tx
           .update(connections)
-          .set({ ...settings, ...credentials, credentialsEncrypted: null })
+          .set({
+            ...settings,
+            ...credentials,
+            credentialsEncrypted: null,
+            lastSyncedSha: sql`case when ${connections.repo} = ${settings.repo} and ${connections.branch} = ${settings.branch} and ${connections.pathPrefix} = ${settings.pathPrefix} then ${connections.lastSyncedSha} else null end`,
+          })
           .where(and(eq(connections.id, existing.id), eq(connections.repo, existing.repo)))
           .returning({ id: connections.id });
         if (!rows.length) throw new ConflictError();

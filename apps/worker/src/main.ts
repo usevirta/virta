@@ -17,7 +17,7 @@ import sharp from "sharp";
 import { ConfigError, loadConfig } from "./config";
 import { runCommentDigest, startCommentDigest } from "./jobs/comment-digest";
 import { createCompactionStore } from "./jobs/compact-doc";
-import { runDownload } from "./jobs/export";
+import { runExportJob } from "./jobs/export";
 import { frameThumbnail } from "./jobs/frame-thumbnail";
 import { buildGitImport } from "./jobs/git-import-build";
 import {
@@ -150,10 +150,11 @@ async function bootstrap() {
   const downloads = new Worker(
     QUEUE_NAMES.export,
     async (job) => {
-      await runDownload(db, storage, exportJobPayload.parse(job.data), {
+      await runExportJob(db, storage, exportJobPayload.parse(job.data), {
         origin: new URL(config.RENDER_ORIGIN_URL).origin,
         signingKey: renderSigningKey,
         publicBase: config.EXPORT_PUBLIC_BASE_URL,
+        git: config,
       });
     },
     { connection: redis, concurrency: 1 },

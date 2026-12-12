@@ -25,6 +25,7 @@ export const gitConnections = pgTable(
     repo: text("repo").notNull(),
     branch: text("branch").notNull(),
     pathPrefix: text("path_prefix").notNull().default(""),
+    lastSyncedSha: text("last_synced_sha"),
     exportProfile: exportProfile("export_profile").notNull(),
     // Provider-side reference, for example a GitHub App installation id. Not a secret.
     installationRef: text("installation_ref"),
@@ -52,6 +53,17 @@ export const exportJobs = pgTable(
     // Kept as history when a thinned auto version is removed.
     versionId: uuid("version_id").references(() => projectVersions.id, { onDelete: "set null" }),
     status: exportJobStatus("status").notNull().default("queued"),
+    gitSync: jsonb("git_sync").$type<{
+      connectionId: string;
+      repo: string;
+      branch: string;
+      pathPrefix: string;
+      actorId: string;
+      message: string;
+      pullRequest: boolean;
+      sha?: string;
+      number?: number;
+    }>(),
     resultRef: text("result_ref"),
     log: text("log").notNull().default(""),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

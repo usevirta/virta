@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { exportRequest } from "@virta/schema/queues";
 import { expect, it, vi } from "vitest";
+import { ExportService } from "./export.service";
 import { ExportsController } from "./exports.controller";
 import type { AuditService } from "../audit/audit.service";
 import type { RateLimiter } from "../auth/rate-limiter";
@@ -20,15 +21,22 @@ function setup(role: string, resultRef = "") {
   const db = {
     select: () => ({ from: () => ({ where: () => [{ status: "succeeded", resultRef }] }) }),
   };
-  const controller = new ExportsController(
+  const service = new ExportService(
     db as unknown as Db,
     {
       resolve: vi.fn().mockResolvedValue({ role, project: { workspaceId } }),
     } as unknown as ProjectsService,
     {} as Redis,
     {} as RateLimiter,
-    { presignGet } as unknown as ObjectStorage,
     {} as AuditService,
+    {} as DocFlushService,
+    {} as Config,
+  );
+  const controller = new ExportsController(
+    db as unknown as Db,
+    service,
+    {} as RateLimiter,
+    { presignGet } as unknown as ObjectStorage,
     {} as DocFlushService,
     {} as Config,
   );

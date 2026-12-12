@@ -13,7 +13,9 @@ it("updates the selected branch without sending credentials", async () => {
     pathPrefix: "site",
   };
   const { client, calls } = fakeApi({
+    "GET /projects/demo/versions": jsonResponse({ items: [], nextCursor: null }),
     "GET /projects/demo/git": jsonResponse({ configured: true, connection }),
+    "GET /projects/demo/git/sync": jsonResponse({ author: "Editor", history: [] }),
     "PUT /projects/demo/git": jsonResponse(connection),
   });
   const screen = await render(
@@ -28,9 +30,75 @@ it("updates the selected branch without sending credentials", async () => {
       </ApiProvider>
     </ThemeProvider>,
   );
+  await screen.getByRole("tab", { name: "Settings" }).click();
   await screen.getByLabelText("Branch").fill("release");
   await screen.getByRole("button", { name: "Save settings" }).click();
   await expect
     .poll(() => calls.find((call) => call.method === "PUT")?.body)
     .toEqual({ ...connection, branch: "release" });
+});
+
+it.each(["classic", "focus"] as const)("offers a PR for an external commit in %s", async (mode) => {
+  const connection = {
+    repo: "studio/site",
+    branch: "main",
+    exportProfile: "static",
+    pathPrefix: "dist",
+  };
+  const entry = {
+    id: crypto.randomUUID(),
+    createdAt: new Date().toISOString(),
+    author: "Editor",
+    profile: "static",
+    message: "Release",
+    status: "failed",
+    proposePullRequest: true,
+    url: null,
+  };
+  let submitted = false;
+  const { client, calls } = fakeApi({
+    "GET /projects/demo/versions": jsonResponse({ items: [], nextCursor: null }),
+    "GET /projects/demo/git": jsonResponse({ configured: true, connection }),
+    "GET /projects/demo/git/sync": () =>
+      jsonResponse({
+        author: "Editor",
+        history: [
+          submitted
+            ? {
+                ...entry,
+                status: "succeeded",
+                proposePullRequest: false,
+                number: 42,
+                url: "https://github.com/studio/site/pull/42",
+              }
+            : entry,
+        ],
+      }),
+    "POST /projects/demo/git/sync": () => {
+      submitted = true;
+      return jsonResponse({ id: entry.id });
+    },
+  });
+  const screen = await render(
+    <ThemeProvider>
+      <ApiProvider client={client}>
+        <GitConnection
+          params={{ projectId: "demo", allowed: true }}
+          placement="modal"
+          mode={mode}
+          close={() => undefined}
+        />
+      </ApiProvider>
+    </ThemeProvider>,
+  );
+  await expect.element(screen.getByRole("checkbox")).toBeChecked();
+  await expect.element(screen.getByRole("checkbox")).toBeDisabled();
+  await screen.getByLabelText("Commit message").fill("Release");
+  await screen.getByRole("button", { name: "Propose pull request" }).click();
+  await expect.element(screen.getByText("PR #42")).toBeVisible();
+  expect(calls.find((call) => call.method === "POST")?.body).toEqual({
+    message: "Release",
+    pullRequest: true,
+    expected: connection,
+  });
 });

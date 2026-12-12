@@ -10,6 +10,7 @@ import { compileTailwind } from "../lib/tailwind-server";
 import { agentResources } from "./agent-export";
 import { exportCatalog } from "./export-assets";
 import { zipTree } from "./export-zip";
+import { ExternalChanges, syncGit, type GitConfig } from "./git-sync";
 import type { SigningKey } from "@virta/schema/signing";
 import type { ObjectStorage } from "@virta/schema/storage";
 
@@ -42,23 +43,23 @@ export async function composeExportJob(
   );
 }
 
-type DownloadConfig = {
+type ExportConfig = {
+  git?: GitConfig;
   origin: string;
   signingKey: () => SigningKey;
   publicBase?: string | undefined;
 };
 
-export async function runDownload(
+export async function runExportJob(
   db: Db,
   storage: Pick<ObjectStorage, "get" | "put">,
   { projectId, jobId, options }: ExportJobPayload,
-  config: DownloadConfig,
+  config: ExportConfig,
 ) {
   // BullMQ may redeliver an interrupted job. Terminal results are immutable.
   const active = and(
     eq(exportJobs.id, jobId),
     eq(exportJobs.projectId, projectId),
-    eq(exportJobs.target, "download"),
     inArray(exportJobs.status, ["queued", "running"]),
   );
   const [job] = await db
@@ -120,6 +121,11 @@ export async function runDownload(
     );
     const manifest = ExportManifest.parse(JSON.parse(String(tree.get("virta.json"))));
     if (manifest.warnings?.length) logs.push("warnings");
+    if (job.target === "git") {
+      await advance("git");
+      await syncGit(db, job, tree, config.git);
+      return;
+    }
     await advance("zip");
     const bytes = await zipTree(tree);
     await advance("upload");
@@ -131,11 +137,12 @@ export async function runDownload(
       .where(active);
   } catch (error) {
     // Persist only stable, translatable diagnostics. SDK errors may contain private URLs.
-    logs.push(stage + "_failed");
+    logs.push(error instanceof ExternalChanges ? "external_changes" : stage + "_failed");
     await db
       .update(exportJobs)
       .set({ status: "failed", log: logs.join("\n") })
       .where(active);
+    if (job.target === "git") throw new ConflictError("Git sync failed");
     throw error;
   }
 }

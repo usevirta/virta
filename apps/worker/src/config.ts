@@ -43,6 +43,7 @@ const EnvSchema = z.object({
     .optional(),
   GITHUB_APP_PRIVATE_KEY: z.string().trim().min(1).optional(),
   GITHUB_API_URL: z.url({ protocol: /^https?$/ }).optional(),
+  GITHUB_BASE_URL: z.url({ protocol: /^https?$/ }).optional(),
   ...smtpEnvShape,
   ...storageEnvShape,
   EXPORT_RETENTION_DAYS: z.coerce.number().int().positive().default(7),

@@ -2,7 +2,7 @@ import { sign } from "node:crypto";
 import { z } from "zod";
 import { ConflictError } from "./errors/index";
 
-export type Permissions = { contents: "read" | "write" };
+export type Permissions = { contents: "read" | "write"; pull_requests?: "write" };
 export function installationClient(
   config: {
     GITHUB_APP_ID: string;
@@ -18,10 +18,16 @@ export function installationClient(
     config.GITHUB_API_URL ??
     (web === "https://github.com" ? "https://api.github.com" : web + "/api/v3")
   ).replace(/\/+$/, "");
-  async function request<T>(url: string, schema: z.ZodType<T>, token?: string, body?: unknown) {
+  async function request<T>(
+    url: string,
+    schema: z.ZodType<T>,
+    token?: string,
+    body?: unknown,
+    method: "POST" | "PATCH" = "POST",
+  ) {
     try {
       const response = await fetchFn(url, {
-        method: body ? "POST" : "GET",
+        method: body ? method : "GET",
         redirect: "error",
         signal: AbortSignal.timeout(10000),
         headers: {

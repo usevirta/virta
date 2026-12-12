@@ -11,6 +11,8 @@ import {
 } from "@virta/schema";
 import {
   exportJobs,
+  gitConnections,
+  workspaceMembers,
   createDb,
   migrateDb,
   type Db,
@@ -27,10 +29,11 @@ import { ObjectStorage, storageEnvShape } from "@virta/schema/storage";
 import { eq } from "drizzle-orm";
 import { unzipSync } from "fflate";
 import postgres from "postgres";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import { z } from "zod";
-import { composeExportJob, runDownload } from "./export";
+import { composeExportJob, runExportJob } from "./export";
+import { commit, folder, git, head, mockGithub, parent } from "./git-sync.fixture";
 
 const root = resolve(import.meta.dirname, "../../../..");
 process.loadEnvFile(resolve(root, existsSync(resolve(root, ".env")) ? ".env" : ".env.example"));
@@ -207,7 +210,7 @@ it("stores the captured ZIP in S3, accessible with a temporary signature", async
   const storage = ObjectStorage.fromEnv(z.object(storageEnvShape).parse(process.env));
   const key = `exports/${workspace}/${projectId}/${jobId}.zip`;
   try {
-    await runDownload(db, storage, { jobId, projectId, options: { assetMode: "local" } }, config);
+    await runExportJob(db, storage, { jobId, projectId, options: { assetMode: "local" } }, config);
     const [job] = await db.select().from(exportJobs).where(eq(exportJobs.id, jobId));
     expect(job).toMatchObject({ status: "succeeded", resultRef: key, versionId });
     const response = await fetch(await storage.presignGet(key, 60));
@@ -239,12 +242,113 @@ it("keeps a safe failure log and ignores terminal job redelivery", async () => {
     put: () => Promise.reject(new Error("private diagnostic")),
   };
   const payload = { projectId, jobId, options: { assetMode: "local" as const } };
-  await expect(runDownload(db, storage, payload, config)).rejects.toThrow("private diagnostic");
-  await runDownload(db, storage, payload, config);
+  await expect(runExportJob(db, storage, payload, config)).rejects.toThrow("private diagnostic");
+  await runExportJob(db, storage, payload, config);
   const [job] = await db.select().from(exportJobs).where(eq(exportJobs.id, jobId));
   expect(job).toMatchObject({
     status: "failed",
     resultRef: null,
     log: "queued\ncompose\nzip\nupload\nupload_failed",
   });
+});
+
+it.each(["direct", "external", "pr"])("publishes a pinned Git export in %s mode", async (mode) => {
+  const { user, projectId, jobId, workspace } = await capturedJob();
+  const owner = randomUUID(),
+    connectionId = randomUUID();
+  await db.insert(users).values({ id: owner, email: owner + "@example.com", name: "Owner" });
+  await db
+    .insert(workspaceMembers)
+    .values({ workspaceId: workspace, userId: user, role: "editor" });
+  const target = { repo: "org/site", branch: "main", pathPrefix: "dist" };
+  const previous = "f".repeat(40);
+  await db.insert(gitConnections).values({
+    ...target,
+    id: connectionId,
+    projectId,
+    createdBy: owner,
+    installationRef: "12",
+    provider: "github",
+    exportProfile: "static",
+    lastSyncedSha: previous,
+  });
+  await db
+    .update(exportJobs)
+    .set({
+      target: "git",
+      gitSync: {
+        ...target,
+        connectionId,
+        actorId: user,
+        message: "Release",
+        pullRequest: mode === "pr",
+      },
+    })
+    .where(eq(exportJobs.id, jobId));
+  const { calls, fetchFn } = mockGithub(mode === "direct" ? previous : head);
+  vi.stubGlobal("fetch", fetchFn);
+  try {
+    const storage = {
+      get: () => Promise.resolve(undefined),
+      put: () => Promise.reject(new Error("Unexpected ZIP")),
+    };
+    const run = () =>
+      runExportJob(
+        db,
+        storage,
+        { jobId, projectId, options: { assetMode: "local" } },
+        { ...config, git },
+      );
+    if (mode === "external") await expect(run()).rejects.toMatchObject({ code: "conflict" });
+    else await run();
+    const count = calls.length;
+    await run();
+    expect(calls).toHaveLength(count);
+    const [job] = await db.select().from(exportJobs).where(eq(exportJobs.id, jobId));
+    const [connection] = await db
+      .select()
+      .from(gitConnections)
+      .where(eq(gitConnections.id, connectionId));
+    expect(connection?.lastSyncedSha).toBe(mode === "direct" ? commit : previous);
+    if (mode === "external") {
+      expect(job?.status).toBe("failed");
+      expect(job?.log).toMatch(/external_changes$/);
+      expect(calls.some((c) => c.path.startsWith("/git/refs") || c.path === "/git/commits")).toBe(
+        false,
+      );
+      return;
+    }
+    expect(job).toMatchObject({ status: "succeeded", gitSync: { sha: commit } });
+    const trees = calls.filter((c) => c.path === "/git/trees");
+    expect(trees).toHaveLength(2);
+    const files = z
+      .object({ tree: z.array(z.object({ path: z.string(), content: z.string().optional() })) })
+      .parse(trees[0]?.body);
+    expect(files.tree.find((file) => file.path === "pages/sale.html")?.content).toContain(
+      "Captured",
+    );
+    expect(trees[1]?.body).toEqual({
+      base_tree: parent,
+      tree: [{ type: "tree", mode: "040000", path: "dist", sha: folder }],
+    });
+    expect(calls.find((c) => c.path === "/git/commits")?.body).toMatchObject({
+      message: "Release",
+      author: { name: "Editor", email: user + "@example.com" },
+    });
+    if (mode === "pr") {
+      expect(calls.find((c) => c.path === "/git/refs")?.body).toMatchObject({
+        sha: commit,
+        ref: expect.stringMatching(/^refs\/heads\/virta\//) as unknown,
+      });
+      expect(calls.at(-1)).toMatchObject({
+        path: "/pulls",
+        body: { base: "main", title: "Release" },
+      });
+      expect(job?.gitSync?.number).toBe(42);
+      expect(calls.some((c) => c.method === "PATCH")).toBe(false);
+    } else
+      expect(calls.at(-1)).toMatchObject({ method: "PATCH", body: { force: false, sha: commit } });
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
