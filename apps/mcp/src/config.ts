@@ -9,7 +9,12 @@ const EnvSchema = z.object({
   MCP_URL: z.url({ protocol: /^https?$/ }).default("http://localhost:3103"),
   /** The authorization server (the API): OAuth issuer advertised to clients. */
   API_URL: z.url({ protocol: /^https?$/ }),
-  /** Collab server as this process reaches it; agent sessions connect there. */
+  /**
+   * API base for agent uploads. Defaults to API_URL. With either URL the API signs
+   * upload PUTs against S3_ENDPOINT, which must be reachable from this MCP server.
+   */
+  MCP_INTERNAL_API_URL: z.url({ protocol: /^https?$/ }).optional(),
+  /** Collab server that agent sessions connect to. */
   MCP_COLLAB_URL: z.url({ protocol: /^wss?$/ }).default("ws://localhost:3102"),
   /**
    * Agent-only collab credential (the collab server's COLLAB_AGENT_TOKEN), sent with an agent

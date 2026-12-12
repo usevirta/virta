@@ -1,9 +1,14 @@
 name: virta
 
-x-app-env: &app-env
+x-mcp-env: &mcp-env
   NODE_ENV: production
   DATABASE_URL: postgres://${POSTGRES_USER:-virta}:${POSTGRES_PASSWORD:-virta}@postgres:5432/${POSTGRES_DB:-virta}
   REDIS_URL: redis://redis:6379
+  API_URL: http://localhost:${PROXY_HOST_PORT:-8180}/api
+  MCP_URL: http://localhost:${MCP_HOST_PORT:-3103}
+
+x-app-env: &app-env
+  <<: *mcp-env
   # Live document flush between API and collab (must match on both)
   REDIS_KEY_PREFIX: ${REDIS_KEY_PREFIX:-virta:}
   COLLAB_FLUSH_TIMEOUT_MS: ${COLLAB_FLUSH_TIMEOUT_MS:-3000}
@@ -18,9 +23,7 @@ x-app-env: &app-env
   SMTP_FROM: ${SMTP_FROM:-Virta <no-reply@virta.localhost>}
   # Web app, API and collab share one origin behind the proxy service (session cookie is host-bound)
   WEB_URL: http://localhost:${PROXY_HOST_PORT:-8180}
-  API_URL: http://localhost:${PROXY_HOST_PORT:-8180}/api
   COLLAB_URL: ws://localhost:${PROXY_HOST_PORT:-8180}/collab
-  MCP_URL: http://localhost:${MCP_HOST_PORT:-3103}
   RENDER_ORIGIN_URL: http://localhost:${RENDER_ORIGIN_HOST_PORT:-3105}
 
 services:
@@ -169,9 +172,10 @@ services:
       context: .
       dockerfile: apps/mcp/Dockerfile
     environment:
-      <<: *app-env
+      <<: *mcp-env
       MCP_PORT: "3003"
       # Agent sessions join documents through the collab service on the internal network
+      MCP_INTERNAL_API_URL: http://api:3001
       MCP_COLLAB_URL: ws://collab:3002
       # Agent-only credential: the MCP server never holds the collab service token
       COLLAB_AGENT_TOKEN: ${COLLAB_AGENT_TOKEN:-}

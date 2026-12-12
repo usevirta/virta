@@ -26,7 +26,11 @@ export function invalidSource(message: string): ValidationError {
 }
 
 /** A rewrite can reuse a previous element's vid. Only the server assigns new ones. */
-export function reconcilePageHtml(previous: string, next: string) {
+export function reconcilePageHtml(
+  previous: string,
+  next: string,
+  generated: readonly string[] = [],
+) {
   const oldElements = collectVidElements(previous);
   const elements = collectVidElements(next);
   // Reconciliation compares ancestry paths. Bound their combined size on both versions.
@@ -35,6 +39,7 @@ export function reconcilePageHtml(previous: string, next: string) {
       throw invalidSource("HTML structure too large to reconcile");
   }
   const known = new Set(oldElements.map((element) => element.attribute?.value));
+  for (const vid of generated) known.add(vid);
   const edits = elements.flatMap((element) => {
     if (!element.attribute || known.has(element.attribute.value)) return [];
     if (!element.editable) throw invalidSource("Cannot replace a vid on a malformed tag");
@@ -47,6 +52,7 @@ export function reconcilePageHtml(previous: string, next: string) {
       next,
       edits.sort((a, b) => a.index - b.index),
     ),
+    { keepValidVids: generated.length > 0 },
   );
 }
 
@@ -98,6 +104,7 @@ export async function writeSource(
   mode: "patch" | "replace",
   base: string | undefined,
   force: boolean,
+  detached?: { generated: readonly string[]; managedCss: string },
 ) {
   const project = await agent.project();
   const registry = createOrphanRegistry();
@@ -138,7 +145,7 @@ export async function writeSource(
       const value = mode === "patch" ? applyUnifiedPatch(current[field], input) : input;
       if (value.length > MAX_SOURCE_CHARS) throw invalidSource("Source field too large");
       if (field === "html") {
-        const reconciled = reconcilePageHtml(current.html, value);
+        const reconciled = reconcilePageHtml(current.html, value, detached?.generated);
         if (!force) {
           const refs = findOrphanedRefs(pageId, new Set(reconciled.unmatchedOldVids), {
             project,
@@ -154,6 +161,11 @@ export async function writeSource(
         next.html = reconciled.html;
         if (next.html.length > MAX_SOURCE_CHARS) throw invalidSource("Normalized HTML too large");
       } else next[field] = value;
+    }
+    if (detached) {
+      if (detached.managedCss.length > MAX_SOURCE_CHARS)
+        throw invalidSource("Managed CSS too large");
+      next.managedCss = detached.managedCss;
     }
     return next;
   };
@@ -182,7 +194,7 @@ export async function writeSource(
       if (prepared && versionHash(current) !== prepared.base)
         throw new ConflictError("Page source version changed");
       const next = prepared?.next ?? prepare(current);
-      for (const field of fields)
+      for (const field of source.fields)
         if (next[field] !== current[field]) source.replace(field, next[field], "agent");
       hash = versionHash(next);
     },

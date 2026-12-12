@@ -102,6 +102,7 @@ export class AgentSession {
     readonly label: string,
     /** The project's root document (`docs.id`): boards, pages, tokens, components, snapshots. */
     readonly rootDocId: string,
+    readonly sessionSecret: string,
     private readonly collab: AgentCollabClient,
     private readonly deps: Required<Pick<AgentSessionsOptions, "db" | "locks">> & {
       idleMs: number;
@@ -563,6 +564,7 @@ export class AgentSessions {
       actor.tokenRowId,
       label,
       root.id,
+      secret.secret,
       collab,
       {
         db,

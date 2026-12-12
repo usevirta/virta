@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { CollabModule } from "../collab/collab.module";
 import { ProjectsModule } from "../projects/projects.module";
+import { AgentUploadsController } from "./agent-uploads.controller";
 import { AliasesController } from "./aliases.controller";
 import { AliasesService } from "./aliases.service";
 import { AssetJobsService } from "./asset-jobs.service";
@@ -13,7 +14,13 @@ import { UsagesService } from "./usages.service";
 
 @Module({
   imports: [ProjectsModule, CollabModule],
-  controllers: [AssetsController, SigningController, AliasesController, UsagesController],
+  controllers: [
+    AssetsController,
+    AgentUploadsController,
+    SigningController,
+    AliasesController,
+    UsagesController,
+  ],
   providers: [AssetsService, AssetJobsService, AssetUrlsService, AliasesService, UsagesService],
   exports: [AssetUrlsService],
 })

@@ -24,6 +24,8 @@
     "@hocuspocus/provider": "4.7.0",
     "@modelcontextprotocol/node": "^2.1.2",
     "@modelcontextprotocol/server": "^2.5.0",
+    "@virta/components": "workspace:*",
+    "@virta/render": "workspace:*",
     "@virta/schema": "workspace:*",
     "@virta/tokens": "workspace:*",
     "drizzle-orm": "^0.45.3",

@@ -400,6 +400,12 @@ importers:
       '@modelcontextprotocol/server':
         specifier: ^2.5.0
         version: 2.5.0
+      '@virta/components':
+        specifier: workspace:*
+        version: link:../../packages/components
+      '@virta/render':
+        specifier: workspace:*
+        version: link:../../packages/render
       '@virta/schema':
         specifier: workspace:*
         version: link:../../packages/schema

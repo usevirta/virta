@@ -6,7 +6,10 @@ import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { Test } from "@nestjs/testing";
+import { generateAgentSessionSecret } from "@virta/schema/agent-sessions";
 import {
+  agentSessions,
+  apiTokens,
   assetJobOutbox,
   assets,
   assetUploads,
@@ -302,6 +305,54 @@ describe("assets", () => {
     expect((await call(undefined, "GET", `/assets?projectId=${id}`)).status).toBe(401);
   });
 
+  it("binds signed service uploads and confirmations to the live agent project", async () => {
+    const { editor, workspaceId, projectId, otherProjectId } = await setup();
+    const tokenId = randomUUID();
+    const id = randomUUID();
+    const proof = generateAgentSessionSecret();
+    await db.insert(apiTokens).values({
+      id: tokenId,
+      userId: editor.id,
+      workspaceId,
+      scopes: ["read", "write"],
+      name: "Design client",
+      hash: randomUUID(),
+    });
+    await db
+      .insert(agentSessions)
+      .values({ id, tokenId, projectId, secretHash: proof.hash, clientName: "Design client" });
+    const invoke = (path: string, body: unknown, secret = proof.secret) =>
+      fetch(base + "/agent-uploads/" + id + "/" + path, {
+        method: "POST",
+        headers: { authorization: "Bearer " + secret, "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    const bytes = pngBytes();
+    expect(
+      (await invoke("request", file(bytes, { projectId }), generateAgentSessionSecret().secret))
+        .status,
+    ).toBe(403);
+    expect((await invoke("request", file(bytes, { projectId: otherProjectId }))).status).toBe(403);
+    const foreign = await requestUpload(editor.cookie, file(bytes, { projectId: otherProjectId }));
+    expect((await invoke("confirm", { uploadId: foreign.uploadId })).status).toBe(404);
+    const response = await invoke("request", file(bytes, { projectId }));
+    expect(response.status).toBe(200);
+    const ticket = (await response.json()) as Ticket;
+    keys.add(assetUploadKey(workspaceId, ticket.uploadId));
+    keys.add(assetStorageKey(workspaceId, sha256(bytes)));
+    expect((await putTo(ticket, bytes)).status).toBe(200);
+    const confirmed = await invoke("confirm", { uploadId: ticket.uploadId });
+    expect(confirmed.status).toBe(201);
+    const asset = (await confirmed.json()) as Asset;
+    await db
+      .update(apiTokens)
+      .set({ scopes: ["read"] })
+      .where(eq(apiTokens.id, tokenId));
+    expect((await invoke("urls", { ids: [asset.id] })).status).toBe(200);
+    expect((await invoke("request", file(bytes, { projectId }))).status).toBe(403);
+    await db.update(agentSessions).set({ endedAt: new Date() }).where(eq(agentSessions.id, id));
+    expect((await invoke("urls", { ids: [asset.id] })).status).toBe(403);
+  });
   it("uploads through a presigned PUT to staging, confirms and lists the asset", async () => {
     const { editor, viewer, workspaceId, projectId } = await setup();
     const bytes = pngBytes();

@@ -376,7 +376,7 @@ export function deletePage(context: PageOpsContext, pageId: PageId): PageDeletio
  * peers each creating a missing list would keep only one of them, losing the other's additions.
  */
 function editPageAttachments(
-  context: PageOpsContext,
+  context: Pick<PageOpsContext, "role" | "project">,
   pageId: PageId,
   edit: (attachments: Y.Array<unknown>) => boolean,
 ): boolean {
@@ -393,7 +393,7 @@ function editPageAttachments(
 
 /** Attaches an asset to a page, last; false when the page is gone or already has it. */
 export function addPageAttachment(
-  context: PageOpsContext,
+  context: Pick<PageOpsContext, "role" | "project">,
   pageId: PageId,
   assetId: AssetId,
 ): boolean {

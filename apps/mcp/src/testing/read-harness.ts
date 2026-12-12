@@ -58,7 +58,13 @@ import { CallRateLimiter } from "../session/rate-limit";
 import { registerReadTools } from "../tools/read";
 import { MAX_SOURCE_DOC_BYTES } from "../tools/read/sources";
 import { ToolRegistry, type McpActor } from "../tools/registry";
+import { registerAssetTools } from "../tools/write/asset";
+import { registerComponentWrites } from "../tools/write/component";
+import { registerFlowWrites } from "../tools/write/flow";
+import { registerFrameWrites } from "../tools/write/frame";
+import { registerNodeWrites } from "../tools/write/node";
 import { registerPageTools } from "../tools/write/page";
+import { registerTokenWrites } from "../tools/write/tokens";
 import type { LockRegistry } from "@virta/schema/lock-registry";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -104,6 +110,7 @@ export type Seeded = {
   libraryComponents: { v1: string; v2: string };
   otherProject: string;
   otherBoard: string;
+  otherComponent: string;
   otherLibrary: string;
   longText: string;
 };
@@ -131,6 +138,7 @@ export type ReadHarness = {
   collabClients: AgentCollabClient[];
   /** Read calls counted against the reader credential in the current rate window. */
   readerCalls: () => Promise<number>;
+  callAsEditor: (name: string, args: unknown) => ReturnType<ToolRegistry["call"]>;
   connect: (token?: string) => Promise<Client>;
   endSessions: () => Promise<void>;
   close: () => Promise<void>;
@@ -346,7 +354,10 @@ function libraryDoc(tags: string[]): { doc: Y.Doc; ids: string[] } {
   return { doc, ids };
 }
 
-export async function startReadHarness(redisDb: number): Promise<ReadHarness> {
+export async function startReadHarness(
+  redisDb: number,
+  assetRequest: typeof fetch = fetch,
+): Promise<ReadHarness> {
   process.loadEnvFile(resolve(root, existsSync(resolve(root, ".env")) ? ".env" : ".env.example"));
   const adminUrl = process.env["DATABASE_URL"] ?? "";
   const dbName = `virta_test_${randomUUID().replaceAll("-", "")}`;
@@ -487,9 +498,10 @@ export async function startReadHarness(redisDb: number): Promise<ReadHarness> {
     { name: "private/ink", type: "color", values: { [modeId]: "#222222" } },
     "system",
   );
+  const otherComponent = newId<"ComponentId">();
   const privateComponent = createComponent(
     other,
-    { id: newId<"ComponentId">(), tag: "sec-private", name: "Private" },
+    { id: otherComponent, tag: "sec-private", name: "Private" },
     {},
     "system",
   );
@@ -652,6 +664,12 @@ export async function startReadHarness(redisDb: number): Promise<ReadHarness> {
     registerReadTools(new ToolRegistry({ sessions, limiter }), { db }),
     { db },
   );
+  registerNodeWrites(registry, { db });
+  registerFrameWrites(registry, { db });
+  registerFlowWrites(registry, { db });
+  registerComponentWrites(registry, { db });
+  registerTokenWrites(registry, { db });
+  registerAssetTools(registry, { db, apiUrl: "https://assets.test", request: assetRequest });
   registerPageTools(registry, { db });
   const server: Server = createServer({
     registry,
@@ -689,8 +707,10 @@ export async function startReadHarness(redisDb: number): Promise<ReadHarness> {
       libraryComponents: { v1: v1.ids[0] ?? "", v2: v2.ids[1] ?? "" },
       otherProject,
       otherBoard,
+      otherComponent,
       otherLibrary,
     },
+    callAsEditor: (name, args) => registry.call(name, args, credentials[TOKENS.editor] ?? null),
     connect: async (token = TOKENS.reader) => {
       const client = new Client({ name: "read-tests", version: "1.0.0" });
       await client.connect(

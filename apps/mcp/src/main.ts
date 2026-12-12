@@ -13,7 +13,13 @@ import { CallRateLimiter } from "./session/rate-limit";
 import { registerReadTools } from "./tools/read";
 import { configureCursorKey } from "./tools/read/common";
 import { ToolRegistry } from "./tools/registry";
+import { registerAssetTools } from "./tools/write/asset";
+import { registerComponentWrites } from "./tools/write/component";
+import { registerFlowWrites } from "./tools/write/flow";
+import { registerFrameWrites } from "./tools/write/frame";
+import { registerNodeWrites } from "./tools/write/node";
 import { registerPageTools } from "./tools/write/page";
+import { registerTokenWrites } from "./tools/write/tokens";
 import type { IncomingMessage } from "node:http";
 
 function fail(error: unknown): never {
@@ -63,6 +69,12 @@ function bootstrap() {
   // Every instance shares this secret, so a cursor issued by one is accepted by the others.
   if (config.COLLAB_AGENT_TOKEN) configureCursorKey(config.COLLAB_AGENT_TOKEN);
   registerReadTools(registry, { db });
+  registerNodeWrites(registry, { db });
+  registerFrameWrites(registry, { db });
+  registerFlowWrites(registry, { db });
+  registerComponentWrites(registry, { db });
+  registerTokenWrites(registry, { db });
+  registerAssetTools(registry, { db, apiUrl: config.MCP_INTERNAL_API_URL ?? config.API_URL });
   registerPageTools(registry, { db });
   registerResources(registry, { db });
   const server = createServer({

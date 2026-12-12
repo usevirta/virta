@@ -60,6 +60,8 @@ export type ObjectInfo = {
 };
 
 export type PresignPutOptions = {
+  /** Sign for a service on the storage network. */
+  internal?: boolean;
   /**
    * Hex SHA-256 the body must have. It is signed into the URL as `x-amz-checksum-sha256`, so a
    * store that verifies checksums (Garage, S3) rejects any other body.
@@ -124,7 +126,7 @@ export class ObjectStorage {
         ? {}
         : { ChecksumSHA256: sha256HexToBase64(options.sha256) }),
     });
-    const url = await getSignedUrl(this.presignClient, command, {
+    const url = await getSignedUrl(options.internal ? this.client : this.presignClient, command, {
       expiresIn: ttl,
       signableHeaders: new Set(["content-type", "content-length"]),
     });

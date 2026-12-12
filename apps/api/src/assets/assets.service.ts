@@ -147,7 +147,7 @@ export class AssetsService {
     @Inject(REDIS) private readonly redis: Redis,
   ) {}
 
-  async requestUpload(input: UploadInput, userId: string): Promise<UploadTicket> {
+  async requestUpload(input: UploadInput, userId: string, internal = false): Promise<UploadTicket> {
     if (!isAllowedMime(input.kind, input.mime)) {
       throw invalid("mime", `Type ${input.mime} is not allowed for ${input.kind} assets`);
     }
@@ -173,6 +173,7 @@ export class AssetsService {
     });
     if (stagingKey === null) return { uploadId, status: "exists" };
     const upload = await this.storage.presignPut(stagingKey, input.mime, input.size, {
+      internal,
       sha256: input.sha256,
       ttlSeconds: this.config.ASSET_UPLOAD_URL_TTL_SECONDS,
     });

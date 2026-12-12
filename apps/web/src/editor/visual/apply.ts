@@ -17,6 +17,7 @@ import {
   type LocatedTree,
 } from "@virta/render/html-ops";
 import {
+  copyDetachedStyles,
   breakpointMedia,
   ensureClass,
   MANAGED_CLASS_PREFIX,
@@ -301,21 +302,6 @@ function duplicateWithStyles(target: VisualTarget, html: string): Plan {
   return { changes, created: result.created };
 }
 
-/** Managed declarations in a master's CSS; none when it does not parse (written by hand). */
-function masterDeclarations(
-  css: string,
-  vid: string,
-  breakpoint: string,
-  breakpoints: ManagedBreakpoints,
-): Record<string, string> {
-  try {
-    return readDeclarations(css, vid, breakpoint, breakpoints);
-  } catch (error) {
-    if (error instanceof ManagedCssError) return {};
-    throw error;
-  }
-}
-
 /**
  * A detach whose expanded elements keep the styles the master gave them: the master's
  * `.virta-<template vid>` rules are copied to the page vid of each element at every breakpoint.
@@ -331,25 +317,15 @@ function detachWithStyles(
   const result = detach(html, target.vid, instanceExpander(definitions));
   const changes: FieldEdits[] = [{ field: "html", edits: result.edits }];
   const masterCss = definitions.find((definition) => definition.tag === tag)?.css ?? "";
-  let css = target.source.get("managedCss");
-  for (const { from, to } of result.managed) {
-    for (const breakpoint of target.breakpoints.breakpoints) {
-      const master = masterDeclarations(masterCss, from, breakpoint.id, target.breakpoints);
-      const own =
-        to === target.vid ? readDeclarations(css, to, breakpoint.id, target.breakpoints) : {};
-      const decls = Object.fromEntries(
-        Object.entries(master).filter(([property]) => own[property] === undefined),
-      );
-      if (Object.keys(decls).length === 0) continue;
-      const cloned = setDeclarations(
-        css,
-        { vid: to, breakpoint: breakpoint.id, decls },
-        target.breakpoints,
-      );
-      changes.push({ field: "managedCss", edits: cloned.edits });
-      css = cloned.css;
-    }
-  }
+  const cloned = copyDetachedStyles(
+    target.source.get("managedCss"),
+    masterCss,
+    result.managed,
+    target.vid,
+    target.breakpoints,
+  );
+  changes.push(...cloned.edits.map((edits) => ({ field: "managedCss" as const, edits })));
+  const css = cloned.css;
   const created = result.created.length > 0 ? { created: result.created } : {};
   if (!follow) return { changes, ...created };
   const vid = result.parts.find((part) => part.templateVid === follow.templateVid)?.vid;

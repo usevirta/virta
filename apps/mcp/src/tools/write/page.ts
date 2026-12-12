@@ -21,7 +21,7 @@ const Sources = z.strictObject({
 });
 // Serialize temporary locks, explicit lock changes and source acknowledgements in one session.
 const pending = new WeakMap<AgentSession, Promise<void>>();
-async function inSequence<T>(session: AgentSession, run: () => Promise<T>): Promise<T> {
+export async function inSequence<T>(session: AgentSession, run: () => Promise<T>): Promise<T> {
   const operation = (pending.get(session) ?? Promise.resolve()).then(run);
   const tail = operation.then(
     () => undefined,
@@ -42,7 +42,7 @@ async function sourceId(db: Db, agent: AgentSession, pageId: PageId) {
   return page.sourceDocId;
 }
 
-async function whileLocked<T>(agent: AgentSession, id: string, run: () => Promise<T>) {
+export async function whileLocked<T>(agent: AgentSession, id: string, run: () => Promise<T>) {
   const held = agent.heldLocks().includes(id);
   await agent.lock(id);
   try {
