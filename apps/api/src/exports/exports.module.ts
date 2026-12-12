@@ -12,6 +12,7 @@ import { ExportsController } from "./exports.controller";
 @Module({
   imports: [VersionsModule, AuthModule, ProjectsModule, AuditModule, CollabModule],
   providers: [ExportService, AutoSyncListener],
+  exports: [ExportService],
   controllers: [ExportsController, SyncController],
 })
 export class ExportsModule {}

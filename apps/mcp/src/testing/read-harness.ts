@@ -63,8 +63,10 @@ import { registerAssetTools } from "../tools/write/asset";
 import { registerBoardWrites } from "../tools/write/board";
 import { registerCommentWrites } from "../tools/write/comment";
 import { registerComponentWrites } from "../tools/write/component";
+import { registerExport } from "../tools/write/export";
 import { registerFlowWrites } from "../tools/write/flow";
 import { registerFrameWrites } from "../tools/write/frame";
+import { registerGit } from "../tools/write/git";
 import { registerLibraryWrites } from "../tools/write/library";
 import { registerNodeWrites } from "../tools/write/node";
 import { registerPageTools } from "../tools/write/page";
@@ -159,6 +161,7 @@ export const TOKENS = {
   writerWithoutLock: "read-write-token",
   editor: "page-editor-token",
   wireframe: "wireframe-editor-token",
+  publisher: "publisher-token",
   /** Claims the workspace for a user who is not (or no longer) a member of it. */
   outsider: "outsider-token",
 } as const;
@@ -603,6 +606,7 @@ export async function startReadHarness(
   for (const [token, scopes] of [
     [TOKENS.wireframe, ["read", "write", "lock", "wireframe"]],
     [TOKENS.editor, ["read", "write", "lock", "comment"]],
+    [TOKENS.publisher, ["read", "export", "git"]],
     [TOKENS.reader, ["read"]],
     [TOKENS.writer, ["write"]],
     [TOKENS.writerWithoutLock, ["read", "write"]],
@@ -690,6 +694,8 @@ export async function startReadHarness(
   registerTokenWrites(registry, { db });
   registerAssetTools(registry, api);
   registerLibraryWrites(registry, api);
+  registerExport(registry, api);
+  registerGit(registry, api);
   registerVersionWrites(registry, api);
   registerCommentWrites(registry, api);
   registerPageStructure(registry, db);

@@ -113,23 +113,32 @@ export class ExportsController {
     @Param("jobId", uuid) id: string,
     @CurrentUser() user: string,
   ) {
-    const { project } = await this.service.access(projectId, user);
-    const [job] = await this.db
-      .select()
-      .from(exportJobs)
-      .where(
-        and(
-          eq(exportJobs.projectId, projectId),
-          eq(exportJobs.id, id),
-          eq(exportJobs.target, "download"),
-        ),
-      );
-    if (!job) throw new NotFoundError();
-    const key = exportKey(project.workspaceId, projectId, id);
-    const url =
-      job.status === "succeeded" && job.resultRef === key
-        ? await this.storage.presignGet(key, 300)
-        : null;
-    return { id, status: job.status, versionId: job.versionId, log: job.log, url };
+    return downloadStatus(this.db, this.service, this.storage, projectId, id, user);
   }
+}
+
+export async function downloadStatus(
+  db: Db,
+  service: ExportService,
+  storage: ObjectStorage,
+  projectId: string,
+  id: string,
+  user: string,
+) {
+  const { project } = await service.access(projectId, user);
+  const [job] = await db
+    .select()
+    .from(exportJobs)
+    .where(
+      and(
+        eq(exportJobs.projectId, projectId),
+        eq(exportJobs.id, id),
+        eq(exportJobs.target, "download"),
+      ),
+    );
+  if (!job) throw new NotFoundError();
+  const key = exportKey(project.workspaceId, projectId, id);
+  const url =
+    job.status === "succeeded" && job.resultRef === key ? await storage.presignGet(key, 300) : null;
+  return { id, status: job.status, versionId: job.versionId, log: job.log, url };
 }

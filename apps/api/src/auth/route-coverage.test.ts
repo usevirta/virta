@@ -10,7 +10,7 @@ import {
 } from "@nestjs/core";
 import { Test } from "@nestjs/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { AgentGuard, AgentScope } from "../agent-api/agent.guard";
+import { AgentGuard, AgentScope, AgentSessionGuard } from "../agent-api/agent.guard";
 import { AppModule } from "../app.module";
 import { configureHttp } from "../common/http";
 import { CONFIG, type Config } from "../config/config";
@@ -26,7 +26,15 @@ type Route = {
   isPublic: boolean;
   guarded: boolean;
   agentGuarded: boolean;
+  sessionGuarded: boolean;
   agentScope: string | undefined;
+};
+
+const SESSION_ROUTES = {
+  "POST /agent-actions/:sessionId/export.run": "export",
+  "POST /agent-actions/:sessionId/export.status": "export",
+  "POST /agent-actions/:sessionId/git.push": "git",
+  "POST /agent-actions/:sessionId/git.status": "git",
 };
 
 const AGENT_ROUTES = {
@@ -77,6 +85,7 @@ const PUBLIC_ROUTES = [
   "POST /agent-actions/:sessionId/workshop.timer",
   "POST /agent-actions/:sessionId/workshop.vote",
   ...Object.keys(AGENT_ROUTES),
+  ...Object.keys(SESSION_ROUTES),
   "POST /agent-uploads/:sessionId/confirm",
   "POST /agent-uploads/:sessionId/request",
   "POST /agent-uploads/:sessionId/urls",
@@ -145,6 +154,11 @@ function listRoutes(app: INestApplication): Route[] {
         guarded: global || hasGuard(isAuthGuard, handler, metatype),
         agentGuarded: hasGuard(
           (guard) => guard === AgentGuard || guard instanceof AgentGuard,
+          handler,
+          metatype,
+        ),
+        sessionGuarded: hasGuard(
+          (guard) => guard === AgentSessionGuard || guard instanceof AgentSessionGuard,
           handler,
           metatype,
         ),
@@ -289,6 +303,15 @@ describe("route authentication coverage", () => {
       { agentGuarded: true, agentScope: scope },
     ]);
   });
+
+  it.each(Object.entries(SESSION_ROUTES))(
+    "requires AgentSessionGuard on %s with scope %s",
+    (key, scope) => {
+      expect(routes.filter(({ method, path }) => `${method} ${path}` === key)).toMatchObject([
+        { sessionGuarded: true, agentScope: scope },
+      ]);
+    },
+  );
 
   it("refuses every other route without a session", async () => {
     await app.listen(0, "127.0.0.1");

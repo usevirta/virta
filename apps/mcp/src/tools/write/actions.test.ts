@@ -3,13 +3,15 @@ import { effectiveScopes } from "@virta/schema";
 import { expect, it, vi } from "vitest";
 import { ToolRegistry, type McpActor } from "../registry";
 import { registerCommentWrites } from "./comment";
+import { registerExport } from "./export";
+import { registerGit } from "./git";
 import { registerVersionWrites } from "./version";
 import type { AgentSessions } from "../../session/agent-session";
 
 const actor: McpActor = {
   userId: randomUUID(),
   workspaceId: randomUUID(),
-  scopes: ["read", "comment", "write"],
+  scopes: ["read", "comment", "write", "export", "git"],
   credentialId: randomUUID(),
   credentialKind: "api_token",
   clientName: "Studio",
@@ -25,8 +27,10 @@ function setup() {
   const request = vi.fn<typeof fetch>();
   const api = { apiUrl: "https://api.test/", request };
   registerCommentWrites(registry, api);
+  registerExport(registry, api);
+  registerGit(registry, api);
   registerVersionWrites(registry, api);
-  return { registry, request, audit };
+  return { registry, request, audit, sessions };
 }
 
 it("checks comment scope independently of write and rejects forged authors", async () => {
@@ -122,4 +126,86 @@ it("denies guest-view comments and advertises write for every voting action", as
   expect(missing("vote")).toBe("write");
   expect(missing("end")).toBe("write");
   expect(request).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["export.run", "export", "git"],
+  ["git.push", "git", "export"],
+] as const)(
+  "resumes %s only with its dedicated scope and rejects overrides",
+  async (name, scope, other) => {
+    const { registry, request, sessions } = setup();
+    const scoped: McpActor = { ...actor, scopes: ["read", scope] };
+    const jobId = randomUUID(),
+      url = "https://example.test/result";
+    const denied = await registry.call(
+      name,
+      { projectId, jobId },
+      { ...actor, scopes: ["read", "write", other] },
+    );
+    expect(denied.structuredContent).toMatchObject({ code: "forbidden" });
+    expect(sessions.forProject).not.toHaveBeenCalled();
+    for (const args of [
+      { projectId },
+      { projectId, jobId, message: "Retry" },
+      { projectId, jobId, actorId: actor.userId },
+    ]) {
+      expect((await registry.call(name, args, scoped)).structuredContent).toMatchObject({
+        code: "validation",
+      });
+    }
+    request.mockResolvedValueOnce(Response.json({ status: "succeeded", url }));
+    expect((await registry.call(name, { projectId, jobId }, scoped)).structuredContent).toEqual({
+      status: "succeeded",
+      jobId,
+      ...(name === "git.push" ? { commitUrl: url } : { downloadUrl: url }),
+    });
+    expect(sessions.forProject).toHaveBeenCalledExactlyOnceWith(scoped, projectId, null, [scope]);
+    expect(request).toHaveBeenCalledExactlyOnceWith(
+      `https://api.test/agent-actions/session/${scope}.status`,
+      expect.objectContaining({
+        body: JSON.stringify({ jobId }),
+      }),
+    );
+  },
+);
+it("propagates external commits without automatically opening a PR", async () => {
+  const { registry, request } = setup();
+  const jobId = randomUUID();
+  request.mockResolvedValueOnce(Response.json({ id: jobId })).mockResolvedValueOnce(
+    Response.json(
+      {
+        error: {
+          code: "conflict",
+          message: "External commits",
+          details: { reason: "external_changes", proposePullRequest: true },
+        },
+      },
+      { status: 409 },
+    ),
+  );
+  const result = await registry.call("git.push", { projectId, message: "Release" }, actor);
+  expect(result.structuredContent).toMatchObject({
+    code: "conflict",
+    jobId,
+    reason: "external_changes",
+    proposePullRequest: true,
+  });
+  expect(request).toHaveBeenCalledTimes(2);
+});
+
+it("returns the created job ID after a polling transport failure and resumes it", async () => {
+  const { registry, request } = setup();
+  const jobId = randomUUID();
+  request
+    .mockResolvedValueOnce(Response.json({ id: jobId }))
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValueOnce(Response.json({ status: "succeeded", url: "https://example.test/zip" }));
+  const failure = await registry.call("export.run", { projectId, profile: "vite" }, actor);
+  expect(failure).toMatchObject({ isError: true, structuredContent: { code: "conflict", jobId } });
+  const resumed = await registry.call("export.run", { projectId, jobId }, actor);
+  expect(resumed.structuredContent).toMatchObject({ status: "succeeded", jobId });
+  expect(
+    request.mock.calls.map(([url]) => (typeof url === "string" ? url.split("/").pop() : url)),
+  ).toEqual(["export.run", "export.status", "export.status"]);
 });

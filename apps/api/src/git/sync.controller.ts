@@ -33,55 +33,55 @@ export const SyncRequest = z
   })
   .refine((input) => !!input.message || !!input.versionId);
 
-@Controller("projects/:id/git/sync")
-export class SyncController {
-  constructor(
-    @Inject(DB) private readonly db: Db,
-    @Inject(ExportService) private readonly exports: ExportService,
-    @Inject(RateLimiter) private readonly limiter: RateLimiter,
-  ) {}
-  private async connection(projectId: string, user: string) {
-    const { role } = await this.exports.access(projectId, user);
-    if (!can(role, "connectGitAndTokens")) throw new ForbiddenError();
-    const [row] = await this.db
-      .select()
-      .from(gitConnections)
-      .where(and(eq(gitConnections.projectId, projectId), eq(gitConnections.provider, "github")));
-    if (!row?.installationRef) throw new ConflictError("Git connection unavailable");
-    return row;
-  }
+async function connectionFor(db: Db, service: ExportService, projectId: string, user: string) {
+  const { role } = await service.access(projectId, user);
+  if (!can(role, "connectGitAndTokens")) throw new ForbiddenError();
+  const [row] = await db
+    .select()
+    .from(gitConnections)
+    .where(and(eq(gitConnections.projectId, projectId), eq(gitConnections.provider, "github")));
+  if (!row?.installationRef) throw new ConflictError("Git connection unavailable");
+  return row;
+}
 
-  @Post()
-  @HttpCode(202)
-  async create(
-    @Param("id", uuid) projectId: string,
-    @CurrentUser() user: string,
-    @Body(new ZodValidationPipe(SyncRequest)) body: z.infer<typeof SyncRequest>,
-  ) {
-    const { id, repo, branch, pathPrefix, exportProfile } = await this.connection(projectId, user);
-    if (!pathPrefix && !body.confirmRoot) throw new ValidationError([]);
-    const expected = body.expected;
-    if (
-      expected &&
-      (expected.repo !== repo ||
-        expected.branch !== branch ||
-        expected.pathPrefix !== pathPrefix ||
-        expected.exportProfile !== exportProfile)
-    )
-      throw new ConflictError("Git destination changed");
-    let message = body.message;
-    if (!message && body.versionId) {
-      const [version] = await this.db
-        .select({ name: projectVersions.name })
-        .from(projectVersions)
-        .where(
-          and(eq(projectVersions.projectId, projectId), eq(projectVersions.id, body.versionId)),
-        );
-      if (!version) throw new NotFoundError();
-      message = version.name?.trim();
-    }
-    if (!message) throw new ValidationError([]);
-    return this.exports.enqueue(projectId, user, {
+export async function enqueueSync(
+  db: Db,
+  service: ExportService,
+  projectId: string,
+  user: string,
+  body: z.infer<typeof SyncRequest>,
+  actorKind: "user" | "agent" = "user",
+) {
+  const { id, repo, branch, pathPrefix, exportProfile } = await connectionFor(
+    db,
+    service,
+    projectId,
+    user,
+  );
+  if (!pathPrefix && !body.confirmRoot) throw new ValidationError([]);
+  const expected = body.expected;
+  if (
+    expected &&
+    (expected.repo !== repo ||
+      expected.branch !== branch ||
+      expected.pathPrefix !== pathPrefix ||
+      expected.exportProfile !== exportProfile)
+  )
+    throw new ConflictError("Git destination changed");
+  let message = body.message;
+  if (!message && body.versionId) {
+    const [version] = await db
+      .select({ name: projectVersions.name })
+      .from(projectVersions)
+      .where(and(eq(projectVersions.projectId, projectId), eq(projectVersions.id, body.versionId)));
+    if (!version) throw new NotFoundError();
+    message = version.name?.trim();
+  }
+  if (!message) throw new ValidationError([]);
+  return service.enqueue(
+    projectId,
+    user,
+    {
       profile: exportProfile,
       target: "git",
       options: { assetMode: "local" },
@@ -95,14 +95,32 @@ export class SyncController {
         message,
         pullRequest: body.pullRequest,
       },
-    });
-  }
+    },
+    actorKind,
+  );
+}
 
+@Controller("projects/:id/git/sync")
+export class SyncController {
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    @Inject(ExportService) private readonly exports: ExportService,
+    @Inject(RateLimiter) private readonly limiter: RateLimiter,
+  ) {}
+  @Post()
+  @HttpCode(202)
+  async create(
+    @Param("id", uuid) projectId: string,
+    @CurrentUser() user: string,
+    @Body(new ZodValidationPipe(SyncRequest)) body: z.infer<typeof SyncRequest>,
+  ) {
+    return enqueueSync(this.db, this.exports, projectId, user, body);
+  }
   @Get()
   @Header("Cache-Control", "private, no-store")
   async history(@Param("id", uuid) projectId: string, @CurrentUser() user: string) {
     await this.limiter.hit({ key: "git-history:" + user, limit: 90, windowSeconds: 60 });
-    const connection = await this.connection(projectId, user);
+    const connection = await connectionFor(this.db, this.exports, projectId, user);
     const [actor] = await this.db
       .select({ name: users.name })
       .from(users)

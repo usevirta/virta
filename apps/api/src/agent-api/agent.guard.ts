@@ -16,10 +16,13 @@ import {
 import { createCredentialVerifier } from "@virta/schema/api-tokens";
 import { ForbiddenError, UnauthenticatedError } from "@virta/schema/errors";
 import { findMcpCredential, mcpResourceUrl, type McpCredential } from "@virta/schema/oauth";
+import { z } from "zod";
+import { agentActor } from "../auth/agent-actor";
 import { RateLimiter } from "../auth/rate-limiter";
 import { CONFIG, type Config } from "../config/config";
 import { DB } from "../db/db.module";
 import { REDIS } from "../redis/redis.module";
+import type { LiveAgentSession } from "@virta/schema/agent-sessions";
 import type { Db } from "@virta/schema/db";
 import type { Request } from "express";
 import type { Redis } from "ioredis";
@@ -74,6 +77,31 @@ export class AgentGuard implements CanActivate {
       ...MCP_CREDENTIAL_LIMITS[kind],
     });
     req.agent = { ...credential, scopes };
+    return true;
+  }
+}
+
+// Project actions authenticate with the session proof and the current project role.
+type ProjectRequest = Request & { agentSession?: LiveAgentSession };
+export const CurrentAgentSession = createParamDecorator((_data: unknown, ctx: ExecutionContext) => {
+  const { agentSession } = ctx.switchToHttp().getRequest<ProjectRequest>();
+  if (!agentSession) throw new UnauthenticatedError();
+  return agentSession;
+});
+
+@Injectable()
+export class AgentSessionGuard implements CanActivate {
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    @Inject(Reflector) private readonly reflector: Reflector,
+  ) {}
+
+  async canActivate(ctx: ExecutionContext) {
+    const req = ctx.switchToHttp().getRequest<ProjectRequest>();
+    const required = this.reflector.get(AgentScope, ctx.getHandler());
+    const id = z.uuid().safeParse(req.params.sessionId);
+    if (!required || !id.success) throw new ForbiddenError();
+    req.agentSession = await agentActor(this.db, id.data, req.headers.authorization, required);
     return true;
   }
 }

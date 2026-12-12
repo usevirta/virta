@@ -38,21 +38,26 @@ it("pins the connection profile, launching user and named version", async () => 
     {} as RateLimiter,
   );
   await controller.create(id, user, SyncRequest.parse({ versionId }));
-  expect(service.enqueue).toHaveBeenCalledWith(id, user, {
-    target: "git",
-    profile: "vite",
-    options: { assetMode: "local" },
-    versionId,
-    gitSync: {
-      connectionId: connection.id,
-      actorId: user,
-      repo: "org/site",
-      branch: "main",
-      pathPrefix: "dist",
-      message: "Release",
-      pullRequest: false,
+  expect(service.enqueue).toHaveBeenCalledWith(
+    id,
+    user,
+    {
+      target: "git",
+      profile: "vite",
+      options: { assetMode: "local" },
+      versionId,
+      gitSync: {
+        connectionId: connection.id,
+        actorId: user,
+        repo: "org/site",
+        branch: "main",
+        pathPrefix: "dist",
+        message: "Release",
+        pullRequest: false,
+      },
     },
-  });
+    "user",
+  );
 });
 it.each(["viewer", "guest-edit"])("denies Git writes to %s", async (role) => {
   const service = { access: vi.fn().mockResolvedValue({ role }) };
