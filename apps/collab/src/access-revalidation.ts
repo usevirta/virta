@@ -162,7 +162,11 @@ const errorMessage = (error: unknown) => (error instanceof Error ? error.message
 function checkKey(context: ConnectionContext): string {
   const owner =
     context.owner.kind === "project" ? context.owner.projectId : context.owner.libraryId;
-  return `${context.sessionId ?? ""}\0${context.owner.kind}:${owner}`;
+  const subject =
+    context.actor.kind === "agent"
+      ? `agent:${context.actor.agentSessionId}`
+      : (context.sessionId ?? "");
+  return `${subject}\0${context.owner.kind}:${owner}`;
 }
 
 /** Stands in for the socket of a cut-off connection: whatever it still tries to send is dropped. */
@@ -273,7 +277,7 @@ export class AccessRevalidation {
       address: string;
     },
   ): ConnectionContext {
-    if (context.actor.kind !== "user" || context.scope === undefined) return context;
+    if (context.actor.kind === "service" || context.scope === undefined) return context;
     const scope: AccessScope = { userId: context.actor.userId, ...context.scope };
     const group = this.groupFor(context, scope);
     const entry: AccessEntry = {

@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { createServer, MCP_PATH } from "./server";
 import { defineTool, ToolRegistry, type McpActor } from "./tools/registry";
+import type { AgentSessions } from "./session/agent-session";
 import type { AddressInfo } from "node:net";
 
 const ACTOR: McpActor = {
@@ -12,6 +13,8 @@ const ACTOR: McpActor = {
   workspaceId: "00000000-0000-4000-8000-000000000002",
   scopes: ["read"],
   credentialId: "00000000-0000-4000-8000-000000000003",
+  credentialKind: "api_token",
+  clientName: "Laptop",
 };
 
 const registry = new ToolRegistry()
@@ -210,5 +213,141 @@ describe("MCP server over Streamable HTTP", () => {
   it("keeps the health endpoint", async () => {
     const res = await fetch(`${base}/health`);
     expect(res.status).toBe(200);
+  });
+});
+
+describe("legacy client sessions", () => {
+  const OTHER: McpActor = { ...ACTOR, credentialId: "00000000-0000-4000-8000-000000000004" };
+  const closed: string[] = [];
+  // Agent sessions stand-in: reports the MCP client session a call arrived in.
+  const sessions = {
+    forProject: (_actor: McpActor, _projectId: string, mcpSessionId: string | null) =>
+      Promise.resolve({ id: mcpSessionId ?? "none" }),
+  } as unknown as AgentSessions;
+  const legacyRegistry = new ToolRegistry({ sessions }).register(
+    defineTool({
+      name: "stub.session",
+      title: "Session",
+      description: "Returns the agent session the call runs in",
+      input: z.object({}),
+      permission: "read",
+      handler: async (_input, { session }) => {
+        const agent = await session("00000000-0000-4000-8000-000000000009");
+        return { content: [], structuredContent: { agentSession: agent.id } };
+      },
+    }),
+  );
+  const legacyServer = createServer({
+    registry: legacyRegistry,
+    authenticate: (req) =>
+      Promise.resolve(
+        req.headers.authorization === "Bearer good"
+          ? ACTOR
+          : req.headers.authorization === "Bearer other"
+            ? OTHER
+            : null,
+      ),
+    onClientSessionClosed: (id) => closed.push(id),
+  });
+  let url = "";
+
+  beforeAll(async () => {
+    await new Promise<void>((resolve) => legacyServer.listen(0, "127.0.0.1", resolve));
+    url = `http://127.0.0.1:${(legacyServer.address() as AddressInfo).port}${MCP_PATH}`;
+  });
+
+  afterAll(async () => {
+    await new Promise((resolve) => legacyServer.close(resolve));
+  });
+
+  const PROTOCOL = "2025-06-18";
+  const post = (token: string, body: unknown, sessionId?: string) =>
+    fetch(url, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        ...(sessionId ? { "mcp-session-id": sessionId, "mcp-protocol-version": PROTOCOL } : {}),
+      },
+      body: JSON.stringify(body),
+    });
+
+  /** The JSON-RPC message of a JSON or single-event SSE response. */
+  const messageOf = async (res: Response) => {
+    const text = await res.text();
+    const data = text.startsWith("{")
+      ? text
+      : text
+          .split("\n")
+          .filter((line) => line.startsWith("data: "))
+          .map((line) => line.slice(6))
+          .at(-1);
+    return JSON.parse(data ?? "null") as { result?: { structuredContent?: unknown } };
+  };
+
+  async function initialize(token: string): Promise<string> {
+    const res = await post(token, {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "initialize",
+      params: {
+        protocolVersion: PROTOCOL,
+        capabilities: {},
+        clientInfo: { name: "legacy", version: "1.0.0" },
+      },
+    });
+    expect(res.status).toBe(200);
+    await res.text();
+    const id = res.headers.get("mcp-session-id") ?? "";
+    expect(id).not.toBe("");
+    const initialized = await post(
+      token,
+      { jsonrpc: "2.0", method: "notifications/initialized" },
+      id,
+    );
+    expect(initialized.status).toBe(202);
+    return id;
+  }
+
+  const callSession = async (token: string, sessionId: string) => {
+    const res = await post(
+      token,
+      {
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: { name: "stub.session", arguments: {} },
+      },
+      sessionId,
+    );
+    return { status: res.status, message: res.status === 200 ? await messageOf(res) : null };
+  };
+
+  it("gives each client its own session, bound to the credential that opened it", async () => {
+    const first = await initialize("good");
+    const second = await initialize("good");
+    expect(first).not.toBe(second);
+
+    const call = await callSession("good", first);
+    expect(call.message?.result?.structuredContent).toEqual({ agentSession: first });
+    expect((await callSession("good", second)).message?.result?.structuredContent).toEqual({
+      agentSession: second,
+    });
+    // Another credential cannot use the session, nor can an unknown id be used.
+    expect((await callSession("other", first)).status).toBe(404);
+    expect((await callSession("good", "00000000-0000-4000-8000-00000000dead")).status).toBe(404);
+
+    const ended = await fetch(url, {
+      method: "DELETE",
+      headers: {
+        authorization: "Bearer good",
+        "mcp-session-id": first,
+        "mcp-protocol-version": PROTOCOL,
+      },
+    });
+    expect(ended.status).toBe(200);
+    expect(closed).toContain(first);
+    expect((await callSession("good", first)).status).toBe(404);
   });
 });

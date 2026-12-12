@@ -138,6 +138,7 @@ services:
       COLLAB_PORT: "3002"
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
       COLLAB_SERVICE_TOKEN: ${COLLAB_SERVICE_TOKEN:-}
+      COLLAB_AGENT_TOKEN: ${COLLAB_AGENT_TOKEN:-}
       COLLAB_COMPACT_EVERY_UPDATES: ${COLLAB_COMPACT_EVERY_UPDATES:-500}
       COLLAB_COMPACT_ACTIVITY_MS: ${COLLAB_COMPACT_ACTIVITY_MS:-600000}
     ports:
@@ -170,6 +171,12 @@ services:
     environment:
       <<: *app-env
       MCP_PORT: "3003"
+      # Agent sessions join documents through the collab service on the internal network
+      MCP_COLLAB_URL: ws://collab:3002
+      # Agent-only credential: the MCP server never holds the collab service token
+      COLLAB_AGENT_TOKEN: ${COLLAB_AGENT_TOKEN:-}
+      # Reverse proxies whose X-Forwarded-For is trusted for the client address
+      MCP_TRUSTED_PROXIES: ${MCP_TRUSTED_PROXIES:-}
     ports:
       - "127.0.0.1:${MCP_HOST_PORT:-3103}:3003"
     healthcheck:

@@ -3,6 +3,13 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "exports": {
+    "./config": "./src/config.ts",
+    "./persistence": "./src/persistence/index.ts",
+    "./server": "./src/server.ts",
+    "./testing/test-access": "./src/testing/test-access.ts",
+    "./testing/test-locks": "./src/testing/test-locks.ts"
+  },
   "scripts": {
     "dev": "tsx watch --env-file-if-exists=../../.env src/main.ts",
     "build": "tsdown",

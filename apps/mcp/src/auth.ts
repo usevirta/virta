@@ -133,6 +133,9 @@ export function createBearerAuthenticate(
       workspaceId: credential.workspaceId,
       scopes: credential.scopes,
       credentialId: credential.credentialId,
+      credentialKind: credential.kind,
+      clientName: credential.clientName,
+      ...(credential.tokenRowId === undefined ? {} : { tokenRowId: credential.tokenRowId }),
     };
   };
 }

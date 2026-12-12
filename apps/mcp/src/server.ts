@@ -14,6 +14,10 @@ export type McpServerOptions = {
   version?: string;
   /** Served at the well-known metadata paths when the endpoint is OAuth protected. */
   resourceMetadata?: ProtectedResourceMetadata;
+  /** A legacy client session without requests for this long ends. */
+  clientSessionIdleMs?: number;
+  /** A legacy client session ended: its agent sessions end too. */
+  onClientSessionClosed?: (mcpSessionId: string) => void;
 };
 
 /** HTTP server of the MCP service: `/health` for probes and the MCP endpoint at `/mcp`. */
@@ -29,6 +33,10 @@ export function createServer(options: McpServerOptions = {}): Server {
     allowedHosts: options.allowedHosts ?? LOCAL_HOSTS,
     version: options.version ?? "0.0.0",
     ...(options.resourceMetadata ? { resource: options.resourceMetadata.resource } : {}),
+    ...(options.clientSessionIdleMs ? { clientSessionIdleMs: options.clientSessionIdleMs } : {}),
+    ...(options.onClientSessionClosed
+      ? { onClientSessionClosed: options.onClientSessionClosed }
+      : {}),
     onError,
   });
   const server = createHttpServer((req, res) => {

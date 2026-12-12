@@ -26,6 +26,8 @@ export const AUDIT_ACTIONS = [
   "agent.token_create",
   "agent.token_revoke",
   "agent.action",
+  "agent.session_start",
+  "agent.session_end",
   "lock.force_release",
 ] as const;
 

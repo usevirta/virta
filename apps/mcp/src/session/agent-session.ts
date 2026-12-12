@@ -1,0 +1,537 @@
+import { can, resolveProjectRole, type AuditAction } from "@virta/schema";
+import {
+  agentLabel,
+  findLiveAgentSession,
+  generateAgentSessionSecret,
+} from "@virta/schema/agent-sessions";
+import {
+  agentSessions,
+  auditLog,
+  docs,
+  projectMembersOverride,
+  projects,
+  users,
+  workspaceMembers,
+  type Db,
+} from "@virta/schema/db";
+import { ConflictError, ForbiddenError, LockedError, NotFoundError } from "@virta/schema/errors";
+import { and, eq, isNull } from "drizzle-orm";
+import { z } from "zod";
+import { AgentCollabClient, WriteRefusedError, type AgentCollabOptions } from "./collab-client";
+import type { McpActor } from "../tools/registry";
+import type { LockRegistry } from "@virta/schema/lock-registry";
+import type { LockGrant } from "@virta/schema/locks";
+import type * as Y from "yjs";
+
+export type SessionLog = (entry: {
+  level: "info" | "warn";
+  message: string;
+  agentSessionId: string;
+  reason?: string;
+}) => void;
+
+export type AgentSessionsOptions = {
+  db: Db;
+  locks: LockRegistry;
+  /** The collab server and the MCP server's agent-only credential there (COLLAB_AGENT_TOKEN). */
+  collab: { url: string; agentToken: string };
+  /** A session without calls for this long ends and releases its locks. */
+  idleMs?: number;
+  /** How often held locks are renewed; well under the lock TTL. */
+  heartbeatMs?: number;
+  log?: SessionLog;
+  /** Opens the collab connection; replaced only in tests. */
+  connect?: (options: AgentCollabOptions) => Promise<AgentCollabClient>;
+};
+
+export type SessionEndReason =
+  | "idle"
+  | "connection_lost"
+  | "shutdown"
+  /** The MCP client's own session ended (it closed it, or it expired). */
+  | "client_closed"
+  /** The credential was revoked or the user lost access to the project. */
+  | "access_lost";
+
+/** The session has ended (or is ending): it takes no new locks and makes no more changes. */
+export class SessionEndedError extends ConflictError {
+  constructor() {
+    super("The agent session has ended; call again to start a new one");
+  }
+}
+
+const DEFAULT_IDLE_MS = 5 * 60_000;
+const DEFAULT_HEARTBEAT_MS = 20_000;
+const ProjectId = z.uuid();
+
+/**
+ * One MCP client working in one project for one user (12 · MCP server): an `agent_sessions` row,
+ * a collab connection that shows the agent's avatar and carries its writes (recorded with
+ * `actor_kind = 'agent'`), and the locks it holds, all under the session's identity.
+ */
+export class AgentSession {
+  private readonly held = new Map<string, LockGrant>();
+  /** Acquisitions in flight; the end waits for them and releases what they got. */
+  private readonly acquiring = new Set<Promise<unknown>>();
+  private idleTimer: NodeJS.Timeout | null = null;
+  private heartbeatTimer: NodeJS.Timeout | null = null;
+  /** Set first thing when the session starts ending: no acquisition is accepted after it. */
+  private closing = false;
+  private ending: Promise<void> | null = null;
+
+  constructor(
+    readonly id: string,
+    readonly projectId: string,
+    readonly workspaceId: string,
+    readonly actor: McpActor,
+    /** The MCP client session it belongs to, when the client has one (legacy transport). */
+    readonly mcpSessionId: string | null,
+    /** OAuth: the access token row the session is bound to. */
+    private tokenRowId: string | undefined,
+    /** Shown in presence and lock badges: `<client name> · <user name>`. */
+    readonly label: string,
+    private readonly collab: AgentCollabClient,
+    private readonly deps: Required<Pick<AgentSessionsOptions, "db" | "locks">> & {
+      idleMs: number;
+      heartbeatMs: number;
+      log: SessionLog;
+      onEnded: (session: AgentSession) => void;
+    },
+  ) {
+    this.touch();
+  }
+
+  get ended(): boolean {
+    return this.closing;
+  }
+
+  /**
+   * Binds the session to the access token of the latest call. An OAuth client that refreshed
+   * presents a new token: the session follows it (its scopes, its expiry); without a refresh it
+   * stays on the old token and loses access when that expires.
+   */
+  async rebind(actor: McpActor): Promise<void> {
+    if (actor.credentialKind !== "oauth" || actor.tokenRowId === this.tokenRowId) return;
+    if (actor.tokenRowId === undefined) return;
+    await this.deps.db
+      .update(agentSessions)
+      .set({ tokenRowId: actor.tokenRowId })
+      .where(and(eq(agentSessions.id, this.id), isNull(agentSessions.endedAt)));
+    this.tokenRowId = actor.tokenRowId;
+  }
+
+  /** Records activity: the idle countdown restarts. */
+  touch(): void {
+    if (this.ended) return;
+    if (this.idleTimer) clearTimeout(this.idleTimer);
+    this.idleTimer = setTimeout(() => void this.end("idle"), this.deps.idleMs);
+    this.idleTimer.unref();
+  }
+
+  /** A document of the project, synced through the session's collab connection. */
+  doc(docId: string): Promise<Y.Doc> {
+    return this.collab.open(docId);
+  }
+
+  /**
+   * Changes a document as the agent; resolves once the collab server acknowledged it. When the
+   * server refuses the write (the lock on `objectId` was lost, or write access was), the local
+   * copy is discarded and the call fails: `locked` with the current holder, or `conflict` when
+   * nobody holds the lock any more.
+   */
+  async transact(
+    docId: string,
+    change: (doc: Y.Doc) => void,
+    options: { objectId?: string } = {},
+  ): Promise<void> {
+    if (this.closing) throw new SessionEndedError();
+    try {
+      await this.collab.transact(docId, change);
+    } catch (error) {
+      if (!(error instanceof WriteRefusedError)) throw error;
+      const objectId = options.objectId;
+      if (objectId === undefined) throw new ForbiddenError("The write was refused");
+      const holder = await this.deps.locks.get(this.projectId, objectId);
+      if (holder !== null && holder.actorId !== this.id) {
+        this.held.delete(objectId);
+        throw new LockedError(holder.actorName, holder.since);
+      }
+      if (holder === null) {
+        this.held.delete(objectId);
+        throw new ConflictError("Lock expired or released");
+      }
+      throw new ForbiddenError("The write was refused");
+    }
+  }
+
+  /**
+   * Takes an object lock as the agent; `locked` with the holder's name when someone has it.
+   * Needs the `lock` scope and edit permission on the project, both read again now.
+   */
+  async lock(objectId: string): Promise<LockGrant> {
+    if (this.closing) throw new SessionEndedError();
+    await this.assertMayLock();
+    if (this.closing) throw new SessionEndedError();
+    const pending = this.deps.locks.acquire(this.projectId, objectId, {
+      actorId: this.id,
+      actorKind: "agent",
+      actorName: this.label,
+    });
+    this.acquiring.add(pending);
+    let grant: LockGrant;
+    try {
+      grant = await pending;
+    } finally {
+      this.acquiring.delete(pending);
+    }
+    if (this.closing) {
+      // The session started ending meanwhile: give the lock back at once.
+      await this.deps.locks.release(this.projectId, objectId, this.id, grant.token);
+      throw new SessionEndedError();
+    }
+    this.held.set(objectId, grant);
+    this.heartbeatTimer ??= setInterval(() => void this.renewLocks(), this.deps.heartbeatMs);
+    this.heartbeatTimer.unref();
+    return grant;
+  }
+
+  /** True when the session may still hold locks: live, `lock` scope, edit permission. */
+  private async mayLock(): Promise<"yes" | "no" | "gone"> {
+    const live = await findLiveAgentSession(this.deps.db, this.id);
+    if (live === null) return "gone";
+    return can(live.projectRole, "editProject") && live.scopes.includes("lock") ? "yes" : "no";
+  }
+
+  private async assertMayLock(): Promise<void> {
+    const verdict = await this.mayLock();
+    if (verdict === "gone") throw new ForbiddenError("No access to the project");
+    if (verdict === "no") {
+      throw new ForbiddenError("Locking needs the lock scope and edit permission on the project");
+    }
+  }
+
+  async unlock(objectId: string): Promise<void> {
+    const grant = this.held.get(objectId);
+    if (!grant) return;
+    this.held.delete(objectId);
+    await this.deps.locks.release(this.projectId, objectId, this.id, grant.token);
+    this.stopHeartbeatIfIdle();
+  }
+
+  heldLocks(): string[] {
+    return [...this.held.keys()];
+  }
+
+  /** Writes an audit entry for an action of the agent; the session leads to client and user. */
+  async audit(
+    action: AuditAction,
+    target: string | null,
+    meta: Record<string, unknown> = {},
+  ): Promise<void> {
+    await this.deps.db.insert(auditLog).values({
+      workspaceId: this.workspaceId,
+      actorId: this.id,
+      actorKind: "agent",
+      action,
+      target,
+      meta: {
+        ...meta,
+        projectId: this.projectId,
+        userId: this.actor.userId,
+        credentialId: this.actor.credentialId,
+        clientName: this.actor.clientName,
+      },
+    });
+  }
+
+  /** Ends the session once: releases its locks, closes the connection, records the end. */
+  end(reason: SessionEndReason): Promise<void> {
+    this.closing = true;
+    this.ending ??= this.finish(reason);
+    return this.ending;
+  }
+
+  private async finish(reason: SessionEndReason): Promise<void> {
+    if (this.idleTimer) clearTimeout(this.idleTimer);
+    if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
+    this.deps.onEnded(this);
+    // In-flight acquisitions release what they got themselves (they see `closing`).
+    await Promise.allSettled([...this.acquiring]);
+    await this.releaseAll();
+    this.collab.close();
+    await this.deps.db
+      .update(agentSessions)
+      .set({ endedAt: new Date() })
+      .where(and(eq(agentSessions.id, this.id), isNull(agentSessions.endedAt)));
+    await this.audit("agent.session_end", this.projectId, { reason });
+    this.deps.log({
+      level: "info",
+      message: "Agent session ended",
+      agentSessionId: this.id,
+      reason,
+    });
+  }
+
+  private async releaseAll(): Promise<void> {
+    const released = [...this.held.entries()];
+    this.held.clear();
+    const results = await Promise.allSettled(
+      released.map(([objectId, grant]) =>
+        this.deps.locks.release(this.projectId, objectId, this.id, grant.token),
+      ),
+    );
+    for (const result of results) {
+      if (result.status === "rejected") {
+        // The lock expires on its own once heartbeats stop.
+        this.deps.log({
+          level: "warn",
+          message: "Agent session could not release a lock",
+          agentSessionId: this.id,
+          reason: String(result.reason),
+        });
+      }
+    }
+  }
+
+  private async renewLocks(): Promise<void> {
+    // Renewal needs the same permission as acquisition: locks go when it is lost.
+    let verdict: Awaited<ReturnType<AgentSession["mayLock"]>>;
+    try {
+      verdict = await this.mayLock();
+    } catch (error) {
+      this.deps.log({
+        level: "warn",
+        message: "Agent session could not check its lock permission",
+        agentSessionId: this.id,
+        reason: error instanceof Error ? error.message : String(error),
+      });
+      return;
+    }
+    if (this.closing) return;
+    if (verdict === "gone") {
+      void this.end("access_lost");
+      return;
+    }
+    if (verdict === "no") {
+      this.deps.log({
+        level: "warn",
+        message: "Agent session lost the permission to lock; releasing its locks",
+        agentSessionId: this.id,
+      });
+      await this.releaseAll();
+      this.stopHeartbeatIfIdle();
+      return;
+    }
+    for (const [objectId, grant] of [...this.held.entries()]) {
+      try {
+        await this.deps.locks.heartbeat(this.projectId, objectId, this.id, grant.token);
+      } catch (error) {
+        // Expired or taken over (an admin's force release): the session no longer holds it.
+        this.held.delete(objectId);
+        this.deps.log({
+          level: "warn",
+          message: "Agent session lost a lock",
+          agentSessionId: this.id,
+          reason: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+    this.stopHeartbeatIfIdle();
+  }
+
+  private stopHeartbeatIfIdle(): void {
+    if (this.held.size > 0 || !this.heartbeatTimer) return;
+    clearInterval(this.heartbeatTimer);
+    this.heartbeatTimer = null;
+  }
+}
+
+/**
+ * The open agent sessions of this MCP process, one per credential, MCP client session and
+ * project: two clients sharing a credential each get their own when the transport gives them a
+ * session (legacy clients); clients of the stateless protocol are told apart by credential only
+ * (an OAuth grant is one authorization of one client). A session lives from the first call that
+ * works in its project until it has been idle for `idleMs`, its MCP client session ends, its
+ * collab connection drops, access is lost, or the process shuts down.
+ */
+export class AgentSessions {
+  private readonly open = new Map<string, Promise<AgentSession>>();
+  private readonly idleMs: number;
+  private readonly heartbeatMs: number;
+  private readonly log: SessionLog;
+  private readonly connect: (options: AgentCollabOptions) => Promise<AgentCollabClient>;
+
+  constructor(private readonly options: AgentSessionsOptions) {
+    this.idleMs = options.idleMs ?? DEFAULT_IDLE_MS;
+    this.heartbeatMs = options.heartbeatMs ?? DEFAULT_HEARTBEAT_MS;
+    this.log = options.log ?? (() => undefined);
+    this.connect = options.connect ?? ((collab) => AgentCollabClient.connect(collab));
+  }
+
+  /** The caller's session in a project, started on first use. */
+  async forProject(
+    actor: McpActor,
+    projectId: string,
+    mcpSessionId: string | null = null,
+  ): Promise<AgentSession> {
+    const key = `${actor.credentialId}:${mcpSessionId ?? "-"}:${projectId}`;
+    let pending = this.open.get(key);
+    if (pending) {
+      const session = await pending.catch(() => null);
+      if (session && !session.ended) {
+        await session.rebind(actor);
+        session.touch();
+        return session;
+      }
+      if (this.open.get(key) === pending) this.open.delete(key);
+    }
+    pending = this.start(actor, projectId, mcpSessionId, key);
+    this.open.set(key, pending);
+    pending.catch(() => {
+      if (this.open.get(key) === pending) this.open.delete(key);
+    });
+    return pending;
+  }
+
+  /** Ends the sessions of an MCP client session that ended. */
+  async endClientSession(mcpSessionId: string): Promise<void> {
+    const sessions = await Promise.allSettled([...this.open.values()]);
+    await Promise.allSettled(
+      sessions.flatMap((result) =>
+        result.status === "fulfilled" && result.value.mcpSessionId === mcpSessionId
+          ? [result.value.end("client_closed")]
+          : [],
+      ),
+    );
+  }
+
+  /** Ends every open session (process shutdown). */
+  async closeAll(): Promise<void> {
+    const sessions = await Promise.allSettled([...this.open.values()]);
+    await Promise.allSettled(
+      sessions.flatMap((result) =>
+        result.status === "fulfilled" ? [result.value.end("shutdown")] : [],
+      ),
+    );
+  }
+
+  private async start(
+    actor: McpActor,
+    projectId: string,
+    mcpSessionId: string | null,
+    key: string,
+  ): Promise<AgentSession> {
+    const { db } = this.options;
+    if (!ProjectId.safeParse(projectId).success) throw new NotFoundError("Project not found");
+    const [project] = await db
+      .select({
+        workspaceId: projects.workspaceId,
+        workspaceRole: workspaceMembers.role,
+        override: projectMembersOverride.role,
+        userName: users.name,
+      })
+      .from(projects)
+      .innerJoin(users, eq(users.id, actor.userId))
+      .leftJoin(
+        workspaceMembers,
+        and(
+          eq(workspaceMembers.workspaceId, projects.workspaceId),
+          eq(workspaceMembers.userId, actor.userId),
+        ),
+      )
+      .leftJoin(
+        projectMembersOverride,
+        and(
+          eq(projectMembersOverride.projectId, projects.id),
+          eq(projectMembersOverride.userId, actor.userId),
+        ),
+      )
+      .where(eq(projects.id, projectId));
+    if (!project) throw new NotFoundError("Project not found");
+    if (project.workspaceId !== actor.workspaceId) {
+      throw new ForbiddenError("The project is outside the credential's workspace");
+    }
+    const role = resolveProjectRole(project.workspaceRole, null, project.override);
+    if (role === null || !can(role, "view")) throw new ForbiddenError("No access to the project");
+    const [root] = await db
+      .select({ id: docs.id })
+      .from(docs)
+      .where(and(eq(docs.ownerId, projectId), eq(docs.kind, "project"), isNull(docs.parentDocId)));
+    if (!root) throw new NotFoundError("Project not found");
+
+    const secret = generateAgentSessionSecret();
+    const [row] = await db
+      .insert(agentSessions)
+      .values({
+        tokenId: actor.credentialKind === "api_token" ? actor.credentialId : null,
+        grantId: actor.credentialKind === "oauth" ? actor.credentialId : null,
+        tokenRowId: actor.credentialKind === "oauth" ? (actor.tokenRowId ?? null) : null,
+        projectId,
+        clientName: actor.clientName,
+        secretHash: secret.hash,
+      })
+      .returning({ id: agentSessions.id });
+    if (!row) throw new Error("Agent session insert returned no row");
+    const label = agentLabel(actor.clientName, project.userName);
+
+    let session: AgentSession | null = null;
+    // The connection can be lost before the session object exists.
+    const early: { lost: string | null } = { lost: null };
+    let collab: AgentCollabClient;
+    try {
+      collab = await this.connect({
+        url: this.options.collab.url,
+        agentToken: this.options.collab.agentToken,
+        sessionId: row.id,
+        sessionSecret: secret.secret,
+        label,
+        rootDocId: root.id,
+        onLost: (reason) => {
+          this.log({
+            level: "warn",
+            message: "Agent session lost collab",
+            agentSessionId: row.id,
+            reason,
+          });
+          if (session) void session.end("connection_lost");
+          else early.lost = reason;
+        },
+      });
+    } catch (error) {
+      await db
+        .update(agentSessions)
+        .set({ endedAt: new Date() })
+        .where(eq(agentSessions.id, row.id));
+      throw error;
+    }
+    session = new AgentSession(
+      row.id,
+      projectId,
+      project.workspaceId,
+      actor,
+      mcpSessionId,
+      actor.tokenRowId,
+      label,
+      collab,
+      {
+        db,
+        locks: this.options.locks,
+        idleMs: this.idleMs,
+        heartbeatMs: this.heartbeatMs,
+        log: this.log,
+        onEnded: (ended) => {
+          const current = this.open.get(key);
+          if (current) {
+            void current.then((value) => {
+              if (value === ended && this.open.get(key) === current) this.open.delete(key);
+            });
+          }
+        },
+      },
+    );
+    await session.audit("agent.session_start", projectId);
+    this.log({ level: "info", message: "Agent session started", agentSessionId: row.id });
+    if (early.lost !== null) void session.end("connection_lost");
+    return session;
+  }
+}

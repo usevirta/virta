@@ -102,7 +102,12 @@ function cutOff(context: ConnectionContext, connection: Connection<ConnectionCon
     level: "warn",
     message: "Refused a client update changing the schema version",
     docId: context.docId,
-    actor: context.actor.kind === "user" ? context.actor.userId : "service",
+    actor:
+      context.actor.kind === "user"
+        ? context.actor.userId
+        : context.actor.kind === "agent"
+          ? `agent:${context.actor.agentSessionId}`
+          : "service",
   });
 }
 

@@ -1,11 +1,15 @@
 import { createCredentialVerifier } from "@virta/schema/api-tokens";
 import { createDb } from "@virta/schema/db";
+import { LockRegistry } from "@virta/schema/lock-registry";
 import { findMcpCredential, mcpResourceUrl } from "@virta/schema/oauth";
 import { Redis } from "ioredis";
 import { createBearerAuthenticate, protectedResourceMetadata } from "./auth";
 import { clientAddress } from "./client-address";
 import { ConfigError, loadConfig } from "./config";
 import { createServer } from "./server";
+import { AgentSessions } from "./session/agent-session";
+import { CallRateLimiter } from "./session/rate-limit";
+import { ToolRegistry } from "./tools/registry";
 import type { IncomingMessage } from "node:http";
 
 function fail(error: unknown): never {
@@ -17,6 +21,10 @@ function fail(error: unknown): never {
         : String(error);
   process.stderr.write(`${message}\n`);
   process.exit(1);
+}
+
+function writeLog(entry: { level: string; message: string } & Record<string, unknown>): void {
+  process.stderr.write(`${JSON.stringify({ ...entry, time: new Date().toISOString() })}\n`);
 }
 
 function bootstrap() {
@@ -35,14 +43,40 @@ function bootstrap() {
     redis,
     lookup: (database, secret, now) => findMcpCredential(database, secret, resource, now),
   });
-  createServer({
+  const sessions = config.COLLAB_AGENT_TOKEN
+    ? new AgentSessions({
+        db,
+        locks: new LockRegistry(redis),
+        collab: { url: config.MCP_COLLAB_URL, agentToken: config.COLLAB_AGENT_TOKEN },
+        idleMs: config.MCP_SESSION_IDLE_MS,
+        log: writeLog,
+      })
+    : undefined;
+  const registry = new ToolRegistry({
+    ...(sessions ? { sessions } : {}),
+    limiter: new CallRateLimiter(redis, writeLog),
+  });
+  const server = createServer({
+    registry,
     allowedHosts: config.MCP_ALLOWED_HOSTS,
     authenticate: createBearerAuthenticate({ resource, verifier, clientKey }),
+    clientSessionIdleMs: config.MCP_SESSION_IDLE_MS,
+    onClientSessionClosed: (mcpSessionId) => {
+      void sessions?.endClientSession(mcpSessionId);
+    },
     resourceMetadata: protectedResourceMetadata({
       resource,
       authorizationServer: config.API_URL.replace(/\/+$/, ""),
     }),
   }).listen(config.MCP_PORT, "0.0.0.0");
+  process.once("SIGTERM", () => {
+    server.close();
+    // Ending the sessions releases their locks and records the end.
+    void (sessions?.closeAll() ?? Promise.resolve()).finally(() => {
+      redis.disconnect();
+      process.exit(0);
+    });
+  });
 }
 
 try {

@@ -39,7 +39,7 @@ export const docs = pgTable(
   ],
 );
 
-// actorId is a user id or an agent token id depending on actorKind, so it has no foreign key.
+// actorId is a user id, or the agent session id for agents, so it has no foreign key.
 export const docUpdates = pgTable(
   "doc_updates",
   {

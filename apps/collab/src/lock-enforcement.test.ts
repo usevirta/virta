@@ -70,6 +70,14 @@ describe("mode decision", () => {
     expect(holdsLock({ kind: "user", userId: alice }, null)).toBe(false);
   });
 
+  it("matches an agent session by its session id, never by its user", () => {
+    const agent = { kind: "agent", userId: alice, agentSessionId: bob } as const;
+    expect(holdsLock(agent, holder(bob, "agent"))).toBe(true);
+    expect(holdsLock(agent, holder(alice, "agent"))).toBe(false);
+    expect(holdsLock(agent, holder(alice))).toBe(false);
+    expect(holdsLock({ kind: "user", userId: bob }, holder(bob, "agent"))).toBe(false);
+  });
+
   it("scopes locks by the root owner", () => {
     expect(lockScopeOf({ kind: "project", projectId })).toBe(projectId);
     expect(lockScopeOf({ kind: "library", libraryId: bob })).toBe(bob);

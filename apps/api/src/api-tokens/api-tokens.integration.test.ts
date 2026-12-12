@@ -201,6 +201,7 @@ describe("personal API tokens", () => {
     expect(token.expiresAt).toBeNull();
     expect(await service.verify(secret, client())).toEqual({
       tokenId: token.id,
+      name: "Laptop",
       userId: editor,
       workspaceId,
       role: "editor",

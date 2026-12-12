@@ -37,6 +37,18 @@ describe("loadConfig", () => {
     expect(loadConfig({ ...valid, COLLAB_SERVICE_TOKEN: token }).COLLAB_SERVICE_TOKEN).toBe(token);
   });
 
+  it("keeps the agent credential apart from the service token", () => {
+    const token = "t".repeat(32);
+    expect(loadConfig({ ...valid, COLLAB_AGENT_TOKEN: "" }).COLLAB_AGENT_TOKEN).toBeUndefined();
+    expect(() =>
+      loadConfig({ ...valid, COLLAB_SERVICE_TOKEN: token, COLLAB_AGENT_TOKEN: token }),
+    ).toThrow(/COLLAB_AGENT_TOKEN: must differ from COLLAB_SERVICE_TOKEN/);
+    expect(
+      loadConfig({ ...valid, COLLAB_SERVICE_TOKEN: token, COLLAB_AGENT_TOKEN: "a".repeat(32) })
+        .COLLAB_AGENT_TOKEN,
+    ).toBe("a".repeat(32));
+  });
+
   it("requires the access deadline to exceed the re-check interval", () => {
     expect(() =>
       loadConfig({

@@ -9,6 +9,20 @@ const EnvSchema = z.object({
   MCP_URL: z.url({ protocol: /^https?$/ }).default("http://localhost:3103"),
   /** The authorization server (the API): OAuth issuer advertised to clients. */
   API_URL: z.url({ protocol: /^https?$/ }),
+  /** Collab server as this process reaches it; agent sessions connect there. */
+  MCP_COLLAB_URL: z.url({ protocol: /^wss?$/ }).default("ws://localhost:3102"),
+  /**
+   * Agent-only collab credential (the collab server's COLLAB_AGENT_TOKEN), sent with an agent
+   * session's id and secret; it never grants service access. Empty disables agent sessions:
+   * tools that work in a project then fail.
+   */
+  COLLAB_AGENT_TOKEN: z
+    .string()
+    .optional()
+    .transform((value) => (value ? value : undefined))
+    .pipe(z.string().min(32).optional()),
+  /** An agent session without calls for this long ends and releases its locks. */
+  MCP_SESSION_IDLE_MS: z.coerce.number().int().positive().default(300_000),
   /** Hostnames accepted in `Host` and `Origin` (DNS rebinding protection), comma separated. */
   MCP_ALLOWED_HOSTS: z
     .string()

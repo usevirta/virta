@@ -114,11 +114,14 @@ const errorMessage = (error: unknown) => (error instanceof Error ? error.message
 
 /**
  * The actor recorded for an update. Connection updates carry the context set by
- * `onAuthenticate`; service connections and server-side transactions have no user identity.
+ * `onAuthenticate`; service connections and server-side transactions have no actor identity.
  */
 export function actorOf(context: unknown): ActorRef {
   const actor = (context as Partial<ConnectionContext> | undefined)?.actor;
-  return actor?.kind === "user" ? { actorId: actor.userId, actorKind: "user" } : SYSTEM_ACTOR;
+  if (actor?.kind === "user") return { actorId: actor.userId, actorKind: "user" };
+  // Agents are recorded as their session, which leads to the credential and the user.
+  if (actor?.kind === "agent") return { actorId: actor.agentSessionId, actorKind: "agent" };
+  return SYSTEM_ACTOR;
 }
 
 /** The context of the connection or local transaction an update comes from, as `onChange` has it. */

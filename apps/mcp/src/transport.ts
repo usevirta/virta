@@ -1,9 +1,14 @@
+import { randomUUID } from "node:crypto";
 import { hostHeaderValidation, originValidation, toNodeHandler } from "@modelcontextprotocol/node";
 import {
   createMcpHandler,
   DEFAULT_MAX_REQUEST_BODY_SIZE,
+  isInitializeRequest,
+  isLegacyRequest,
   McpServer,
+  WebStandardStreamableHTTPServerTransport,
   type AuthInfo,
+  type McpHandlerRequestOptions,
 } from "@modelcontextprotocol/server";
 import { insufficientScopeChallenge, McpAuthChallenge } from "./auth";
 import type { McpActor, ToolRegistry } from "./tools/registry";
@@ -23,6 +28,10 @@ export type McpTransportOptions = {
   version: string;
   /** The protected resource (canonical endpoint URL): scope challenges point at its metadata. */
   resource?: string;
+  /** A legacy client session without requests for this long ends. */
+  clientSessionIdleMs?: number;
+  /** A legacy client session ended (closed by the client, idle, or shut down). */
+  onClientSessionClosed?: (mcpSessionId: string) => void;
   onError?: (error: Error) => void;
 };
 
@@ -65,26 +74,120 @@ async function readJson(req: IncomingMessage): Promise<BodyResult> {
   }
 }
 
+const DEFAULT_CLIENT_SESSION_IDLE_MS = 30 * 60_000;
+
+const jsonRpcError = (status: number, code: number, message: string) =>
+  Response.json({ jsonrpc: "2.0", id: null, error: { code, message } }, { status });
+
+type ClientSession = {
+  transport: WebStandardStreamableHTTPServerTransport;
+  /**
+   * The credential that opened it (null: anonymous, every tool call is refused): no other
+   * credential may use the session.
+   */
+  credentialId: string | null;
+  idle: NodeJS.Timeout | null;
+};
+
+/**
+ * Sessions of legacy (2025-era) clients, which the server identifies with `Mcp-Session-Id`: each
+ * client connection is a separate actor even when clients share a credential (its agent
+ * sessions are keyed by it). The 2026 protocol is stateless and has no such identity.
+ */
+class ClientSessions {
+  private readonly sessions = new Map<string, ClientSession>();
+
+  constructor(
+    private readonly options: McpTransportOptions,
+    private readonly serverFor: () => McpServer,
+  ) {}
+
+  async fetch(request: Request, options: McpHandlerRequestOptions = {}): Promise<Response> {
+    const actor = actorOf(options.authInfo);
+    const id = request.headers.get("mcp-session-id");
+    if (id !== null) {
+      const session = this.sessions.get(id);
+      // A session presented with another credential is as unknown as an expired one.
+      if (!session || session.credentialId !== (actor?.credentialId ?? null)) {
+        return jsonRpcError(404, -32001, "Session not found");
+      }
+      this.touch(id, session);
+      return session.transport.handleRequest(request, options);
+    }
+    if (request.method !== "POST" || !isInitializeRequest(options.parsedBody)) {
+      return jsonRpcError(400, -32000, "Bad Request: No valid session ID provided");
+    }
+    const transport = new WebStandardStreamableHTTPServerTransport({
+      sessionIdGenerator: () => randomUUID(),
+      onsessioninitialized: (sessionId) => {
+        const session = { transport, credentialId: actor?.credentialId ?? null, idle: null };
+        this.sessions.set(sessionId, session);
+        this.touch(sessionId, session);
+      },
+      onsessionclosed: (sessionId) => {
+        this.forget(sessionId);
+      },
+    });
+    transport.onclose = () => {
+      if (transport.sessionId !== undefined) this.forget(transport.sessionId);
+    };
+    await this.serverFor().connect(transport);
+    return transport.handleRequest(request, options);
+  }
+
+  async close(): Promise<void> {
+    await Promise.allSettled([...this.sessions.values()].map(({ transport }) => transport.close()));
+  }
+
+  private touch(id: string, session: ClientSession): void {
+    if (session.idle) clearTimeout(session.idle);
+    session.idle = setTimeout(() => {
+      void session.transport.close();
+      this.forget(id);
+    }, this.options.clientSessionIdleMs ?? DEFAULT_CLIENT_SESSION_IDLE_MS);
+    session.idle.unref();
+  }
+
+  private forget(id: string): void {
+    const session = this.sessions.get(id);
+    if (!session) return;
+    if (session.idle) clearTimeout(session.idle);
+    this.sessions.delete(id);
+    this.options.onClientSessionClosed?.(id);
+  }
+}
+
 function writeChallenge(res: ServerResponse, challenge: McpAuthChallenge): void {
   res.writeHead(challenge.status, { ...challenge.headers, "content-type": "application/json" });
   res.end(JSON.stringify(challenge.body));
 }
 
 /**
- * Streamable HTTP endpoint (MCP TypeScript SDK v2). Stateless: every request builds a server
- * with the registry's tools bound to the authenticated caller, so no state is shared between
- * callers. Legacy (2025-era) clients are served statelessly by the same handler.
+ * Streamable HTTP endpoint (MCP TypeScript SDK v2). The 2026 protocol is stateless: every
+ * request builds a server with the registry's tools. Legacy (2025-era) clients get a session
+ * (`Mcp-Session-Id`) bound to the credential that opened it. Either way the caller is the
+ * request's authenticated actor, resolved for every call.
  */
 export function createMcpTransport(options: McpTransportOptions): McpTransport {
-  const handler = createMcpHandler(
-    ({ authInfo }) => {
-      const server = new McpServer({ name: "virta", version: options.version });
-      options.registry.install(server, actorOf(authInfo));
-      return server;
+  const serverFor = () => {
+    const server = new McpServer({ name: "virta", version: options.version });
+    options.registry.install(server, (ctx) => actorOf(ctx.http?.authInfo));
+    return server;
+  };
+  const modern = createMcpHandler(serverFor, {
+    legacy: "reject",
+    ...(options.onError ? { onerror: options.onError } : {}),
+  });
+  const legacy = new ClientSessions(options, serverFor);
+  const nodeHandler = toNodeHandler(
+    {
+      fetch: async (request, requestOptions) =>
+        (await isLegacyRequest(request, requestOptions?.parsedBody))
+          ? legacy.fetch(request, requestOptions)
+          : modern.fetch(request, requestOptions),
     },
     options.onError ? { onerror: options.onError } : {},
   );
-  const nodeHandler = toNodeHandler(handler, options.onError ? { onerror: options.onError } : {});
   const validateHost = hostHeaderValidation(options.allowedHosts);
   const validateOrigin = originValidation(options.allowedHosts);
 
@@ -101,12 +204,11 @@ export function createMcpTransport(options: McpTransportOptions): McpTransport {
       }
       // The Node adapter forwards `req.auth` to the handler as `authInfo`.
       (req as IncomingMessage & { auth?: AuthInfo }).auth = actor ? toAuthInfo(actor) : undefined;
-      if (!actor || req.method !== "POST" || options.resource === undefined) {
+      if (req.method !== "POST") {
         await nodeHandler(req, res);
         return;
       }
-      // A call needing a scope the token lacks is answered at the HTTP level (403 with a
-      // scope challenge) so the client can step up, before any MCP processing.
+      // The body is read once here: routing (protocol era) and scope checks need it.
       const body = await readJson(req);
       if (!body.ok) {
         res.writeHead(body.status, { "content-type": "application/json" });
@@ -122,13 +224,18 @@ export function createMcpTransport(options: McpTransportOptions): McpTransport {
         );
         return;
       }
-      const missing = options.registry.missingScope(body.value, actor.scopes);
-      if (missing !== null) {
+      // A call needing a scope the token lacks is answered at the HTTP level (403 with a
+      // scope challenge) so the client can step up, before any MCP processing.
+      const missing = actor ? options.registry.missingScope(body.value, actor.scopes) : null;
+      if (actor && missing !== null && options.resource !== undefined) {
         writeChallenge(res, insufficientScopeChallenge(options.resource, actor.scopes, missing));
         return;
       }
       await nodeHandler(req, res, body.value);
     },
-    close: () => handler.close(),
+    close: async () => {
+      await legacy.close();
+      await modern.close();
+    },
   };
 }

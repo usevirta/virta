@@ -16,13 +16,19 @@
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "^2.5.0",
+    "@types/ws": "^8.18.2",
+    "@virta/collab": "workspace:*",
     "tsx": "^4.23.15"
   },
   "dependencies": {
+    "@hocuspocus/provider": "4.7.0",
     "@modelcontextprotocol/node": "^2.1.2",
     "@modelcontextprotocol/server": "^2.5.0",
     "@virta/schema": "workspace:*",
+    "drizzle-orm": "^0.45.3",
     "ioredis": "^6.0.0",
+    "ws": "^8.22.0",
+    "yjs": "^13.6.33",
     "zod": "^4.6.5"
   }
 }

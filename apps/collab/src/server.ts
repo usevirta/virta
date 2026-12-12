@@ -28,6 +28,7 @@ export type CollabServerOptions = {
     | "SESSION_TTL_SECONDS"
     | "SESSION_ABSOLUTE_TTL"
     | "COLLAB_SERVICE_TOKEN"
+    | "COLLAB_AGENT_TOKEN"
     | "COLLAB_MAX_MESSAGE_BYTES"
   >;
   db: AuthDeps["db"];

@@ -82,6 +82,8 @@ export function mcpResourceUrl(mcpBaseUrl: string): string {
 
 export type VerifiedOAuthToken = {
   grantId: string;
+  /** The access token's own row: agent sessions are bound to it (its scopes, its expiry). */
+  tokenRowId: string;
   userId: string;
   workspaceId: string;
   clientName: string;
@@ -103,6 +105,7 @@ export async function findOAuthAccessToken(
   const [match] = await db
     .select({
       grantId: oauthGrants.id,
+      tokenRowId: oauthTokens.id,
       userId: oauthGrants.userId,
       workspaceId: oauthGrants.workspaceId,
       clientName: oauthGrants.clientName,
@@ -145,6 +148,7 @@ export async function findOAuthAccessToken(
     );
   return {
     grantId: match.grantId,
+    tokenRowId: match.tokenRowId,
     userId: match.userId,
     workspaceId: match.workspaceId,
     clientName: match.clientName,
@@ -166,8 +170,10 @@ export type McpCredential = {
   workspaceId: string;
   role: WorkspaceRole;
   scopes: McpScope[];
-  /** The authorized client's name (OAuth), null for API tokens. */
-  clientName: string | null;
+  /** The authorized client's name (OAuth) or the API token's name. */
+  clientName: string;
+  /** OAuth: the row of the access token presented, whose scopes and expiry bind sessions. */
+  tokenRowId?: string;
 };
 
 /** Resolves a bearer token presented to the MCP server at `resource`: API token or OAuth. */
@@ -180,7 +186,7 @@ export async function findMcpCredential(
   if (secret.startsWith(API_TOKEN_PREFIX)) {
     const token = await findApiToken(db, secret, now);
     if (!token) return null;
-    const { tokenId, userId, workspaceId, role, scopes } = token;
+    const { tokenId, name, userId, workspaceId, role, scopes } = token;
     return {
       kind: "api_token",
       credentialId: tokenId,
@@ -188,11 +194,20 @@ export async function findMcpCredential(
       workspaceId,
       role,
       scopes,
-      clientName: null,
+      clientName: name,
     };
   }
   const token = await findOAuthAccessToken(db, secret, resource, now);
   if (!token) return null;
-  const { grantId, userId, workspaceId, role, scopes, clientName } = token;
-  return { kind: "oauth", credentialId: grantId, userId, workspaceId, role, scopes, clientName };
+  const { grantId, tokenRowId, userId, workspaceId, role, scopes, clientName } = token;
+  return {
+    kind: "oauth",
+    credentialId: grantId,
+    tokenRowId,
+    userId,
+    workspaceId,
+    role,
+    scopes,
+    clientName,
+  };
 }

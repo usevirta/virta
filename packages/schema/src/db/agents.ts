@@ -1,4 +1,5 @@
-import { index, pgEnum, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { check, index, pgEnum, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { users, workspaces } from "./identity";
 import { projects } from "./projects";
 
@@ -104,18 +105,27 @@ export const agentSessions = pgTable(
   "agent_sessions",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    tokenId: uuid("token_id")
-      .notNull()
-      .references(() => apiTokens.id, { onDelete: "cascade" }),
+    // The credential the agent acts with: an API token or an OAuth grant, exactly one of them.
+    tokenId: uuid("token_id").references(() => apiTokens.id, { onDelete: "cascade" }),
+    grantId: uuid("grant_id").references(() => oauthGrants.id, { onDelete: "cascade" }),
+    // With a grant: the access token row the session acts with now (rebound on refresh). Its
+    // scopes and expiry bound the session; without one the session has no access.
+    tokenRowId: uuid("token_row_id").references(() => oauthTokens.id, { onDelete: "set null" }),
     projectId: uuid("project_id")
       .notNull()
       .references(() => projects.id, { onDelete: "cascade" }),
     clientName: text("client_name").notNull(),
+    // SHA-256 (hex) of the session's collab secret, which only the MCP server holds: the session
+    // id alone (published in presence) never opens a collab connection. Null: no collab access.
+    secretHash: text("secret_hash"),
     startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
     endedAt: timestamp("ended_at", { withTimezone: true }),
   },
   (t) => [
+    check("agent_sessions_one_credential", sql`num_nonnulls(${t.tokenId}, ${t.grantId}) = 1`),
     index("agent_sessions_token_id_idx").on(t.tokenId),
+    index("agent_sessions_grant_id_idx").on(t.grantId),
+    index("agent_sessions_token_row_id_idx").on(t.tokenRowId),
     index("agent_sessions_project_id_started_at_idx").on(t.projectId, t.startedAt),
   ],
 );

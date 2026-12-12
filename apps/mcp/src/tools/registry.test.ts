@@ -2,7 +2,14 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { defineTool, ToolRegistry, type McpActor } from "./registry";
 
-const actor: McpActor = { userId: "u1", workspaceId: "w1", scopes: ["read"], credentialId: "t1" };
+const actor: McpActor = {
+  userId: "u1",
+  workspaceId: "w1",
+  scopes: ["read"],
+  credentialId: "t1",
+  credentialKind: "api_token",
+  clientName: "Laptop",
+};
 
 const echo = defineTool({
   name: "stub.echo",

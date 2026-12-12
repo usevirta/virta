@@ -9,6 +9,13 @@ describe("actorOf", () => {
     });
   });
 
+  it("records agents with their session id", () => {
+    expect(actorOf({ actor: { kind: "agent", userId: "u-1", agentSessionId: "s-1" } })).toEqual({
+      actorId: "s-1",
+      actorKind: "agent",
+    });
+  });
+
   it("records service connections and server-side changes as the system actor", () => {
     expect(actorOf({ actor: { kind: "service" } })).toEqual(SYSTEM_ACTOR);
     expect(actorOf({})).toEqual(SYSTEM_ACTOR);

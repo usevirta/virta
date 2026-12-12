@@ -2,8 +2,8 @@ import { bigserial, index, jsonb, pgTable, text, timestamp, uuid } from "drizzle
 import { actorKind } from "./docs";
 
 // Append-only. workspaceId and actorId have no foreign keys so history outlives deleted
-// workspaces and users; actorId is a user id or an agent token id depending on actorKind,
-// and null for system actions.
+// workspaces and users; actorId is a user id, or for agents the agent session id (the API
+// token or OAuth grant id for actions outside a session), and null for system actions.
 export const auditLog = pgTable(
   "audit_log",
   {

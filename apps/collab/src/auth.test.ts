@@ -1,3 +1,4 @@
+import { agentCollabToken, generateAgentSessionSecret } from "@virta/schema/agent-sessions";
 import { describe, expect, it } from "vitest";
 import {
   ConnectionDenied,
@@ -9,6 +10,7 @@ import {
 import type { Db } from "@virta/schema/db";
 
 const serviceToken = "s".repeat(40);
+const agentToken = "a".repeat(40);
 const name = "doc:0b0f0f0e-4a52-4a8e-9a3b-8f1c2d3e4f50";
 
 /** Neither store is reachable: every case below must be decided before any lookup. */
@@ -18,6 +20,7 @@ const authenticate = createAuthenticator({
   sessionCookieSecure: true,
   sessionLifetime: { ttlSeconds: 60, absoluteTtlSeconds: 120 },
   serviceToken,
+  agentToken,
 });
 
 const payload = (overrides: { documentName?: string; token?: string; cookie?: string }) => ({
@@ -80,5 +83,18 @@ describe("authenticate", () => {
     expect(
       await denial(authenticate(payload({ token: "wrong", cookie: "__Host-virta_session=x" }))),
     ).toBe("unauthenticated");
+  });
+
+  it("never accepts the service token as the agent credential", async () => {
+    const token = agentCollabToken({
+      sessionId: "6f1c1d0e-6a0b-4c43-9a51-3b0b5e3f2a10",
+      sessionSecret: generateAgentSessionSecret().secret,
+      agentToken: serviceToken,
+    });
+    expect(await denial(authenticate(payload({ token })))).toBe("unauthenticated");
+  });
+
+  it("never accepts the agent credential as the service token", async () => {
+    expect(await denial(authenticate(payload({ token: agentToken })))).toBe("unauthenticated");
   });
 });

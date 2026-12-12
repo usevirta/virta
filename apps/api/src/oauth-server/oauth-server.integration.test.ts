@@ -324,7 +324,17 @@ describe("OAuth 2.1 authorization for MCP clients", () => {
           "content-type": "application/json",
           accept: "application/json, text/event-stream",
         },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
+        // A legacy initialize: answered without a client session, after authentication.
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "initialize",
+          params: {
+            protocolVersion: "2025-06-18",
+            capabilities: {},
+            clientInfo: { name: "probe", version: "1.0.0" },
+          },
+        }),
       })
     ).status;
 

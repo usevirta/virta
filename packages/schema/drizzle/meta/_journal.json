@@ -71,6 +71,13 @@
       "when": 1797036525529,
       "tag": "0009_oauth_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797039582212,
+      "tag": "0010_agent_sessions_oauth",
+      "breakpoints": true
     }
   ]
 }

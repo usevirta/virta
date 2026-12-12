@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { can, parseDocumentName, resolveProjectRole, type ProjectRole } from "@virta/schema";
+import { findLiveAgentSession, parseAgentCollabToken } from "@virta/schema/agent-sessions";
 import {
   docs,
   libraries,
@@ -25,8 +26,14 @@ import type { Config } from "./config";
 import type { SocketGate } from "./socket-gate";
 import type { onAuthenticatePayload } from "@hocuspocus/server";
 
-/** Who is behind a connection. Internal services act without a user (M0-24 maps this to an actor). */
-export type Actor = { kind: "user"; userId: string } | { kind: "service" };
+/**
+ * Who is behind a connection. Internal services act without a user (M0-24 maps this to an
+ * actor); an agent session acts for its user, within the user's role and the granted scopes.
+ */
+export type Actor =
+  | { kind: "user"; userId: string }
+  | { kind: "agent"; userId: string; agentSessionId: string }
+  | { kind: "service" };
 
 /** What a document belongs to: the root project or library its `docs` row chain ends at. */
 export type DocOwner =
@@ -86,6 +93,8 @@ export type AuthDeps = {
   sessionLifetime: SessionLifetime;
   /** Shared secret for internal services; undefined disables service connections. */
   serviceToken: string | undefined;
+  /** The MCP server's agent-only credential; undefined disables agent sessions. */
+  agentToken: string | undefined;
 };
 
 /** Subdocument chains are one level deep today; the bound only guards against corrupt data. */
@@ -239,6 +248,7 @@ export function authDepsFrom(
     | "SESSION_TTL_SECONDS"
     | "SESSION_ABSOLUTE_TTL"
     | "COLLAB_SERVICE_TOKEN"
+    | "COLLAB_AGENT_TOKEN"
   >,
   db: Db,
   redis: AuthRedis,
@@ -252,6 +262,7 @@ export function authDepsFrom(
       absoluteTtlSeconds: config.SESSION_ABSOLUTE_TTL,
     },
     serviceToken: config.COLLAB_SERVICE_TOKEN,
+    agentToken: config.COLLAB_AGENT_TOKEN,
   };
 }
 
@@ -275,6 +286,10 @@ export type AccessCheck = (
 export function createAccessCheck(deps: AuthDeps): AccessCheck {
   return async ({ actor, owner, sessionId }) => {
     if (actor.kind === "service") return { ok: true, role: null, canWrite: true };
+    if (actor.kind === "agent") {
+      const agent = await agentAccess(deps.db, actor.agentSessionId, owner);
+      return agent.ok ? { ok: true, role: agent.role, canWrite: agent.canWrite } : agent;
+    }
     const userId =
       sessionId === null ? null : await peekSession(deps.redis, sessionId, deps.sessionLifetime);
     if (userId !== actor.userId) return { ok: false, reason: "unauthenticated" };
@@ -284,14 +299,54 @@ export function createAccessCheck(deps: AuthDeps): AccessCheck {
   };
 }
 
+/**
+ * Access of an agent session to a document owner: the session must be live and belong to the
+ * owner's project; the user's role applies, narrowed by the scopes (`read` to open, `write` to
+ * change anything).
+ */
+async function agentAccess(
+  db: Db,
+  agentSessionId: string,
+  owner: DocOwner,
+  secret?: string,
+): Promise<
+  | { ok: true; role: ProjectRole; canWrite: boolean; scope: AccessScopeIds; userId: string }
+  | { ok: false; reason: DenialReason }
+> {
+  const session = await findLiveAgentSession(
+    db,
+    agentSessionId,
+    secret === undefined ? {} : { secret },
+  );
+  if (session === null) return { ok: false, reason: "unauthenticated" };
+  if (owner.kind !== "project" || owner.projectId !== session.projectId) {
+    return { ok: false, reason: "forbidden" };
+  }
+  const access = await accessTo(db, owner, session.userId);
+  if (access === null || !can(access.role, "view") || !session.scopes.includes("read")) {
+    return { ok: false, reason: "forbidden" };
+  }
+  return {
+    ok: true,
+    role: access.role,
+    canWrite: access.canWrite && session.scopes.includes("write"),
+    scope: access.scope,
+    userId: session.userId,
+  };
+}
+
 type AuthenticatePayload = Pick<
   onAuthenticatePayload,
   "documentName" | "token" | "requestHeaders" | "connectionConfig"
 >;
 
 /**
- * Builds the `onAuthenticate` hook. A non-empty provider token must be the service token;
- * otherwise the session cookie must resolve to a user who can view the document's owner. Users
+ * Builds the `onAuthenticate` hook. An agent token (the MCP server's agent credential, an agent
+ * session's id and that session's secret) opens the session's project documents as the agent,
+ * with its user's access narrowed by the scopes; the agent credential alone opens nothing, and
+ * the service token is never accepted in an agent token. Any other non-empty
+ * provider token must be the service token; otherwise the session cookie must resolve to a user
+ * who can view the document's owner. Users
  * without the write permission get a read-only connection: the server acknowledges but never
  * applies their updates, so clients do not diverge.
  *
@@ -307,6 +362,34 @@ export function createAuthenticator(deps: AuthDeps) {
 
     let actor: Actor;
     let sessionId: string | null = null;
+    const agentToken = parseAgentCollabToken(payload.token);
+    if (agentToken !== null) {
+      // Only the MCP server holds the agent credential, and only it knows the session's secret
+      // (its hash is on the session row); the session id alone is public in presence.
+      if (!isServiceToken(agentToken.agentToken, deps.agentToken)) {
+        throw new ConnectionDenied("unauthenticated");
+      }
+      const resolved = await resolveDoc(deps.db, docId);
+      if (resolved === null) throw new ConnectionDenied("forbidden");
+      const agent = await agentAccess(
+        deps.db,
+        agentToken.sessionId,
+        resolved.owner,
+        agentToken.sessionSecret,
+      );
+      if (!agent.ok) throw new ConnectionDenied(agent.reason);
+      payload.connectionConfig.readOnly = !agent.canWrite;
+      return {
+        actor: { kind: "agent", userId: agent.userId, agentSessionId: agentToken.sessionId },
+        docId,
+        docKind: resolved.kind,
+        owner: resolved.owner,
+        role: agent.role,
+        canWrite: agent.canWrite,
+        sessionId: null,
+        scope: agent.scope,
+      };
+    }
     if (payload.token !== "") {
       if (!isServiceToken(payload.token, deps.serviceToken)) {
         throw new ConnectionDenied("unauthenticated");

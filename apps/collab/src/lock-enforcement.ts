@@ -114,12 +114,13 @@ type ModeInput = Pick<ConnectionContext, "actor" | "docKind" | "canWrite">;
 
 /** True when `actor` is the lock holder. */
 export function holdsLock(actor: Actor, holder: LockHolder | null): boolean {
-  return (
-    holder !== null &&
-    actor.kind === "user" &&
-    holder.actorKind === "user" &&
-    holder.actorId === actor.userId
-  );
+  if (holder === null) return false;
+  if (actor.kind === "user") return holder.actorKind === "user" && holder.actorId === actor.userId;
+  // An agent session holds locks as itself, apart from the user it acts for.
+  if (actor.kind === "agent") {
+    return holder.actorKind === "agent" && holder.actorId === actor.agentSessionId;
+  }
+  return false;
 }
 
 /** Effective write access: the role must allow writing, and source documents need the lock. */

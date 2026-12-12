@@ -12,3 +12,13 @@ describe("public MCP URL", () => {
     expect(web).toBe(services);
   });
 });
+
+describe("MCP service environment", () => {
+  const service = /^ {2}mcp:\n([\s\S]*?)(?=^ {2}\S)/m.exec(compose)?.[1] ?? "";
+
+  it("passes the trusted proxies and the agent-only collab credential, not the service token", () => {
+    expect(service).toContain("MCP_TRUSTED_PROXIES: ${MCP_TRUSTED_PROXIES:-}");
+    expect(service).toContain("COLLAB_AGENT_TOKEN: ${COLLAB_AGENT_TOKEN:-}");
+    expect(service).not.toContain("COLLAB_SERVICE_TOKEN");
+  });
+});

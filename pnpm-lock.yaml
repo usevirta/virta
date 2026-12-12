@@ -379,6 +379,9 @@ importers:
 
   apps/mcp:
     dependencies:
+      '@hocuspocus/provider':
+        specifier: 4.7.0
+        version: 4.7.0(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33)
       '@modelcontextprotocol/node':
         specifier: ^2.1.2
         version: 2.1.2(@modelcontextprotocol/server@2.5.0)
@@ -388,9 +391,18 @@ importers:
       '@virta/schema':
         specifier: workspace:*
         version: link:../../packages/schema
+      drizzle-orm:
+        specifier: ^0.45.3
+        version: 0.45.3(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(pg@8.23.1)(postgres@3.4.9)
       ioredis:
         specifier: ^6.0.0
         version: 6.0.0(supports-color@10.2.2)
+      ws:
+        specifier: ^8.22.0
+        version: 8.23.0
+      yjs:
+        specifier: ^13.6.33
+        version: 13.6.33
       zod:
         specifier: ^4.6.5
         version: 4.6.5
@@ -398,6 +410,12 @@ importers:
       '@modelcontextprotocol/client':
         specifier: ^2.5.0
         version: 2.5.0
+      '@types/ws':
+        specifier: ^8.18.2
+        version: 8.18.2
+      '@virta/collab':
+        specifier: workspace:*
+        version: link:../collab
       tsx:
         specifier: ^4.23.15
         version: 4.23.15

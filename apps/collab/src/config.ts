@@ -87,11 +87,24 @@ const EnvFields = z.object({
     (value) => (value === "" ? undefined : value),
     z.string().min(32, "must be at least 32 characters").optional(),
   ),
+  /**
+   * Credential of the MCP server, good only for agent sessions: sent with an agent session's id
+   * and secret, it opens that session's project as the agent, and nothing else. Must differ
+   * from COLLAB_SERVICE_TOKEN. Unset or empty disables agent sessions.
+   */
+  COLLAB_AGENT_TOKEN: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(32, "must be at least 32 characters").optional(),
+  ),
 });
 
 const EnvSchema = EnvFields.refine(
   (env) => env.COLLAB_ACCESS_DEADLINE_MS > env.COLLAB_ACCESS_RECHECK_INTERVAL_MS,
   { message: "must exceed COLLAB_ACCESS_RECHECK_INTERVAL_MS", path: ["COLLAB_ACCESS_DEADLINE_MS"] },
+).refine(
+  (env) =>
+    env.COLLAB_AGENT_TOKEN === undefined || env.COLLAB_AGENT_TOKEN !== env.COLLAB_SERVICE_TOKEN,
+  { message: "must differ from COLLAB_SERVICE_TOKEN", path: ["COLLAB_AGENT_TOKEN"] },
 );
 
 export type Config = z.infer<typeof EnvSchema>;

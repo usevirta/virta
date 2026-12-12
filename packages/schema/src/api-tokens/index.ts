@@ -44,6 +44,8 @@ export function generateApiToken(): NewApiToken {
 
 export type VerifiedApiToken = {
   tokenId: string;
+  /** Name the owner gave the token; agents acting with it show it as their client name. */
+  name: string;
   userId: string;
   workspaceId: string;
   /** The owner's current role in the workspace: tokens never outlive the membership. */
@@ -72,6 +74,7 @@ export async function findApiToken(
   const rows = await db
     .select({
       id: apiTokens.id,
+      name: apiTokens.name,
       userId: apiTokens.userId,
       workspaceId: apiTokens.workspaceId,
       scopes: apiTokens.scopes,
@@ -109,6 +112,7 @@ export async function findApiToken(
     );
   return {
     tokenId: match.id,
+    name: match.name,
     userId: match.userId,
     workspaceId: match.workspaceId,
     role: match.role,
