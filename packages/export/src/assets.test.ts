@@ -2,7 +2,7 @@ import { AssetId, IconSetId, createProjectDoc, projectDoc } from "@virta/schema"
 import { editFontFace } from "@virta/schema/ops";
 import { expect, it, vi } from "vitest";
 import { createAssetExport } from "./assets";
-import { exportLibraryAssets } from "./library-assets";
+import { exportTokens } from "./tokens";
 import type { FileTree } from "./file-tree";
 
 const image = { name: "../Café.PNG", mime: "image/png", bytes: Uint8Array.of(1) };
@@ -94,16 +94,17 @@ it("resolves used font faces and individual icons without embedding the editor r
     .set(id, { id, name: "ui", icons: { ok: icon, no: unused } }, "system");
   const tree: FileTree = new Map();
   const resolveAsset = vi.fn(() => "../assets/file");
-  exportLibraryAssets(
+  exportTokens(
     project,
     tree,
     { resolveAsset },
     ['<virta-icon name="ui/ok"></virta-icon>'],
     ["p{font-family: Inter}"],
+    false,
   );
   expect(resolveAsset.mock.calls).toEqual([
-    [{ kind: "id", id: font }, "tokens/tokens.css"],
     [{ kind: "id", id: icon }, "components/index.js"],
+    [{ kind: "id", id: font }, "tokens/tokens.css"],
   ]);
   expect(tree.get("tokens/tokens.css")).toContain("@font-face");
   expect(tree.get("components/index.js")).toContain("ui/ok");

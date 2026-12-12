@@ -1,10 +1,10 @@
 import { componentSourceDocId } from "@virta/schema";
 import { expect, it } from "vitest";
-import { runExportWithAssets } from "./pipeline";
+import { runExport } from "./pipeline";
 import { cardId, catalog, docId, fixture } from "./test/fixture";
 
 it("exports only reachable project and pinned masters, with local assets and imports", async () => {
-  const { tree } = await runExportWithAssets(fixture(), catalog);
+  const { tree } = await runExport({ ...fixture(), catalog });
   expect(tree.get("components/index.js")).toBe(
     'import "./shop-card.js";\nimport "./lib-badge.js";\n',
   );
@@ -25,29 +25,28 @@ it("exports only reachable project and pinned masters, with local assets and imp
 
 it("retains template vids on request and requires only reachable checkpoints", async () => {
   const input = fixture();
-  const { tree } = await runExportWithAssets(input, catalog, { keepVids: true });
+  const { tree } = await runExport({ ...input, catalog }, { keepVids: true });
   expect(tree.get("components/shop-card.js")).toContain("data-vid");
   const sources = new Map(input.sources);
   sources.delete(componentSourceDocId(docId, cardId));
-  await expect(runExportWithAssets({ ...input, sources }, catalog)).rejects.toThrow(
+  await expect(runExport({ ...input, sources, catalog })).rejects.toThrow(
     "Missing component source",
   );
 });
 
 it("publishes the shared asset once and keeps credentials and storage keys out of every file", async () => {
   const paths: string[] = [];
-  const { tree } = await runExportWithAssets(
-    fixture(),
+  const { tree } = await runExport({
+    ...fixture(),
     catalog,
-    {},
-    {
+    destination: {
       baseUrl: "https://cdn.test/export",
       put(path) {
         paths.push(path);
         return Promise.resolve();
       },
     },
-  );
+  });
   expect(paths).toHaveLength(2);
   const logo = paths.find((path) => path.endsWith(".svg"));
   expect(logo).toBeDefined();

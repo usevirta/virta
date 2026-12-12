@@ -1,7 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
-import { addPage, createProjectDoc, createPageSourceDoc, projectDoc, Page } from "@virta/schema";
+import {
+  addPage,
+  createProjectDoc,
+  createPageSourceDoc,
+  projectDoc,
+  ImportId,
+  Page,
+} from "@virta/schema";
 import {
   exportJobs,
   createDb,
@@ -40,7 +47,7 @@ afterAll(async () => {
   await admin.end();
 });
 
-async function capturedJob() {
+async function capturedJob(tailwind = false) {
   const user = randomUUID(),
     workspace = randomUUID(),
     projectId = randomUUID();
@@ -84,7 +91,20 @@ async function capturedJob() {
     }),
     "system",
   );
-  const source = createPageSourceDoc({ html: "<p>Captured</p>" }, "system");
+  if (tailwind)
+    projectDoc(doc).imports.set(
+      ImportId.parse("tailwindcss4"),
+      {
+        kind: "tailwind",
+        version: "4.3.5",
+        css: "@theme { --color-apple: green; }",
+      },
+      "system",
+    );
+  const source = createPageSourceDoc(
+    { html: tailwind ? '<p class="bg-apple">Captured</p>' : "<p>Captured</p>" },
+    "system",
+  );
   const rootCp = randomUUID(),
     sourceCp = randomUUID(),
     versionId = randomUUID(),
@@ -102,7 +122,7 @@ async function capturedJob() {
   await db
     .insert(exportJobs)
     .values({ id: jobId, projectId, versionId, profile: "static", target: "download" });
-  source.getText("html").insert(0, "Later");
+  source.getText("html").insert(0, '<div class="p-5">Later</div>');
   await db
     .insert(docCheckpoints)
     .values({ docId: sourceId, state: Y.encodeStateAsUpdate(source), uptoUpdateId: 1n });
@@ -162,4 +182,11 @@ it("ignores foreign, non-child and mismatched source checkpoints", async () => {
   const versions = new ProjectVersions(db, async () => {});
   const snapshot = await versions.loadProjectVersion(projectId, versionId);
   expect([...snapshot.sources.keys()]).toEqual([sourceId]);
+});
+
+it("compiles Tailwind using only the captured import and page classes", async () => {
+  const { projectId, jobId } = await capturedJob(true);
+  const { tree } = await composeExportJob(db, projectId, jobId);
+  expect(tree.get("styles/tailwind.css")).toContain(".bg-apple");
+  expect(tree.get("styles/tailwind.css")).not.toContain(".p-5");
 });

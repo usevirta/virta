@@ -1,8 +1,10 @@
-import { runExport, type ExportOptions, type PageResources } from "@virta/export";
+import { runExport, type ExportOptions, type ExportResources } from "@virta/export";
 import { exportJobs, type Db } from "@virta/schema/db";
 import { ProjectVersions } from "@virta/schema/db/project-versions";
 import { ConflictError, NotFoundError } from "@virta/schema/errors";
 import { and, eq } from "drizzle-orm";
+
+import { compileTailwind } from "../lib/tailwind-server";
 
 const MAX_EXPORT_BYTES = 64 * 1024 * 1024;
 
@@ -12,7 +14,7 @@ export async function composeExportJob(
   projectId: string,
   jobId: string,
   options: ExportOptions = {},
-  resources: PageResources = {},
+  resources: ExportResources = {},
 ) {
   const [job] = await db
     .select({ versionId: exportJobs.versionId })
@@ -26,5 +28,5 @@ export async function composeExportJob(
   if (version === null) {
     throw new ConflictError("Project version too large to export", { maxBytes: MAX_EXPORT_BYTES });
   }
-  return runExport({ ...resources, ...version }, options);
+  return runExport({ ...resources, ...version }, options, compileTailwind);
 }

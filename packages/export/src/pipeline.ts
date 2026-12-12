@@ -1,3 +1,4 @@
+import { extractClasses } from "@virta/render/tailwind-classes";
 import {
   componentSourceDocId,
   componentSourceToJSON,
@@ -6,17 +7,29 @@ import {
   pageSourceToJSON,
   projectDoc,
 } from "@virta/schema";
-import { pinnedImports } from "@virta/schema/ops";
+import { hasTailwindImport, pinnedImports, readTailwindImportCss } from "@virta/schema/ops";
+import { parse, serialize } from "parse5";
 import * as Y from "yjs";
 import { createAssetExport, type AssetCatalog, type PublicDestination } from "./assets";
 import { exportComponents, type ComponentResources } from "./components";
-import { exportLibraryAssets } from "./library-assets";
 import { ExportOptions } from "./options";
 import { composePage, exportPages } from "./pages";
+import {
+  exportTokens,
+  resolveStyleAssets,
+  TAILWIND_PATH,
+  type TailwindCompiler,
+  type TokenResources,
+} from "./tokens";
 import type { FileTree } from "./file-tree";
 
+export interface ExportResources extends ComponentResources, TokenResources {
+  catalog?: AssetCatalog;
+  destination?: PublicDestination;
+}
+
 /** The exact cut returned by loadProjectVersion, including for a freshly captured version. */
-export interface ExportInput extends ComponentResources {
+export interface ExportInput extends ExportResources {
   root: { docId: string; state: Uint8Array };
   sources: ReadonlyMap<string, Uint8Array>;
 }
@@ -31,30 +44,54 @@ function readCheckpoint<T>(state: Uint8Array, read: (doc: Y.Doc) => T): T {
   }
 }
 
-export function runExport(input: ExportInput, options: ExportOptions = {}) {
+function bodyMarkup(html: string) {
+  const root = parse(html).childNodes.find((node) => "tagName" in node && node.tagName === "html");
+  if (root && "tagName" in root) {
+    for (const child of root.childNodes) {
+      if ("tagName" in child && child.tagName === "body") return serialize(child);
+    }
+  }
+  throw new ConflictError("Missing exported page body");
+}
+
+export async function runExport(
+  input: ExportInput,
+  options: ExportOptions = {},
+  compile?: TailwindCompiler,
+) {
   const parsed = ExportOptions.parse(options);
-  return readCheckpoint(input.root.state, (doc) => {
+  if (input.destination && !input.catalog)
+    throw new ConflictError("Public export requires an asset catalog");
+  const assets = input.catalog && createAssetExport(input.catalog, input.destination);
+  const resources = { ...input, resolveAsset: assets?.resolveAsset ?? input.resolveAsset };
+  const doc = new Y.Doc();
+  try {
+    Y.applyUpdate(doc, input.root.state);
     migrateDoc(doc);
     const project = projectDoc(doc);
     const tree: FileTree = new Map();
     const imports = pinnedImports(project);
-    if (imports.length && !input.resolveAsset) {
+    if (imports.length && !resources.resolveAsset)
       throw new ConflictError("Pinned imports require resolveAsset");
-    }
+    const tailwind = hasTailwindImport(project);
+    if (tailwind) resources.libraryStyles = [...(input.libraryStyles ?? []), TAILWIND_PATH];
+    const documents: string[] = [];
     const pages = [];
-    for (const { page, slug, path } of exportPages(project)) {
+    const entries = exportPages(project);
+    for (const { page, slug, path } of entries) {
       const state = input.sources.get(page.sourceDocId);
       if (!state) throw new ConflictError("Missing page source in version", { pageId: page.id });
       const source = readCheckpoint(state, pageSourceToJSON);
-      tree.set(path, composePage(page, path, source, parsed, imports, input));
+      const html = composePage(page, path, source, parsed, imports, resources);
+      tree.set(path, html);
+      documents.push(html);
       pages.push({ id: page.id, slug, path });
     }
-    const markup = pages.map(({ path }) => tree.get(path) as string);
     const components = exportComponents(
       project,
       tree,
-      input,
-      markup.map((html) => html.slice(html.indexOf("<body>") + 6)),
+      resources,
+      documents.map(bodyMarkup),
       (component) => {
         const state = input.sources.get(componentSourceDocId(input.root.docId, component.id));
         if (!state)
@@ -65,20 +102,18 @@ export function runExport(input: ExportInput, options: ExportOptions = {}) {
       },
       parsed.keepVids ?? false,
     );
-    exportLibraryAssets(project, tree, input, [...markup, ...components.markup], components.styles);
+    const markup = [...documents, ...components.markup];
+    if (tailwind) {
+      if (!compile) throw new ConflictError("Tailwind import requires a compiler");
+      const css = await compile(readTailwindImportCss(project), extractClasses(markup));
+      const resolved = resolveStyleAssets(css, TAILWIND_PATH, resources.resolveAsset);
+      tree.set(TAILWIND_PATH, resolved);
+      components.styles.push(resolved);
+    }
+    exportTokens(project, tree, resources, markup, components.styles, tailwind);
+    await assets?.finish(tree);
     return { tree, pages };
-  });
-}
-
-/** Only return public links after every referenced file has been published. */
-export async function runExportWithAssets(
-  input: Omit<ExportInput, "resolveAsset">,
-  catalog: AssetCatalog,
-  options: ExportOptions = {},
-  destination?: PublicDestination,
-) {
-  const assets = createAssetExport(catalog, destination);
-  const output = runExport({ ...input, resolveAsset: assets.resolveAsset }, options);
-  await assets.finish(output.tree);
-  return output;
+  } finally {
+    doc.destroy();
+  }
 }

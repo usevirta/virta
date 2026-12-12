@@ -12,3 +12,4 @@ export {
   utilityFor,
 } from "./map";
 export type { ParsedClass, TailwindTheme, UtilityDeclarations } from "./map";
+export { extractClasses } from "./extract";

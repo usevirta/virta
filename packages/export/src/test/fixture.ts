@@ -116,7 +116,7 @@ export function fixture(): ExportInput {
   return {
     root: { state, docId },
     sources,
-    pinnedComponents: [
+    libraryComponents: [
       { tag: "shop-card", props: [], slots: [], template: "overridden" },
       {
         tag: "lib-badge",

@@ -1,4 +1,4 @@
-import { runExportWithAssets } from "../pipeline";
+import { runExport } from "../pipeline";
 import { catalog, fixture } from "./fixture";
 import type { TestProject } from "vitest/node";
 
@@ -11,7 +11,7 @@ declare module "vitest" {
 }
 
 export default async function setup(project: TestProject) {
-  const { tree } = await runExportWithAssets(fixture(), catalog);
+  const { tree } = await runExport({ ...fixture(), catalog });
   project.provide(
     "exportFiles",
     Object.fromEntries(

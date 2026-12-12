@@ -22,7 +22,7 @@ import type { PageResources } from "./pages";
 
 export interface ComponentResources extends PageResources {
   /** Effective pinned sources in link order, including per-component version overrides. */
-  pinnedComponents?: readonly FrameComponentDefinition[];
+  libraryComponents?: readonly FrameComponentDefinition[];
 }
 
 function lazyDefinition(
@@ -57,7 +57,7 @@ export function exportComponents(
     lazyDefinition(component, () => read(component)),
   );
   const used = usedComponentDefinitions(
-    [...local, ...(resources.pinnedComponents ?? [])],
+    [...local, ...(resources.libraryComponents ?? [])],
     pageTexts,
   );
   const markup: string[] = [];
