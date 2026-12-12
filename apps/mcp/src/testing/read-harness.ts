@@ -59,12 +59,14 @@ import { registerReadTools } from "../tools/read";
 import { MAX_SOURCE_DOC_BYTES } from "../tools/read/sources";
 import { ToolRegistry, type McpActor } from "../tools/registry";
 import { registerAssetTools } from "../tools/write/asset";
+import { registerCommentWrites } from "../tools/write/comment";
 import { registerComponentWrites } from "../tools/write/component";
 import { registerFlowWrites } from "../tools/write/flow";
 import { registerFrameWrites } from "../tools/write/frame";
 import { registerNodeWrites } from "../tools/write/node";
 import { registerPageTools } from "../tools/write/page";
 import { registerTokenWrites } from "../tools/write/tokens";
+import { registerVersionWrites } from "../tools/write/version";
 import type { LockRegistry } from "@virta/schema/lock-registry";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -586,7 +588,7 @@ export async function startReadHarness(
   // Credentials: agent sessions reference their API token.
   const credentials: Record<string, McpActor> = {};
   for (const [token, scopes] of [
-    [TOKENS.editor, ["read", "write", "lock"]],
+    [TOKENS.editor, ["read", "write", "lock", "comment"]],
     [TOKENS.reader, ["read"]],
     [TOKENS.writer, ["write"]],
     [TOKENS.writerWithoutLock, ["read", "write"]],
@@ -671,6 +673,8 @@ export async function startReadHarness(
   registerComponentWrites(registry, { db });
   registerTokenWrites(registry, { db });
   registerAssetTools(registry, api);
+  registerVersionWrites(registry, api);
+  registerCommentWrites(registry, api);
   registerPageTools(registry, { db });
   const server: Server = createServer({
     registry,

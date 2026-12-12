@@ -14,12 +14,14 @@ import { registerReadTools } from "./tools/read";
 import { configureCursorKey } from "./tools/read/common";
 import { ToolRegistry } from "./tools/registry";
 import { registerAssetTools } from "./tools/write/asset";
+import { registerCommentWrites } from "./tools/write/comment";
 import { registerComponentWrites } from "./tools/write/component";
 import { registerFlowWrites } from "./tools/write/flow";
 import { registerFrameWrites } from "./tools/write/frame";
 import { registerNodeWrites } from "./tools/write/node";
 import { registerPageTools } from "./tools/write/page";
 import { registerTokenWrites } from "./tools/write/tokens";
+import { registerVersionWrites } from "./tools/write/version";
 import type { IncomingMessage } from "node:http";
 
 function fail(error: unknown): never {
@@ -76,6 +78,8 @@ function bootstrap() {
   registerComponentWrites(registry, { db });
   registerTokenWrites(registry, { db });
   registerAssetTools(registry, api);
+  registerVersionWrites(registry, api);
+  registerCommentWrites(registry, api);
   registerPageTools(registry, { db });
   registerResources(registry, { db });
   const server = createServer({

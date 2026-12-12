@@ -10,6 +10,7 @@ import { ThreadsController } from "./threads.controller";
 @Module({
   imports: [AssetsModule, ProjectsModule, NotificationsModule],
   controllers: [NotificationSettingsController, CommentsController, ThreadsController],
+  exports: [CommentsService],
   providers: [CommentsService, CommentNotifications],
 })
 export class CommentsModule {}

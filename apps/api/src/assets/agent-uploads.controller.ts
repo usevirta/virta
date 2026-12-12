@@ -1,10 +1,9 @@
 import { Body, Controller, Headers, HttpCode, Inject, Param, Post } from "@nestjs/common";
-import { can } from "@virta/schema";
-import { findLiveAgentSession } from "@virta/schema/agent-sessions";
 import { assets, assetUploads, type Db } from "@virta/schema/db";
 import { ForbiddenError, NotFoundError } from "@virta/schema/errors";
 import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
+import { agentActor } from "../auth/agent-actor";
 import { Public } from "../auth/public.decorator";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import { DB } from "../db/db.module";
@@ -21,18 +20,6 @@ export class AgentUploadsController {
     @Inject(AssetsService) private readonly assets: AssetsService,
     @Inject(AssetUrlsService) private readonly urls: AssetUrlsService,
   ) {}
-  private async actor(id: string, header: unknown, scope: "read" | "write") {
-    if (typeof header !== "string" || !/^Bearer [A-Za-z0-9_-]{43}$/.test(header))
-      throw new ForbiddenError();
-    const live = await findLiveAgentSession(this.db, id, { secret: header.slice(7) });
-    if (
-      !live ||
-      !live.scopes.includes(scope) ||
-      !can(live.projectRole, scope === "write" ? "editProject" : "view")
-    )
-      throw new ForbiddenError();
-    return live;
-  }
   @Post("urls")
   @HttpCode(200)
   async sign(
@@ -41,7 +28,7 @@ export class AgentUploadsController {
     @Body(new ZodValidationPipe(z.strictObject({ ids: z.array(z.uuid()).min(1).max(200) })))
     body: { ids: string[] },
   ) {
-    const live = await this.actor(id, authorization, "read");
+    const live = await agentActor(this.db, id, authorization, "read");
     const rows = await this.db
       .select({ id: assets.id })
       .from(assets)
@@ -64,7 +51,7 @@ export class AgentUploadsController {
     @Headers("authorization") authorization: unknown,
     @Body(new ZodValidationPipe(UploadRequestBody)) body: UploadInput,
   ) {
-    const live = await this.actor(id, authorization, "write");
+    const live = await agentActor(this.db, id, authorization, "write");
     if (body.projectId !== live.projectId) throw new ForbiddenError();
     return this.assets.requestUpload(body, live.userId, true);
   }
@@ -74,7 +61,7 @@ export class AgentUploadsController {
     @Headers("authorization") authorization: unknown,
     @Body(new ZodValidationPipe(ConfirmBody)) body: ConfirmInput,
   ) {
-    const live = await this.actor(id, authorization, "write");
+    const live = await agentActor(this.db, id, authorization, "write");
     const [upload] = await this.db
       .select({ id: assetUploads.id })
       .from(assetUploads)

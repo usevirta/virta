@@ -218,6 +218,7 @@ export class CommentsService {
     projectId: string,
     userId: string,
     input: ThreadInput | { threadId: string; body: CommentBody },
+    authorKind: "user" | "agent" = "user",
   ) {
     const result = await this.db.transaction(async (tx) => {
       const { project } = await this.access(tx, projectId, userId, true);
@@ -243,7 +244,7 @@ export class CommentsService {
           threadId: thread.id,
           body: input.body,
           authorId: userId,
-          authorKind: "user",
+          authorKind,
           createdAt: sql`clock_timestamp()`,
         })
         .returning();

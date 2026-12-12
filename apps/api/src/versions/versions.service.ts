@@ -46,7 +46,12 @@ export class VersionsService {
     return project.workspaceId;
   }
 
-  async create(projectId: string, userId: string, input: VersionInput) {
+  async create(
+    projectId: string,
+    userId: string,
+    input: VersionInput,
+    actorKind: "agent" | "user" = "user",
+  ) {
     await this.editable(projectId, userId);
     await this.limiter.hit({
       key: `version-create:${userId}:${projectId}`,
@@ -65,7 +70,7 @@ export class VersionsService {
           {
             workspaceId,
             actorId: userId,
-            actorKind: "user",
+            actorKind,
             action: "version.create",
             target: id,
             meta: { projectId },

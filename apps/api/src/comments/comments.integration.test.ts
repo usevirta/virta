@@ -4,7 +4,12 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { Test } from "@nestjs/testing";
 import { addNode, BoardId, Node, projectDoc } from "@virta/schema";
+import { generateAgentSessionSecret } from "@virta/schema/agent-sessions";
 import {
+  agentSessions,
+  apiTokens,
+  auditLog,
+  projectVersions,
   applyStoredDoc,
   createDb,
   commentMail,
@@ -359,4 +364,83 @@ describe("project comment threads", () => {
       expect(await res.json()).toMatchObject({ error: { code } });
     }
   });
+
+  it("attributes agent actions to the token owner and rechecks live scopes", async () => {
+    const workspace = await app.get(WorkspacesService).create(owner.id, { name: "Agent actions" });
+    const project = await app
+      .get(ProjectsService)
+      .create(workspace.id, owner.id, { name: "Draft" });
+    const proof = generateAgentSessionSecret(),
+      tokenId = randomUUID(),
+      id = randomUUID();
+    await db.insert(apiTokens).values({
+      id: tokenId,
+      userId: owner.id,
+      workspaceId: workspace.id,
+      scopes: ["read", "comment", "write"],
+      name: "Studio",
+      hash: randomUUID(),
+    });
+    await db
+      .insert(agentSessions)
+      .values({ id, tokenId, projectId: project.id, secretHash: proof.hash, clientName: "Studio" });
+    const invoke = (action: string, data: unknown, secret = proof.secret) =>
+      fetch(base + "/agent-actions/" + id + "/" + action, {
+        method: "POST",
+        headers: { authorization: "Bearer " + secret, "content-type": "application/json" },
+        body: JSON.stringify(data),
+      });
+    const state = await loadDocState(db, project.rootDocId);
+    if (!state) throw new Error("Missing root");
+    const doc = new Y.Doc();
+    applyStoredDoc(doc, state);
+    const anchor = {
+      kind: "board",
+      boardId: Object.keys(projectDoc(doc).boards.toJSON())[0],
+      x: 1,
+      y: 2,
+    };
+    doc.destroy();
+    expect(
+      (await invoke("comment.create", { anchor, body }, generateAgentSessionSecret().secret))
+        .status,
+    ).toBe(403);
+    const created = await invoke("comment.create", { anchor, body });
+    expect(created.status).toBe(201);
+    const { id: threadId } = (await created.json()) as { id: string };
+    expect((await invoke("comment.reply", { threadId, body })).status).toBe(201);
+    const url = "/projects/" + project.id + "/threads/" + threadId;
+    const message = { authorId: owner.id, authorKind: "agent", body };
+    expect(await (await call(owner, "GET", url)).json()).toMatchObject({
+      comments: [message, message],
+    });
+    expect(await (await invoke("comment.resolve", { threadId })).json()).toMatchObject({
+      status: "resolved",
+      resolvedBy: owner.id,
+    });
+    const version = await invoke("version.create", { name: "First", description: "Review" });
+    expect(version.status).toBe(201);
+    const { id: versionId } = (await version.json()) as { id: string };
+    expect(
+      await db.select().from(projectVersions).where(eq(projectVersions.id, versionId)),
+    ).toMatchObject([
+      {
+        projectId: project.id,
+        kind: "named",
+        name: "First",
+        description: "Review",
+        createdBy: owner.id,
+      },
+    ]);
+    expect(await db.select().from(auditLog).where(eq(auditLog.target, versionId))).toMatchObject([
+      { actorKind: "agent", actorId: owner.id, action: "version.create" },
+    ]);
+    await db
+      .update(apiTokens)
+      .set({ scopes: ["read", "write"] })
+      .where(eq(apiTokens.id, tokenId));
+    const denied = await invoke("comment.resolve", { threadId });
+    expect(denied.status).toBe(403);
+    expect(await denied.json()).toMatchObject({ error: { code: "forbidden" } });
+  }, 30000);
 });

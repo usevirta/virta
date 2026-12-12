@@ -16,11 +16,11 @@ import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import { VersionsService, type VersionQuery } from "./versions.service";
 
 export const uuid = new ZodValidationPipe(z.uuid());
-const input = z.object({
+export const versionInput = z.object({
   name: z.string().trim().min(1).max(160),
   description: z.string().trim().max(4000).optional(),
 });
-const renameInput = input.extend({ description: input.shape.description.nullable() });
+const renameInput = versionInput.extend({ description: versionInput.shape.description.nullable() });
 const query = z.object({
   kind: z.enum(["auto", "named"]).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
@@ -40,7 +40,7 @@ export class VersionsController {
   create(
     @Param("id", uuid) id: string,
     @CurrentUser() user: string,
-    @Body(new ZodValidationPipe(input)) body: z.infer<typeof input>,
+    @Body(new ZodValidationPipe(versionInput)) body: z.infer<typeof versionInput>,
   ) {
     return this.service.create(id, user, body);
   }

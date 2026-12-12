@@ -101,6 +101,7 @@ it("marks a view-only guest's thread read without offering writes or fetching su
     </ApiProvider>,
   );
   await expect.element(page.getByText("A note")).toBeVisible();
+  await expect.element(page.getByText("Agent", { exact: true })).toBeVisible();
   await expect.poll(() => calls.map((c) => c.method)).toEqual(["GET", "PUT"]);
   expect(calls.at(-1)?.url).toBe(path + "/" + id + "/read");
   await expect.element(page.getByRole("textbox")).not.toBeInTheDocument();
