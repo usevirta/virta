@@ -11,7 +11,7 @@ import type { ReactNode } from "react";
 type Props = {
   /** Someone else holding the lock; nothing is shown without one. */
   holder: LockHolderInfo | null;
-  /** Source document of the page. */
+  kind?: "page" | "component";
   objectId: string | null;
   pageName: string;
   /** Enters edit mode on the page once the lock may be taken (after the holder accepts). */
@@ -25,7 +25,14 @@ type Props = {
  * "Request control" for those who may edit (10 · Multiplayer, mock `updateBanner`). Changes
  * keep streaming in underneath.
  */
-export function LockBanner({ holder, objectId, pageName, onStart, children }: Props) {
+export function LockBanner({
+  kind = "page",
+  holder,
+  objectId,
+  pageName,
+  onStart,
+  children,
+}: Props) {
   const t = useT("common");
   const context = useContext(PageLocksContext);
   // The holder as the dialog was opened: it stays open after the lock moves (accepted, released).
@@ -37,6 +44,7 @@ export function LockBanner({ holder, objectId, pageName, onStart, children }: Pr
     can(context.role, "editProject");
   return (
     <>
+      {kind === "component" ? <div ref={context?.setPromptHost} className="lk-host" /> : null}
       <LockIndicator holder={holder} variant="banner">
         {canRequest ? (
           <Button
@@ -54,6 +62,7 @@ export function LockBanner({ holder, objectId, pageName, onStart, children }: Pr
       </LockIndicator>
       {asked !== null && objectId !== null ? (
         <RequestControl
+          kind={kind}
           open
           onOpenChange={(open) => {
             if (!open) setAsked(null);

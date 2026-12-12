@@ -85,6 +85,19 @@
   font-weight: 600;
 }
 
+/* A full-screen editor and the Apply dialog each reserve space for their own banner. */
+.lk-host + .lk-banner-wrap {
+  position: static;
+  flex: none;
+  padding: var(--sp-2);
+}
+
+.lk-host .lk-prompts {
+  position: static;
+  width: auto;
+  padding: var(--sp-2);
+}
+
 /* Request control dialog. Look from the mock: groups/agents-whiteboard.css (lock.request). */
 
 .lk-stack {

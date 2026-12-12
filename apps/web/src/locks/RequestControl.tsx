@@ -9,6 +9,7 @@ import {
   LockRequestPayload,
 } from "@virta/schema/notifications";
 import { useContext, useEffect, useId, useState } from "react";
+import { createPortal } from "react-dom";
 import { initialsOf } from "../app/layout/initials";
 import { NotificationsContext } from "../features/notifications/useNotifications";
 import { useT } from "../i18n/hooks";
@@ -22,7 +23,7 @@ import "./locks.css";
 type Props = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Source document of the locked page. */
+  kind?: "page" | "component";
   objectId: string;
   pageName: string;
   /** Who holds the lock now; null when it is free. */
@@ -56,7 +57,15 @@ function Note({
  * notification), and for admins a force release with confirmation. Authorization is the
  * server's: the admin section is only hidden from those who would be refused anyway.
  */
-export function RequestControl({ open, onOpenChange, objectId, pageName, holder, onStart }: Props) {
+export function RequestControl({
+  kind = "page",
+  open,
+  onOpenChange,
+  objectId,
+  pageName,
+  holder,
+  onStart,
+}: Props) {
   const t = useT("common");
   const context = useContext(PageLocksContext);
   const notifications = useContext(NotificationsContext);
@@ -69,6 +78,7 @@ export function RequestControl({ open, onOpenChange, objectId, pageName, holder,
   const requests = context?.requests;
   const admin = context?.role !== undefined && can(context.role, "manageMembers");
   const name = holder?.name ?? "";
+  const copy = kind === "component" ? "locks.request.component" : "locks.request";
 
   // The holder's answer arrives as a notification.
   useEffect(() => {
@@ -130,7 +140,7 @@ export function RequestControl({ open, onOpenChange, objectId, pageName, holder,
   if (step === "free") {
     body = (
       <Note icon="checkCircle" tone="ok">
-        {t("locks.request.free")}
+        {t(`${copy}.free`)}
       </Note>
     );
     footer = (
@@ -147,9 +157,7 @@ export function RequestControl({ open, onOpenChange, objectId, pageName, holder,
     body = (
       <>
         <p className="lk-sub">
-          {holder?.agent
-            ? t("locks.request.editingAgent", { name })
-            : t("locks.request.editingUser", { name })}
+          {holder?.agent ? t(`${copy}.editingAgent`, { name }) : t(`${copy}.editingUser`, { name })}
         </p>
         <div className="lk-field">
           <label htmlFor={messageId}>{t("locks.request.message")}</label>
@@ -256,7 +264,7 @@ export function RequestControl({ open, onOpenChange, objectId, pageName, holder,
         </li>
         <li className="lk-step">
           <span className="lk-step__n">3</span>
-          {t("locks.request.stepDone")}
+          {t(`${copy}.stepDone`)}
         </li>
       </ol>
     );
@@ -274,7 +282,7 @@ export function RequestControl({ open, onOpenChange, objectId, pageName, holder,
   } else if (step === "denied") {
     body = (
       <Note icon="error" tone="danger">
-        {t("locks.request.declined", { name })}
+        {t(`${copy}.declined`, { name })}
       </Note>
     );
     footer = (
@@ -315,7 +323,7 @@ export function RequestControl({ open, onOpenChange, objectId, pageName, holder,
       <div className="lk-stack">
         <div className="lk-row">
           <span className="lk-item__ic">
-            <Icon name="page" />
+            <Icon name={kind} />
           </span>
           <div className="lk-grow">
             <b>{pageName}</b>
@@ -348,7 +356,13 @@ type Prompt = { id: string; request: LockRequestPayload };
  * this project arriving live, and the follow-up of answers and force releases on this user's
  * locks (the page lock is read again at once instead of at its next heartbeat).
  */
-export function LockRequestPrompts({ projectId }: { projectId: string }) {
+export function LockRequestPrompts({
+  projectId,
+  host,
+}: {
+  projectId: string;
+  host?: HTMLElement | null;
+}) {
   const t = useT("common");
   const toast = useToast();
   const context = useContext(PageLocksContext);
@@ -429,7 +443,7 @@ export function LockRequestPrompts({ projectId }: { projectId: string }) {
     );
   };
 
-  return (
+  const content = (
     <div className="lk-prompts">
       {prompts.map((prompt) => (
         <div
@@ -482,4 +496,5 @@ export function LockRequestPrompts({ projectId }: { projectId: string }) {
       ))}
     </div>
   );
+  return host ? createPortal(content, host) : content;
 }

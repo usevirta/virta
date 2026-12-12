@@ -267,12 +267,14 @@ export function EditorRoute({
       notifications?.stop();
     };
   }, [notifications]);
+  const [promptHost, setPromptHost] = useState<HTMLDivElement | null>(null);
   const locksContext = useMemo(
     () =>
       doc.project
         ? {
             locks,
             project: doc.project,
+            setPromptHost,
             requests: createLockRequestApi(api, project.id),
             role: project.role,
           }
@@ -666,7 +668,7 @@ export function EditorRoute({
                                     )}
                                   />
                                   <SpotlightBanner follow={follow} />
-                                  <LockRequestPrompts projectId={project.id} />
+                                  <LockRequestPrompts projectId={project.id} host={promptHost} />
                                 </>
                               ) : null
                             }

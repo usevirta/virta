@@ -62,6 +62,15 @@ async function setup({ role = "editor", masterHeld = false, onCreate }: SetupOpt
     {
       [`POST ${LOCK_PATH}`]: () => jsonResponse(GRANT),
       [`POST ${MASTER_LOCK}`]: () => (masterHeld ? MASTER_HELD() : jsonResponse(GRANT)),
+      [`POST ${MASTER_LOCK}/requests`]: () =>
+        jsonResponse({
+          holder: {
+            actorId: "22222222-2222-4222-8222-222222222222",
+            actorKind: "user",
+            actorName: "Maya",
+            since: "2026-10-07T09:00:00.000Z",
+          },
+        }),
       [`POST ${MASTER_LOCK}/heartbeat`]: () => jsonResponse(GRANT),
       [`DELETE ${MASTER_LOCK}`]: () => jsonResponse({ released: true }),
       [`GET ${PROJECT_PATH}/components/${BUTTON}/instances`]: () => jsonResponse({ instances: 2 }),
@@ -211,14 +220,23 @@ describe("InstanceEditDialog", () => {
     expect(html()).toBe(HTML);
   });
 
-  it("applies to the master with only the master's lock, and waits while another holds it", async () => {
-    const { screen, master, selectPart, editText } = await setup({ masterHeld: true });
+  it("requests control of a locked master without applying the pending edit", async () => {
+    const { screen, master, calls, selectPart, editText } = await setup({ masterHeld: true });
     await selectPart();
     await editText("Pay");
-    await expect
-      .element(screen.getByText("Maya is editing the master: it cannot be changed now."))
-      .toBeVisible();
+    await expect.element(screen.getByText("Maya", { exact: true })).toBeVisible();
     await expect.element(screen.getByRole("button", { name: "Apply to component" })).toBeDisabled();
+    await screen.getByRole("button", { name: "Request control" }).click();
+    const dialog = screen.getByRole("dialog", { name: "Request control" });
+    await expect.element(dialog.getByText(/Maya is editing this component/)).toBeVisible();
+    await expect
+      .element(dialog.getByRole("button", { name: /Force release/ }))
+      .not.toBeInTheDocument();
+    await dialog.getByRole("button", { name: "Send request" }).click();
+    await expect.element(dialog.getByText(/Request sent to Maya/)).toBeVisible();
+    expect(calls.find((call) => call.url === `${MASTER_LOCK}/requests`)?.body).toEqual({
+      pageName: "Button",
+    });
     expect(master()).toBe(TEMPLATE);
   });
 

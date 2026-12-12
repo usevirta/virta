@@ -24,7 +24,7 @@ import { useYValue } from "../../collab/useYValue";
 import { masterSource } from "../../editor/visual/apply";
 import { instanceExpander } from "../../editor/visual/instance-model";
 import { useT } from "../../i18n/hooks";
-import { LockIndicator } from "../../locks/LockIndicator";
+import { LockBanner } from "../../locks/LockBanner";
 import { usePageLock } from "../../locks/usePageLock";
 import { useLeftPanel } from "../../panels/left/left-context";
 import { openPanel } from "../../shell/panels/registry";
@@ -381,14 +381,13 @@ function InstanceEditModal({ request }: { request: InstanceEditRequest }) {
                 label={t("components.instanceEdit.stats.otherProjects", { count: 0 })}
               />
             </div>
-            {masterLock.lockedBy ? (
-              <p className="ie-note" role="status">
-                <LockIndicator holder={masterLock.lockedBy} variant="badge" />
-                <span>
-                  {t("components.instanceEdit.masterLocked", { name: masterLock.lockedBy.name })}
-                </span>
-              </p>
-            ) : !masterLock.canWrite && canEdit && edit !== null ? (
+            <LockBanner
+              kind="component"
+              holder={masterLock.lockedBy}
+              objectId={masterDocId}
+              pageName={component.name}
+            />
+            {!masterLock.lockedBy && !masterLock.canWrite && canEdit && edit !== null ? (
               <Text variant="micro" role="status" className="ie-note">
                 {t("components.instanceEdit.masterWaiting")}
               </Text>

@@ -816,15 +816,22 @@
   "locks": {
     "badge": "{{name}} detiene il lock",
     "banner": "{{name}} sta modificando · sola lettura",
-    "discarded": "Le tue ultime modifiche alla pagina sono state scartate perché ora la sta modificando un'altra persona.",
+    "discarded": "Le tue ultime modifiche sono state scartate perché il lock è passato a un’altra persona.",
     "handedOver": "Controllo di {{page}} passato a {{name}}",
     "requestDeclinedByYou": "Richiesta rifiutata",
     "thisPage": "questa pagina",
-    "forceReleasedToast": "{{name}} ha forzato il rilascio del tuo lock. Le modifiche non sincronizzate a quella pagina sono state scartate.",
+    "forceReleasedToast": "{{name}} ha forzato il rilascio del tuo lock. Le modifiche non sincronizzate sono state scartate.",
     "request": {
       "title": "Chiedi il controllo",
       "heldBy": "Bloccata da",
       "notLocked": "Non bloccata",
+      "component": {
+        "free": "Nessuno sta modificando questo componente. Puoi prendere il controllo subito.",
+        "editingUser": "{{name}} sta modificando questo componente. Puoi chiedere il controllo e riceverà una notifica.",
+        "editingAgent": "{{name}} sta modificando questo componente tramite MCP. Gli agenti di solito rilasciano al prossimo punto sicuro.",
+        "stepDone": "Ottieni il controllo del componente",
+        "declined": "{{name}} ha rifiutato. Sta ancora lavorando a questo componente."
+      },
       "free": "Nessuno sta modificando questa pagina. Puoi prendere il controllo subito.",
       "take": "Prendi il controllo",
       "editingUser": "{{name}} sta modificando questa pagina. Puoi chiedere il controllo e riceverà una notifica.",
@@ -1992,7 +1999,6 @@
         "new": "Crea {{tag}}",
         "detach": "Stacca istanza"
       },
-      "masterLocked": "{{name}} sta modificando il master: ora non si può cambiare.",
       "masterWaiting": "Acquisizione del lock sul master…",
       "done": {
         "apply_one": "{{count}} istanza aggiornata",

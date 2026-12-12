@@ -806,15 +806,22 @@
   "locks": {
     "badge": "{{name}} holds the lock",
     "banner": "{{name}} is editing · view only",
-    "discarded": "Your latest changes to this page were discarded because someone else is editing it.",
+    "discarded": "Your latest changes were discarded because someone else has the lock.",
     "handedOver": "Control of {{page}} handed to {{name}}",
     "requestDeclinedByYou": "Request declined",
     "thisPage": "this page",
-    "forceReleasedToast": "{{name}} force released your lock. Your unsynced edits to that page were discarded.",
+    "forceReleasedToast": "{{name}} force released your lock. Your unsynced edits were discarded.",
     "request": {
       "title": "Request control",
       "heldBy": "Held by",
       "notLocked": "Not locked",
+      "component": {
+        "free": "Nobody holds this component. You can take control right away.",
+        "editingUser": "{{name}} is editing this component. You can ask for control and they will get a notification.",
+        "editingAgent": "{{name}} is editing this component through MCP. Agents usually release at the next safe point.",
+        "stepDone": "You get control of the component",
+        "declined": "{{name}} declined. They are still working on this component."
+      },
       "free": "Nobody holds this page. You can take control right away.",
       "take": "Take control",
       "editingUser": "{{name}} is editing this page. You can ask for control and they will get a notification.",
@@ -1952,7 +1959,6 @@
         "new": "Create {{tag}}",
         "detach": "Detach instance"
       },
-      "masterLocked": "{{name}} is editing the master: it cannot be changed now.",
       "masterWaiting": "Taking the lock on the master…",
       "done": {
         "apply_one": "{{count}} instance updated",

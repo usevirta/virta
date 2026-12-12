@@ -13,6 +13,8 @@ export type PageLocksContextValue = {
   project: ProjectDocAccessor;
   /** Request control and force release; absent where the banner offers no actions. */
   requests?: LockRequestApi;
+  /** Keeps incoming prompts inside the active component dialog's focus scope. */
+  setPromptHost?: (host: HTMLDivElement | null) => void;
   /** The user's role on the project: who may ask for control or force release. */
   role?: ProjectRole;
 };

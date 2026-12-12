@@ -18,8 +18,8 @@ import { ProjectDocIdContext, useComponentSource } from "../../../collab/usePage
 import { useYValue } from "../../../collab/useYValue";
 import { useComponentCatalog } from "../../../editor/code/useComponentCatalog";
 import { useT } from "../../../i18n/hooks";
-import { LockIndicator } from "../../../locks/LockIndicator";
-import { usePageLock } from "../../../locks/usePageLock";
+import { LockBanner } from "../../../locks/LockBanner";
+import { usePageLock, usePageLockHolder } from "../../../locks/usePageLock";
 import { useLeftPanel } from "../../../panels/left/left-context";
 import { useDraft } from "../../../panels/right/design/use-draft";
 import { definePanel, type PanelProps } from "../../../shell/panels/registry";
@@ -110,6 +110,7 @@ export function ComponentEditor({
     useYValue(project.library.y, () => readComponent(project, componentId), sameJson) ?? null;
   const sourceDocId = componentSourceDocId(projectDocId, componentId);
   const lock = usePageLock(sourceDocId, canEdit && component !== null);
+  const watchedHolder = usePageLockHolder(canEdit ? null : sourceDocId);
   const editable = canEdit && lock.canWrite;
   const instances = useInstanceCount(projectId, componentId, component?.tag ?? null);
 
@@ -145,19 +146,26 @@ export function ComponentEditor({
           <Text variant="micro">{t("components.editor.instances", { count: instances })}</Text>
         )}
         <span className="ce-spacer" />
-        {lock.lockedBy ? <LockIndicator holder={lock.lockedBy} variant="badge" /> : null}
         {readOnlyNote ? (
           <Text variant="micro" role="status">
             {readOnlyNote}
           </Text>
         ) : null}
       </div>
+      <LockBanner
+        key={sourceDocId}
+        kind="component"
+        holder={lock.lockedBy ?? watchedHolder}
+        objectId={canEdit ? sourceDocId : null}
+        pageName={component.name}
+      />
       <div className="ce-grid">
         <div className="ce-col ce-col--l">
           <IdentitySection
             project={project}
             component={component}
             editable={editable}
+            canWriteNow={lock.canWriteNow}
             projectId={projectId}
           />
           <SourceSection
@@ -187,10 +195,11 @@ type IdentityProps = {
   project: ProjectDocAccessor;
   component: Component;
   editable: boolean;
+  canWriteNow: () => boolean;
   projectId: string | null;
 };
 
-function IdentitySection({ project, component, editable, projectId }: IdentityProps) {
+function IdentitySection({ project, component, editable, canWriteNow, projectId }: IdentityProps) {
   const t = useT("common");
   const api = useApi();
   const toast = useToast();
@@ -201,6 +210,7 @@ function IdentitySection({ project, component, editable, projectId }: IdentityPr
   const [confirming, setConfirming] = useState<{ tag: string; instances: number } | null>(null);
 
   const writeTag = async (tag: string) => {
+    if (!canWriteNow()) return;
     const result = await renameComponent(
       project,
       component.id,
@@ -229,6 +239,7 @@ function IdentitySection({ project, component, editable, projectId }: IdentityPr
       toast({ message: t("components.editor.countFailed"), icon: "warning" });
       return;
     }
+    if (!canWriteNow()) return;
     if (instances > 0) setConfirming({ tag, instances });
     else await writeTag(tag);
   };
@@ -327,7 +338,7 @@ function IdentitySection({ project, component, editable, projectId }: IdentityPr
           ? t("components.editor.identity.lightHint")
           : t("components.editor.identity.shadowHint")}
       </Text>
-      {confirming ? (
+      {editable && confirming ? (
         <Modal
           open
           size="sm"

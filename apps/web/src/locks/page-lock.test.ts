@@ -1,5 +1,12 @@
+import {
+  ComponentId,
+  componentSourceDoc,
+  componentSourceDocId,
+  createComponentSourceDoc,
+} from "@virta/schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../app/api-client";
+import { applyVisualEdit, masterSource } from "../editor/visual/apply";
 import { createPageLock, LOCK_HEARTBEAT_MS, LOCK_RETRY_MS } from "./page-lock";
 import type { LockApi } from "./lock-api";
 import type { LockGrant, LockHolder } from "@virta/schema/locks";
@@ -272,6 +279,70 @@ describe("createPageLock", () => {
     await vi.advanceTimersByTimeAsync(LOCK_HEARTBEAT_MS * 3);
     expect(fake.calls).toHaveLength(count);
   });
+  it("allows only the master lock holder to edit the component template across two clients", async () => {
+    const objectId = componentSourceDocId(OBJECT, ComponentId.parse("comp00000001"));
+    const master = componentSourceDoc(
+      createComponentSourceDoc({ template: '<b data-vid="r0000002">Hi</b>' }, "system"),
+    );
+    const { api } = fakeLockApi();
+    let owner: LockHolder | null = null;
+    const client = (actor: LockHolder) =>
+      createPageLock({
+        objectId,
+        selfId: actor.actorId,
+        api: {
+          ...api,
+          holder: () => Promise.resolve(owner),
+          acquire: (id) => {
+            expect(id).toBe(objectId);
+            if (owner && owner.actorId !== actor.actorId) return Promise.reject(locked());
+            owner = actor;
+            return Promise.resolve({ ...actor, token: "token" });
+          },
+        },
+      });
+    const first = client(maya);
+    const second = client(grant("other"));
+    const edit = (lock: typeof first, text: string) =>
+      applyVisualEdit(
+        {
+          source: masterSource(master),
+          vid: "r0000002",
+          breakpointId: "desktop",
+          breakpoints: {
+            breakpoints: [{ id: "desktop", width: 1280 }],
+            defaultBreakpointId: "desktop",
+          },
+          canWrite: lock.getSnapshot().status === "held",
+        },
+        { type: "text", text },
+      );
+    first.retain();
+    await flush();
+    second.retain();
+    await flush();
+    expect(second.getSnapshot()).toMatchObject({ status: "locked", holder: { name: "Maya" } });
+    expect(edit(first, "Pay").status).toBe("applied");
+    expect(edit(second, "Overwrite").status).toBe("locked");
+    expect(master.get("template")).toBe('<b data-vid="r0000002">Pay</b>');
+    first.dispose();
+    second.dispose();
+  });
+
+  it("does not immediately reclaim a force-released lock from the admin", async () => {
+    const fake = fakeLockApi();
+    const lock = createPageLock({ api: fake.api, objectId: OBJECT, selfId: ME });
+    lock.retain();
+    await flush();
+    lock.recheck();
+    await flush();
+    expect(lock.getSnapshot().status).not.toBe("held");
+    fake.setHolder(maya);
+    await vi.advanceTimersByTimeAsync(LOCK_RETRY_MS);
+    expect(lock.getSnapshot()).toMatchObject({ status: "locked", holder: { name: "Maya" } });
+    lock.dispose();
+  });
+
   it("rechecks after a hand-over: drops the grant without releasing and shows the new holder", async () => {
     const fake = fakeLockApi();
     const lock = createPageLock({ api: fake.api, objectId: OBJECT, selfId: ME });
@@ -282,6 +353,7 @@ describe("createPageLock", () => {
     // Accepted a control request: the server already gave the lock to Maya.
     fake.setHolder(maya);
     lock.recheck();
+    expect(lock.getSnapshot().status).not.toBe("held");
     await flush();
     expect(lock.getSnapshot()).toMatchObject({ status: "locked", holder: { name: "Maya" } });
     expect(fake.calls.some((call) => call.startsWith("release"))).toBe(false);

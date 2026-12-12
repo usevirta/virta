@@ -131,11 +131,16 @@ export function createPageLock({ api, objectId, selfId, timings }: PageLockOptio
   };
 
   /** Someone else held the lock: look before asking, so a busy page costs one cheap read. */
-  const checkAndAcquire = async () => {
+  const checkAndAcquire = async (afterRelease = false) => {
     if (!wanted() || grant !== null || acquiring) return;
     try {
       const holder = await api.holder(objectId);
       if (!wanted() || grant !== null || acquiring) return;
+      // Give the admin a chance to take a force-released lock before this editor retries.
+      if (afterRelease && holder === null) {
+        scheduleRetry();
+        return;
+      }
       if (holder === null || holder.actorId === selfId) {
         acquire();
         return;
@@ -287,10 +292,13 @@ export function createPageLock({ api, objectId, selfId, timings }: PageLockOptio
     },
     recheck: () => {
       if (disposed) return;
+      const wasHeld = grant !== null;
       grant = null;
       stopHeartbeat();
       stopRetry();
-      if (wanted()) void checkAndAcquire();
+      // Revoke write access synchronously, even if the holder lookup is slow or fails.
+      if (wasHeld) set({ status: wanted() ? "acquiring" : "idle", holder: null });
+      if (wanted()) void checkAndAcquire(wasHeld);
       else void refreshHolder();
     },
     setSuspended: (reason, value) => {

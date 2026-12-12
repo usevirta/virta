@@ -9,6 +9,7 @@ import { createSubdocPool } from "../../../collab/subdoc-pool";
 import { ProjectDocIdContext, SubdocPoolContext } from "../../../collab/usePageSource";
 import { pageSourcesApi } from "../../../doc/page-sources-api";
 import { createLockApi } from "../../../locks/lock-api";
+import { createLockRequestApi } from "../../../locks/lock-requests-api";
 import { createPageLocks } from "../../../locks/page-locks";
 import { PageLocksContext } from "../../../locks/usePageLock";
 import { fakeCollab, projectFixture } from "../../../test/fake-collab";
@@ -112,7 +113,9 @@ export async function renderDesignTab(
           <SubdocPoolContext value={pool}>
             <ProjectDocIdContext value={projectDocId}>
               <ApiProvider client={client}>
-                <PageLocksContext value={{ locks, project }}>
+                <PageLocksContext
+                  value={{ locks, project, role, requests: createLockRequestApi(client, PROJECT) }}
+                >
                   <LeftPanelContext
                     value={{
                       project,

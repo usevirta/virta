@@ -20,7 +20,9 @@ import {
 } from "../../../canvas/frame/useAssetResolver";
 import { createSubdocPool } from "../../../collab/subdoc-pool";
 import { ProjectDocIdContext, SubdocPoolContext } from "../../../collab/usePageSource";
+import { monaco } from "../../../editor/code/monaco-setup";
 import { createLockApi } from "../../../locks/lock-api";
+import { createLockRequestApi } from "../../../locks/lock-requests-api";
 import { createPageLocks } from "../../../locks/page-locks";
 import { PageLocksContext } from "../../../locks/usePageLock";
 import { fakeCollab, projectFixture } from "../../../test/fake-collab";
@@ -70,7 +72,7 @@ async function setup(
   routes: Record<string, FakeResponse> = {},
   assets: AssetUrlStore | null = null,
 ) {
-  const { client } = fakeApi({
+  const { client, calls } = fakeApi({
     [`GET /projects/${PROJECT}/locks`]: jsonResponse({ locks: [] }),
     [`POST ${LOCK}`]: jsonResponse(GRANT),
     [`POST ${LOCK}/heartbeat`]: jsonResponse(GRANT),
@@ -105,7 +107,14 @@ async function setup(
         <ApiProvider client={client}>
           <SubdocPoolContext value={pool}>
             <ProjectDocIdContext value={PROJECT_DOC}>
-              <PageLocksContext value={{ locks, project }}>
+              <PageLocksContext
+                value={{
+                  locks,
+                  project,
+                  role: "admin",
+                  requests: createLockRequestApi(client, PROJECT),
+                }}
+              >
                 <AssetUrlStoreContext value={assets}>
                   <ComponentEditor
                     project={project}
@@ -129,7 +138,7 @@ async function setup(
   if (Object.keys(routes).length === 0) {
     await expect.element(screen.getByRole("button", { name: "Axis" })).toBeEnabled();
   }
-  return { screen, project, template, preview };
+  return { screen, project, template, preview, calls };
 }
 
 describe("ComponentEditor", () => {
@@ -232,7 +241,8 @@ describe("ComponentEditor", () => {
 
   it("is read only while someone else holds the component lock", async () => {
     const since = "2026-10-07T10:00:00.000Z";
-    const { screen, project } = await setup(0, {
+    const { screen, project, template, calls } = await setup(0, {
+      [`POST ${LOCK}/force-release`]: jsonResponse({ released: true }),
       [`POST ${LOCK}`]: () =>
         jsonResponse(
           {
@@ -254,12 +264,26 @@ describe("ComponentEditor", () => {
           },
         }),
     });
-    // The holder shows in the bar; the code editor says why it is read only.
+    const editor = () => monaco.editor.getEditors()[0];
+    await expect
+      .poll(() => editor()?.getOption(monaco.editor.EditorOption.readOnly), { timeout: 15000 })
+      .toBe(true);
+    const before = template.toJSON();
+    editor()?.focus();
+    await userEvent.keyboard("hello");
+    expect(template.toJSON()).toBe(before);
     await expect.element(screen.getByText("Maya Lin")).toBeVisible();
     await expect.element(screen.getByRole("button", { name: "Axis" })).toBeDisabled();
     await expect.element(screen.getByRole("textbox", { name: "Tag" })).toBeDisabled();
     await expect.element(screen.getByRole("button", { name: "Prop" })).toBeDisabled();
     expect(readComponent(project, BUTTON)?.variants).toHaveLength(1);
+    await screen.getByRole("button", { name: "Request control" }).click();
+    const dialog = screen.getByRole("dialog", { name: "Request control" });
+    await dialog.getByRole("button", { name: "Force release…" }).click();
+    expect(calls.some((call) => call.url.endsWith("/force-release"))).toBe(false);
+    await dialog.getByRole("button", { name: "Release now" }).click();
+    await expect.element(dialog.getByText(/Nobody holds this component/)).toBeVisible();
+    expect(calls.some((call) => call.url === `${LOCK}/force-release`)).toBe(true);
   });
 
   it("refuses a slot name that is not an attribute-like name", async () => {
