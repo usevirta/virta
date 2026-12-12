@@ -1,6 +1,6 @@
 import { can } from "@virta/schema";
 import { ensureBoard, readBoards, type BoardSummary } from "@virta/schema/ops";
-import { useContext, useEffect, useMemo, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useApi } from "../../app/api-context";
 import { useApiResource } from "../../app/use-api-resource";
 import { createCameraStore } from "../../canvas/camera";
@@ -103,6 +103,7 @@ import { ReloadRequired } from "./ReloadRequired";
 import { SyncChip } from "./SyncChip";
 import type { ShellProps } from "../../shell/shell-context";
 import type { Project } from "../projects/project-schemas";
+import type { BoardId, NodeId } from "@virta/schema";
 import "./editor.css";
 
 type Props = {
@@ -292,12 +293,37 @@ export function EditorRoute({
     }),
     [doc.project, activeId, selection],
   );
+  // A node to show once its board is open (`reveal` from another board).
+  const pendingReveal = useRef<string | null>(null);
   useEffect(() => {
     selection.clear();
     prototype.selectFlow(null);
     deletes.cancel();
     edits.close();
-  }, [selection, prototype, deletes, edits, activeId]);
+    const reveal = pendingReveal.current;
+    pendingReveal.current = null;
+    if (reveal !== null) {
+      selection.set([reveal as NodeId]);
+      camera.zoomToSelection();
+    }
+  }, [selection, prototype, deletes, edits, activeId, camera]);
+  const reveal = useCallback(
+    ({ boardId, nodeId }: { boardId: string; nodeId: string }) => {
+      pendingReveal.current = null;
+      // A board or node removed since the usages were read: nothing to show.
+      const nodes = doc.project?.boards.at(boardId as BoardId)?.record("nodes");
+      if (!nodes?.has(nodeId as NodeId)) return;
+      if (boardId === activeId) {
+        selection.set([nodeId as NodeId]);
+        camera.zoomToSelection();
+        return;
+      }
+      // Consumed by the effect above once the board is the active one.
+      pendingReveal.current = nodeId;
+      setActiveBoard(boardId);
+    },
+    [activeId, selection, camera, doc.project],
+  );
   useBoardUndo(doc.project, doc.readOnly, pageUndoLive);
   useToolShortcuts(tools);
   useDevHandle(doc.project);
@@ -353,9 +379,10 @@ export function EditorRoute({
             pageOps,
             prototype,
             deletes,
+            reveal,
           }
         : null,
-    [doc.project, boards, activeId, selection, doc.readOnly, pageOps, prototype, deletes],
+    [doc.project, boards, activeId, selection, doc.readOnly, pageOps, prototype, deletes, reveal],
   );
   const onFrameMenu = useFrameMenu({
     project: doc.project,

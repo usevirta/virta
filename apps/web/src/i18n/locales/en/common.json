@@ -1905,7 +1905,22 @@
         "sha256": "sha256"
       },
       "dimensions": "{{width}} × {{height}}",
-      "aliasPlaceholder": "logo"
+      "aliasPlaceholder": "logo",
+      "tabs": {
+        "details": "Details",
+        "usages": "Where used"
+      },
+      "delete": "Delete asset",
+      "deleteShared": "Library assets are shared with other projects: remove them from the library.",
+      "deleteTitle": "Delete {{name}}?",
+      "deleteUsed_one": "It is used in {{count}} place, that reference will show a missing asset placeholder.",
+      "deleteUsed_other": "It is used in {{count}} places, those references will show a missing asset placeholder.",
+      "deleteUnused": "Nothing references it.",
+      "deleteUnknown": "Any reference to it will show a missing asset placeholder.",
+      "deleteConfirm": "Delete",
+      "deleteCancel": "Cancel",
+      "deleted": "Asset deleted",
+      "deleteFailed": "The asset could not be deleted."
     },
     "picker": {
       "title": "Choose an asset",
@@ -1928,6 +1943,28 @@
       "file": "JSON and PDF {{size}}",
       "script": "scripts {{size}}",
       "style": "styles {{size}}"
+    },
+    "uses_one": "{{count}} use",
+    "uses_other": "{{count}} uses",
+    "unused": "Unused",
+    "usages": {
+      "title_one": "Used in {{count}} place",
+      "title_other": "Used in {{count}} places",
+      "loading": "Finding where the asset is used",
+      "failed": "Usages could not be loaded",
+      "empty": {
+        "title": "Not used yet",
+        "body": "Nothing references this asset. Unused assets are left out of exports."
+      },
+      "foot": "Changing the file or the alias target updates every usage on next render.",
+      "image": "Image on {{board}}",
+      "notOnBoard": "Not on a board",
+      "kind": {
+        "page": "page",
+        "component": "component",
+        "image": "image",
+        "iconSet": "icon set"
+      }
     }
   },
   "libraryPage": {

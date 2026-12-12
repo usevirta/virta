@@ -1,6 +1,6 @@
 import { fakeApi, jsonResponse, type FakeCall, type FakeResponse } from "../../../test/fake-fetch";
 import { createProjectAssets } from "./assets-store";
-import type { Asset, AssetAlias, AssetKind } from "./assets-api";
+import type { Asset, AssetAlias, AssetKind, AssetUsage } from "./assets-api";
 import type { PutFile } from "./upload-files";
 
 /* A project's assets over a fake API, for the panel and picker tests. */
@@ -80,10 +80,13 @@ export function fakeProjectAssets({
   routes = {},
   canEdit = true,
   limits = LIMITS,
+  usages = {},
   put: send,
 }: {
   assets?: Asset[];
   aliases?: AssetAlias[];
+  /** Where the assets are used, by asset id. */
+  usages?: Record<string, AssetUsage[]>;
   routes?: Record<string, FakeResponse>;
   canEdit?: boolean;
   limits?: Record<AssetKind, number>;
@@ -105,6 +108,7 @@ export function fakeProjectAssets({
     [`POST /projects/${PROJECT}/asset-urls`]: signAll,
     "GET /assets/limits": jsonResponse({ maxBytes: limits }),
     "POST /assets/statuses": allReady,
+    [`GET /projects/${PROJECT}/asset-usages`]: jsonResponse({ usages }),
     ...routes,
   });
   const store = createProjectAssets({ client, projectId: PROJECT, canEdit, put, pollMs: 50 });

@@ -51,6 +51,31 @@ export const AssetStatus = z.object({
 });
 export type AssetStatus = z.infer<typeof AssetStatus>;
 
+const Via = z.array(z.string());
+
+/** Where an asset is used (API `GET /projects/:id/asset-usages`). */
+export const AssetUsage = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("page"),
+    pageId: z.string(),
+    name: z.string(),
+    frame: z.object({ boardId: z.string(), nodeId: z.string() }).nullable(),
+    via: Via,
+  }),
+  z.object({ kind: z.literal("component"), componentId: z.string(), name: z.string(), via: Via }),
+  z.object({
+    kind: z.literal("image"),
+    boardId: z.string(),
+    boardName: z.string(),
+    nodeId: z.string(),
+    via: Via,
+  }),
+  z.object({ kind: z.literal("iconSet"), iconSetId: z.string(), name: z.string(), via: Via }),
+]);
+export type AssetUsage = z.infer<typeof AssetUsage>;
+
+const Usages = z.object({ usages: z.record(z.string(), z.array(AssetUsage)) });
+
 export type UploadRequest = {
   name: string;
   mime: string;
@@ -76,6 +101,9 @@ export function projectAssetsApi(api: ApiClient, projectId: string) {
     limits: () => api.json("GET", "/assets/limits", AssetLimits),
     /** Status of the caller's own uploads, rejected ones included (the list leaves them out). */
     statuses: (ids: readonly string[]) => api.json("POST", "/assets/statuses", Statuses, { ids }),
+    /** Usages of every asset the project references, by asset id. */
+    usages: () => api.json("GET", `/projects/${projectId}/asset-usages`, Usages),
+    remove: (assetId: string) => api.send("DELETE", `/assets/${encodeURIComponent(assetId)}`),
     createAlias: (alias: string, assetId: string) =>
       api.json("POST", aliasPath, AssetAlias, { alias, assetId }),
     updateAlias: (alias: string, patch: { alias?: string; assetId?: string }) =>

@@ -10,6 +10,7 @@ import {
   type Asset,
   type AssetAlias,
   type AssetKind,
+  type AssetUsage,
   type ProjectAssetsApi,
 } from "./assets-api";
 import { putFile, type PutFile } from "./upload-files";
@@ -23,6 +24,10 @@ export type AssetsSnapshot = {
   aliases: readonly AssetAlias[];
   /** Largest upload per kind, in bytes; null until known (the API checks again anyway). */
   limits: Readonly<Record<AssetKind, number>> | null;
+  /** Where each asset is used, by asset id (absent: unused); null until read. */
+  usages: Readonly<Record<string, readonly AssetUsage[]>> | null;
+  /** The last read of the usages failed (they keep their previous value). */
+  usagesFailed: boolean;
 };
 
 /** How a pending upload ended: usable, or refused by the checks (an SVG that cannot be sanitized). */
@@ -53,6 +58,13 @@ export type ProjectAssets = {
    * rejected assets out, so this asks for the uploader's own statuses.
    */
   settled(assetId: string): Promise<CheckOutcome>;
+  /**
+   * Reads where the assets are used again (the server scans the project's documents): once per
+   * opening of the assets drawer. A read already running is shared, never doubled.
+   */
+  refreshUsages(): Promise<void>;
+  /** Deletes an asset and its aliases; resolves to the error code of a refusal, or null. */
+  remove(assetId: string): Promise<ApiErrorCode | null>;
   /**
    * Gives `assetId` the alias `next` (empty: none): creates, renames or deletes its alias
    * `current`. Resolves to the error code of a refusal, or null.
@@ -94,8 +106,16 @@ export function createProjectAssets(options: {
   const thumbs = signed("256");
   const previews = signed("1024");
   const listeners = new Set<() => void>();
-  let snapshot: AssetsSnapshot = { status: "loading", assets: [], aliases: [], limits: null };
+  let snapshot: AssetsSnapshot = {
+    status: "loading",
+    assets: [],
+    aliases: [],
+    limits: null,
+    usages: null,
+    usagesFailed: false,
+  };
   let generation = 0;
+  let usagesRequest: Promise<void> | null = null;
   let limitsRequest: Promise<Readonly<Record<AssetKind, number>> | null> | null = null;
   /** Pending uploads someone waits on, with their waiters. */
   const watched = new Map<string, ((outcome: CheckOutcome) => void)[]>();
@@ -197,6 +217,34 @@ export function createProjectAssets(options: {
         schedulePoll();
       });
     },
+    refreshUsages() {
+      usagesRequest ??= api
+        .usages()
+        .then(
+          ({ usages }) => {
+            set({ usages, usagesFailed: false });
+          },
+          () => {
+            // Kept as they were; the next opening (or a retry) reads them again.
+            set({ usagesFailed: true });
+          },
+        )
+        .finally(() => {
+          usagesRequest = null;
+        });
+      return usagesRequest;
+    },
+    async remove(assetId) {
+      generation += 1;
+      try {
+        await api.remove(assetId);
+      } catch (error) {
+        return codeOf(error);
+      }
+      set({ assets: snapshot.assets.filter((asset) => asset.id !== assetId) });
+      await refreshAliases();
+      return null;
+    },
     async setAlias(assetId, current, next) {
       const name = next.trim();
       if (name === (current ?? "")) return null;
@@ -257,7 +305,14 @@ export function useProjectAssets(): ProjectAssets | null {
   return useContext(ProjectAssetsContext);
 }
 
-const LOADING: AssetsSnapshot = { status: "loading", assets: [], aliases: [], limits: null };
+const LOADING: AssetsSnapshot = {
+  status: "loading",
+  assets: [],
+  aliases: [],
+  limits: null,
+  usages: null,
+  usagesFailed: false,
+};
 const noop = () => () => undefined;
 
 export function useAssetsSnapshot(assets: ProjectAssets | null): AssetsSnapshot {
@@ -266,6 +321,11 @@ export function useAssetsSnapshot(assets: ProjectAssets | null): AssetsSnapshot 
     [assets],
   );
   return useSyncExternalStore(subscribe, () => (assets ? assets.getSnapshot() : LOADING));
+}
+
+/** How many places use an asset; null while the usages are unknown. */
+export function usesOf(snapshot: AssetsSnapshot, assetId: string): number | null {
+  return snapshot.usages === null ? null : (snapshot.usages[assetId]?.length ?? 0);
 }
 
 /** The aliases of one asset, in name order. */

@@ -1,13 +1,22 @@
 import { randomUUID } from "node:crypto";
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { can, resolveProjectRole } from "@virta/schema";
-import { assetKind, assets, assetStatus, assetUploads, libraries, type Db } from "@virta/schema/db";
+import {
+  assetAliases,
+  assetKind,
+  assets,
+  assetStatus,
+  assetUploads,
+  libraries,
+  type Db,
+} from "@virta/schema/db";
 import {
   ConflictError,
   ForbiddenError,
   NotFoundError,
   ValidationError,
 } from "@virta/schema/errors";
+import { publishProjectEvent } from "@virta/schema/project-events";
 import {
   assetStorageKey,
   assetUploadKey,
@@ -18,11 +27,13 @@ import { and, desc, eq, inArray, ne } from "drizzle-orm";
 import { CONFIG, type Config } from "../config/config";
 import { DB } from "../db/db.module";
 import { ProjectsService } from "../projects/projects.service";
+import { REDIS } from "../redis/redis.module";
 import { STORAGE } from "../storage/storage.module";
 import { memberRole } from "../workspaces/access";
 import { AssetJobsService } from "./asset-jobs.service";
 import { SVG_MIME, isAllowedMime, maxAssetBytes, type AssetKind } from "./mime";
 import { SNIFF_BYTES, SNIFF_MAX_BYTES, TEXT_MIMES, sniffMime } from "./sniff";
+import type { Redis } from "ioredis";
 
 /** Where an asset belongs: exactly one of project and library. */
 export type AssetOwner =
@@ -133,6 +144,7 @@ export class AssetsService {
     @Inject(STORAGE) private readonly storage: ObjectStorage,
     @Inject(ProjectsService) private readonly projects: ProjectsService,
     @Inject(AssetJobsService) private readonly jobs: AssetJobsService,
+    @Inject(REDIS) private readonly redis: Redis,
   ) {}
 
   async requestUpload(input: UploadInput, userId: string): Promise<UploadTicket> {
@@ -243,6 +255,52 @@ export class AssetsService {
       this.logger.warn(`Dispatching jobs of asset ${row.id} deferred: ${String(error)}`);
     }
     return toDto(row);
+  }
+
+  /**
+   * Deletes a project asset (09 · References): with edit rights on its project. Its aliases go
+   * with it, so their references show a missing asset like any other dangling reference; open
+   * editors are told to resolve those aliases again. The stored bytes stay for the
+   * reference-based collection (M0-10): other assets of the workspace may share them. Library
+   * assets are shared with other projects and answer 409 (`asset_shared`): their removal belongs
+   * to library management. Unknown ids and assets the caller cannot see answer 404 alike.
+   */
+  async remove(assetId: string, userId: string): Promise<void> {
+    const [row] = await this.db.select().from(assets).where(eq(assets.id, assetId));
+    if (!row || (row.projectId === null && row.libraryId === null)) {
+      throw new NotFoundError("Asset not found");
+    }
+    if (!(await this.canView(row, userId))) throw new NotFoundError("Asset not found");
+    if (row.projectId === null) {
+      throw new ConflictError("Library assets are shared with other projects", {
+        reason: "asset_shared",
+      });
+    }
+    await this.resolveScope(ownerOf(row), userId, "edit");
+    const removed = await this.db.transaction(async (tx) => {
+      const aliases = await tx
+        .select({ projectId: assetAliases.projectId, alias: assetAliases.alias })
+        .from(assetAliases)
+        .where(eq(assetAliases.assetId, row.id));
+      await tx.delete(assets).where(eq(assets.id, row.id));
+      return aliases;
+    });
+    const byProject = new Map<string, string[]>();
+    for (const { projectId, alias } of removed) {
+      byProject.set(projectId, [...(byProject.get(projectId) ?? []), alias]);
+    }
+    for (const [projectId, aliases] of byProject) {
+      try {
+        await publishProjectEvent(this.redis, {
+          projectId,
+          event: { type: "asset_aliases", aliases: aliases.slice(0, 100) },
+        });
+      } catch (error) {
+        this.logger.warn(
+          `Publishing the aliases of deleted asset ${row.id} failed: ${String(error)}`,
+        );
+      }
+    }
   }
 
   limits(): AssetLimits {

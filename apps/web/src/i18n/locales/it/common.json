@@ -1946,7 +1946,23 @@
         "sha256": "sha256"
       },
       "dimensions": "{{width}} × {{height}}",
-      "aliasPlaceholder": "logo"
+      "aliasPlaceholder": "logo",
+      "tabs": {
+        "details": "Dettagli",
+        "usages": "Dove è usato"
+      },
+      "delete": "Elimina asset",
+      "deleteShared": "Gli asset di libreria sono condivisi con altri progetti: rimuovili dalla libreria.",
+      "deleteTitle": "Eliminare {{name}}?",
+      "deleteUsed_one": "È usato in {{count}} punto, quel riferimento mostrerà il segnaposto di asset mancante.",
+      "deleteUsed_many": "È usato in {{count}} punti, quei riferimenti mostreranno il segnaposto di asset mancante.",
+      "deleteUsed_other": "È usato in {{count}} punti, quei riferimenti mostreranno il segnaposto di asset mancante.",
+      "deleteUnused": "Nessun riferimento lo usa.",
+      "deleteUnknown": "Ogni riferimento mostrerà il segnaposto di asset mancante.",
+      "deleteConfirm": "Elimina",
+      "deleteCancel": "Annulla",
+      "deleted": "Asset eliminato",
+      "deleteFailed": "Non è stato possibile eliminare l'asset."
     },
     "picker": {
       "title": "Scegli un asset",
@@ -1969,6 +1985,30 @@
       "file": "JSON e PDF {{size}}",
       "script": "script {{size}}",
       "style": "stili {{size}}"
+    },
+    "uses_one": "{{count}} utilizzo",
+    "uses_many": "{{count}} utilizzi",
+    "uses_other": "{{count}} utilizzi",
+    "unused": "Non usato",
+    "usages": {
+      "title_one": "Usato in {{count}} punto",
+      "title_many": "Usato in {{count}} punti",
+      "title_other": "Usato in {{count}} punti",
+      "loading": "Ricerca degli utilizzi dell'asset",
+      "failed": "Impossibile caricare gli utilizzi",
+      "empty": {
+        "title": "Non ancora usato",
+        "body": "Nessun riferimento usa questo asset. Gli asset non usati restano fuori dalle esportazioni."
+      },
+      "foot": "Cambiare il file o la destinazione dell'alias aggiorna ogni utilizzo al prossimo render.",
+      "image": "Immagine in {{board}}",
+      "notOnBoard": "Non in una board",
+      "kind": {
+        "page": "pagina",
+        "component": "componente",
+        "image": "immagine",
+        "iconSet": "set di icone"
+      }
     }
   },
   "libraryPage": {

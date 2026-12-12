@@ -266,6 +266,9 @@ importers:
       '@nestjs/websockets':
         specifier: ^12.6.3
         version: 12.6.3(@nestjs/common@12.1.2(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@10.2.2))(@nestjs/core@12.1.2)(reflect-metadata@0.2.2)(rxjs@7.8.2)
+      '@virta/render':
+        specifier: workspace:*
+        version: link:../../packages/render
       '@virta/schema':
         specifier: workspace:*
         version: link:../../packages/schema

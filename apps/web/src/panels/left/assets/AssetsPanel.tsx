@@ -1,6 +1,11 @@
-import { useRef, useState, type DragEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { useFormat, useLocale, useT } from "../../../i18n/hooks";
-import { definePanel, openPanel, type PanelProps } from "../../../shell/panels/registry";
+import {
+  closePanel,
+  definePanel,
+  openPanel,
+  type PanelProps,
+} from "../../../shell/panels/registry";
 import {
   Badge,
   Button,
@@ -28,6 +33,7 @@ import {
   referenceOf,
   useAssetsSnapshot,
   useProjectAssets,
+  usesOf,
   type AssetsSnapshot,
   type ProjectAssets,
 } from "./assets-store";
@@ -96,7 +102,6 @@ export function AssetBrowser({
   const [view, setView] = useState<View>("grid");
   const [over, setOver] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
-
   const offered = snapshot.assets.filter(
     (asset) => kinds.includes("all") || kinds.includes(filterOf(asset.kind)),
   );
@@ -121,7 +126,9 @@ export function AssetBrowser({
   };
   const meta = (asset: Asset) => {
     const parts = [bytes(asset.size)];
-    if (asset.width !== null && asset.height !== null) {
+    const uses = usesOf(snapshot, asset.id);
+    if (uses !== null) parts.push(t("assets.uses", { count: uses }));
+    else if (asset.width !== null && asset.height !== null) {
       parts.push(
         t("assets.details.dimensions", {
           width: format.number(asset.width),
@@ -177,6 +184,8 @@ export function AssetBrowser({
               <Badge tone="warning" className="as-card__badge">
                 {t("assets.processing")}
               </Badge>
+            ) : usesOf(snapshot, asset.id) === 0 ? (
+              <Badge className="as-card__badge">{t("assets.unused")}</Badge>
             ) : null}
           </button>
         ))}
@@ -365,6 +374,11 @@ export type AssetsPanelParams = {
 export function AssetsDrawer({ params }: PanelProps<AssetsPanelParams>) {
   const assets = useProjectAssets();
   const [selected, setSelected] = useState<string | null>(params?.assetId ?? null);
+  // Usages are read once per opening of the drawer (the server scans the project's documents);
+  // the list, the details and the Where used tab share that read.
+  useEffect(() => {
+    void assets?.refreshUsages();
+  }, [assets]);
   if (!assets) return null;
   if (selected !== null) {
     return (
@@ -375,6 +389,9 @@ export function AssetsDrawer({ params }: PanelProps<AssetsPanelParams>) {
           setSelected(null);
         }}
         onSelect={setSelected}
+        onNavigate={() => {
+          closePanel(ASSETS_PANEL);
+        }}
       />
     );
   }

@@ -162,6 +162,8 @@ const EnvSchema = z.object({
     .int()
     .min(1)
     .default(5 * 1024 * 1024),
+  /** How long a scan of a project's asset usages is served without checking for changes. */
+  ASSET_USAGES_FRESH_MS: z.coerce.number().int().min(0).default(3_000),
   /** How often asset jobs a crash or queue outage left undispatched are sent again (0: never). */
   ASSET_OUTBOX_SWEEP_INTERVAL_MS: z.coerce.number().int().min(0).default(30_000),
   /** Lifetime of a presigned upload URL. */

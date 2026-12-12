@@ -2,10 +2,30 @@ import { ASSET_ALIAS_PATTERN } from "@virta/schema/storage/keys";
 import { useId, useRef, useState } from "react";
 import { useErrorMessage } from "../../../app/use-error-message";
 import { useFormat, useT } from "../../../i18n/hooks";
-import { Badge, Button, Field, Icon, Spacer, Table, Tooltip, useToast } from "../../../ui";
+import {
+  Badge,
+  Button,
+  Field,
+  Icon,
+  Spacer,
+  Tab,
+  TabList,
+  TabPanel,
+  Table,
+  Tabs,
+  Tooltip,
+  useToast,
+} from "../../../ui";
 import { KIND_ICON, useBytes, useCopyReference } from "./asset-helpers";
-import { aliasesOf, referenceOf, useAssetsSnapshot, type ProjectAssets } from "./assets-store";
+import {
+  aliasesOf,
+  referenceOf,
+  useAssetsSnapshot,
+  usesOf,
+  type ProjectAssets,
+} from "./assets-store";
 import { AssetThumb } from "./AssetThumb";
+import { AssetUsages } from "./AssetUsages";
 import { extensionOf, isRaster } from "./upload-files";
 import { UploadRows } from "./UploadRows";
 import { useUpload } from "./useUpload";
@@ -13,6 +33,10 @@ import type { Asset } from "./assets-api";
 import type { ReactNode } from "react";
 
 const VARIANTS = ["thumbnail", "large", "webp"] as const;
+
+/** The details tabs (mock: Details, Where used). */
+const DETAILS_TAB = "details";
+const USAGES_TAB = "usages";
 
 /** What an alias is written after in pages. */
 const ALIAS_PREFIX = "asset://@";
@@ -128,12 +152,15 @@ export function AssetDetails({
   assetId,
   onBack,
   onSelect,
+  onNavigate,
 }: {
   assets: ProjectAssets;
   assetId: string;
   onBack: () => void;
   /** Shows another asset (the replacement). */
   onSelect: (assetId: string) => void;
+  /** Called after a usage row navigated to the board or an editor. */
+  onNavigate?: () => void;
 }) {
   const t = useT("common");
   const toast = useToast();
@@ -143,8 +170,13 @@ export function AssetDetails({
   const snapshot = useAssetsSnapshot(assets);
   const { upload, uploads, dismiss, cancel } = useUpload(assets);
   const [replacing, setReplacing] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const asset = snapshot.assets.find((entry) => entry.id === assetId);
+  const retryUsages = () => {
+    void assets.refreshUsages();
+  };
   if (!asset) {
     return (
       <div className="as-root">
@@ -179,6 +211,19 @@ export function AssetDetails({
       if (code === null) onSelect(created.id);
     }
     setReplacing(false);
+  };
+
+  const uses = usesOf(snapshot, asset.id);
+  const remove = async () => {
+    setDeleting(true);
+    const code = await assets.remove(asset.id);
+    setDeleting(false);
+    if (code === null) {
+      toast({ message: t("assets.details.deleted"), icon: "trash" });
+      onBack();
+    } else {
+      toast({ message: t("assets.details.deleteFailed"), icon: "warning" });
+    }
   };
 
   const replaceButton = (
@@ -226,10 +271,64 @@ export function AssetDetails({
                   if (file) void replace(file);
                 }}
               />
+              {asset.projectId === null ? (
+                <Tooltip content={t("assets.details.deleteShared")}>
+                  <span className="as-tipwrap">
+                    <Button
+                      icon
+                      variant="ghost"
+                      size="sm"
+                      aria-label={t("assets.details.delete")}
+                      disabled
+                    >
+                      <Icon name="trash" />
+                    </Button>
+                  </span>
+                </Tooltip>
+              ) : (
+                <Button
+                  icon
+                  variant="ghost"
+                  size="sm"
+                  aria-label={t("assets.details.delete")}
+                  tip={t("assets.details.delete")}
+                  aria-expanded={confirming}
+                  onClick={() => {
+                    setConfirming((open) => !open);
+                  }}
+                >
+                  <Icon name="trash" />
+                </Button>
+              )}
             </>
           ) : null}
         </div>
       </div>
+      {confirming ? (
+        <div className="as-notice as-notice--danger as-dconfirm" role="alert">
+          <Icon name="warning" />
+          <div>
+            <b>{t("assets.details.deleteTitle", { name: asset.name })}</b>{" "}
+            {uses === null
+              ? t("assets.details.deleteUnknown")
+              : uses === 0
+                ? t("assets.details.deleteUnused")
+                : t("assets.details.deleteUsed", { count: uses })}
+          </div>
+          <Button size="sm" variant="danger" disabled={deleting} onClick={() => void remove()}>
+            {t("assets.details.deleteConfirm")}
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              setConfirming(false);
+            }}
+          >
+            {t("assets.details.deleteCancel")}
+          </Button>
+        </div>
+      ) : null}
       {uploads.length > 0 ? (
         <div className="as-dupload">
           <UploadRows uploads={uploads} onDismiss={dismiss} onCancel={cancel} />
@@ -255,79 +354,100 @@ export function AssetDetails({
         </div>
       </div>
 
-      <section className="as-sec" aria-label={t("assets.details.reference")}>
-        <h3 className="as-h">{t("assets.details.reference")}</h3>
-        <div className="as-refrow">
-          <span className="v-mono as-ref">{reference}</span>
-          <Button
-            size="sm"
-            onClick={() => {
-              copy(reference);
-            }}
-          >
-            <Icon name="copy" />
-            {t("assets.details.copy")}
-          </Button>
-        </div>
-        <AliasEditor key={asset.id} assets={assets} asset={asset} />
-      </section>
-
-      {isRaster(asset.mime) ? (
-        <section className="as-sec" aria-label={t("assets.details.variants")}>
-          <h3 className="as-h">{t("assets.details.variants")}</h3>
-          <div className="as-vars">
-            {VARIANTS.map((variant) => (
-              <div key={variant} className="as-var">
-                <span className="as-var__n">{t(`assets.details.variant.${variant}`)}</span>
-                <span className="v-muted">{t(`assets.details.variantSize.${variant}`)}</span>
-              </div>
-            ))}
-          </div>
-        </section>
-      ) : null}
-
-      {svg ? (
-        <section className="as-sec" aria-label={t("assets.details.sanitization")}>
-          <h3 className="as-h">{t("assets.details.sanitization")}</h3>
-          <div className={`as-notice ${pending ? "as-notice--warn" : "as-notice--ok"}`}>
-            <Icon name={pending ? "clock" : "checkCircle"} />
-            <div>
-              <b>
-                {pending
-                  ? t("assets.details.sanitizing.title")
-                  : t("assets.details.sanitized.title")}
-              </b>{" "}
-              {pending ? t("assets.details.sanitizing.body") : t("assets.details.sanitized.body")}
+      <Tabs defaultValue={DETAILS_TAB} className="as-tabs">
+        <TabList aria-label={asset.name}>
+          <Tab value={DETAILS_TAB}>{t("assets.details.tabs.details")}</Tab>
+          <Tab value={USAGES_TAB} {...(uses === null ? {} : { count: uses })}>
+            {t("assets.details.tabs.usages")}
+          </Tab>
+        </TabList>
+        <TabPanel value={DETAILS_TAB}>
+          <section className="as-sec" aria-label={t("assets.details.reference")}>
+            <h3 className="as-h">{t("assets.details.reference")}</h3>
+            <div className="as-refrow">
+              <span className="v-mono as-ref">{reference}</span>
+              <Button
+                size="sm"
+                onClick={() => {
+                  copy(reference);
+                }}
+              >
+                <Icon name="copy" />
+                {t("assets.details.copy")}
+              </Button>
             </div>
-          </div>
-        </section>
-      ) : null}
+            <AliasEditor key={asset.id} assets={assets} asset={asset} />
+          </section>
 
-      <section className="as-sec" aria-label={t("assets.details.metadata")}>
-        <h3 className="as-h">{t("assets.details.metadata")}</h3>
-        <Table className="as-meta">
-          <tbody>
-            <MetaRow label={t("assets.details.meta.type")}>
-              {extensionOf(asset.name).toUpperCase() || asset.mime}
-            </MetaRow>
-            <MetaRow label={t("assets.details.meta.size")}>{bytes(asset.size)}</MetaRow>
-            {asset.width !== null && asset.height !== null ? (
-              <MetaRow label={t("assets.details.meta.dimensions")}>
-                {t("assets.details.dimensions", {
-                  width: format.number(asset.width),
-                  height: format.number(asset.height),
-                })}
-              </MetaRow>
-            ) : null}
-            <MetaRow label={t("assets.details.meta.uploaded")}>
-              {format.date(Date.parse(asset.createdAt))}
-            </MetaRow>
-            <MetaRow label={t("assets.details.meta.sha256")}>
-              <span className="v-mono">{asset.sha256.slice(0, 16)}…</span>
-            </MetaRow>
-          </tbody>
-        </Table>
-      </section>
+          {isRaster(asset.mime) ? (
+            <section className="as-sec" aria-label={t("assets.details.variants")}>
+              <h3 className="as-h">{t("assets.details.variants")}</h3>
+              <div className="as-vars">
+                {VARIANTS.map((variant) => (
+                  <div key={variant} className="as-var">
+                    <span className="as-var__n">{t(`assets.details.variant.${variant}`)}</span>
+                    <span className="v-muted">{t(`assets.details.variantSize.${variant}`)}</span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          ) : null}
+
+          {svg ? (
+            <section className="as-sec" aria-label={t("assets.details.sanitization")}>
+              <h3 className="as-h">{t("assets.details.sanitization")}</h3>
+              <div className={`as-notice ${pending ? "as-notice--warn" : "as-notice--ok"}`}>
+                <Icon name={pending ? "clock" : "checkCircle"} />
+                <div>
+                  <b>
+                    {pending
+                      ? t("assets.details.sanitizing.title")
+                      : t("assets.details.sanitized.title")}
+                  </b>{" "}
+                  {pending
+                    ? t("assets.details.sanitizing.body")
+                    : t("assets.details.sanitized.body")}
+                </div>
+              </div>
+            </section>
+          ) : null}
+
+          <section className="as-sec" aria-label={t("assets.details.metadata")}>
+            <h3 className="as-h">{t("assets.details.metadata")}</h3>
+            <Table className="as-meta">
+              <tbody>
+                <MetaRow label={t("assets.details.meta.type")}>
+                  {extensionOf(asset.name).toUpperCase() || asset.mime}
+                </MetaRow>
+                <MetaRow label={t("assets.details.meta.size")}>{bytes(asset.size)}</MetaRow>
+                {asset.width !== null && asset.height !== null ? (
+                  <MetaRow label={t("assets.details.meta.dimensions")}>
+                    {t("assets.details.dimensions", {
+                      width: format.number(asset.width),
+                      height: format.number(asset.height),
+                    })}
+                  </MetaRow>
+                ) : null}
+                <MetaRow label={t("assets.details.meta.uploaded")}>
+                  {format.date(Date.parse(asset.createdAt))}
+                </MetaRow>
+                <MetaRow label={t("assets.details.meta.sha256")}>
+                  <span className="v-mono">{asset.sha256.slice(0, 16)}…</span>
+                </MetaRow>
+              </tbody>
+            </Table>
+          </section>
+        </TabPanel>
+        <TabPanel value={USAGES_TAB}>
+          <AssetUsages
+            assets={assets}
+            assetId={asset.id}
+            failed={snapshot.usagesFailed}
+            onRetry={retryUsages}
+            {...(onNavigate ? { onNavigate } : {})}
+          />
+        </TabPanel>
+      </Tabs>
     </div>
   );
 }

@@ -20,6 +20,8 @@ export type LeftPanelValue = {
   prototype?: PrototypeStore;
   /** Asks before a delete that takes flows or starting points along (inspector actions). */
   deletes?: DeleteRequests;
+  /** Shows a node: opens its board, selects it and zooms to it (asset usages). */
+  reveal?: (target: { boardId: string; nodeId: string }) => void;
 };
 
 export const LeftPanelContext = createContext<LeftPanelValue | null>(null);

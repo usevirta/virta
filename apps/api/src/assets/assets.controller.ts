@@ -1,4 +1,14 @@
-import { Body, Controller, Get, HttpCode, Inject, Post, Query } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Inject,
+  Param,
+  Post,
+  Query,
+} from "@nestjs/common";
 import { assetKind } from "@virta/schema/db";
 import { z } from "zod";
 import { CurrentUser } from "../auth/current-user";
@@ -90,6 +100,16 @@ export class AssetsController {
     @CurrentUser() userId: string,
   ): Promise<AssetStatusDto[]> {
     return this.assets.statuses(body.ids, userId);
+  }
+
+  /** Deletes a project asset and its aliases (edit rights); library assets answer 409. */
+  @Delete(":id")
+  @HttpCode(204)
+  remove(
+    @Param("id", new ZodValidationPipe(z.uuid().toLowerCase())) assetId: string,
+    @CurrentUser() userId: string,
+  ): Promise<void> {
+    return this.assets.remove(assetId, userId);
   }
 
   @Get()

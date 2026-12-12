@@ -634,3 +634,47 @@
 .as-picker .v-modal__body {
   padding: 0;
 }
+
+/* Delete and usages (mock `assets.panel`, Where used tab) */
+
+.as-notice--danger {
+  background: var(--danger-soft);
+}
+
+.as-notice--danger > .ic {
+  color: var(--danger);
+}
+
+.as-dconfirm {
+  margin: 12px 16px 0;
+}
+
+.as-tabs > .v-tabs {
+  padding: 12px 16px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.as-tabs .v-tab {
+  border-radius: var(--r-pill) var(--r-pill) 0 0;
+}
+
+.as-usage {
+  margin: 0 -6px;
+}
+
+.as-urow {
+  width: calc(100% - 12px);
+  text-align: left;
+}
+
+.as-urow:disabled {
+  cursor: default;
+}
+
+.as-urow:disabled:hover {
+  background: none;
+}
+
+.as-usagefoot {
+  margin: 10px 0 0;
+}
