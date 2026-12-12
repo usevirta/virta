@@ -3,7 +3,8 @@
   "version": "0.0.0",
   "type": "module",
   "exports": {
-    "./protocol": "./src/protocol.ts"
+    "./protocol": "./src/protocol.ts",
+    "./icons": "./src/system/virta-icon.ts"
   },
   "scripts": {
     "dev": "vite build --watch & vite build --watch --config vite.engine.config.ts",

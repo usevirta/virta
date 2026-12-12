@@ -1,7 +1,7 @@
 import {
   assetRefKey,
   composeFrameDocument,
-  type AssetResolver,
+  type AssetReference,
   type FrameImport,
 } from "@virta/render";
 import {
@@ -14,7 +14,7 @@ import {
 import { COMPONENTS_PATH, relativeTo, TOKENS_PATH } from "./file-tree";
 import type { ExportOptions } from "./options";
 
-function slugBase(name: string): string {
+export function slugBase(name: string, fallback = "page"): string {
   const slug = name
     .normalize("NFKD")
     .replace(/\p{M}/gu, "")
@@ -22,8 +22,8 @@ function slugBase(name: string): string {
     .replace(/[^a-z0-9]+/g, "-")
     .slice(0, 100)
     .replace(/^-|-$/g, "");
-  if (!slug) return "page";
-  return /^(con|prn|aux|nul|com\d|lpt\d)$/.test(slug) ? `page-${slug}` : slug;
+  if (!slug) return fallback;
+  return /^(con|prn|aux|nul|com\d|lpt\d)$/.test(slug) ? `${fallback}-${slug}` : slug;
 }
 
 /** Allocate once in id order so Yjs insertion order cannot change a manifest or flow link. */
@@ -51,7 +51,7 @@ export interface PageResources {
   libraryStyles?: readonly string[];
   /** Return a URL relative to the exported HTML file or an absolute public URL.
    * Required for pinned imports and asset:// references. Unresolved assets fail the export. */
-  resolveAsset?: AssetResolver;
+  resolveAsset?: (ref: AssetReference, from: string) => string | undefined;
 }
 
 export function composePage(
@@ -85,7 +85,7 @@ export function composePage(
     componentsUrl: relativeTo(path, COMPONENTS_PATH),
     imports,
     resolveAsset(ref) {
-      const url = resources.resolveAsset?.(ref);
+      const url = resources.resolveAsset?.(ref, path);
       if (!url) throw new ConflictError(`resolveAsset failed for asset://${assetRefKey(ref)}`);
       return url;
     },

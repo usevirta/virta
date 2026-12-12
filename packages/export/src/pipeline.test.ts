@@ -87,6 +87,7 @@ it("composes relative links and managed styles without leaking editor resources"
     "pages/cafe.html",
     "pages/cafe-2.html",
     "pages/cafe-2-2.html",
+    "tokens/tokens.css",
   ]);
   expect(files.get("pages/cafe.html")).toMatchInlineSnapshot(`
     "<!doctype html>
@@ -108,7 +109,8 @@ it("composes relative links and managed styles without leaking editor resources"
     </head>
     <body><p class="virta-abcdefgh">{{#items}}{{.}}{{/items}}</p><script type="module">document.title = "000000000001"</script></body></html>"
   `);
-  for (const html of files.values()) {
+  for (const { path } of pages) {
+    const html = files.get(path);
     expect(html).not.toMatch(
       /data-vid|data-virta-|render\.virta\.test|\/runtime\/|Content-Security-Policy/i,
     );
@@ -136,8 +138,8 @@ it("allocates safe, unique filenames independently of insertion order", () => {
   const result = runExport(fixture(names));
   const files = result.tree;
   expect(result).toEqual(runExport(fixture(names, true)));
-  expect(files.size).toBe(names.length);
-  for (const path of files.keys()) expect(path).toMatch(/^pages\/[a-z0-9-]{1,105}\.html$/);
+  expect(files.size).toBe(names.length + 1);
+  for (const { path } of result.pages) expect(path).toMatch(/^pages\/[a-z0-9-]{1,105}\.html$/);
   expect(files.has("pages/con.html")).toBe(false);
 });
 

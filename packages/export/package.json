@@ -15,7 +15,11 @@
   },
   "dependencies": {
     "@virta/render": "workspace:*",
+    "@virta/runtime": "workspace:*",
     "@virta/schema": "workspace:*",
+    "@virta/tokens": "workspace:*",
+    "esbuild": "0.28.2",
+    "parse5": "8.0.1",
     "yjs": "^13.6.33",
     "zod": "^4.6.5"
   },
