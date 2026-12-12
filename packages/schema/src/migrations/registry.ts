@@ -1,5 +1,6 @@
 import * as Y from "yjs";
 import { migrateToV1 } from "./v1";
+import { migrateToV11 } from "./v11";
 import { migrateToV2 } from "./v2";
 import { migrateToV3 } from "./v3";
 import { migrateToV4 } from "./v4";
@@ -28,6 +29,7 @@ export const MIGRATIONS: readonly Migration[] = [
   },
   // Version 10 admits copiedPrefix on a component. Existing masters inherit their library prefix.
   () => undefined,
+  migrateToV11,
 ];
 
 /** Schema version of a freshly created or fully migrated document (02 §4). */

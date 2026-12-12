@@ -39,6 +39,29 @@ describe("schema migrations", () => {
     expect(projectDocToJSON(doc).meta.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
   });
 
+  it("version 8 preserves legacy actions and gives repair targets shared identities", () => {
+    const doc = versionZeroDoc();
+    const actions = new Y.Array();
+    const stored = [
+      {
+        t: "wait",
+        for: { target: { vid: "abcd1234", fallback: { text: "Cart" } }, state: "visible" },
+      },
+      { t: "future", target: "literal" },
+    ];
+    actions.push(stored);
+    doc.getMap("snapshots").set("cart", new Y.Map([["actions", actions]]));
+    doc.getMap("meta").set("schemaVersion", 10);
+    migrateDoc(doc);
+    expect(actions.toJSON()).toEqual(stored);
+    const action = actions.get(0) as Y.Map<unknown>;
+    const condition = action.get("for") as Y.Map<unknown>;
+    expect(condition.get("target")).toBeInstanceOf(Y.Map);
+    doc.getMap("meta").set("schemaVersion", 10);
+    migrateDoc(doc);
+    expect(actions.get(0)).toBe(action);
+  });
+
   it("migrates a completely empty document", () => {
     const doc = new Y.Doc();
     migrateDoc(doc);

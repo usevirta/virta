@@ -279,7 +279,7 @@ describe("loadDocument", () => {
         ["deterministic", true],
       ]),
     );
-    source.getMap("meta").set("schemaVersion", CURRENT_SCHEMA_VERSION - 1);
+    source.getMap("meta").set("schemaVersion", 6);
     const checkpoint = Y.encodeStateAsUpdate(source);
     // The peer retitles the page offline, before the server migrates the document.
     const old = new Y.Doc();
@@ -292,7 +292,7 @@ describe("loadDocument", () => {
     });
 
     const doc = new Y.Doc();
-    const loaded = stored({ schemaVersion: CURRENT_SCHEMA_VERSION - 1, checkpoint });
+    const loaded = stored({ schemaVersion: 6, checkpoint });
     await loadDocument(storeWith(loaded).store, "doc-1", doc);
     const pageId = PageId.parse("page00000001");
     expect(projectDoc(doc).pages.get(pageId)?.meta).toEqual({

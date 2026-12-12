@@ -22,6 +22,14 @@ import { Button, Input, Modal, Stack } from "../../ui";
 import { quickStates, type Kind } from "./quick-states";
 import type { SelectedElement } from "../../canvas/frame/FrameHost";
 
+const icons = {
+  checked: "check",
+  open: "expand",
+  hover: "cursor",
+  focus: "focus",
+  value: "type",
+} as const;
+
 type Props = {
   project: ProjectDocAccessor;
   boardId: BoardId;
@@ -79,7 +87,7 @@ export function QuickStateMenu({ project, boardId, frameId, pageId, snapshotId, 
       transact(project.doc, "user", () => {
         if (snapshotId) {
           const entry = project.snapshots.at(snapshotId);
-          const list = entry?.list("actions");
+          const list = entry?.objects("actions");
           if (list) list.push([action], "user");
           else if (entry) entry.set("actions", [...entry.get("actions"), action], "user");
         } else {
@@ -96,7 +104,7 @@ export function QuickStateMenu({ project, boardId, frameId, pageId, snapshotId, 
     store.openBoardMenu(
       quickStates(tag, menu.inputType, menu.toggle, menu.open).map((kind) => ({
         label: t(`quickState.kind.${kind}`),
-        icon: "layers",
+        icon: icons[kind],
         onSelect: () => {
           if (snapshotId && kind !== "value") apply(kind, "", "");
           else setPending(kind);

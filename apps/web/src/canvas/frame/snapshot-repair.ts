@@ -1,4 +1,5 @@
 import { Vid, type ProjectDocAccessor, type Snapshot, type SnapshotId } from "@virta/schema";
+import { repairTargets } from "../../features/snapshots/repair-actions";
 import type { SnapshotReplay } from "./frame-props";
 import type { FrameSnapshotResult } from "./FrameHost";
 
@@ -10,21 +11,11 @@ import type { FrameSnapshotResult } from "./FrameHost";
  * to edit the project. Writing needs no lock of its own (the snapshot is board data).
  */
 
-type Target = { vid: string; fallback?: unknown };
-
-const isTarget = (value: unknown): value is Target =>
-  typeof value === "object" && value !== null && "vid" in value && typeof value.vid === "string";
-
-/** The targets of an action: `target`, `from` and `to` of a drag, `for.target` of a wait. */
-function targetsOf(action: Snapshot["actions"][number]): Target[] {
-  const fields = action as Record<string, unknown>;
-  const waited = fields.for as { target?: unknown } | undefined;
-  return [fields.target, fields.from, fields.to, waited?.target].filter(isTarget);
-}
-
 /** A proposal fits an action with a fallback target whose vid it would replace. */
 const repairable = (action: Snapshot["actions"][number], vid: string) =>
-  targetsOf(action).some((target) => target.fallback !== undefined && target.vid !== vid);
+  repairTargets(action).some(
+    (target) => target.vid !== undefined && target.fallback !== undefined && target.vid !== vid,
+  );
 
 /**
  * The `repair` to store after a replay of the snapshot `snapshotId` (`undefined` clears it), or

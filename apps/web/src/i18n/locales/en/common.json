@@ -2464,6 +2464,9 @@
     "replyNotice": "New reply in {{ref}}."
   },
   "recorder": {
+    "timeout": "Recording paused without confirmation. Review the captured steps before saving.",
+    "interrupted": "The frame reloaded before saving. Review the captured steps and save again.",
+    "saveFailed": "Could not save the snapshot. Review the recording and try again.",
     "replay": "Replay",
     "discard": "Discard recording",
     "startsFrom": "Starts from {{name}}",
@@ -2522,6 +2525,9 @@
     }
   },
   "repair": {
+    "healthy": "Healthy",
+    "save": "Save repaired snapshot",
+    "done": "Done",
     "proposed": "Proposed vid",
     "badge": "Needs repair",
     "title": "Repair snapshot",

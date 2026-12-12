@@ -55,6 +55,7 @@ export function transact(
  */
 export interface YValueShape {
   readonly kind: "value";
+  readonly sharedObjects?: boolean;
 }
 export interface YTextShape {
   readonly kind: "text";
@@ -88,6 +89,7 @@ const LIST: YListShape = { kind: "list" };
 
 export const yShape = {
   value: VALUE,
+  sharedValue: { kind: "value", sharedObjects: true } as const,
   text: TEXT,
   list: LIST,
   record: <S extends YShape>(of: S): { readonly kind: "record"; readonly of: S } => ({
@@ -179,6 +181,12 @@ function plain(value: unknown): unknown {
 export function toY(value: unknown, shape: YShape): unknown {
   switch (shape.kind) {
     case "value":
+      if (shape.sharedObjects && isPlainObject(value))
+        return new Y.Map(
+          Object.entries(value)
+            .filter(([, v]) => v !== undefined)
+            .map(([k, v]) => [k, toY(v, shape)]),
+        );
       return plain(value);
     case "text":
       if (typeof value !== "string") throw new TypeError("Expected a string for a text field");

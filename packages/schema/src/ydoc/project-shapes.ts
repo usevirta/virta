@@ -34,7 +34,16 @@ export const PageYShape = object({
   datasets: record(value),
   metaTags: record(entity),
 });
-export const SnapshotYShape = object({ actions: list });
+export const SnapshotYShape = object({
+  actions: objects(
+    object({
+      target: yShape.sharedValue,
+      from: yShape.sharedValue,
+      to: yShape.sharedValue,
+      for: yShape.sharedValue,
+    }),
+  ),
+});
 export const CollectionYShape = object({
   modes: objects(entity),
   variables: record(object({ values: record(value) })),

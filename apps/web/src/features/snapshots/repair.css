@@ -1,0 +1,16 @@
+.repair-modal .v-modal__foot {
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.repair-modal .repair-rows {
+  gap: var(--sp-4);
+}
+
+.repair-row {
+  align-items: flex-start;
+  gap: var(--sp-3);
+  padding: var(--sp-3);
+  border: var(--bw) solid var(--line);
+  border-radius: var(--r-md);
+}

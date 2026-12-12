@@ -2528,6 +2528,9 @@
     "replyNotice": "Nuova risposta in {{ref}}."
   },
   "recorder": {
+    "timeout": "Registrazione in pausa senza conferma. Controlla i passaggi acquisiti prima di salvare.",
+    "interrupted": "Il frame è stato ricaricato prima del salvataggio. Controlla i passaggi acquisiti e salva di nuovo.",
+    "saveFailed": "Impossibile salvare lo snapshot. Controlla la registrazione e riprova.",
     "replay": "Riproduci",
     "discard": "Scarta registrazione",
     "startsFrom": "Stato iniziale: {{name}}",
@@ -2586,6 +2589,9 @@
     }
   },
   "repair": {
+    "healthy": "Integro",
+    "save": "Salva snapshot riparato",
+    "done": "Fatto",
     "proposed": "Vid proposto",
     "badge": "Da riparare",
     "title": "Ripara snapshot",
