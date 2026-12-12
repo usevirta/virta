@@ -35,6 +35,13 @@ export class ThreadsController {
   ) {
     return this.comments.post(route.projectId, user, input);
   }
+  @Get("people")
+  people(
+    @Param(new ZodValidationPipe(Route)) route: z.infer<typeof Route>,
+    @CurrentUser() user: string,
+  ) {
+    return this.comments.people(route.projectId, user);
+  }
   @Get(":threadId")
   get(@Param(new ZodValidationPipe(ThreadRoute)) route: ThreadRoute, @CurrentUser() user: string) {
     return this.comments.get(route, user);

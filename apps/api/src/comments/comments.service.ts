@@ -2,6 +2,9 @@ import { Injectable, Inject, Logger } from "@nestjs/common";
 import { can, mentionedUsers, projectDoc, type CommentBody } from "@virta/schema";
 import {
   commentThreads as threads,
+  projectGuests,
+  workspaceMembers,
+  users,
   comments,
   commentMentions as mentions,
   commentReads as reads,
@@ -12,7 +15,7 @@ import {
 } from "@virta/schema/db";
 import { ForbiddenError, NotFoundError, ValidationError } from "@virta/schema/errors";
 import { publishProjectEvent, type ThreadChanged } from "@virta/schema/project-events";
-import { and, eq, desc, exists, inArray, isNull, sql } from "drizzle-orm";
+import { getTableColumns, and, eq, desc, exists, inArray, isNull, sql } from "drizzle-orm";
 import * as Y from "yjs";
 import { AssetUrlsService } from "../assets/asset-urls.service";
 import { RateLimiter } from "../auth/rate-limiter";
@@ -96,8 +99,15 @@ export class CommentsService {
         ),
     );
     return this.db
-      .select()
+      .select({
+        ...getTableColumns(threads),
+        creatorName: users.name,
+        unread: sql<boolean>`${unread}`,
+        count: sql<number>`(select count(*)::int from ${comments} where ${live})`,
+        authorKind: sql<string>`(select ${comments.authorKind} from ${comments} where ${comments.threadId}=${threads.id} order by ${comments.createdAt}, ${comments.id} limit 1)`,
+      })
       .from(threads)
+      .innerJoin(users, eq(users.id, threads.createdBy))
       .where(
         and(
           eq(threads.projectId, projectId),
@@ -121,6 +131,25 @@ export class CommentsService {
       .orderBy(desc(threads.createdAt), desc(threads.id));
   }
 
+  /** Only display names and IDs, scoped to this project. Never expose invitation or account details. */
+  async people(projectId: string, userId: string) {
+    const { role, project } = await this.access(this.db, projectId, userId, false);
+    if (!can(role, "comment")) throw new ForbiddenError("Comment permission required");
+    const fields = { id: users.id, name: users.name };
+    return this.db
+      .select(fields)
+      .from(workspaceMembers)
+      .innerJoin(users, eq(users.id, workspaceMembers.userId))
+      .where(eq(workspaceMembers.workspaceId, project.workspaceId))
+      .union(
+        this.db
+          .select(fields)
+          .from(projectGuests)
+          .innerJoin(users, eq(users.id, projectGuests.userId))
+          .where(eq(projectGuests.projectId, projectId)),
+      );
+  }
+
   async get(route: ThreadRoute, userId: string) {
     await this.access(this.db, route.projectId, userId, false);
     const thread = await this.thread(this.db, route);
@@ -134,7 +163,17 @@ export class CommentsService {
       .from(reactions)
       .innerJoin(comments, eq(comments.id, reactions.commentId))
       .where(and(eq(comments.threadId, thread.id), isNull(comments.deletedAt)));
+    const participants = new Set(rows.map((row) => row.authorId));
+    for (const row of rows)
+      if (!row.deletedAt) {
+        for (const id of mentionedUsers(row.body as CommentBody)) participants.add(id);
+      }
+    const people = await this.db
+      .select({ id: users.id, name: users.name })
+      .from(users)
+      .where(inArray(users.id, [...participants]));
     return {
+      people,
       ...thread,
       comments: rows.map((row) => ({
         ...row,

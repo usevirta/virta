@@ -1,0 +1,111 @@
+.cm-thread {
+  display: flex;
+  flex-direction: column;
+  max-height: min(520px, calc(100vh - var(--sp-8)));
+  overflow: auto;
+}
+.cm-head,
+.cm-msg,
+.cm-by,
+.cm-reacts,
+.cm-line {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.cm-head,
+.cm-msg,
+.cm-note,
+.cm-resolved,
+.cm-compose {
+  padding: var(--sp-2) var(--sp-3);
+}
+.cm-head {
+  border-bottom: 1px solid var(--line);
+}
+.cm-head strong {
+  font: 400 var(--fs-h2) var(--font-display);
+}
+.cm-head span {
+  flex: 1;
+}
+.cm-resolved {
+  color: var(--success);
+  background: var(--success-soft);
+}
+.cm-messages,
+.cm-preview,
+.cm-choices {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.cm-msg {
+  align-items: flex-start;
+}
+.cm-copy {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.cm-by {
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+}
+.cm-by time {
+  margin-left: auto;
+}
+.cm-body {
+  white-space: pre-wrap;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.cm-body code {
+  background: var(--sunken);
+  border-radius: var(--r-xs);
+}
+.cm-mention,
+.cm-body a {
+  color: var(--accent);
+}
+.cm-image {
+  display: block;
+  max-width: 100%;
+  max-height: 160px;
+  border-radius: var(--r-sm);
+}
+.cm-reacts,
+.cm-line {
+  gap: var(--sp-1);
+  margin-top: var(--sp-1);
+}
+.cm-reacts {
+  flex-wrap: wrap;
+}
+.cm-reacts .v-btn {
+  height: var(--sp-6);
+  padding: 0 var(--sp-2);
+}
+.cm-compose {
+  border-top: 1px solid var(--line);
+  position: relative;
+}
+.cm-compose .v-textarea {
+  resize: vertical;
+  min-height: var(--sp-8);
+  max-height: 120px;
+}
+.cm-preview,
+.cm-choices {
+  max-height: 100px;
+  background: var(--sunken);
+  padding: var(--sp-1);
+  border-radius: var(--r-sm);
+}
+.cm-choices {
+  display: flex;
+  flex-direction: column;
+}
+.cm-choices .v-btn {
+  flex-shrink: 0;
+}

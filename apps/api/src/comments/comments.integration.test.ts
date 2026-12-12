@@ -148,6 +148,16 @@ describe("project comment threads", () => {
     await admin.unsafe(`drop database if exists "${name}" with (force)`);
     await admin.end();
   });
+  it("limits mention suggestions to names and ids with project access", async () => {
+    const route = path + "/people";
+    const people = await (await call(owner, "GET", route)).json();
+    expect(people).toHaveLength(3);
+    expect(people).toEqual(
+      expect.arrayContaining([owner, reader, guest].map(({ id }) => ({ id, name: "Reader" }))),
+    );
+    expect((await call(guest, "GET", route)).status).toBe(403);
+    expect((await call(outsider, "GET", route)).status).toBe(403);
+  });
   it("creates, filters, reads, replies, reacts, edits, resolves and soft deletes", async () => {
     const anchor = {
       kind: "element",
@@ -163,6 +173,9 @@ describe("project comment threads", () => {
       body: { nodes: [{ type: "mention", userId: reader.id }] },
     });
     expect(create.status).toBe(201);
+    expect(await (await call(reader, "GET", path)).json()).toMatchObject([
+      { creatorName: "Reader", authorKind: "user", count: 1, unread: true },
+    ]);
     const thread = (await create.json()) as { id: string; comment: { id: string } };
     const route = path + "/" + thread.id,
       comment = route + "/comments/" + thread.comment.id;
