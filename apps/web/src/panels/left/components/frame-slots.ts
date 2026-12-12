@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 
 /*
  * Live thumbnails of the components panel (M5-06): each live thumbnail is a sandboxed iframe
@@ -16,7 +16,7 @@ export const MAX_LIVE_FRAMES = 8;
 
 export type FrameSlots = {
   request: (id: string, priority?: number) => void;
-  release: (id: string, deferNotification?: boolean) => void;
+  release: (id: string) => void;
   isLive: (id: string) => boolean;
   subscribe: (listener: () => void) => () => void;
 };
@@ -28,8 +28,17 @@ export function createFrameSlots(max = MAX_LIVE_FRAMES): FrameSlots {
   const waiting = new Map<string, Holder>();
   const listeners = new Set<() => void>();
   let order = 0;
+  // Notifications of a burst (every observer of a scroll, every card released at once) go out
+  // as one, in a task of their own: each subscriber's render would otherwise chain into the
+  // previous one and React stops a long chain of synchronous updates as an endless loop.
+  let pending = false;
   const emit = () => {
-    for (const listener of listeners) listener();
+    if (pending) return;
+    pending = true;
+    setTimeout(() => {
+      pending = false;
+      for (const listener of listeners) listener();
+    }, 0);
   };
   // First by priority, then by when they asked.
   const before = (a: Holder, b: Holder) => b.priority - a.priority || a.order - b.order;
@@ -68,12 +77,11 @@ export function createFrameSlots(max = MAX_LIVE_FRAMES): FrameSlots {
       }
       if (settle()) emit();
     },
-    release(id, deferNotification = false) {
+    release(id) {
       waiting.delete(id);
       if (!live.delete(id)) return;
       settle();
-      if (deferNotification) queueMicrotask(emit);
-      else emit();
+      emit();
     },
     isLive: (id) => live.has(id),
     subscribe(listener) {
@@ -103,44 +111,48 @@ type SlotOptions = {
  */
 export function useFrameSlot(id: string, slots: FrameSlots, options: SlotOptions = {}) {
   const { margin = "120px 0px", root, viewportFirst = false } = options;
-  const [element, setElement] = useState<HTMLElement | null>(null);
-  useEffect(() => {
-    if (!element || root === null) return;
-    let near = false;
-    let inside = false;
-    const update = () => {
-      if (inside) slots.request(id, 1);
-      else if (near) slots.request(id, 0);
-      else slots.release(id);
-    };
-    const observe = (rootMargin: string, set: (value: boolean) => void) => {
-      const observer = new IntersectionObserver(
-        (entries) => {
-          set(entries.some((entry) => entry.isIntersecting));
-          update();
-        },
-        { root: root ?? null, rootMargin },
-      );
-      observer.observe(element);
-      return observer;
-    };
-    const observers = [
-      observe(margin, (value) => {
-        near = value;
-      }),
-      ...(viewportFirst
-        ? [
-            observe("0px", (value) => {
-              inside = value;
-            }),
-          ]
-        : []),
-    ];
-    return () => {
-      for (const observer of observers) observer.disconnect();
-      slots.release(id, true);
-    };
-  }, [element, id, slots, margin, root, viewportFirst]);
+  // Observing starts and stops in the ref itself (React runs the returned cleanup on detach or
+  // when the options change), so mounting a card never sets state during the commit.
+  const observe = useCallback(
+    (element: HTMLElement | null) => {
+      if (!element || root === null) return;
+      let near = false;
+      let inside = false;
+      const update = () => {
+        if (inside) slots.request(id, 1);
+        else if (near) slots.request(id, 0);
+        else slots.release(id);
+      };
+      const watch = (rootMargin: string, set: (value: boolean) => void) => {
+        const observer = new IntersectionObserver(
+          (entries) => {
+            set(entries.some((entry) => entry.isIntersecting));
+            update();
+          },
+          { root: root ?? null, rootMargin },
+        );
+        observer.observe(element);
+        return observer;
+      };
+      const observers = [
+        watch(margin, (value) => {
+          near = value;
+        }),
+        ...(viewportFirst
+          ? [
+              watch("0px", (value) => {
+                inside = value;
+              }),
+            ]
+          : []),
+      ];
+      return () => {
+        for (const observer of observers) observer.disconnect();
+        slots.release(id);
+      };
+    },
+    [id, slots, margin, root, viewportFirst],
+  );
   const on = useSyncExternalStore(slots.subscribe, () => slots.isLive(id));
-  return { observe: setElement, on };
+  return { observe, on };
 }

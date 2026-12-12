@@ -4,29 +4,29 @@ import { createFrameSlots } from "./frame-slots";
 describe("live thumbnail slots", () => {
   it("keeps at most the cap live and hands a freed slot to the first card waiting", () => {
     const slots = createFrameSlots(2);
-    const listener = vi.fn();
-    slots.subscribe(listener);
     for (const id of ["a", "b", "c", "d"]) slots.request(id);
     expect(["a", "b", "c", "d"].map(slots.isLive)).toEqual([true, true, false, false]);
     // A waiting card that scrolls away leaves the queue.
     slots.release("c");
     slots.release("a");
     expect(["a", "b", "c", "d"].map(slots.isLive)).toEqual([false, true, false, true]);
-    slots.request("b");
-    expect(listener).toHaveBeenCalledTimes(3);
   });
 
-  it("hands off a cleanup slot immediately and notifies subscribers after cleanup", async () => {
+  it("notifies a burst of changes once, after it", async () => {
     const slots = createFrameSlots(1);
-    slots.request("a");
-    slots.request("b");
     const listener = vi.fn();
     slots.subscribe(listener);
-    slots.release("a", true);
-    slots.release("a", true);
+    slots.request("a");
+    slots.request("b");
+    slots.release("a");
+    slots.release("a");
     expect(slots.isLive("b")).toBe(true);
     expect(listener).not.toHaveBeenCalled();
-    await Promise.resolve();
+    await vi.waitFor(() => {
+      expect(listener).toHaveBeenCalledTimes(1);
+    });
+    slots.request("b");
+    await new Promise((resolve) => setTimeout(resolve, 10));
     expect(listener).toHaveBeenCalledTimes(1);
   });
 
@@ -50,5 +50,21 @@ describe("live thumbnail slots", () => {
     // A freed slot goes to the best waiting: b and c are near only, b asked first.
     slots.release("d");
     expect(live()).toEqual(["a", "b"]);
+  });
+
+  it("does not notify again for a request or release that changes nothing", async () => {
+    const slots = createFrameSlots(1);
+    slots.request("a", 1);
+    slots.request("b", 0);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const listener = vi.fn();
+    slots.subscribe(listener);
+    for (let i = 0; i < 100; i++) {
+      slots.request("a", 1);
+      slots.request("b", 0);
+      slots.release("missing");
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(listener).not.toHaveBeenCalled();
   });
 });

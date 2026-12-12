@@ -122,7 +122,7 @@ function SectionPreview({
   const observeBox = useCallback(
     (element: HTMLDivElement | null) => {
       box.current = element;
-      observe(element);
+      return observe(element);
     },
     [observe],
   );
