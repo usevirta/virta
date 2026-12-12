@@ -132,6 +132,48 @@ describe("AssetsDrawer", () => {
     }
   });
 
+  it("creates and renames a set, bulk uploads SVGs, then removes an icon and the set", async () => {
+    const { project } = tokenFixture();
+    const svg = (name: string) =>
+      new File(['<svg xmlns="http://www.w3.org/2000/svg"/>'], name, { type: "image/svg+xml" });
+    const fake = fakeProjectAssets({
+      routes: {
+        "POST /assets/upload-requests": TICKET,
+        "POST /assets/confirm": () =>
+          jsonResponse(
+            assetFixture({
+              id: crypto.randomUUID(),
+              mime: "image/svg+xml",
+              kind: "icon",
+              name: "icon.svg",
+            }),
+          ),
+      },
+    });
+    const { screen, calls } = await renderDrawer(fake, undefined, project);
+    await screen.getByRole("button", { name: /Icon sets/ }).click();
+    await screen.getByRole("textbox", { name: "Set name" }).fill("ui");
+    await screen.getByRole("button", { name: "Create set" }).click();
+    const entry = screen.getByRole("heading", { name: "ui", exact: true });
+    await expect.element(entry).toBeVisible();
+    const detail = entry.element().closest("section")!;
+    const fields = detail.querySelectorAll("input");
+    await userEvent.upload(fields[1]!, [svg("arrow-right.svg"), svg("home.svg")]);
+    await expect.element(screen.getByRole("button", { name: "Remove home" })).toBeVisible();
+    expect(sent(calls, "POST", "/assets/upload-requests")).toMatchObject([
+      { kind: "icon" },
+      { kind: "icon" },
+    ]);
+    await userEvent.fill(fields[0]!, "navigation");
+    await screen.getByRole("button", { name: "Rename", exact: true }).click();
+    await expect.element(screen.getByRole("heading", { name: "navigation" })).toBeVisible();
+    await screen.getByRole("button", { name: "Remove home" }).click();
+    const records = project.library.record("iconSets")!;
+    expect(Object.keys(records.get(records.ids()[0]!)!.icons)).toEqual(["arrow-right"]);
+    await screen.getByRole("button", { name: "Delete set" }).click();
+    expect(records.size).toBe(0);
+  });
+
   it("uploads a file: hashes it, requests an upload, PUTs it and confirms, then lists it", async () => {
     const created = assetFixture({ id: NEW, name: "hero.png", size: 5, sha256: HELLO_SHA256 });
     const { screen, calls, puts } = await renderDrawer(

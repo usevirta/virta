@@ -268,7 +268,7 @@ export interface PongMessage extends Envelope {
   seq: number;
 }
 
-export type FrameErrorKind = "error" | "unhandledrejection" | "console";
+export type FrameErrorKind = "error" | "unhandledrejection" | "console" | "warning";
 
 /** A JS error of the page: uncaught exception, unhandled rejection or `console.error` call. */
 export interface ErrorMessage extends Envelope {

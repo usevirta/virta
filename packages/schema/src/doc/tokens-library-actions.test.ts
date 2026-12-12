@@ -123,10 +123,16 @@ describe("library", () => {
   });
 
   it("rejects the reserved virta- tag prefix", () => {
-    expect(Component.safeParse({ ...componentFixture, tag: "virta-foo" }).success).toBe(false);
+    expect(
+      ExternalImport.safeParse({
+        ...ExternalImport.parse(importFixtures.esm),
+        registers: ["virta-icon"],
+      }).success,
+    ).toBe(false);
+    expect(Component.safeParse({ ...componentFixture, tag: "virta-icon" }).success).toBe(false);
     const library = {
       ...libraryFixture,
-      components: { comp00000001: { ...componentFixture, tag: "virta-foo" } },
+      components: { comp00000001: { ...componentFixture, tag: "virta-icon" } },
     };
     expect(LibraryContent.safeParse(library).success).toBe(false);
     expect(LibraryContent.safeParse({ ...libraryFixture, prefix: "virta" }).success).toBe(false);

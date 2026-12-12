@@ -108,7 +108,7 @@ export const PongMessage = z.object({
 });
 export type PongMessage = z.infer<typeof PongMessage>;
 
-export const FrameErrorKind = z.enum(["error", "unhandledrejection", "console"]);
+export const FrameErrorKind = z.enum(["error", "unhandledrejection", "console", "warning"]);
 export type FrameErrorKind = z.infer<typeof FrameErrorKind>;
 
 export const ErrorMessage = z.object({

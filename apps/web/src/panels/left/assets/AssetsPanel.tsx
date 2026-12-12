@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { useFontFaces } from "../../../features/fonts/FontsManager";
+import { IconSetsManager } from "../../../features/icons/IconSetsManager";
+import { useIconSets } from "../../../features/icons/use-icon-sets";
 import { useFormat, useLocale, useT } from "../../../i18n/hooks";
 import {
   closePanel,
@@ -83,6 +85,8 @@ export function AssetBrowser({
   activeId = null,
   pulse = false,
   notice,
+  manageSets = false,
+  setId,
 }: {
   assets: ProjectAssets;
   onOpen: (asset: Asset) => void;
@@ -92,6 +96,8 @@ export function AssetBrowser({
   /** Draws attention to the drop zone (opened from an Upload button). */
   pulse?: boolean;
   notice?: ReactNode;
+  manageSets?: boolean;
+  setId?: string | undefined;
 }) {
   const t = useT("common");
   const bytes = useBytes();
@@ -100,10 +106,14 @@ export function AssetBrowser({
   const snapshot = useAssetsSnapshot(assets);
   const { uploads, upload, dismiss, cancel, deduplicated, clearDeduplicated } = useUpload(assets);
   const [query, setQuery] = useState("");
-  const [kind, setKind] = useState<KindFilter>(kinds[0] ?? "all");
+  const [kind, setKind] = useState<KindFilter>(setId ? "icon" : (kinds[0] ?? "all"));
   const [view, setView] = useState<View>("grid");
   const [over, setOver] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+
+  const project = useLeftPanel()?.project ?? null;
+  const sets = useIconSets(manageSets ? project : null);
+  const showingSets = manageSets && project !== null && kind === "icon";
   const offered = snapshot.assets.filter(
     (asset) => kinds.includes("all") || kinds.includes(filterOf(asset.kind)),
   );
@@ -119,7 +129,7 @@ export function AssetBrowser({
 
   const limitsText = useLimitsText(snapshot);
   const start = (files: readonly File[]) => {
-    if (files.length > 0 && assets.canEdit) void upload(files);
+    if (!showingSets && files.length > 0 && assets.canEdit) void upload(files);
   };
   const onDrop = (event: DragEvent) => {
     event.preventDefault();
@@ -142,7 +152,17 @@ export function AssetBrowser({
   };
 
   let body: ReactNode;
-  if (snapshot.status === "loading") {
+  if (showingSets && project) {
+    body = (
+      <IconSetsManager
+        project={project}
+        sets={sets}
+        assets={assets}
+        query={needle}
+        initialSet={setId}
+      />
+    );
+  } else if (snapshot.status === "loading") {
     body = <div className="as-loading" role="status" aria-label={t("assets.loading")} />;
   } else if (snapshot.status === "error") {
     body = (
@@ -266,16 +286,18 @@ export function AssetBrowser({
               setQuery(event.target.value);
             }}
           />
-          <Segmented
-            aria-label={t("assets.view.label")}
-            value={view}
-            onValueChange={setView}
-            options={[
-              { value: "grid", label: t("assets.view.grid"), icon: "layoutGrid", iconOnly: true },
-              { value: "list", label: t("assets.view.list"), icon: "menu", iconOnly: true },
-            ]}
-          />
-          {assets.canEdit ? (
+          {!showingSets && (
+            <Segmented
+              aria-label={t("assets.view.label")}
+              value={view}
+              onValueChange={setView}
+              options={[
+                { value: "grid", label: t("assets.view.grid"), icon: "layoutGrid", iconOnly: true },
+                { value: "list", label: t("assets.view.list"), icon: "menu", iconOnly: true },
+              ]}
+            />
+          )}
+          {assets.canEdit && !showingSets ? (
             <>
               <Button
                 variant="primary"
@@ -314,14 +336,16 @@ export function AssetBrowser({
                 }}
               >
                 {t(`assets.kinds.${filter}`)}
-                <span>{count(filter)}</span>
+                <span>
+                  {filter === "icon" && manageSets && project ? sets.length : count(filter)}
+                </span>
               </button>
             ))}
           </div>
         ) : null}
       </div>
       {notice}
-      {assets.canEdit ? (
+      {assets.canEdit && !showingSets ? (
         <div className={cx("as-drop", over && "is-over", pulse && "is-pulse")}>
           <Icon name="upload" />
           <div>
@@ -368,6 +392,7 @@ export function AssetBrowser({
 export type AssetsPanelParams = {
   /** Opens the details of this asset. */
   assetId?: string;
+  setId?: string;
   /** Opened from an Upload button: the drop zone asks for files. */
   action?: "upload";
 };
@@ -400,6 +425,8 @@ export function AssetsDrawer({ params }: PanelProps<AssetsPanelParams>) {
   return (
     <AssetBrowser
       assets={assets}
+      manageSets
+      setId={params?.setId}
       pulse={params?.action === "upload"}
       onOpen={(asset) => {
         setSelected(asset.id);
@@ -437,7 +464,9 @@ export function AssetsTab() {
   const bytes = useBytes();
   const assets = useProjectAssets();
   const snapshot = useAssetsSnapshot(assets);
-  const faces = useFontFaces(useLeftPanel()?.project ?? null);
+  const project = useLeftPanel()?.project ?? null;
+  const sets = useIconSets(project);
+  const faces = useFontFaces(project);
   if (!assets) return null;
   const open = (params?: AssetsPanelParams) => {
     openPanel(ASSETS_PANEL, params);
@@ -515,7 +544,18 @@ export function AssetsTab() {
           ) : null}
         </TabSection>
       ) : null}
-      {icons.length > 0 ? (
+      {sets.length > 0 ? (
+        <TabSection title={t("assets.sidebar.icons")} count={sets.length}>
+          <List>
+            {sets.map((set) => (
+              <Row as="button" key={set.id} icon="star" onClick={() => open({ setId: set.id })}>
+                <span className="v-row__label v-ellipsis">{set.name}</span>
+                <RowMeta>{Object.keys(set.icons).length}</RowMeta>
+              </Row>
+            ))}
+          </List>
+        </TabSection>
+      ) : icons.length > 0 ? (
         <TabSection title={t("assets.sidebar.icons")} count={icons.length}>
           {rows(icons)}
         </TabSection>

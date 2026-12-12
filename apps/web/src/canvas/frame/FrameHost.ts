@@ -91,6 +91,7 @@ export type FrameDocumentInput = {
    * The project's token sheet (variables and styles, `useTokenSheet`); swapped in without a
    * reload when it changes.
    */
+  iconRefs?: Readonly<Record<string, string>>;
   tokensCss?: string;
   tailwindCss?: string;
   /**
@@ -312,6 +313,7 @@ const documentKey = ({
   snapshot,
   components,
   assets,
+  iconRefs,
   imports,
   importAllowlist,
 }: FrameDocumentInput) =>
@@ -322,6 +324,7 @@ const documentKey = ({
     dataset ?? null,
     snapshot ?? null,
     ...(components?.length ? [components] : []),
+    ...(iconRefs && Object.keys(iconRefs).length ? [["icons", iconRefs]] : []),
     ...(assets ? [["assets", assets]] : []),
     ...(imports?.length ? [["imports", imports]] : []),
     ...(importAllowlist?.length ? [["importAllowlist", importAllowlist]] : []),

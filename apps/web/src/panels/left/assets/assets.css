@@ -696,3 +696,20 @@
   color: var(--muted);
   font-size: var(--fs-label);
 }
+
+.as-icon-tile {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  min-width: 0;
+  gap: var(--sp-1);
+  padding: var(--sp-2);
+  background: var(--sunken);
+  border-radius: var(--r-md);
+}
+
+.as-icon-tile img {
+  width: var(--sp-6);
+  height: var(--sp-6);
+  object-fit: contain;
+}

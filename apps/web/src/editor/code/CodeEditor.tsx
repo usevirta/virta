@@ -1,8 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useIconSets } from "../../features/icons/use-icon-sets";
 import { useProjectAssets } from "../../panels/left/assets/assets-store";
+import { useLeftPanel } from "../../panels/left/left-context";
 import { useTheme } from "../../ui";
 import { setAssetCompletions } from "./completions/assets";
 import { setComponentCompletions, type ComponentCatalog } from "./completions/components";
+import { registerIconCompletions } from "./completions/icons";
 import { registerTailwind } from "./completions/tailwind";
 import { setTokenCompletions } from "./completions/tokens";
 import { applyCodeTheme, monaco, MonacoBinding, setupMonaco } from "./monaco-setup";
@@ -134,6 +137,13 @@ export function CodeEditor({
   useEffect(() => {
     setAssetCompletions(setupMonaco(), projectAssets ? () => projectAssets.getSnapshot() : null);
   }, [projectAssets]);
+  const iconSets = useIconSets(useLeftPanel()?.project ?? null);
+  useEffect(() => {
+    const model = editor?.getModel();
+    if (!model || language !== "html") return;
+    const provider = registerIconCompletions(setupMonaco(), model, iconSets);
+    return () => provider.dispose();
+  }, [editor, language, iconSets]);
   const { resolvedTheme } = useTheme();
   const latest = useRef({
     onFocusChange,

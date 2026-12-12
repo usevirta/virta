@@ -1,5 +1,6 @@
 import { collectAssetRefs } from "@virta/render/assets";
 import { usedComponentDefinitions, type FrameComponentDefinition } from "@virta/render/components";
+import { iconReferences } from "@virta/render/icons";
 import {
   createPageSourceDoc,
   pageSourceDoc,
@@ -20,6 +21,7 @@ import { useComponentDefs } from "../../../canvas/frame/useComponentDefs";
 import { useFrameTokenAttributes, useTokenSheet } from "../../../canvas/frame/useTokenSheet";
 import { useT } from "../../../i18n/hooks";
 import { Badge, Checkbox, cx, Input, Section, Select, useTheme } from "../../../ui";
+import { useIconSets } from "../../icons/use-icon-sets";
 import { importReferences, useFrameImports } from "../../imports/useFrameImports";
 import { useTailwindCss } from "../../tailwind/useTailwindCss";
 import {
@@ -83,6 +85,8 @@ export function PreviewFrame({
   const components = definitions ?? own;
   // The project's tokens in the board preview modes, swapped in like a frame's (08).
   const { css: tailwindCss } = useTailwindCss(project);
+  const sets = useIconSets(project);
+  const iconRefs = useMemo(() => iconReferences(sets), [sets]);
   const tokensCss = useTokenSheet(project).css;
   const htmlAttributes = useFrameTokenAttributes(project, undefined);
   // External imports: their tags render in previews as in pages.
@@ -123,6 +127,7 @@ export function PreviewFrame({
     const input: FrameDocumentInput = {
       source: { html, css: css ?? previewCss(resolvedTheme), js: "", managedCss: "" },
       components,
+      iconRefs,
       tokensCss,
       tailwindCss,
       htmlAttributes,
@@ -131,6 +136,7 @@ export function PreviewFrame({
     };
     if (assetUrls) {
       const references = [
+        ...Object.values(iconRefs).map((id) => ({ kind: "id" as const, id })),
         ...collectAssetRefs({
           css: [tokensCss, input.source.css],
           html,
@@ -158,6 +164,7 @@ export function PreviewFrame({
     imports,
     importAllowlist,
     assetUrls,
+    iconRefs,
     assetsVersion,
     assetConsumer,
   ]);

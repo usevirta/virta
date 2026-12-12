@@ -14,6 +14,7 @@ import { createSelection, isFrameMode } from "./select";
 import { replaceSheet } from "./sheets";
 import { snapshotEngine, startSnapshot } from "./snapshot";
 import { installStorageShim } from "./storage-shim";
+import { installIcons } from "./system/virta-icon";
 import { createRectsReporter } from "./vid-rects";
 
 const STARTED = Symbol.for("virta.runtime");
@@ -28,7 +29,10 @@ function start(win: Window & { [STARTED]?: true }): void {
   const engine = snapshotEngine(win);
   installStorageShim(win);
   const channel = createChannel(win);
-  installErrorReporting(win, (body) => channel.post(body));
+  const warn = installErrorReporting(win, (body) => channel.post(body));
+  const manifest = win.document.documentElement.getAttribute("data-virta-icons");
+  win.document.documentElement.removeAttribute("data-virta-icons");
+  installIcons(manifest ? (JSON.parse(manifest) as Record<string, string>) : {}, warn);
   channel.on("ping", (message) => {
     if (typeof message.seq === "number") {
       channel.post({ type: "pong", seq: message.seq });

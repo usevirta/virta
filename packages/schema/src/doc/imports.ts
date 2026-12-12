@@ -76,7 +76,7 @@ export const ExternalImport = z.discriminatedUnion("kind", [
     kind: z.literal("esm"),
     ...pinnedAsset,
     /** Custom element names the bundle registers: the "external" components of the panel. */
-    registers: z.array(z.string()),
+    registers: z.array(ComponentTag),
   }),
   z.object({
     kind: z.literal("git"),

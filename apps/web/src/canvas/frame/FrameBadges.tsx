@@ -42,10 +42,20 @@ export function FrameBadges({
   snapshotFailure,
 }: Props) {
   const t = useT("common");
-  const total = errors.length + suppressed;
-  if (!lockedBy && total === 0 && !capped && !unavailable && !navigated && !snapshotFailure)
+  const warnings = errors.filter((error) => error.kind === "warning");
+  const failures = errors.filter((error) => error.kind !== "warning");
+  const total = failures.length + suppressed;
+  if (
+    !lockedBy &&
+    total === 0 &&
+    warnings.length === 0 &&
+    !capped &&
+    !unavailable &&
+    !navigated &&
+    !snapshotFailure
+  )
     return null;
-  const listed = errors.slice(-LISTED_ERRORS);
+  const listed = failures.slice(-LISTED_ERRORS);
   const more = total - listed.length;
   return (
     <>
@@ -85,6 +95,28 @@ export function FrameBadges({
           </span>
         </Tooltip>
       ) : null}
+      {warnings.length > 0 && (
+        <Tooltip
+          placement="top"
+          content={warnings.slice(-LISTED_ERRORS).map((warning, index) => (
+            <span key={index} className="fr-errors__item">
+              {t("canvas.frame.iconUnavailable", { name: shorten(warning.message) })}
+            </span>
+          ))}
+        >
+          <span
+            className="fr-badge fr-badge--warn"
+            tabIndex={0}
+            role="img"
+            aria-label={t("canvas.frame.iconWarning", { count: warnings.length })}
+          >
+            <Icon name="warning" />
+            <span className="fr-badge__t">
+              {t("canvas.frame.iconWarning", { count: warnings.length })}
+            </span>
+          </span>
+        </Tooltip>
+      )}
       {snapshotFailure ? <SnapshotFailureBadge failure={snapshotFailure} /> : null}
       {navigated ? (
         <Tooltip placement="top" content={t("canvas.frame.navigatedTip")}>

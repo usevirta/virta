@@ -1,7 +1,9 @@
 import { rewriteComponentAssets, rewriteCssAssets } from "./assets";
 import { componentScriptElement } from "./components";
 import { buildFrameCsp, normalizeImportOrigin, normalizeRenderOrigin } from "./csp";
+import { escapeHtmlAttribute } from "./escape";
 import { rewriteHtml } from "./html";
+import { iconManifest } from "./icons";
 import { grantedImportOrigins, importElements } from "./imports";
 import {
   classicScriptElement,
@@ -43,6 +45,7 @@ interface ComposeFrameCommon {
   meta?: Page["meta"];
   /** `data-*` attributes for `<html>`: token modes and flags (08). */
   htmlAttributes?: Readonly<Record<string, string>>;
+  iconRefs?: Readonly<Record<string, string>>;
   tokensCss?: string;
   libraries?: readonly FrameLibrary[];
   /**
@@ -244,13 +247,18 @@ export function composeFrameDocument(input: ComposeFrameInput): string {
   const html = rewriteHtml(page, { stripVids: !editor, resolveAsset });
   const snapshot =
     input.mode === "editor" && input.snapshot ? snapshotAttribute(input.snapshot) : "";
+  const icons =
+    editor && input.iconRefs && resolveAsset ? iconManifest(input.iconRefs, resolveAsset) : {};
+  const manifest = Object.keys(icons).length
+    ? ` data-virta-icons="${escapeHtmlAttribute(JSON.stringify(icons))}"`
+    : "";
   const pageScript = source.js.trim() ? inlineModuleScript(source.js) : "";
 
   // Line breaks only where the parser drops them or keeps them out of `<body>`: whitespace after
   // `</body>` or `</html>` would become a text node at the end of the body.
   return [
     "<!doctype html>",
-    `<html${htmlElementAttributes(input.htmlAttributes)}${snapshot}>`,
+    `<html${htmlElementAttributes(input.htmlAttributes)}${snapshot}${manifest}>`,
     "<head>",
     ...head,
     "</head>",

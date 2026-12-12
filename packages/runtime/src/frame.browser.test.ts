@@ -28,14 +28,14 @@ afterEach(() => {
   }
 });
 
-function frameDocument(body: string, head = ""): string {
-  return `<!doctype html><html><head><meta charset="utf-8"><script>${bundle}</script>${head}</head><body>${body}</body></html>`;
+function frameDocument(body: string, head = "", icons = ""): string {
+  return `<!doctype html><html ${icons}><head><meta charset="utf-8"><script>${bundle}</script>${head}</head><body>${body}</body></html>`;
 }
 
 /** Mounts a frame; with `autoInit` the host answers every `ready` with `init(frameId)`. */
 function mountFrame(
   body: string,
-  options: { frameId?: string; autoInit?: boolean; head?: string } = {},
+  options: { frameId?: string; autoInit?: boolean; head?: string; icons?: string } = {},
 ): Harness {
   const frameId = options.frameId ?? "frame-1";
   const iframe = document.createElement("iframe");
@@ -49,7 +49,7 @@ function mountFrame(
       postToFrame(iframe.contentWindow!, hostMessage(id, message));
     },
     load(html) {
-      iframe.srcdoc = frameDocument(html, options.head);
+      iframe.srcdoc = frameDocument(html, options.head, options.icons);
     },
     toPage(data) {
       iframe.contentWindow!.postMessage(data, "*");
@@ -83,6 +83,35 @@ const ofType = <T extends FrameMessage["type"]>(messages: FrameMessage[], type: 
   messages.filter((m): m is Extract<FrameMessage, { type: T }> => m.type === type);
 
 describe("runtime in a sandboxed frame", () => {
+  it("inlines a manifest SVG with the color inherited from its host", async () => {
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg"><path fill="none" stroke="black" d="M0 0L10 10"/></svg>';
+    const url = "data:image/svg+xml," + encodeURIComponent(svg);
+    const h = mountFrame(
+      `<div style="color:rgb(24, 42, 60)"><virta-icon name="ui/arrow-right"></virta-icon></div>
+      <script>const icon=document.querySelector('virta-icon');
+      const check=() => {const path=icon.querySelector('svg path'); if(path) parent.postMessage([getComputedStyle(path).stroke,getComputedStyle(path).fill],'*')}; new MutationObserver(check).observe(icon,{childList:true}); check();</script>`,
+      { icons: `data-virta-icons='${JSON.stringify({ "ui/arrow-right": url })}'` },
+    );
+    await vi.waitFor(() => expect(h.pageData).toContainEqual(["rgb(24, 42, 60)", "none"]));
+  });
+
+  it("leaves an unknown icon empty and reports its name to the host", async () => {
+    const h = mountFrame(
+      `<virta-icon name="ui/missing"></virta-icon><script>parent.postMessage(document.querySelector('virta-icon').childNodes.length,'*')</script>`,
+    );
+    await vi.waitFor(() =>
+      expect(h.messages).toContainEqual(
+        expect.objectContaining({
+          type: "error",
+          kind: "warning",
+          message: "ui/missing",
+        }),
+      ),
+    );
+    expect(h.pageData).toContain(0);
+  });
+
   it("runs in an opaque origin where native storage is unavailable", async () => {
     const h = mountFrame(`<script>parent.postMessage({ origin: location.origin }, "*")</script>`);
     await vi.waitFor(() => expect(h.pageData).toEqual([{ origin: "null" }]));

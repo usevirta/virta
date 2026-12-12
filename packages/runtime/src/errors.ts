@@ -85,7 +85,7 @@ function report(
  * host. Native behaviour is kept: the browser still logs errors and the original `console.error`
  * still runs. Floods are rate limited.
  */
-export function installErrorReporting(win: Window, post: (body: FrameMessageBody) => void): void {
+export function installErrorReporting(win: Window, post: (body: FrameMessageBody) => void) {
   const scope = win as Window & typeof globalThis;
   // Captured now: page scripts or snapshots may replace clocks and timers later.
   const now = scope.Date.now.bind(scope.Date);
@@ -165,4 +165,5 @@ export function installErrorReporting(win: Window, post: (body: FrameMessageBody
       reporting = false;
     }
   };
+  return (message: string) => emit(report("warning", message, undefined));
 }

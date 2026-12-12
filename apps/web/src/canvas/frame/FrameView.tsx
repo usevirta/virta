@@ -1,8 +1,10 @@
 import { assetRefKey, collectAssetRefs, type AssetReference } from "@virta/render/assets";
 import { usedComponentDefinitions, type FrameComponentDefinition } from "@virta/render/components";
+import { iconReferences } from "@virta/render/icons";
 import { renderTemplate } from "@virta/render/template";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePageSource } from "../../collab/usePageSource";
+import { useIconSets } from "../../features/icons/use-icon-sets";
 import { importReferences, useFrameImports } from "../../features/imports/useFrameImports";
 import { cx } from "../../ui";
 import {
@@ -125,6 +127,8 @@ export function FrameView({
   trackRects = false,
   inspect = null,
 }: Props) {
+  const sets = useIconSets(project ?? null);
+  const iconRefs = useMemo(() => iconReferences(sets), [sets]);
   const { source, openable } = usePageSource(sourceDocId);
   // Null while the sources of the components the page uses sync: the document waits for them.
   const components = useComponentDefs(project ?? null, source);
@@ -236,6 +240,7 @@ export function FrameView({
       const json = source.toJSON();
       const input: FrameDocumentInput = {
         source: json,
+        iconRefs,
         meta,
         dataset,
         snapshot,
@@ -253,6 +258,7 @@ export function FrameView({
         const byKey = (references: AssetReference[]) =>
           new Map(references.map((reference) => [assetRefKey(reference), reference]));
         const document = byKey([
+          ...Object.values(iconRefs).map((id) => ({ kind: "id" as const, id })),
           ...collectAssetRefs({ html, meta }),
           ...referencesOfComponents(usedComponentDefinitions(components, [json.html, json.js])),
           ...importReferences(imports),
@@ -291,6 +297,7 @@ export function FrameView({
     importAllowlist,
     sourceDocId,
     assetUrls,
+    iconRefs,
     assetsVersion,
     assetConsumer,
   ]);

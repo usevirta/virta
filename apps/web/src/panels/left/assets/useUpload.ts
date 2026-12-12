@@ -58,7 +58,7 @@ function failureOf(error: unknown, stage: UploadStage): UploadFailure {
  * bytes and the user may read them, the API answers `exists`: nothing is sent and the existing
  * bytes are reused (`deduplicated`). A pending SVG is followed until it is ready, or rejected.
  */
-export function useUpload(assets: ProjectAssets | null) {
+export function useUpload(assets: ProjectAssets | null, kindOverride?: "icon") {
   const project = useLeftPanel()?.project;
   const [uploads, setUploads] = useState<readonly UploadRow[]>([]);
   const [deduplicated, setDeduplicated] = useState<Asset | null>(null);
@@ -99,12 +99,13 @@ export function useUpload(assets: ProjectAssets | null) {
     async (file: File, id: string): Promise<Asset | null> => {
       if (!assets) return null;
       const type = describeFile(file.name);
-      if (!type) {
+      if (!type || (kindOverride === "icon" && type.mime !== "image/svg+xml")) {
         update(id, { stage: "error", error: "unsupported" });
         return null;
       }
+      const kind = kindOverride ?? type.kind;
       const limits = await assets.limits();
-      const limit = limits?.[type.kind] ?? null;
+      const limit = limits?.[kind] ?? null;
       if (limit !== null && file.size > limit) {
         update(id, { stage: "error", error: "tooLarge", limit });
         return null;
@@ -128,7 +129,7 @@ export function useUpload(assets: ProjectAssets | null) {
           mime: type.mime,
           size: file.size,
           sha256,
-          kind: type.kind,
+          kind,
         });
         signal.throwIfAborted();
         if (ticket.status === "upload") {
@@ -184,7 +185,7 @@ export function useUpload(assets: ProjectAssets | null) {
         controllers.current.delete(id);
       }
     },
-    [assets, project, update, dismiss],
+    [assets, project, update, dismiss, kindOverride],
   );
 
   /** Uploads the files side by side; resolves to the assets created, in order (null: failed). */

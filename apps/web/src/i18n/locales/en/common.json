@@ -489,7 +489,10 @@
       "navigatedTip": "The page tried to leave its document and was loaded again",
       "snapshotFailed": "Snapshot failed",
       "snapshotFailedAt": "Action {{index}} failed: {{reason}}",
-      "snapshotFailedTip": "The snapshot could not be applied: {{reason}}"
+      "snapshotFailedTip": "The snapshot could not be applied: {{reason}}",
+      "iconUnavailable": "Icon unavailable: {{name}}",
+      "iconWarning_one": "{{count}} unavailable icon",
+      "iconWarning_other": "{{count}} unavailable icons"
     },
     "frameMode": {
       "interacting": "Interacting with {{name}} · events go to the page",
@@ -1998,6 +2001,15 @@
       "normal": "Normal",
       "italic": "Italic",
       "oblique": "Oblique"
+    },
+    "sets": {
+      "title": "Icon sets",
+      "name": "Set name",
+      "create": "Create set",
+      "rename": "Rename",
+      "delete": "Delete set",
+      "upload": "Upload SVGs",
+      "removeIcon": "Remove {{name}}"
     }
   },
   "libraryPage": {

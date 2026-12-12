@@ -18,13 +18,26 @@ export type ImportEntry = { id: ImportId; entry: ExternalImport };
 
 const byId = <T extends { id: string }>(a: T, b: T) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
+/** Older ESM entries could declare arbitrary tag names. Keep their valid declarations. */
+function readStoredImport(raw: ExternalImport | undefined): ExternalImport | undefined {
+  if (
+    raw?.kind === "esm" &&
+    Array.isArray(raw.registers) &&
+    raw.registers.every((tag) => typeof tag === "string")
+  ) {
+    const registers = raw.registers.filter((tag) => ExternalTag.safeParse(tag).success);
+    return ExternalImport.safeParse({ ...raw, registers }).data;
+  }
+  return ExternalImport.safeParse(raw).data;
+}
+
 /** Every valid import of the project by id (invalid entries from peers are left out). */
 export function readImports(project: ProjectDocAccessor): ImportEntry[] {
   return Object.entries(project.imports.toJSON())
     .flatMap(([id, raw]) => {
       const key = ImportId.safeParse(id);
-      const entry = ExternalImport.safeParse(raw);
-      return key.success && entry.success ? [{ id: key.data, entry: entry.data }] : [];
+      const entry = readStoredImport(raw);
+      return key.success && entry ? [{ id: key.data, entry }] : [];
     })
     .sort(byId);
 }
@@ -73,7 +86,7 @@ export function externalComponents(project: ProjectDocAccessor): ExternalCompone
   for (const { id, entry } of readImports(project)) {
     if (entry.kind !== "esm" || entry.enabled === false || entry.sha256 === undefined) continue;
     for (const tag of entry.registers) {
-      if (seen.has(tag) || !ExternalTag.safeParse(tag).success) continue;
+      if (seen.has(tag)) continue;
       seen.add(tag);
       found.push({ importId: id, tag, importName: entry.name ?? tag });
     }
@@ -128,7 +141,7 @@ export function setImportEnabled(
   id: ImportId,
   enabled: boolean,
 ): boolean {
-  const entry = ExternalImport.safeParse(project.imports.get(id)).data;
+  const entry = readStoredImport(project.imports.get(id));
   if (!entry || (entry.kind !== "css" && entry.kind !== "esm")) return false;
   if ((entry.enabled ?? true) === enabled) return false;
   const next: typeof entry = { ...entry, enabled };

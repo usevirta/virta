@@ -1,4 +1,5 @@
 import fontUrl from "@fontsource/instrument-serif/files/instrument-serif-latin-400-normal.woff2?url";
+import { AssetId, newId } from "@virta/schema";
 import { editFontFace } from "@virta/schema/ops";
 import { MemoryRouter } from "react-router";
 import { expect, it } from "vitest";
@@ -18,7 +19,7 @@ import { ASSETS_PANEL } from "./AssetsPanel";
 
 for (const mode of ["classic", "focus"] as const) {
   for (const theme of ["light", "dark"] as const) {
-    it(`shows font details in the ${mode} ${theme} drawer`, async () => {
+    it(`shows font details and the icon grid in the ${mode} ${theme} drawer`, async () => {
       await page.viewport(1440, 900);
       const { project } = tokenFixture();
       const font = assetFixture({
@@ -28,6 +29,19 @@ for (const mode of ["classic", "focus"] as const) {
         name: "Display.woff2",
       });
       editFontFace(project, font.id, "Display", {}, "user");
+      const id = newId<"IconSetId">();
+      project.library
+        .record("iconSets")!
+        .set(
+          id,
+          { id, name: "ui", icons: { "arrow-right": AssetId.parse(crypto.randomUUID()) } },
+          "user",
+        );
+      const arrow =
+        "data:image/svg+xml," +
+        encodeURIComponent(
+          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path stroke="gray" stroke-width="2" fill="none" d="M3 12h17m-6-6 6 6-6 6"/></svg>',
+        );
       const { store } = fakeProjectAssets({
         assets: [font],
         routes: {
@@ -41,8 +55,8 @@ for (const mode of ["classic", "focus"] as const) {
                   {
                     status: "ready",
                     assetId,
-                    mime: font.mime,
-                    url: fontUrl,
+                    mime: assetId === font.id ? font.mime : "image/svg+xml",
+                    url: assetId === font.id ? fontUrl : arrow,
                     expiresAt: new Date(Date.now() + 3600000).toISOString(),
                   },
                 ]),
@@ -93,6 +107,11 @@ for (const mode of ["classic", "focus"] as const) {
           .toBe(true);
         section.scrollIntoView({ block: "center" });
         await page.screenshot({ path: `test-results/fonts-${mode}-${theme}.png` });
+        await page.getByRole("button", { name: "All assets", exact: true }).click();
+        await page.getByRole("button", { name: /Icon sets/ }).click();
+        await page.getByRole("button", { name: "ui", exact: true }).click();
+        await expect.element(page.getByText("arrow-right", { exact: true })).toBeVisible();
+        await page.screenshot({ path: `test-results/icons-${mode}-${theme}.png` });
       } finally {
         store.stop();
       }
