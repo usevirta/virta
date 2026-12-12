@@ -45,6 +45,9 @@ type FrameProps = {
   fit?: "content" | "fill";
   /** Page css instead of the default one, which follows the interface's color scheme. */
   css?: string;
+  managedCss?: string;
+  js?: string;
+  staticFallback?: boolean;
   /**
    * The component definitions to render with instead of the project's (a linked library's master
    * at another version, M5-12); the project still gives the tokens.
@@ -57,9 +60,8 @@ const PREVIEW_DOCUMENT = "component-preview";
 
 /**
  * A small page rendered like a frame (sandboxed iframe, render origin runtime, component engine)
- * from markup the editor builds, never from a page source: the component preview and the
- * thumbnails of the components panel. The components the markup uses come from the project
- * library with their sources opened through the pool (`useComponentDefs`), so an edit of a master
+ * for component thumbnails, the component editor and the two versions of an offline page.
+ * The components come from the project library through the pool (`useComponentDefs`), so an edit of a master
  * shows here as it does in frames. The iframe never takes the pointer or the focus; it is as tall
  * as its content. Its page takes the interface's color scheme, so it stays transparent over the
  * themed background around it and unstyled text reads in dark mode too.
@@ -71,6 +73,9 @@ export function PreviewFrame({
   className,
   fit = "content",
   css,
+  managedCss = "",
+  js = "",
+  staticFallback = false,
   definitions,
 }: FrameProps) {
   const env = useFrameEnv(true);
@@ -79,7 +84,8 @@ export function PreviewFrame({
   const page = useMemo(() => pageSourceDoc(createPageSourceDoc({}, "system")), []);
   useEffect(() => {
     if (page.get("html") !== html) page.replace("html", html, "system");
-  }, [page, html]);
+    if (page.get("js") !== js) page.replace("js", js, "system");
+  }, [page, html, js]);
   useEffect(() => () => page.doc.destroy(), [page]);
   const own = useComponentDefs(definitions ? null : project, page);
   const components = definitions ?? own;
@@ -125,7 +131,7 @@ export function PreviewFrame({
   useEffect(() => {
     if (!host || components === null) return;
     const input: FrameDocumentInput = {
-      source: { html, css: css ?? previewCss(resolvedTheme), js: "", managedCss: "" },
+      source: { html, css: css ?? previewCss(resolvedTheme), js, managedCss },
       components,
       iconRefs,
       tokensCss,
@@ -138,9 +144,9 @@ export function PreviewFrame({
       const references = [
         ...Object.values(iconRefs).map((id) => ({ kind: "id" as const, id })),
         ...collectAssetRefs({
-          css: [tokensCss, input.source.css],
+          css: [tokensCss, input.source.css, managedCss],
           html,
-          components: usedComponentDefinitions(components, [html]),
+          components: usedComponentDefinitions(components, [html, js]),
         }),
         ...importReferences(imports),
       ];
@@ -158,6 +164,8 @@ export function PreviewFrame({
     components,
     resolvedTheme,
     css,
+    js,
+    managedCss,
     tokensCss,
     tailwindCss,
     htmlAttributes,
@@ -169,6 +177,25 @@ export function PreviewFrame({
     assetConsumer,
   ]);
 
+  // A restored branch can open before the render origin is reachable. Keep a static,
+  // script-free preview in a separate sandbox until the runtime can take over.
+  if (!ready && staticFallback) {
+    const styles = [tokensCss, tailwindCss, css, managedCss]
+      .join("\n")
+      .replace(/<\/style/gi, "<\\/style");
+    return (
+      <iframe
+        key="static"
+        className={cx("ce-frame", className)}
+        title={title}
+        sandbox=""
+        referrerPolicy={FRAME_REFERRER_POLICY}
+        tabIndex={-1}
+        inert
+        srcDoc={`<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"><style>${styles}</style><body>${html}</body>`}
+      />
+    );
+  }
   return (
     <iframe
       ref={iframeRef}

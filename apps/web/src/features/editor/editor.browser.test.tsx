@@ -1,9 +1,11 @@
 import {
   addPage,
+  createPageSourceDoc,
   CURRENT_SCHEMA_VERSION,
   DocId,
   newId,
   PageId,
+  pageSourceDoc,
   PRESENCE_FIELD,
   projectDoc,
 } from "@virta/schema";
@@ -12,6 +14,7 @@ import { readUiPrefs } from "@virta/schema/ui-prefs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { draftStore } from "../../collab/offline";
 import { CollabContext } from "../../collab/useProjectDoc";
 import { UiPrefsProvider } from "../../shell/UiPrefsProvider";
 import {
@@ -24,8 +27,17 @@ import { actor, playPeer, presenceOn } from "../../test/fake-presence";
 import { ThemeProvider, ToastProvider } from "../../ui";
 import { AuthContext } from "../auth/auth-context";
 import { EditorRoute } from "./EditorRoute";
+import type { FrameEnv } from "../../canvas/frame/frame-env";
 import type { Project } from "../projects/project-schemas";
 import type * as Y from "yjs";
+
+vi.mock("../../canvas/frame/frame-env", async () => {
+  const { composeFrameDocument } = await import("@virta/render");
+  const env: FrameEnv = {
+    compose: ({ source }) => composeFrameDocument({ mode: "export", source }),
+  };
+  return { useFrameEnv: (wanted: boolean) => (wanted ? env : null) };
+});
 
 const PROJECT: Project = {
   id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
@@ -140,13 +152,67 @@ describe("editor route", () => {
     await expect.element(page.getByText("From a peer").first()).toBeVisible();
   });
 
+  it("defers a conflict and reopens the two versions from the sync menu", async () => {
+    const collab = fakeCollab(projectFixture(), { status: "synced" });
+    const drafts = draftStore();
+    const sourceDocId = DocId.parse(crypto.randomUUID());
+    addPage(
+      projectDoc(collab.doc),
+      {
+        id: PageId.parse(newId()),
+        sourceDocId,
+        name: "Cart",
+        kind: "screen",
+        deterministic: true,
+        meta: { tags: [] },
+        attachments: [],
+        datasets: {},
+      },
+      "user",
+    );
+    const screen = await open({ ...collab, connect: () => ({ ...collab.connect(), drafts }) });
+    drafts.keep(
+      sourceDocId,
+      createPageSourceDoc(
+        {
+          html: "<p>Local</p>",
+          managedCss: "p { color: red; }",
+          js: "document.body.dataset.local = 'yes';",
+        },
+        "user",
+      ),
+    );
+    const dialog = page.getByRole("dialog", { name: "Offline changes" });
+    await expect.element(dialog.getByText("Your offline version")).toBeVisible();
+    await expect.element(dialog.getByText("Server version")).toBeVisible();
+    const preview = (title: string) =>
+      dialog.element().querySelector<HTMLIFrameElement>(`iframe[title="${title}"]`)?.srcdoc;
+    await expect.poll(() => preview("Your offline version")).toContain("<p>Local</p>");
+    expect(preview("Your offline version")).toContain("p { color: red; }");
+    expect(preview("Your offline version")).toContain("document.body.dataset.local");
+    // The shared source can arrive after both cards have mounted.
+    pageSourceDoc(collab.subdoc(sourceDocId)!).replace("html", "<p>Shared</p>", "system");
+    await expect.poll(() => preview("Server version")).toContain("<p>Shared</p>");
+    expect(preview("Your offline version")).toContain("<p>Local</p>");
+    await dialog.getByRole("button", { name: "Decide later" }).click();
+    await page.getByRole("button", { name: "Alternative version available" }).click();
+    await page.getByRole("menuitem", { name: "Resolve offline changes…" }).click();
+    await dialog.getByRole("button", { name: /Keep theirs/ }).click();
+    await dialog.getByRole("button", { name: "Apply" }).click();
+    await expect.element(dialog.getByText("Conflict resolved")).toBeVisible();
+    expect(drafts.getSnapshot()).toHaveLength(0);
+    await screen.unmount();
+  });
+
   it("reflects the offline and syncing states", async () => {
     const collab = fakeCollab(projectFixture(), { status: "synced" });
     await open(collab);
     collab.set({ status: "syncing" });
     await expect.element(page.getByRole("status").first()).toHaveTextContent("Saving…");
     collab.set({ status: "offline" });
-    await expect.element(page.getByRole("status").first()).toHaveTextContent("Offline");
+    const label = page.getByRole("button", { name: "Offline", exact: true }).getByRole("status");
+    await expect.element(label).toHaveTextContent("Offline");
+    expect(label.element().getBoundingClientRect().width).toBeGreaterThan(1);
   });
 
   it("disables the rename and shows a badge for read-only connections", async () => {

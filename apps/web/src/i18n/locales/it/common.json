@@ -316,6 +316,41 @@
       "cannotRaise": "Una restrizione può solo ridurre l'accesso. Per dare a {{name}} più accesso a questo progetto, invitala come ospite."
     }
   },
+  "branch": {
+    "item": "{{index}} · {{name}}",
+    "title": "Modifiche offline",
+    "available": "Versione alternativa disponibile",
+    "resolve": "Risolvi modifiche offline…",
+    "history": "Cronologia versioni",
+    "storage": "Archivio locale non disponibile. Tieni aperta questa scheda fino alla sincronizzazione.",
+    "storageLabel": "Salvataggio locale non disponibile",
+    "explain": "Hai modificato {{name}} offline. Il blocco o la versione condivisa sono cambiati. Scegli quale versione mantenere.",
+    "copy": "{{name}} (copia offline)",
+    "removed": "Pagina rimossa",
+    "empty": "Vuoto",
+    "kept": "Mantenuta",
+    "version": { "mine": "La tua versione offline", "theirs": "Versione sul server" },
+    "action": {
+      "mine": "Mantieni la mia",
+      "theirs": "Mantieni la loro",
+      "both": "Mantieni entrambe"
+    },
+    "detail": {
+      "mine": "Prendi il controllo e sostituisci la pagina condivisa.",
+      "theirs": "Scarta le mie modifiche offline.",
+      "both": "Salva le mie modifiche come nuova pagina."
+    },
+    "apply": "Applica",
+    "later": "Decidi più tardi",
+    "error": "La pagina è bloccata, modificata o non disponibile. La versione offline è al sicuro. Riprova.",
+    "done": "Conflitto risolto",
+    "close": "Chiudi",
+    "result": {
+      "mine": "La tua versione è ora la pagina condivisa.",
+      "theirs": "La versione sul server è stata mantenuta.",
+      "both": "La tua versione è stata salvata come nuova pagina."
+    }
+  },
   "editor": {
     "region": "Editor del progetto",
     "loading": "Apertura del progetto…",

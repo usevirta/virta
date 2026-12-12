@@ -37,7 +37,7 @@ import {
 import { createSession } from "@virta/schema/session";
 import { Redis } from "ioredis";
 import postgres from "postgres";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { WebSocket } from "ws";
 import * as Y from "yjs";
 import { loadConfig, type Config } from "./config";
@@ -347,6 +347,80 @@ describe("lock enforcement on page and component sources", () => {
       "Bob keeps receiving updates",
     );
     expect(pageSourceDoc(a.doc).get("html")).not.toContain("<h2>B</h2>");
+  });
+
+  it("keeps Alice's offline version out of sync until she chooses it with a new lease", async () => {
+    await startServer();
+    // Load the browser provider at runtime to keep DOM types out of the server build.
+    type Replica = {
+      readonly doc: Y.Doc;
+      getSnapshot: () => { status: string; readOnly: boolean; openable: boolean | null };
+    };
+    type ClientConnection = {
+      openSubdoc: (id: string) => Replica;
+      drafts: { getSnapshot: () => { update: Uint8Array }[] };
+      destroy: () => void;
+    };
+    const { createCollabConnection } = await vi.importActual<{
+      createCollabConnection: (
+        url: string,
+        id: string,
+        options: { WebSocketPolyfill: new (address: string) => WebSocket },
+      ) => ClientConnection;
+    }>("../../web/src/collab/provider.ts");
+    const { replaceSources } = await vi.importActual<{
+      replaceSources: (
+        doc: Y.Doc,
+        value: ReturnType<ReturnType<typeof pageSourceDoc>["toJSON"]>,
+      ) => void;
+    }>("../../web/src/collab/page-branches.ts");
+    const socketsOfAlice: WebSocket[] = [];
+    class AliceSocket extends WebSocket {
+      constructor(address: string) {
+        super(address, { headers: { cookie: cookies.alice } });
+        socketsOfAlice.push(this);
+      }
+    }
+    await registry.acquire(ids.project, pageDocId, actor("alice"));
+    const alice = createCollabConnection(url, projectDocId, { WebSocketPolyfill: AliceSocket });
+    try {
+      const page = alice.openSubdoc(pageDocId);
+      // This fixture has no persistence extension, so wait for initial sync, not a save notice.
+      await waitFor(
+        () => page.getSnapshot().openable === true && !page.getSnapshot().readOnly,
+        "Alice writable",
+      );
+      socketsOfAlice[0]?.terminate();
+      await waitFor(() => page.getSnapshot().status === "offline", "Alice offline");
+      pageSourceDoc(page.doc).replace("html", "offline Alice", "user");
+      await registry.forceRelease(ids.project, pageDocId, "test");
+      const grant = await registry.acquire(ids.project, pageDocId, actor("bob"));
+      const bob = await open("bob", pageDocId);
+      await write("bob", bob, "online Bob");
+      await waitFor(() => alice.drafts.getSnapshot().length === 1, "alternative version");
+      await waitFor(
+        () => pageSourceDoc(page.doc).get("html").includes("online Bob"),
+        "shared version restored",
+      );
+      expect(serverText()).not.toContain("offline Alice");
+      const branch = new Y.Doc();
+      Y.applyUpdate(branch, alice.drafts.getSnapshot()[0]!.update);
+      expect(pageSourceDoc(branch).get("html")).toBe("offline Alice");
+      await registry.release(ids.project, pageDocId, ids.bob, grant.token);
+      await registry.acquire(ids.project, pageDocId, actor("alice"));
+      await waitFor(() => !page.getSnapshot().readOnly, "Alice holds the lock again");
+      expect(serverText()).not.toContain("offline Alice");
+      replaceSources(page.doc, pageSourceDoc(branch).toJSON());
+      await waitFor(
+        () =>
+          serverText() === "offline Alice" &&
+          pageSourceDoc(bob.doc).get("html") === "offline Alice",
+        "Alice's chosen version",
+      );
+      branch.destroy();
+    } finally {
+      alice.destroy();
+    }
   });
 
   it("moves write access with the lock without reconnecting", async () => {

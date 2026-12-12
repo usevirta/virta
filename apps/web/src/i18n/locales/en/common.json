@@ -313,6 +313,37 @@
       "cannotRaise": "A restriction can only lower access. To give {{name}} more access on this project, invite them as a guest."
     }
   },
+  "branch": {
+    "item": "{{index}} · {{name}}",
+    "title": "Offline changes",
+    "available": "Alternative version available",
+    "resolve": "Resolve offline changes…",
+    "history": "Version history",
+    "storage": "Local storage unavailable. Keep this tab open until changes sync.",
+    "storageLabel": "Local save unavailable",
+    "explain": "You edited {{name}} offline. The lock or the shared version changed. Choose which version to keep.",
+    "copy": "{{name}} (offline copy)",
+    "removed": "Removed page",
+    "empty": "Empty",
+    "kept": "Kept",
+    "version": { "mine": "Your offline version", "theirs": "Server version" },
+    "action": { "mine": "Keep mine", "theirs": "Keep theirs", "both": "Keep both" },
+    "detail": {
+      "mine": "Take the lock and replace the shared page.",
+      "theirs": "Discard my offline changes.",
+      "both": "Save my changes as a new page."
+    },
+    "apply": "Apply",
+    "later": "Decide later",
+    "error": "The page is locked, changed or unavailable. Your offline version is safe. Try again.",
+    "done": "Conflict resolved",
+    "close": "Close",
+    "result": {
+      "mine": "Your version is now the shared page.",
+      "theirs": "The server version was kept.",
+      "both": "Your version was saved as a new page."
+    }
+  },
   "editor": {
     "region": "Project editor",
     "loading": "Opening the project…",

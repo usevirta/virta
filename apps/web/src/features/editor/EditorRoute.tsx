@@ -148,7 +148,7 @@ export function EditorRoute({
   const [edits] = useState(() => createTextEditStore());
   // Deletes that take flows or starting points along wait for the user's confirmation.
   const [deletes] = useState(() => createDeleteRequests());
-  const doc = useProjectDoc(project.rootDocId, attempt);
+
   const toast = useToast();
   const formatShortcut = useShortcutFormat();
   useShortcut({
@@ -160,6 +160,15 @@ export function EditorRoute({
       openPanel(TOKENS_PANEL);
     },
   });
+  const auth = useContext(AuthContext);
+  const user = auth?.state.status === "authenticated" ? auth.state.user : null;
+  const selfId = user?.id ?? null;
+  // Page locks of this project (10 · Multiplayer); held only while the editor is mounted.
+  const locks = useMemo(
+    () => createPageLocks({ api: createLockApi(api, project.id), selfId }),
+    [api, project.id, selfId],
+  );
+  const doc = useProjectDoc(project.rootDocId, attempt, selfId ?? undefined, locks);
   const editable = can(project.role, "editProject") && !doc.readOnly;
   const synced = doc.status === "synced";
   const history = useMemo(
@@ -175,9 +184,6 @@ export function EditorRoute({
     when: () => can(project.role, "editProject") && !doc.readOnly,
     run: () => openHistory(true),
   });
-  const auth = useContext(AuthContext);
-  const user = auth?.state.status === "authenticated" ? auth.state.user : null;
-  const selfId = user?.id ?? null;
   // Presence on the project document (10 · Multiplayer): who is here, where and what they selected.
   const actor = useMemo(() => (user ? userActor(user) : null), [user]);
   const presence = useLocalPresence(doc.awareness, actor);
@@ -190,11 +196,6 @@ export function EditorRoute({
   );
   // Follow an actor's view, or present this one (spotlight); following switches boards too.
   const follow = useFollow(doc.awareness, camera, presence, setActiveBoard);
-  // Page locks of this project (10 · Multiplayer); held only while the editor is mounted.
-  const locks = useMemo(
-    () => createPageLocks({ api: createLockApi(api, project.id), selfId }),
-    [api, project.id, selfId],
-  );
   // Frame thumbnails belong to the signed-in user and this project (canvas/frame/thumbnail-cache).
   const thumbnailScope = useMemo(
     () =>
@@ -502,7 +503,15 @@ export function EditorRoute({
                       }
                       saveStatus={
                         <>
-                          <SyncChip status={doc.status} />
+                          <SyncChip
+                            status={doc.status}
+                            storageFailed={doc.storageFailed}
+                            branches={
+                              showBoard && doc.drafts && doc.subdocs && pageOps
+                                ? { drafts: doc.drafts, pool: doc.subdocs, locks, ops: pageOps }
+                                : undefined
+                            }
+                          />
                           {doc.readOnly ? (
                             <Badge>
                               <Icon name="lock" size="sm" />

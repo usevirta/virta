@@ -1,0 +1,55 @@
+.branch {
+  gap: var(--sp-4);
+  padding: var(--sp-4);
+}
+.branch-warning {
+  padding: var(--sp-3);
+  border-radius: var(--r-md);
+  color: var(--warning);
+  background: var(--warning-soft);
+}
+.branch-version {
+  min-width: 0;
+  overflow: hidden;
+}
+.branch-version.is-kept {
+  outline: 2px solid var(--accent);
+}
+.branch .branch-preview {
+  width: 100%;
+  height: min(28vh, 260px);
+  border: none;
+  border-block: 1px solid var(--line);
+}
+.branch-code {
+  max-height: 14vh;
+  overflow: auto;
+  padding: var(--sp-3);
+  font-size: var(--fs-code);
+}
+.branch-code pre {
+  margin: var(--sp-1) 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.branch .branch-choice {
+  align-items: flex-start;
+  flex-direction: column;
+  height: auto;
+  white-space: normal;
+  padding: var(--sp-3);
+  text-align: left;
+}
+.branch-choice span {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.branch-code mark {
+  color: var(--warning);
+  background: var(--warning-soft);
+}
+.branch-code:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
