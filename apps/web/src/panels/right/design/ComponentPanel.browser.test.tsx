@@ -98,13 +98,17 @@ describe("ComponentPanel", () => {
     expect(html()).toContain('variant="secondary"');
   });
 
-  it("detaches the instance into self-contained markup with the master's rules", async () => {
+  it("detaches the instance, once confirmed, into self-contained markup with the master's rules", async () => {
     const { screen, html, select, source } = await setup();
     // The master's template has reached the page once its parts resolve.
     await select(deriveVid("ck9p2vte", "r0000002"), "span");
     await expect.element(screen.getByText("Inside an instance of <v-button>")).toBeVisible();
     await select("ck9p2vte", "v-button");
     await screen.getByRole("button", { name: "Detach instance" }).click();
+    // The detach asks first (07 · Edit from instance), with nothing to apply to the master.
+    const dialog = screen.getByRole("dialog", { name: "Edit component from instance" });
+    await expect.element(dialog.getByRole("radio", { name: /Apply to component/ })).toBeDisabled();
+    await dialog.getByRole("button", { name: "Detach instance" }).click();
     const label = deriveVid("ck9p2vte", "r0000002");
     await expect
       .poll(html)

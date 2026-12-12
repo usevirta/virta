@@ -19,7 +19,13 @@ import { usePageSource } from "../../collab/usePageSource";
 import { useYValue } from "../../collab/useYValue";
 import { usePageLock, type PageLockState } from "../../locks/usePageLock";
 import { useLeftPanel } from "../../panels/left/left-context";
-import { applyVisualEdit, type ApplyResult, type Placement, type VisualEdit } from "./apply";
+import {
+  applyVisualEdit,
+  type ApplyResult,
+  type Placement,
+  type VisualEdit,
+  type VisualSource,
+} from "./apply";
 import { activeBreakpoint, type ActiveBreakpoint } from "./breakpoint";
 import { useTailwindState, withTailwindDeclarations } from "./tailwind-declarations";
 import type { ResolvedInstance } from "./useInstance";
@@ -92,6 +98,11 @@ export type VisualElement = {
   apply: (edit: VisualEdit) => ApplyResult;
   /** `apply` for another element of the same page (the host of the selected instance part). */
   applyTo: (vid: string, edit: VisualEdit) => ApplyResult;
+  /**
+   * Writes `edit` for `vid` of another source (a component master, see `masterSource`) at this
+   * selection's breakpoint and in its style mode; `canWrite` is the caller's lock on that source.
+   */
+  applyIn: (source: VisualSource, vid: string, edit: VisualEdit, canWrite: boolean) => ApplyResult;
   /**
    * The component instance the element is, or is an expanded element of (`useInstance`); set by
    * the Design tab for its panels, absent elsewhere.
@@ -348,25 +359,28 @@ function useSelection(enabled: boolean): VisualSelection {
   }, [vid, present, selectElement]);
 
   const { canWrite, canWriteNow } = lock;
-  const applyTo = useCallback(
-    (at: string, edit: VisualEdit): ApplyResult => {
-      if (!source || !settings || breakpointId === null) {
-        return { status: "locked" };
-      }
+  const applyIn = useCallback(
+    (into: VisualSource, at: string, edit: VisualEdit, writable: boolean): ApplyResult => {
+      if (!settings || breakpointId === null) return { status: "locked" };
       return applyVisualEdit(
         {
-          source,
+          source: into,
           vid: at,
           breakpointId,
           breakpoints: settings,
-          canWrite: canWriteNow(),
+          canWrite: writable,
           writeTailwind,
           tailwindTheme: theme,
         },
         edit,
       );
     },
-    [source, settings, breakpointId, canWriteNow, writeTailwind, theme],
+    [settings, breakpointId, writeTailwind, theme],
+  );
+  const applyTo = useCallback(
+    (at: string, edit: VisualEdit): ApplyResult =>
+      source ? applyIn(source, at, edit, canWriteNow()) : { status: "locked" },
+    [source, applyIn, canWriteNow],
   );
   const apply = useCallback(
     (edit: VisualEdit): ApplyResult => (vid === null ? { status: "locked" } : applyTo(vid, edit)),
@@ -396,6 +410,7 @@ function useSelection(enabled: boolean): VisualSelection {
       editable: vid !== null && canWrite && source !== null && breakpoint !== null,
       apply,
       applyTo,
+      applyIn,
     },
   };
 }

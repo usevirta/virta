@@ -213,6 +213,36 @@ describe("components", () => {
     expect(other.status).toBe(403);
   });
 
+  it("creates a source holding a copy, once, and refuses an oversized one", async () => {
+    const { editor, project } = await setup();
+    const componentId = newId<"ComponentId">();
+    const copy = { template: '<b data-vid="r0000001">Hi</b>', css: "b { color: red; }", js: "" };
+    const path = `/projects/${project.id}/components`;
+    const res = await call(editor.cookie, "POST", path, { componentId, source: copy });
+    expect(res.status).toBe(201);
+    const { sourceDocId } = (await res.json()) as { sourceDocId: string };
+    const read = async () => {
+      const stored = await loadDocState(db, sourceDocId);
+      if (!stored) throw new Error("Component source not stored");
+      const source = new Y.Doc();
+      applyStoredDoc(source, stored);
+      return componentSourceToJSON(source);
+    };
+    expect(await read()).toEqual(copy);
+    // Asking again never overwrites the existing source.
+    const again = await call(editor.cookie, "POST", path, {
+      componentId,
+      source: { template: "<i>other</i>", css: "", js: "" },
+    });
+    expect(again.status).toBe(201);
+    expect(await read()).toEqual(copy);
+    const big = await call(editor.cookie, "POST", path, {
+      componentId: newId<"ComponentId">(),
+      source: { template: "x".repeat(100_001), css: "", js: "" },
+    });
+    expect([400, 413]).toContain(big.status);
+  });
+
   /** Applies `edit` to the persisted state of `docId` and stores the update, as collab would. */
   const editStored = async (docId: string, actorId: string, edit: (doc: Y.Doc) => void) => {
     const stored = await loadDocState(db, docId);

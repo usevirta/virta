@@ -8,7 +8,15 @@ import type { Request, Response } from "express";
 
 export const ProjectIdParam = z.uuid();
 
-const CreateBody = z.object({ componentId: ComponentId });
+/** Longest template, css or js a new master can be created with (the body limit is 100 kB). */
+const MAX_INITIAL_SOURCE = 100_000;
+const InitialText = z.string().max(MAX_INITIAL_SOURCE);
+
+const CreateBody = z.object({
+  componentId: ComponentId,
+  /** Content of the new source (a copy of another master); empty when absent. */
+  source: z.object({ template: InitialText, css: InitialText, js: InitialText }).optional(),
+});
 type CreateBody = z.infer<typeof CreateBody>;
 
 @Controller("projects/:id/components")
@@ -16,8 +24,9 @@ export class ComponentsController {
   constructor(@Inject(ComponentsService) private readonly components: ComponentsService) {}
 
   /**
-   * Creates the source subdocument of a new, empty component master whose id the client picked,
-   * before it writes the component in the project library; idempotent.
+   * Creates the source subdocument of a new component master whose id the client picked, before
+   * it writes the component in the project library: empty, or with the given `source` (a copy of
+   * a master, 07 · Edit from instance). Idempotent: an existing source is returned unchanged.
    */
   @Post()
   @HttpCode(201)
@@ -26,7 +35,7 @@ export class ComponentsController {
     @Body(new ZodValidationPipe(CreateBody)) body: CreateBody,
     @CurrentUser() userId: string,
   ): Promise<ComponentSourceDto> {
-    return this.components.create(projectId, body.componentId, userId);
+    return this.components.create(projectId, body.componentId, userId, body.source);
   }
 
   /**

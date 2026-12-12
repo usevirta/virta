@@ -13,6 +13,7 @@ import {
   projectDoc,
   projectInstanceSources,
   readInstanceSources,
+  type ComponentSource,
   type SourceReader,
 } from "@virta/schema";
 import { applyStoredDoc, docCheckpoints, docs, loadDocState, type Db } from "@virta/schema/db";
@@ -57,13 +58,14 @@ export class ComponentsService {
   ) {}
 
   /**
-   * The source subdocument of component `componentId`, created empty with its initial checkpoint
-   * when it does not exist yet; asking again returns the same one.
+   * The source subdocument of component `componentId`, created with its initial checkpoint (empty,
+   * or holding `source`) when it does not exist yet; asking again returns the same one, as it is.
    */
   async create(
     projectId: string,
     componentId: ComponentId,
     userId: string,
+    source: ComponentSource = { template: "", css: "", js: "" },
   ): Promise<ComponentSourceDto> {
     return this.db.transaction(async (tx) => {
       const { role, rootDocId } = await this.projects.resolve(tx, projectId, userId);
@@ -76,7 +78,7 @@ export class ComponentsService {
         .onConflictDoNothing({ target: docs.id })
         .returning({ id: docs.id });
       if (inserted) {
-        const state = Y.encodeStateAsUpdate(createComponentSourceDoc({}, "system"));
+        const state = Y.encodeStateAsUpdate(createComponentSourceDoc(source, "system"));
         await tx
           .insert(docCheckpoints)
           .values({ docId: id, state: Buffer.from(state), uptoUpdateId: 0n });

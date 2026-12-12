@@ -1,9 +1,15 @@
+import { deriveVid } from "@virta/components";
 import { locate } from "@virta/render/html-ops";
 import { readDeclarations } from "@virta/render/managed-css";
-import { createPageSourceDoc, pageSourceDoc } from "@virta/schema";
+import {
+  componentSourceDoc,
+  createComponentSourceDoc,
+  createPageSourceDoc,
+  pageSourceDoc,
+} from "@virta/schema";
 import { describe, expect, it } from "vitest";
 import { sourceUndo } from "../code/source-undo";
-import { applyVisualEdit, withManagedClasses, type VisualTarget } from "./apply";
+import { applyVisualEdit, masterSource, withManagedClasses, type VisualTarget } from "./apply";
 
 const BREAKPOINTS = {
   breakpoints: [
@@ -490,12 +496,117 @@ describe("applyVisualEdit", () => {
       expect(source.get("managedCss")).toBe(OWN);
     });
 
+    it("writes a held edit to the detached element in the same undo step", () => {
+      const derived = deriveVid("hhhhhhhh", "r0000002");
+      // A page element already carries the derived vid: the detached one gets a fresh vid.
+      const page = PAGE.replace("</main>", `<i data-vid="${derived}">x</i></main>`);
+      const source = pageSourceDoc(createPageSourceDoc({ html: page }, "system"));
+      const result = applyVisualEdit(
+        {
+          source,
+          vid: "hhhhhhhh",
+          breakpointId: "desktop",
+          breakpoints: BREAKPOINTS,
+          canWrite: true,
+        },
+        {
+          type: "detach",
+          definitions: [BUTTON],
+          follow: { templateVid: "r0000002", edit: { type: "style", decls: { color: "green" } } },
+        },
+      );
+      if (result.status !== "applied" || !result.followed) throw new Error("not followed");
+      const { vid, applied } = result.followed;
+      expect(applied).toBe(true);
+      expect(vid).not.toBe(derived);
+      expect(result.created).toContain(vid);
+      expect(readDeclarations(source.get("managedCss"), vid, "desktop", BREAKPOINTS)).toEqual({
+        "font-weight": "700",
+        color: "green",
+      });
+      expect(locate(source.get("html")).duplicates.size).toBe(0);
+      expect(sourceUndo(source.text("html")).undo()).toBe(true);
+      expect(source.get("html")).toBe(page);
+      expect(source.get("managedCss")).toBe("");
+    });
+
+    it("detaches even when the held edit cannot be written, and says so", () => {
+      const source = pageSourceDoc(createPageSourceDoc({ html: PAGE }, "system"));
+      const result = applyVisualEdit(
+        {
+          source,
+          vid: "hhhhhhhh",
+          breakpointId: "desktop",
+          breakpoints: BREAKPOINTS,
+          canWrite: true,
+        },
+        {
+          type: "detach",
+          definitions: [BUTTON],
+          follow: {
+            templateVid: "r0000002",
+            edit: { type: "attribute", name: "data-vid", value: "x" },
+          },
+        },
+      );
+      expect(result.status === "applied" && result.followed?.applied).toBe(false);
+      expect(source.get("html")).not.toContain("<v-button");
+    });
+
     it("rejects an element that is not an instance", () => {
       const { target } = setup();
       expect(applyVisualEdit(target, { type: "detach", definitions: [BUTTON] })).toEqual({
         status: "rejected",
         code: "invalid-target",
       });
+    });
+  });
+  describe("edit from instance", () => {
+    it("writes a master's template and css through masterSource", () => {
+      const master = componentSourceDoc(
+        createComponentSourceDoc(
+          { template: '<button data-vid="r0000001"><b data-vid="r0000002">Hi</b></button>' },
+          "system",
+        ),
+      );
+      const target: VisualTarget = {
+        source: masterSource(master),
+        vid: "r0000002",
+        breakpointId: "desktop",
+        breakpoints: BREAKPOINTS,
+        canWrite: true,
+      };
+      expect(applyVisualEdit(target, { type: "text", text: "Pay" }).status).toBe("applied");
+      expect(applyVisualEdit(target, { type: "style", decls: { color: "red" } }).status).toBe(
+        "applied",
+      );
+      expect(master.get("template")).toBe(
+        '<button data-vid="r0000001"><b data-vid="r0000002" class="virta-r0000002">Pay</b></button>',
+      );
+      expect(readDeclarations(master.get("css"), "r0000002", "desktop", BREAKPOINTS)).toEqual({
+        color: "red",
+      });
+    });
+
+    it("moves only the target instance to another tag", () => {
+      const html =
+        '<main data-vid="a1b2c3d4"><v-button data-vid="hhhhhhhh" variant="ghost">Go</v-button>' +
+        '<v-button data-vid="iiiiiiii">Two</v-button></main>';
+      const source = pageSourceDoc(createPageSourceDoc({ html }, "system"));
+      const target: VisualTarget = {
+        source,
+        vid: "hhhhhhhh",
+        breakpointId: "desktop",
+        breakpoints: BREAKPOINTS,
+        canWrite: true,
+      };
+      expect(applyVisualEdit(target, { type: "retag", tag: "v-button-copy" }).status).toBe(
+        "applied",
+      );
+      expect(source.get("html")).toBe(
+        '<main data-vid="a1b2c3d4"><v-button-copy data-vid="hhhhhhhh" variant="ghost">Go</v-button-copy>' +
+          '<v-button data-vid="iiiiiiii">Two</v-button></main>',
+      );
     });
   });
 });

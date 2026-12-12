@@ -1,4 +1,4 @@
-import { DocId, type ComponentId } from "@virta/schema";
+import { DocId, type ComponentId, type ComponentSource } from "@virta/schema";
 import { z } from "zod";
 import type { ApiClient } from "../../app/api-client";
 
@@ -10,9 +10,10 @@ const InstanceCountsResponse = z.record(z.string(), z.number().int().nonnegative
 export type ComponentsApi = {
   /**
    * Creates the source subdocument of a new component whose id the client picked, before the
-   * component is written in the project library (idempotent).
+   * component is written in the project library (idempotent): empty, or holding `source` (a copy
+   * of a master).
    */
-  create: (projectId: string, componentId: ComponentId) => Promise<DocId>;
+  create: (projectId: string, componentId: ComponentId, source?: ComponentSource) => Promise<DocId>;
   /** Instances of the component across every page and component of the project. */
   instances: (projectId: string, componentId: ComponentId) => Promise<number>;
   /**
@@ -24,10 +25,11 @@ export type ComponentsApi = {
 
 export function componentsApi(api: Pick<ApiClient, "json">): ComponentsApi {
   return {
-    create: async (projectId, componentId) =>
+    create: async (projectId, componentId, source) =>
       (
         await api.json("POST", `/projects/${projectId}/components`, SourceResponse, {
           componentId,
+          ...(source === undefined ? {} : { source }),
         })
       ).sourceDocId,
     instances: async (projectId, componentId) =>

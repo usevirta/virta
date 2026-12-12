@@ -1168,7 +1168,7 @@
       "notRendered": "This element is not in the current render.",
       "sheetInvalid": "The managed CSS has errors. Fix them in the code editor to edit styles.",
       "viewInCode": "View in code",
-      "instancePart": "Part of <{{tag}}>: change it in the master, or detach the instance."
+      "instancePart": "Part of <{{tag}}>. A change asks whether it goes to the master, to a new component or to a detached copy."
     },
     "structure": {
       "title": "Structure",
@@ -1679,6 +1679,57 @@
         "defaultPlaceholder": "Default content",
         "remove": "Remove slot {{name}}",
         "invalidName": "Slot names use lowercase letters, digits, _ . or -, and start with a letter or _"
+      }
+    },
+    "instanceEdit": {
+      "title": "Edit component from instance",
+      "lead": "You changed the internals of {{tag}} from an instance. Choose where the change should live.",
+      "leadDetach": "Choose what happens to this instance of {{tag}}.",
+      "choices": "Where the change goes",
+      "apply": {
+        "title": "Apply to component",
+        "body": "Edits the master. Every instance in this project updates right away.",
+        "noChange": "There is no change to apply to the master."
+      },
+      "new": {
+        "title": "Create new component",
+        "body": "Duplicates the master under a new tag and swaps only this instance. The original stays untouched."
+      },
+      "detach": {
+        "title": "Detach instance",
+        "body": "Replaces the instance with its expanded HTML. No link to the component remains."
+      },
+      "stats": {
+        "updates_one": "instance in this project updates",
+        "updates_other": "instances in this project update",
+        "otherProjects_one": "other project affected",
+        "otherProjects_other": "other projects affected",
+        "swapped": "instance swapped to the new tag",
+        "keep_one": "instance keeps {{tag}}",
+        "keep_other": "instances keep {{tag}}",
+        "added": "component in {{library}}",
+        "replaced": "instance replaced by HTML",
+        "untouched_one": "other instance untouched",
+        "untouched_other": "other instances untouched"
+      },
+      "before": "Before",
+      "after": "After",
+      "becomes": "This instance becomes",
+      "expanded": "Expanded HTML",
+      "newTag": "New tag",
+      "confirm": {
+        "apply": "Apply to component",
+        "new": "Create {{tag}}",
+        "detach": "Detach instance"
+      },
+      "masterLocked": "{{name}} is editing the master: it cannot be changed now.",
+      "masterWaiting": "Taking the lock on the master…",
+      "done": {
+        "apply_one": "{{count}} instance updated",
+        "apply_other": "{{count}} instances updated",
+        "new": "Created <{{tag}}> and swapped this instance",
+        "openEditor": "Open editor",
+        "dropped": "Detached. The change could not be carried over to the detached element."
       }
     }
   },

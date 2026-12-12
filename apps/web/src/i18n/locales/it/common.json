@@ -1195,7 +1195,7 @@
       "notRendered": "L'elemento non è nel render attuale.",
       "sheetInvalid": "Il CSS gestito contiene errori. Correggili nell'editor di codice per modificare gli stili.",
       "viewInCode": "Vedi nel codice",
-      "instancePart": "Parte di <{{tag}}>: modificala nel master oppure stacca l'istanza."
+      "instancePart": "Parte di <{{tag}}>. Una modifica chiede se va nel master, in un nuovo componente o in una copia staccata."
     },
     "structure": {
       "title": "Struttura",
@@ -1713,6 +1713,62 @@
         "defaultPlaceholder": "Contenuto predefinito",
         "remove": "Rimuovi lo slot {{name}}",
         "invalidName": "I nomi degli slot usano lettere minuscole, cifre, _ . o -, e iniziano con una lettera o _"
+      }
+    },
+    "instanceEdit": {
+      "title": "Modifica il componente dall'istanza",
+      "lead": "Hai modificato l'interno di {{tag}} da un'istanza. Scegli dove deve andare la modifica.",
+      "leadDetach": "Scegli cosa succede a questa istanza di {{tag}}.",
+      "choices": "Dove va la modifica",
+      "apply": {
+        "title": "Applica al componente",
+        "body": "Modifica il master. Tutte le istanze del progetto si aggiornano subito.",
+        "noChange": "Non c'è nessuna modifica da applicare al master."
+      },
+      "new": {
+        "title": "Crea nuovo componente",
+        "body": "Duplica il master con un nuovo tag e sostituisce solo questa istanza. L'originale resta com'è."
+      },
+      "detach": {
+        "title": "Stacca istanza",
+        "body": "Sostituisce l'istanza con il suo HTML espanso. Non resta alcun legame con il componente."
+      },
+      "stats": {
+        "updates_one": "istanza del progetto si aggiorna",
+        "updates_many": "istanze del progetto si aggiornano",
+        "updates_other": "istanze del progetto si aggiornano",
+        "otherProjects_one": "altro progetto coinvolto",
+        "otherProjects_many": "altri progetti coinvolti",
+        "otherProjects_other": "altri progetti coinvolti",
+        "swapped": "istanza passa al nuovo tag",
+        "keep_one": "istanza mantiene {{tag}}",
+        "keep_many": "istanze mantengono {{tag}}",
+        "keep_other": "istanze mantengono {{tag}}",
+        "added": "componente in {{library}}",
+        "replaced": "istanza sostituita da HTML",
+        "untouched_one": "altra istanza invariata",
+        "untouched_many": "altre istanze invariate",
+        "untouched_other": "altre istanze invariate"
+      },
+      "before": "Prima",
+      "after": "Dopo",
+      "becomes": "Questa istanza diventa",
+      "expanded": "HTML espanso",
+      "newTag": "Nuovo tag",
+      "confirm": {
+        "apply": "Applica al componente",
+        "new": "Crea {{tag}}",
+        "detach": "Stacca istanza"
+      },
+      "masterLocked": "{{name}} sta modificando il master: ora non si può cambiare.",
+      "masterWaiting": "Acquisizione del lock sul master…",
+      "done": {
+        "apply_one": "{{count}} istanza aggiornata",
+        "apply_many": "{{count}} istanze aggiornate",
+        "apply_other": "{{count}} istanze aggiornate",
+        "new": "Creato <{{tag}}> e sostituita questa istanza",
+        "openEditor": "Apri editor",
+        "dropped": "Istanza staccata. Non è stato possibile riportare la modifica sull'elemento staccato."
       }
     }
   },

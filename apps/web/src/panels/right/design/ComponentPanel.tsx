@@ -7,9 +7,10 @@ import {
   COMPONENT_EDITOR,
   type ComponentEditorParams,
 } from "../../../features/components/editor/ComponentEditor";
+import { instanceEdits } from "../../../features/components/instance-edit";
 import { useT } from "../../../i18n/hooks";
 import { openPanel } from "../../../shell/panels/registry";
-import { Button, Icon, Input, Prop, Section, Select, Text, Toggle, useToast } from "../../../ui";
+import { Button, Icon, Input, Prop, Section, Select, Text, Toggle } from "../../../ui";
 import { defineDesignSection, type DesignSectionProps } from "./design-sections";
 import { useApplyTo } from "./use-apply";
 import { useDraft } from "./use-draft";
@@ -302,7 +303,6 @@ function SlotRow({
  */
 export function ComponentPanel({ element }: DesignSectionProps) {
   const t = useT("common");
-  const toast = useToast();
   const applyTo = useApplyTo(element);
   const { source } = usePageSource(element.sourceDocId);
   const instance = element.instance ?? null;
@@ -418,10 +418,7 @@ export function ComponentPanel({ element }: DesignSectionProps) {
           tip={t("design.component.detach")}
           disabled={disabled}
           onClick={() => {
-            const result = applyTo(hostVid, { type: "detach", definitions: instance.definitions });
-            if (result.status !== "applied") return;
-            toast({ message: t("design.component.detached"), icon: "detach" });
-            select(hostVid);
+            instanceEdits.request({ instance, element, edit: null, mode: "detach" });
           }}
         >
           <Icon name="detach" />

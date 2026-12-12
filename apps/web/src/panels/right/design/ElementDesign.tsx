@@ -1,5 +1,8 @@
-import { Fragment, useMemo } from "react";
+import { Fragment, useEffect } from "react";
 import { useInstance } from "../../../editor/visual/useInstance";
+import { usePartElement } from "../../../editor/visual/usePartElement";
+import { instanceEdits } from "../../../features/components/instance-edit";
+import { InstanceEditDialog } from "../../../features/components/InstanceEditDialog";
 import { useT } from "../../../i18n/hooks";
 import { openPanel } from "../../../shell/panels/registry";
 import { Button, Icon } from "../../../ui";
@@ -18,11 +21,15 @@ const CODE_TAB = "inspector.code";
 export function ElementDesign({ element: selected }: { element: VisualElement }) {
   const t = useT("common");
   const instance = useInstance(selected.sourceDocId, selected.vid);
-  // An element the master renders is edited in the master, or once the instance is detached.
+  // An element the master renders: its edits ask where they go (07 · Edit from instance).
   const part = instance !== null && instance.templateVid !== null;
-  const element = useMemo(
-    () => ({ ...selected, instance, ...(part && { editable: false }) }),
-    [selected, instance, part],
+  const element = usePartElement(selected, instance);
+  // A held edit belongs to this selection: leaving it drops the edit.
+  useEffect(
+    () => () => {
+      instanceEdits.close();
+    },
+    [selected.frameId, selected.vid],
   );
   const notice =
     element.vid === null
@@ -51,6 +58,7 @@ export function ElementDesign({ element: selected }: { element: VisualElement })
           ))}
         </Fragment>
       ) : null}
+      <InstanceEditDialog />
       <div className="vd-foot">
         <Button
           size="sm"

@@ -34,7 +34,13 @@ import {
   longhandsOf,
   type TailwindTheme,
 } from "@virta/render/tailwind-classes";
-import { transact, type DocOrigin, type PageSourceDocAccessor } from "@virta/schema";
+import {
+  replaceInstanceTag,
+  transact,
+  type ComponentSourceDocAccessor,
+  type DocOrigin,
+  type PageSourceDocAccessor,
+} from "@virta/schema";
 import { sourceUndo } from "../code/source-undo";
 import { instanceExpander } from "./instance-model";
 import { fitsIn } from "./structure";
@@ -103,12 +109,49 @@ export type VisualEdit =
    * `definitions` are the components the page renders with. The master's managed rules for the
    * expanded elements are copied to their page vids at every breakpoint.
    */
-  | { type: "detach"; definitions: readonly FrameComponentDefinition[] };
+  | {
+      type: "detach";
+      definitions: readonly FrameComponentDefinition[];
+      /**
+       * An edit held for an element the instance expands to (07 · Edit from instance), written
+       * in the same step to the element that the template element `templateVid` becomes.
+       */
+      follow?: { templateVid: string; edit: VisualEdit };
+    }
+  /**
+   * Moves the instance to another component: its start and end tags become `tag`, attributes and
+   * children stay (07 · Edit from instance, "Create new component").
+   */
+  | { type: "retag"; tag: string };
+
+/**
+ * The texts a visual edit writes: a page source, or a component master seen through
+ * `masterSource` (its template as `html`, its css as `managedCss`).
+ */
+export type VisualSource = {
+  doc: PageSourceDocAccessor["doc"];
+  text: (field: "html" | "managedCss") => Y.Text;
+  get: (field: "html" | "managedCss") => string;
+};
+
+/**
+ * A component master as a `VisualSource` (07 · Edit from instance, "Apply to component"): edits
+ * address the template's elements by their template vid, styles go to the master css as
+ * `.virta-<template vid>` rules, which the master carries to every instance.
+ */
+export function masterSource(master: ComponentSourceDocAccessor): VisualSource {
+  const field = (name: "html" | "managedCss") => (name === "html" ? "template" : "css");
+  return {
+    doc: master.doc,
+    text: (name) => master.text(field(name)),
+    get: (name) => master.get(field(name)),
+  };
+}
 
 /** Where an edit is written: the selected element of a page, at a breakpoint. */
 export type VisualTarget = {
-  /** The page source document (`usePageSource().source`). */
-  source: PageSourceDocAccessor;
+  /** The page source document (`usePageSource().source`), or a master (`masterSource`). */
+  source: VisualSource;
   vid: string;
   /** Active breakpoint id (see `activeBreakpoint`). */
   breakpointId: string;
@@ -130,11 +173,24 @@ export type ApplyResult =
    * The source changed. `created` lists the vids of the elements a structure edit added (the
    * inserted element, the copy, the wrapper), in document order.
    */
-  | { status: "applied"; created?: readonly string[] }
+  | {
+      status: "applied";
+      created?: readonly string[];
+      /**
+       * Where a detach wrote its `follow` edit: the vid of the element it went to, and whether
+       * it could be written there (the detach is written either way).
+       */
+      followed?: Followed;
+    }
   /** The source already said so: nothing was written. */
   | { status: "unchanged" }
   /** No page lock (or the source is not writable yet): nothing was written. */
   | { status: "locked" }
+  /**
+   * An edit of an element a component instance expands to waits for the user to choose where it
+   * goes (07 · Edit from instance): nothing was written yet.
+   */
+  | { status: "held" }
   /**
    * The edit cannot be written as asked: an invalid value or property, an element that is gone
    * or duplicated, a sheet that does not parse, a source that cannot be edited safely. Nothing
@@ -151,6 +207,7 @@ const STRUCTURE_EDITS: ReadonlySet<VisualEdit["type"]> = new Set([
   "move",
   "moveTo",
   "detach",
+  "retag",
 ]);
 
 type FieldEdits = { field: "html" | "managedCss"; edits: TextEdit[] };
@@ -268,6 +325,7 @@ function detachWithStyles(
   target: VisualTarget,
   html: string,
   definitions: readonly FrameComponentDefinition[],
+  follow?: { templateVid: string; edit: VisualEdit },
 ): Plan {
   const tag = locate(html).elements.get(target.vid)?.tagName;
   const result = detach(html, target.vid, instanceExpander(definitions));
@@ -292,7 +350,29 @@ function detachWithStyles(
       css = cloned.css;
     }
   }
-  return { changes, ...(result.created.length > 0 && { created: result.created }) };
+  const created = result.created.length > 0 ? { created: result.created } : {};
+  if (!follow) return { changes, ...created };
+  const vid = result.parts.find((part) => part.templateVid === follow.templateVid)?.vid;
+  if (vid === undefined)
+    return { changes, ...created, followed: { vid: target.vid, applied: false } };
+  // The edit is planned on the detached texts, and written after the detach in the same step.
+  const after = { html: result.html, managedCss: css };
+  const detached: VisualSource = {
+    doc: target.source.doc,
+    text: (field) => target.source.text(field),
+    get: (field) => after[field],
+  };
+  try {
+    const planned = plan({ ...target, source: detached, vid }, follow.edit);
+    return {
+      changes: [...changes, ...planned.changes],
+      ...created,
+      followed: { vid, applied: true },
+    };
+  } catch (error) {
+    if (!(error instanceof ManagedCssError || error instanceof HtmlOpError)) throw error;
+    return { changes, ...created, followed: { vid, applied: false } };
+  }
 }
 
 /**
@@ -309,7 +389,9 @@ export function placementOf(html: string, vid: string): Placement {
   return { parent: element.parent, siblings, index: siblings.indexOf(vid) };
 }
 
-type Plan = { changes: FieldEdits[]; created?: readonly string[] };
+type Followed = { vid: string; applied: boolean };
+
+type Plan = { changes: FieldEdits[]; created?: readonly string[]; followed?: Followed };
 
 /** A structure edit: one html op, whose new elements are reported. */
 function structural(result: HtmlOpResult): Plan {
@@ -346,7 +428,12 @@ function plan(target: VisualTarget, edit: VisualEdit): Plan {
     case "duplicate":
       return duplicateWithStyles(target, html);
     case "detach":
-      return detachWithStyles(target, html, edit.definitions);
+      return detachWithStyles(target, html, edit.definitions, edit.follow);
+    case "retag": {
+      const edits = replaceInstanceTag(html, vid, edit.tag);
+      if (!edits) throw new HtmlOpError("unsafe-edit", `Cannot rename the tags of ${vid}`);
+      return { changes: [{ field: "html", edits }] };
+    }
     case "remove":
       return structural(remove(html, vid));
     case "wrap": {
@@ -507,10 +594,12 @@ export function applyVisualEdit(
   if (!target.canWrite) return { status: "locked" };
   let changes: FieldEdits[];
   let created: readonly string[] | undefined;
+  let followed: Followed | undefined;
   try {
     const planned = plan(target, edit);
     changes = planned.changes.filter((change) => change.edits.length > 0);
     created = planned.created;
+    followed = planned.followed;
   } catch (error) {
     if (error instanceof ManagedCssError || error instanceof HtmlOpError) {
       return { status: "rejected", code: error.code };
@@ -527,5 +616,9 @@ export function applyVisualEdit(
     for (const change of changes) applyTextEdits(target.source.text(change.field), change.edits);
   });
   if (separate) history.manager.stopCapturing();
-  return created ? { status: "applied", created } : { status: "applied" };
+  return {
+    status: "applied",
+    ...(created && { created }),
+    ...(followed && { followed }),
+  };
 }
