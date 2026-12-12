@@ -5,6 +5,7 @@ import { useYValue } from "../../collab/useYValue";
 import { ElementDrag } from "../../editor/visual/ElementDrag";
 import { INSPECTED_PROPERTIES } from "../../editor/visual/inspected";
 import { InstanceDropLayer } from "../../editor/visual/InstanceDropLayer";
+import { useTailwindCss } from "../../features/tailwind/useTailwindCss";
 import { useT } from "../../i18n/hooks";
 import { useHoldsPageLock, usePageLockHolder } from "../../locks/usePageLock";
 import { cx } from "../../ui";
@@ -159,13 +160,14 @@ export function FrameNode({ id, box, node, project }: NodeRendererProps) {
   const viewportHeight = viewport?.height ?? "auto";
   const datasetName = dataset?.name;
   // The project's token sheet and the modes this frame shows (08 · CSS generation).
+  const { css: tailwindCss } = useTailwindCss(project);
   const tokenSheet = useTokenSheet(project);
   const tokenAttributes = useFrameTokenAttributes(project, props?.modes);
   // Without tokens the slot keeps the key it had before tokens existed.
   const appearance =
-    tokenSheet.css === "" && Object.keys(tokenAttributes).length === 0
+    !tailwindCss && tokenSheet.css === "" && Object.keys(tokenAttributes).length === 0
       ? undefined
-      : appearanceKey(tokenSheet.css, tokenAttributes);
+      : appearanceKey(tokenSheet.css + tailwindCss, tokenAttributes);
   const slot = useMemo<ThumbnailSlot | null>(
     () =>
       pageId === undefined || scope === null
@@ -260,6 +262,7 @@ export function FrameNode({ id, box, node, project }: NodeRendererProps) {
             dataset={dataset?.values ?? null}
             snapshot={snapshot}
             tokensCss={tokenSheet.css}
+            tailwindCss={tailwindCss}
             htmlAttributes={tokenAttributes}
             width={viewport.width}
             height={iframeHeight}

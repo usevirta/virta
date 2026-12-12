@@ -237,6 +237,7 @@ export type HostMessage =
   | RequestRectsMessage
   | SubscribeRectsMessage
   | ReplaceSheetMessage
+  | (Envelope & { type: "setElementClass"; frameId: string; vid: string; value: string | null })
   | SetHtmlAttributesMessage
   | CaptureMessage
   | SetModeMessage

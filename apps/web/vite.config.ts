@@ -75,6 +75,8 @@ export default defineConfig({
       "prettier/plugins/postcss",
       "fast-diff",
       "parse5",
+      "tailwindcss",
+      "tailwindcss/plugin",
     ],
   },
   worker: { format: "es" },

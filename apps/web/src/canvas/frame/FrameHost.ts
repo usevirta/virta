@@ -14,6 +14,7 @@ import {
   type SnapshotRepair,
   type VidRect,
 } from "@virta/runtime/protocol";
+import { classChanges } from "../../features/tailwind/class-changes";
 import type { FrameComponentDefinition } from "@virta/render/components";
 import type { FrameImport, ImportOriginRule } from "@virta/render/imports";
 import type { Page, PageSource } from "@virta/schema";
@@ -90,6 +91,7 @@ export type FrameDocumentInput = {
    * reload when it changes.
    */
   tokensCss?: string;
+  tailwindCss?: string;
   /**
    * Token attributes of `<html>` (`data-mode-*`, flags; `htmlAttributes` of `@virta/tokens`);
    * set by the runtime without a reload when they change.
@@ -281,9 +283,10 @@ const INITIAL_STATE: FrameHostState = {
 
 type Sheets = Record<string, string>;
 
-const sheetsOf = ({ source, resolveAsset, tokensCss }: FrameDocumentInput): Sheets => {
+const sheetsOf = ({ source, resolveAsset, tokensCss, tailwindCss }: FrameDocumentInput): Sheets => {
   const css = (text: string) => (resolveAsset ? rewriteCssAssets(text, resolveAsset) : text);
   return {
+    ...(tailwindCss === undefined ? {} : { [SHEET_IDS.tailwind]: css(tailwindCss) }),
     ...(tokensCss === undefined ? {} : { [SHEET_IDS.tokens]: css(tokensCss) }),
     [SHEET_IDS.page]: css(source.css),
     [SHEET_IDS.managed]: css(source.managedCss),
@@ -394,6 +397,8 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
   let frameId: string | null = null;
   let latest: FrameDocumentInput | null = null;
   let latestDocumentId = "";
+  let shownHtml = "";
+  const classOverrides = new Map<string, string | null>();
   let loadedKey: string | null = null;
   /** The document the iframe shows (loaded, plus the sheets swapped in since). */
   let shownDocumentId: string | null = null;
@@ -568,6 +573,8 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
     earlyReadyAt = null;
     if (!restore) restored = false;
     if (!restore && state.navigated) setState({ ...state, navigated: false });
+    shownHtml = input.source.html;
+    classOverrides.clear();
     loadedKey = documentKey(input);
     shownDocumentId = latestDocumentId;
     composedSheets = sheetsOf(input);
@@ -714,6 +721,7 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
     for (const [id, css] of Object.entries(wantedSheets)) {
       if (composedSheets[id] !== css) sendSheet(id, css);
     }
+    for (const [vid, value] of classOverrides) post({ type: "setElementClass", vid, value });
     if (wantedAttributes !== composedAttributes && latest) sendAttributes(latest);
     requestCapture();
     requestInspect();
@@ -891,7 +899,30 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
         sendAttributes(input);
         swapped = true;
       }
-      if (documentKey(input) === loadedKey) {
+      const key = documentKey(input);
+      if (
+        input.tailwindCss &&
+        frameId &&
+        shownDocumentId === documentId &&
+        shownHtml !== input.source.html &&
+        !input.dataset &&
+        !input.snapshot &&
+        !input.source.html.includes("{{") &&
+        documentKey({ ...input, source: { ...input.source, html: shownHtml } }) === loadedKey
+      ) {
+        const changes = classChanges(shownHtml, input.source.html);
+        if (changes) {
+          for (const [vid, value] of changes) {
+            classOverrides.set(vid, value);
+            post({ type: "setElementClass", vid, value });
+          }
+          shownHtml = input.source.html;
+          loadedKey = key;
+          swapped = true;
+          requestInspect();
+        }
+      }
+      if (key === loadedKey) {
         // Back to the loaded document (or never left it): no reload, a new look at most. The
         // markup is the same, so with its sheets swapped in it now shows `documentId`.
         const cancelled = reloadTimer !== null;

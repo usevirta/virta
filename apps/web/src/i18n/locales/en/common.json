@@ -990,9 +990,9 @@
       "body": "External code that every page in this project can use, loaded only inside the pages.",
       "manage": "Manage imports…",
       "empty": "No external imports yet.",
+      "tailwind": "Tailwind",
       "css": "CSS",
       "esm": "ESM",
-      "tailwind": "Tailwind",
       "git": "Git",
       "registers_one": "registers {{count}} element",
       "registers_other": "registers {{count}} elements",
@@ -2204,6 +2204,21 @@
       "body_one": "Pages that use {{tags}} keep the element, but it stops rendering.",
       "body_other": "Pages that use {{tags}} keep the elements, but they stop rendering.",
       "confirm": "Remove import"
+    },
+    "tailwind": {
+      "nav": "Tailwind",
+      "title": "Tailwind CSS",
+      "body": "Virta compiles Tailwind v4 in a browser worker using classes from project pages and components.",
+      "enable": "Enable Tailwind",
+      "hint": "CSS-first configuration, no tailwind.config.js.",
+      "config": "Configuration",
+      "tokens": "Map to tokens",
+      "disabled": "Disabled. No CSS is generated.",
+      "compiled": "Compiled · {{size, number}} B",
+      "pending": "Compiling…",
+      "compile": "Compile now",
+      "warning": "Skipped unbundled plugin {{plugin}}.",
+      "error": "Compilation failed · {{detail}}"
     }
   }
 }

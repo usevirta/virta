@@ -1010,9 +1010,9 @@
       "body": "Codice esterno che ogni pagina del progetto può usare, caricato solo dentro le pagine.",
       "manage": "Gestisci import…",
       "empty": "Ancora nessun import esterno.",
+      "tailwind": "Tailwind",
       "css": "CSS",
       "esm": "ESM",
-      "tailwind": "Tailwind",
       "git": "Git",
       "registers_one": "registra {{count}} elemento",
       "registers_many": "registra {{count}} elementi",
@@ -2256,6 +2256,21 @@
       "body_many": "Le pagine che usano {{tags}} mantengono gli elementi, ma smettono di essere visualizzati.",
       "body_other": "Le pagine che usano {{tags}} mantengono gli elementi, ma smettono di essere visualizzati.",
       "confirm": "Rimuovi import"
+    },
+    "tailwind": {
+      "nav": "Tailwind",
+      "title": "Tailwind CSS",
+      "body": "Virta compila Tailwind v4 in un worker del browser usando le classi delle pagine e dei componenti del progetto.",
+      "enable": "Attiva Tailwind",
+      "hint": "Configurazione in CSS, senza tailwind.config.js.",
+      "config": "Configurazione",
+      "tokens": "Mappa sui token",
+      "disabled": "Disattivato. Nessun CSS generato.",
+      "compiled": "Compilato · {{size, number}} B",
+      "pending": "Compilazione…",
+      "compile": "Compila ora",
+      "warning": "Plugin non incluso ignorato: {{plugin}}.",
+      "error": "Compilazione fallita · {{detail}}"
     }
   }
 }

@@ -188,3 +188,9 @@
 .imp-grid__wide {
   grid-column: 1 / -1;
 }
+
+.imp-tailwind {
+  width: 100%;
+  margin-top: 6px;
+  resize: vertical;
+}

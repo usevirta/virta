@@ -87,6 +87,13 @@ function start(win: Window & { [STARTED]?: true }): void {
     }
   });
 
+  channel.on("setElementClass", ({ vid, value }) => {
+    if (typeof vid !== "string" || !/^[a-z0-9]{8}$/i.test(vid)) return;
+    const element = win.document.querySelector(`[data-vid="${vid}"]`);
+    if (value === null) element?.removeAttribute("class");
+    else if (typeof value === "string") element?.setAttribute("class", value);
+  });
+
   const setHtmlAttributes = createHtmlAttributes(win.document);
   channel.on("setHtmlAttributes", (message) => {
     setHtmlAttributes(message.attributes);

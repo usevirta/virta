@@ -36,6 +36,7 @@ import {
   useToast,
   type IconName,
 } from "../../ui";
+import { TailwindImportEditor } from "../tailwind/TailwindImportEditor";
 import { workspacePath } from "../workspaces/workspace-paths";
 import { WorkspacesContext } from "../workspaces/workspaces-context";
 import { allowedRule, useImportAllowlist } from "./import-allowlist";
@@ -66,6 +67,7 @@ export function ImportsManager({ project, assets, canEdit, initialTab = "css" }:
   const { uploads, upload, dismiss, cancel } = useUpload(assets);
   const nav: [ImportsTab, IconName][] = [
     ["css", "code"],
+    ["tailwind", "wand"],
     ["esm", "component"],
   ];
   const editable = canEdit && assets !== null && assets.canEdit;
@@ -89,7 +91,13 @@ export function ImportsManager({ project, assets, canEdit, initialTab = "css" }:
         ))}
       </nav>
       <section className="imp__body">
-        {tab === "css" ? <CssImports {...shared} /> : <EsmImports {...shared} />}
+        {tab === "css" ? (
+          <CssImports {...shared} />
+        ) : tab === "tailwind" ? (
+          <TailwindImportEditor project={project} editable={canEdit} />
+        ) : (
+          <EsmImports {...shared} />
+        )}
         {uploads.length > 0 ? (
           <UploadRows uploads={uploads} onDismiss={dismiss} onCancel={cancel} />
         ) : null}

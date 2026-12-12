@@ -61,6 +61,7 @@ type Props = {
   snapshot?: FrameSnapshot;
   /** The project's token sheet, swapped in without a reload when it changes. */
   tokensCss?: string;
+  tailwindCss?: string;
   /** Token attributes of the frame `<html>` (modes, flags), set without a reload. */
   htmlAttributes?: Readonly<Record<string, string>>;
   /** Iframe size in board units: the viewport width and the rendered height. */
@@ -104,6 +105,7 @@ export function FrameView({
   dataset = null,
   snapshot,
   tokensCss,
+  tailwindCss,
   htmlAttributes,
   width,
   height,
@@ -219,6 +221,7 @@ export function FrameView({
         dataset,
         snapshot,
         components,
+        tailwindCss: tailwindCss ?? "",
         ...(tokensCss === undefined ? {} : { tokensCss }),
         ...(htmlAttributes ? { htmlAttributes } : {}),
         ...(imports.length > 0 ? { imports } : {}),
@@ -236,7 +239,7 @@ export function FrameView({
           ...importReferences(imports),
         ]);
         const documentRefs = [...document.values()];
-        const sheetRefs = collectAssetRefs({ css: [json.css, json.managedCss] });
+        const sheetRefs = collectAssetRefs({ css: [json.css, json.managedCss, tailwindCss ?? ""] });
         const references = [...byKey([...documentRefs, ...sheetRefs]).values()];
         assetUrls.use(assetConsumer, references);
         if (references.length > 0) {
@@ -261,6 +264,7 @@ export function FrameView({
     snapshot,
     components,
     tokensCss,
+    tailwindCss,
     htmlAttributes,
     imports,
     importAllowlist,

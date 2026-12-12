@@ -41,6 +41,7 @@ import {
   Textarea,
   useToast,
 } from "../../../ui";
+import { useTailwindCss } from "../../tailwind/useTailwindCss";
 import { componentsApi } from "../components-api";
 import { useInstanceCount } from "../useInstanceCount";
 import { ComponentPreviewSection } from "./ComponentPreview";
@@ -380,6 +381,7 @@ type SourceProps = {
 /** Template, CSS and JS of the master, each a Monaco editor bound to its source text. */
 function SourceSection({ project, sourceDocId, name, readOnly, readOnlyMessage }: SourceProps) {
   const t = useT("common");
+  const { utilities } = useTailwindCss(project);
   const components = useComponentCatalog(project);
   const { source, awareness } = useComponentSource(sourceDocId);
   const [tab, setTab] = useState<ComponentSourceField>("template");
@@ -421,6 +423,7 @@ function SourceSection({ project, sourceDocId, name, readOnly, readOnlyMessage }
               key={`${sourceDocId}:${tab}`}
               text={source.text(tab)}
               components={components}
+              utilities={utilities}
               language={current.language}
               readOnly={readOnly}
               normalizeVids={tab === "template"}

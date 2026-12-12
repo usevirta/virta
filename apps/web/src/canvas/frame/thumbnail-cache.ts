@@ -95,6 +95,7 @@ export async function sourceHash({
   snapshot,
   components,
   tokensCss,
+  tailwindCss,
   htmlAttributes,
 }: FrameDocumentInput): Promise<string> {
   const text = JSON.stringify([
@@ -106,6 +107,7 @@ export async function sourceHash({
     ...(dataset ? [dataset] : []),
     ...(snapshot ? [["snapshot", snapshot]] : []),
     ...(components?.length ? [["components", components]] : []),
+    ...(tailwindCss ? [["tailwind", tailwindCss]] : []),
     ...(tokensCss ? [["tokens", tokensCss]] : []),
     ...(htmlAttributes && Object.keys(htmlAttributes).length > 0
       ? [["attributes", Object.entries(htmlAttributes).sort()]]

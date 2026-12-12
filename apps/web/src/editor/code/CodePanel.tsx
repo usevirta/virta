@@ -15,6 +15,7 @@ import { useTokenSheet } from "../../canvas/frame/useTokenSheet";
 import { usePageSource } from "../../collab/usePageSource";
 import { useYValue } from "../../collab/useYValue";
 import { AuthContext } from "../../features/auth/auth-context";
+import { useTailwindCss } from "../../features/tailwind/useTailwindCss";
 import { useT } from "../../i18n/hooks";
 import { holderColor } from "../../locks/holder";
 import { usePageLock, usePageLockHolder } from "../../locks/usePageLock";
@@ -126,6 +127,7 @@ function CodeView({ page, expanded, initialTab }: ViewProps) {
   const left = useLeftPanel();
   const emailWarnings = useEmailWarnings(left?.project ?? null, page.kind, page.sourceDocId);
   const { tokens } = useTokenSheet(left?.project ?? null);
+  const { utilities } = useTailwindCss(left?.project ?? null);
   const components = useComponentCatalog(left?.project ?? null);
   const ruleText = useEmailRuleText();
   const editorProblems = useMemo<EditorProblem[]>(
@@ -288,6 +290,7 @@ function CodeView({ page, expanded, initialTab }: ViewProps) {
               text={text}
               tokens={tokens}
               components={components}
+              utilities={utilities}
               language={tab.language}
               normalizeVids={tab.id === "html"}
               pageId={page.id}

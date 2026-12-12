@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTheme } from "../../ui";
 import { setComponentCompletions, type ComponentCatalog } from "./completions/components";
+import { registerTailwind } from "./completions/tailwind";
 import { setTokenCompletions } from "./completions/tokens";
 import { applyCodeTheme, monaco, MonacoBinding, setupMonaco } from "./monaco-setup";
 import { bindRemoteCursors, type Presence } from "./remote-cursors";
@@ -47,6 +48,7 @@ export type CodeEditorProps = {
   /** The project's token set, suggested in CSS (`completions/tokens`). */
   tokens?: TokenSet | null;
   /** The component tags the project sees, suggested in HTML (`completions/components`). */
+  utilities?: readonly string[];
   components?: ComponentCatalog | null;
   language: CodeTab["language"];
   /** True unless this client may write the page source (holds the lock, connection writable). */
@@ -93,6 +95,7 @@ export function CodeEditor({
   text,
   tokens = null,
   components = null,
+  utilities,
   language,
   readOnly,
   labels,
@@ -119,6 +122,12 @@ export function CodeEditor({
   useEffect(() => {
     setComponentCompletions(setupMonaco(), components);
   }, [components]);
+  useEffect(() => {
+    const model = editor?.getModel();
+    if (!model || language !== "html" || !utilities?.length) return;
+    const provider = registerTailwind(monaco, model, utilities);
+    return () => provider.dispose();
+  }, [editor, language, utilities]);
   const { resolvedTheme } = useTheme();
   const latest = useRef({
     onFocusChange,
