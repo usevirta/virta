@@ -79,6 +79,7 @@ import { AuthContext } from "../auth/auth-context";
 import { CommentFrames, useCommentMode, type ThreadSummary } from "../comments/CommentMode";
 import { CommentPins } from "../comments/CommentPins";
 import { ThreadPopover } from "../comments/ThreadPopover";
+import { GIT_PANEL } from "../git/GitConnection";
 import {
   ImportAllowlistContext,
   ImportOriginsResponse,
@@ -472,6 +473,15 @@ export function EditorRoute({
         },
         { label: t("workshop.voting"), icon: "vote" as const, onSelect: () => openPanel(VOTING) },
         { label: t("workshop.timer"), icon: "timer" as const, onSelect: () => openPanel(TIMER) },
+        {
+          label: t("git.title"),
+          icon: "git" as const,
+          onSelect: () =>
+            openPanel(GIT_PANEL, {
+              projectId: project.id,
+              allowed: can(project.role, "connectGitAndTokens"),
+            }),
+        },
         { label: t("versions.history"), icon: "history" as const, onSelect: () => openHistory() },
         {
           label: t("tokensEditor.title"),
@@ -491,7 +501,7 @@ export function EditorRoute({
         ...(chrome?.menu?.project ?? []),
       ],
     }),
-    [chrome?.menu, t, formatShortcut, openHistory],
+    [chrome?.menu, t, formatShortcut, openHistory, project.id, project.role],
   );
   // Viewers cannot create nodes: the tool goes back to select.
   useEffect(() => {
@@ -644,6 +654,7 @@ export function EditorRoute({
                                     }
                                   />
                                   <WhiteboardToolLayer
+                                    readOnly={doc.readOnly}
                                     project={doc.project}
                                     boardId={currentBoard.id}
                                     selection={selection}

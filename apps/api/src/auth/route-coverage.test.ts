@@ -43,6 +43,7 @@ const PUBLIC_ROUTES = [
   "POST /agent-uploads/:sessionId/urls",
   "POST /auth/logout",
   "POST /auth/magic-link",
+  "POST /git/github/webhook",
   "POST /oauth/register",
   "POST /oauth/revoke",
   "POST /oauth/token",

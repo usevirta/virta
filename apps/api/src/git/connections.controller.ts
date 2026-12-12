@@ -1,0 +1,309 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Header,
+  Headers,
+  HttpCode,
+  Inject,
+  Param,
+  Post,
+  Put,
+  Query,
+  Res,
+  ServiceUnavailableException,
+} from "@nestjs/common";
+import { can } from "@virta/schema";
+import { gitConnections as connections, projects, type Db } from "@virta/schema/db";
+import { ConflictError, ForbiddenError, ValidationError } from "@virta/schema/errors";
+import { and, eq, inArray } from "drizzle-orm";
+import { z } from "zod";
+import { AuditService } from "../audit/audit.service";
+import { CurrentUser } from "../auth/current-user";
+import { Public } from "../auth/public.decorator";
+import { RateLimiter } from "../auth/rate-limiter";
+import { generateToken, hashToken } from "../auth/tokens";
+import { ZodValidationPipe } from "../common/zod-validation.pipe";
+import { CONFIG, type Config } from "../config/config";
+import { DB } from "../db/db.module";
+import { ProjectsService } from "../projects/projects.service";
+import { REDIS } from "../redis/redis.module";
+import { seal, unseal, verified } from "./crypto";
+import { github, Settings } from "./github-app";
+import type { Response } from "express";
+import type { Redis } from "ioredis";
+
+const route = "projects/:id/git";
+const Project = () => Param("id", new ZodValidationPipe(z.uuid()));
+const State = z.string().min(32).max(128);
+const Setup = z.object({ state: State, installation_id: z.string().regex(/^[1-9]\d{0,18}$/) });
+const Callback = z.object({ state: State, code: z.string().min(1).max(2048) });
+const Grant = z.object({ installation: z.string(), token: z.string() });
+const Delivery = z.object({
+  action: z.string(),
+  installation: z.object({ id: z.number().int().positive() }),
+  repositories_removed: z.array(z.object({ full_name: z.string() })).optional(),
+});
+const scoped = (id: string) =>
+  and(eq(connections.projectId, id), eq(connections.provider, "github"));
+const grantKey = (id: string, user: string) => "git:grant:" + id + ":" + user;
+const stateKey = (user: string, state: string) => "git:state:" + user + ":" + hashToken(state);
+
+@Controller()
+export class ConnectionsController {
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    @Inject(REDIS) private readonly redis: Redis,
+    @Inject(CONFIG) private readonly config: Config,
+    @Inject(ProjectsService) private readonly projectsService: ProjectsService,
+    @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(RateLimiter) private readonly limiter: RateLimiter,
+  ) {}
+  private app() {
+    const app = github(this.config);
+    if (!app) throw new ConflictError("GitHub App is not configured");
+    return app;
+  }
+  private async check(id: string, user: string) {
+    const project = await this.projectsService.get(id, user);
+    if (!can(project.role, "connectGitAndTokens")) throw new ForbiddenError();
+    await this.limiter.hit({ key: "git:" + user, limit: 40, windowSeconds: 60 });
+    return project;
+  }
+  @Get(route)
+  @Header("Cache-Control", "no-store")
+  async get(@Project() id: string, @CurrentUser() user: string) {
+    await this.check(id, user);
+    const [row] = await this.db
+      .select({
+        repo: connections.repo,
+        branch: connections.branch,
+        pathPrefix: connections.pathPrefix,
+        exportProfile: connections.exportProfile,
+      })
+      .from(connections)
+      .where(scoped(id));
+    return { configured: !!github(this.config), connection: row ?? null };
+  }
+  @Post(route + "/install")
+  @Header("Cache-Control", "no-store")
+  async start(@Project() id: string, @CurrentUser() user: string) {
+    await this.check(id, user);
+    const app = this.app(),
+      state = generateToken();
+    await this.redis.del(grantKey(id, user));
+    await this.redis.set(stateKey(user, state), id, "EX", this.config.OAUTH_STATE_TTL_SECONDS);
+    return { url: app.install(state) };
+  }
+  @Get("git/github/setup")
+  async setup(
+    @Query(new ZodValidationPipe(Setup)) query: z.infer<typeof Setup>,
+    @CurrentUser() user: string,
+    @Res() response: Response,
+  ) {
+    const id = await this.redis.getdel(stateKey(user, query.state));
+    if (!id || !z.uuid().safeParse(id).success) throw new ForbiddenError();
+    await this.check(id, user);
+    const state = generateToken(),
+      verifier = generateToken();
+    await this.redis.set(
+      stateKey(user, state),
+      JSON.stringify({ id, verifier, installation: query.installation_id }),
+      "EX",
+      this.config.OAUTH_STATE_TTL_SECONDS,
+    );
+    response.redirect(this.app().oauth(state, verifier));
+  }
+  @Get("git/github/callback")
+  @Header("Cache-Control", "no-store")
+  @Header("Referrer-Policy", "no-referrer")
+  @Header("Content-Type", "text/html")
+  async callback(
+    @Query(new ZodValidationPipe(Callback)) query: z.infer<typeof Callback>,
+    @CurrentUser() user: string,
+  ) {
+    const raw = await this.redis.getdel(stateKey(user, query.state));
+    if (!raw?.startsWith("{")) throw new ForbiddenError();
+    const { id, installation, verifier } = z
+      .object({ id: z.uuid(), installation: z.string(), verifier: State })
+      .parse(JSON.parse(raw));
+    await this.check(id, user);
+    const app = this.app(),
+      token = await app.authorize(query.code, verifier);
+    const key = grantKey(id, user);
+    await this.redis.set(
+      key,
+      seal(app.key, key, { installation, token }).toString("base64"),
+      "EX",
+      this.config.OAUTH_STATE_TTL_SECONDS,
+    );
+    return "<!doctype html><script>window.close()</script>";
+  }
+  private async grant(id: string, user: string) {
+    const key = grantKey(id, user),
+      raw = await this.redis.get(key);
+    if (!raw) throw new ForbiddenError();
+    const app = this.app();
+    return Grant.parse(unseal(app.key, key, Buffer.from(raw, "base64"), app.previousKey));
+  }
+  @Get(route + "/repositories")
+  @Header("Cache-Control", "no-store")
+  async repositories(@Project() id: string, @CurrentUser() user: string) {
+    await this.check(id, user);
+    const grant = await this.grant(id, user);
+    return (await this.app().repositories(grant.installation, grant.token)).map((repo) => ({
+      repo: repo.full_name,
+      branch: repo.default_branch,
+    }));
+  }
+  @Put(route)
+  async save(
+    @Project() id: string,
+    @CurrentUser() user: string,
+    @Body(new ZodValidationPipe(Settings)) settings: z.infer<typeof Settings>,
+  ) {
+    const project = await this.check(id, user);
+    const app = this.app();
+    const [existing] = await this.db
+      .select({ id: connections.id, repo: connections.repo })
+      .from(connections)
+      .where(scoped(id));
+    let credentials: { installationRef: string; createdBy: string } | undefined;
+    if (existing?.repo !== settings.repo) {
+      const grant = await this.grant(id, user);
+      await app.issue(grant.installation, settings.repo, grant.token);
+      credentials = {
+        installationRef: grant.installation,
+        createdBy: user,
+      };
+    }
+    await this.db.transaction(async (tx) => {
+      await tx.select({ id: projects.id }).from(projects).where(eq(projects.id, id)).for("update");
+      if (existing) {
+        const rows = await tx
+          .update(connections)
+          .set({ ...settings, ...credentials, credentialsEncrypted: null })
+          .where(and(eq(connections.id, existing.id), eq(connections.repo, existing.repo)))
+          .returning({ id: connections.id });
+        if (!rows.length) throw new ConflictError();
+      } else {
+        if (
+          !credentials ||
+          (await tx.select({ id: connections.id }).from(connections).where(scoped(id))).length
+        )
+          throw new ConflictError();
+        await tx
+          .insert(connections)
+          .values({ ...settings, ...credentials, projectId: id, provider: "github" });
+      }
+      await this.audit.record(
+        {
+          workspaceId: project.workspaceId,
+          actorId: user,
+          actorKind: "user",
+          target: id,
+          action: "git.connect",
+          meta: { operation: existing ? "update" : "create", ...settings },
+        },
+        tx,
+      );
+    });
+    await this.redis.del(grantKey(id, user));
+    return settings;
+  }
+  @Delete(route)
+  @HttpCode(204)
+  async disconnect(@Project() id: string, @CurrentUser() user: string) {
+    const project = await this.check(id, user);
+    await this.db.transaction(async (tx) => {
+      const rows = await tx.delete(connections).where(scoped(id)).returning({ id: connections.id });
+      if (rows.length)
+        await this.audit.record(
+          {
+            workspaceId: project.workspaceId,
+            actorId: user,
+            actorKind: "user",
+            target: id,
+            action: "git.disconnect",
+          },
+          tx,
+        );
+    });
+    await this.redis.del(grantKey(id, user));
+  }
+  @Public()
+  @Post("git/github/webhook")
+  @HttpCode(204)
+  async webhook(
+    @Body() raw: unknown,
+    @Headers("x-hub-signature-256") signature?: string,
+    @Headers("x-github-event") event?: string,
+    @Headers("x-github-delivery") delivery?: string,
+  ) {
+    const app = github(this.config);
+    if (!app) throw new ServiceUnavailableException();
+    if (!Buffer.isBuffer(raw) || !verified(app.webhook, raw, signature)) throw new ForbiddenError();
+    const id = z.uuid().safeParse(delivery);
+    if (!id.success) throw new ValidationError([]);
+    const key = "git:delivery:" + id.data.toLowerCase();
+    const recorded = await this.redis.set(key, "1", "EX", 86400, "NX");
+    if (!recorded) return;
+    try {
+      await this.handle(raw, event);
+    } catch (error) {
+      // A failed delivery must stay retryable through GitHub's redelivery.
+      await this.redis.del(key);
+      throw error;
+    }
+  }
+
+  private async handle(raw: Buffer, event?: string) {
+    if (event !== "installation" && event !== "installation_repositories") return;
+    let payload: unknown;
+    try {
+      payload = JSON.parse(raw.toString("utf8"));
+    } catch {
+      throw new ValidationError([]);
+    }
+    const parsed = Delivery.safeParse(payload);
+    if (!parsed.success) throw new ValidationError([]);
+    const { action, installation, repositories_removed: removed } = parsed.data;
+    const repos = removed?.map((repo) => repo.full_name) ?? [];
+    if (
+      !(event === "installation" && ["deleted", "suspend"].includes(action)) &&
+      !(event === "installation_repositories" && action === "removed" && repos.length)
+    )
+      return;
+    await this.db.transaction(async (tx) => {
+      const rows = await tx
+        .delete(connections)
+        .where(
+          and(
+            eq(connections.provider, "github"),
+            eq(connections.installationRef, String(installation.id)),
+            event === "installation_repositories" ? inArray(connections.repo, repos) : undefined,
+          ),
+        )
+        .returning({ id: connections.projectId });
+      for (const row of rows) {
+        const [project] = await tx
+          .select({ workspaceId: projects.workspaceId })
+          .from(projects)
+          .where(eq(projects.id, row.id));
+        if (project)
+          await this.audit.record(
+            {
+              workspaceId: project.workspaceId,
+              actorId: null,
+              actorKind: "user",
+              target: row.id,
+              action: "git.disconnect",
+              meta: { source: "github", action },
+            },
+            tx,
+          );
+      }
+    });
+  }
+}

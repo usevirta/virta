@@ -1,7 +1,8 @@
 import "reflect-metadata";
 import { execFileSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHmac, generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
+import { createServer } from "node:http";
 import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { Test } from "@nestjs/testing";
@@ -12,6 +13,7 @@ import {
   type AccessChangedEvent,
 } from "@virta/schema/access-events";
 import {
+  gitConnections,
   auditLog,
   createDb,
   docCheckpoints,
@@ -23,7 +25,7 @@ import {
 import { and, asc, eq } from "drizzle-orm";
 import { Redis } from "ioredis";
 import postgres from "postgres";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import { AppModule } from "../app.module";
 import { configureHttp } from "../common/http";
@@ -146,7 +148,63 @@ describe("projects", () => {
   const errorCode = async (res: Response) =>
     ((await res.json()) as { error: { code: string } }).error.code;
 
+  const github = createServer((req, res) => {
+    res.setHeader("Content-Type", "application/json");
+    const path = req.url?.split("?")[0];
+    if (path === "/login/oauth/access_token")
+      return void res.end(JSON.stringify({ access_token: "user-token" }));
+    if (
+      path === "/user/installations/42/repositories" &&
+      req.headers.authorization === "Bearer user-token"
+    )
+      return void res.end(
+        JSON.stringify({
+          repositories: [
+            {
+              id: 15,
+              full_name: "studio/site",
+              default_branch: "main",
+              permissions: { push: true },
+            },
+            {
+              id: 16,
+              full_name: "studio/readonly",
+              default_branch: "main",
+              permissions: { push: false },
+            },
+          ],
+        }),
+      );
+    if (
+      path === "/app/installations/42/access_tokens" &&
+      req.headers.authorization?.startsWith("Bearer ")
+    ) {
+      let body = "";
+      req.setEncoding("utf8");
+      req.on("data", (chunk: string) => {
+        body += chunk;
+      });
+      req.on("end", () => {
+        if (
+          JSON.stringify((JSON.parse(body) as { repository_ids: number[] }).repository_ids) !==
+          "[15]"
+        )
+          res.statusCode = 403;
+        res.end(
+          JSON.stringify({
+            token: "scoped-installation-token",
+            expires_at: new Date(Date.now() + 3600000).toISOString(),
+          }),
+        );
+      });
+      return;
+    }
+    res.writeHead(404).end();
+  });
   beforeAll(async () => {
+    await new Promise<void>((resolve) => github.listen(0, "127.0.0.1", resolve));
+    const address = github.address();
+    if (!address || typeof address === "string") throw new Error("Missing GitHub mock address");
     await admin.unsafe(`CREATE DATABASE "${dbName}"`);
     execFileSync("pnpm", ["db:migrate"], {
       cwd: root,
@@ -158,6 +216,17 @@ describe("projects", () => {
     config = loadConfig({
       ...process.env,
       NODE_ENV: "test",
+      GITHUB_BASE_URL: undefined,
+      GITHUB_API_URL: "http://127.0.0.1:" + address.port,
+      GITHUB_APP_ID: "123",
+      GITHUB_APP_SLUG: "studio-app",
+      GITHUB_APP_CLIENT_ID: "client",
+      GITHUB_APP_CLIENT_SECRET: "secret",
+      GITHUB_APP_PRIVATE_KEY: generateKeyPairSync("rsa", { modulusLength: 2048 })
+        .privateKey.export({ format: "pem", type: "pkcs8" })
+        .toString(),
+      GITHUB_APP_WEBHOOK_SECRET: "hook-secret",
+      GIT_ENCRYPTION_KEY: randomBytes(32).toString("hex"),
       LOG_LEVEL: "error",
       DATABASE_URL: testUrl,
       REDIS_URL: redisUrl,
@@ -177,6 +246,7 @@ describe("projects", () => {
   });
 
   afterAll(async () => {
+    github.close();
     await app.close();
     await db.$client.end();
     await redis.flushdb();
@@ -217,6 +287,105 @@ describe("projects", () => {
     await addMember(owner.cookie, workspace.id, viewer.email, "viewer");
     return { owner, editor, viewer, workspace };
   };
+
+  it("binds GitHub authorization to an editor, audits changes and deduplicates deliveries", async ({
+    onTestFinished,
+  }) => {
+    const originalFetch = globalThis.fetch;
+    const mock = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation((input, init) =>
+        originalFetch(
+          input === "https://github.com/login/oauth/access_token"
+            ? config.GITHUB_API_URL + "/login/oauth/access_token"
+            : input,
+          init,
+        ),
+      );
+    onTestFinished(() => {
+      mock.mockRestore();
+    });
+    const { editor, viewer, workspace } = await setup();
+    const project = await createProject(editor.cookie, workspace.id);
+    const path = "/projects/" + project.id + "/git";
+    const settings = {
+      repo: "studio/site",
+      branch: "main",
+      pathPrefix: "dist",
+      exportProfile: "static",
+    };
+    for (const method of ["GET", "PUT", "DELETE"]) {
+      const denied = await call(
+        viewer.cookie,
+        method,
+        path,
+        method === "PUT" ? settings : undefined,
+      );
+      expect(denied.status).toBe(403);
+      expect(await errorCode(denied)).toBe("forbidden");
+    }
+    const connect = async () => {
+      const start = await call(editor.cookie, "POST", path + "/install");
+      const state = new URL(((await start.json()) as { url: string }).url).searchParams.get(
+        "state",
+      );
+      const setupUrl = base + "/git/github/setup?installation_id=42&state=" + state;
+      const redirect = await fetch(setupUrl, {
+        headers: { cookie: editor.cookie },
+        redirect: "manual",
+      });
+      expect(redirect.status).toBe(302);
+      const next = new URL(redirect.headers.get("location")!).searchParams.get("state");
+      const callback = "/git/github/callback?code=abc&state=" + next;
+      expect((await call(editor.cookie, "GET", callback)).status).toBe(200);
+      expect((await call(editor.cookie, "GET", callback)).status).toBe(403);
+      expect(await (await call(editor.cookie, "GET", path + "/repositories")).json()).toEqual([
+        { repo: "studio/site", branch: "main" },
+      ]);
+      expect(
+        (await call(editor.cookie, "PUT", path, { ...settings, repo: "studio/readonly" })).status,
+      ).toBe(403);
+      expect((await call(editor.cookie, "PUT", path, settings)).status).toBe(200);
+    };
+    await connect();
+    const rows = () =>
+      db.select().from(gitConnections).where(eq(gitConnections.projectId, project.id));
+    const [created] = await rows();
+    expect(created?.installationRef).toBe("42");
+    expect(created?.credentialsEncrypted).toBeNull();
+    const updated = { ...settings, branch: "release" };
+    expect((await call(editor.cookie, "PUT", path, updated)).status).toBe(200);
+    expect(await (await call(editor.cookie, "GET", path)).json()).toEqual({
+      configured: true,
+      connection: updated,
+    });
+    expect((await call(editor.cookie, "DELETE", path)).status).toBe(204);
+    expect(await rows()).toEqual([]);
+    expect(await auditRows(workspace.id, "git.connect")).toHaveLength(2);
+    expect(await auditRows(workspace.id, "git.disconnect")).toHaveLength(1);
+    await connect();
+    const body = '{ "action":"deleted", "installation":{"id":42} }';
+    const delivery = randomUUID();
+    const deliver = (signature: string) =>
+      fetch(base + "/git/github/webhook", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-github-event": "installation",
+          "x-github-delivery": delivery,
+          "x-hub-signature-256": signature,
+        },
+        body,
+      });
+    expect((await deliver("invalid")).status).toBe(403);
+    expect(await rows()).toHaveLength(1);
+    const signature = "sha256=" + createHmac("sha256", "hook-secret").update(body).digest("hex");
+    expect((await deliver(signature)).status).toBe(204);
+    expect(await rows()).toEqual([]);
+    await connect();
+    expect((await deliver(signature)).status).toBe(204);
+    expect(await rows()).toHaveLength(1);
+  });
 
   it("requires authentication", async () => {
     const id = randomUUID();

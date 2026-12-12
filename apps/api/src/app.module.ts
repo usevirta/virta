@@ -13,6 +13,7 @@ import { ComponentsModule } from "./components/components.module";
 import { ConfigModule } from "./config/config.module";
 import { DbModule } from "./db/db.module";
 import { FigmaImportController } from "./figma/figma-import.controller";
+import { ConnectionsController } from "./git/connections.controller";
 import { HealthModule } from "./health/health.module";
 import { I18nModule } from "./i18n/i18n.module";
 import { LibrariesModule } from "./libraries/libraries.module";
@@ -56,7 +57,7 @@ import { WorkspacesModule } from "./workspaces/workspaces.module";
     LocksModule,
     NotificationsModule,
   ],
-  controllers: [FigmaImportController, AgentActionsController],
+  controllers: [FigmaImportController, AgentActionsController, ConnectionsController],
   providers: [{ provide: APP_FILTER, useClass: DomainExceptionFilter }],
 })
 export class AppModule implements NestModule {

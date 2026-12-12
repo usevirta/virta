@@ -35,6 +35,12 @@ export function configureHttp(app: NestExpressApplication, config: Config): void
   app.enableCors(corsFor(config.WEB_URL));
   // Before the JSON parser (registered at init): the body limit applies while reading.
   app.use("/oauth/register", limitRegistrationBody(MAX_REGISTRATION_BYTES));
+  // Verify signed deliveries over the exact bytes before decoding any JSON.
+  app.useBodyParser("raw", {
+    type: (req) => req.url?.split("?")[0] === "/git/github/webhook",
+    limit: "2mb",
+    inflate: false,
+  });
   // WebSocket gateways (notifications) share the HTTP server and port.
   app.useWebSocketAdapter(new WsAdapter(app));
 }

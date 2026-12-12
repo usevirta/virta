@@ -29,6 +29,11 @@ const OAUTH_CREDENTIAL_PAIRS = [
   ["GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET"],
 ] as const;
 
+const gitKey = z
+  .string()
+  .regex(/^[a-f0-9]{64}$/i)
+  .optional();
+
 const EnvSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   API_PORT: z.coerce.number().int().min(1).max(65535).default(3101),
@@ -103,6 +108,22 @@ const EnvSchema = z.object({
   COLLAB_FLUSH_TIMEOUT_MS: z.coerce.number().int().min(1).default(3000),
   GOOGLE_CLIENT_ID: optionalSecret,
   GOOGLE_CLIENT_SECRET: optionalSecret,
+  GITHUB_APP_ID: z
+    .string()
+    .regex(/^[1-9]\d*$/)
+    .optional(),
+  GITHUB_APP_SLUG: z
+    .string()
+    .regex(/^[\w-]+$/)
+    .optional(),
+  GITHUB_APP_CLIENT_ID: optionalSecret,
+  GITHUB_APP_CLIENT_SECRET: optionalSecret,
+  GITHUB_APP_PRIVATE_KEY: optionalSecret,
+  GITHUB_APP_WEBHOOK_SECRET: optionalSecret,
+  GIT_ENCRYPTION_KEY: gitKey,
+  GIT_ENCRYPTION_KEY_PREVIOUS: gitKey,
+  GITHUB_BASE_URL: z.url({ protocol: /^https?$/ }).optional(),
+  GITHUB_API_URL: z.url({ protocol: /^https?$/ }).optional(),
   GITHUB_CLIENT_ID: optionalSecret,
   GITHUB_CLIENT_SECRET: optionalSecret,
   /** Lifetime of a pending OAuth sign-in (state and PKCE verifier) in seconds. */

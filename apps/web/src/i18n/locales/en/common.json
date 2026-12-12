@@ -1435,7 +1435,8 @@
       "title": "Group",
       "count_one": "{{count}} item inside",
       "count_other": "{{count}} items inside"
-    }
+    },
+    "imageError": "Could not place the image. Try uploading it in Assets."
   },
   "design": {
     "element": {
@@ -2671,7 +2672,11 @@
     "mark": "Mark as wireframe"
   },
   "blocks": {
-    "annotation": { "attach": "Annotate", "detach": "Detach annotation", "block": "Block" },
+    "annotation": {
+      "attach": "Annotate",
+      "detach": "Detach annotation",
+      "block": "Block"
+    },
     "layout": {
       "kind": "Layout",
       "row": "row",
@@ -2736,5 +2741,33 @@
       "pagination": "Pagination",
       "modal": "Modal"
     }
+  },
+  "git": {
+    "title": "Git connection",
+    "roles": "Only admins and editors can connect Git.",
+    "loading": "Loading connection…",
+    "popup": "Allow pop-ups to install the GitHub App.",
+    "empty": "No writable repositories found. Check the app permissions.",
+    "disabled": "The GitHub App is not configured on this server.",
+    "connected": "Connected to {{repo}} on {{branch}}",
+    "intro": "Link a repository to export named versions. Board history stays in Virta.",
+    "provider": "Provider",
+    "github": "GitHub App",
+    "gitlab": "GitLab",
+    "gitea": "Gitea",
+    "wait": "Finish installation and authorization on GitHub, then load your repositories.",
+    "continue": "Load repositories",
+    "repo": "Repository",
+    "branch": "Branch",
+    "path": "Folder prefix",
+    "profile": "Export profile",
+    "static": "Static site",
+    "vite": "Vite",
+    "agent": "Agent",
+    "confirm": "Confirm disconnect",
+    "disconnect": "Disconnect",
+    "cancel": "Cancel",
+    "save": "Save settings",
+    "install": "Install GitHub App"
   }
 }

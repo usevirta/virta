@@ -1464,7 +1464,8 @@
       "count_one": "{{count}} elemento all'interno",
       "count_many": "{{count}} di elementi all'interno",
       "count_other": "{{count}} elementi all'interno"
-    }
+    },
+    "imageError": "Impossibile inserire l’immagine. Prova a caricarla in Risorse."
   },
   "design": {
     "element": {
@@ -2731,7 +2732,11 @@
     "mark": "Segna come wireframe"
   },
   "blocks": {
-    "annotation": { "attach": "Annota", "detach": "Scollega annotazione", "block": "Blocco" },
+    "annotation": {
+      "attach": "Annota",
+      "detach": "Scollega annotazione",
+      "block": "Blocco"
+    },
     "layout": {
       "kind": "Layout",
       "row": "riga",
@@ -2796,5 +2801,33 @@
       "pagination": "Paginazione",
       "modal": "Finestra modale"
     }
+  },
+  "git": {
+    "title": "Connessione Git",
+    "roles": "Solo amministratori ed editor possono collegare Git.",
+    "loading": "Caricamento della connessione…",
+    "popup": "Consenti i popup per installare la GitHub App.",
+    "empty": "Nessun repository con accesso in scrittura. Controlla i permessi dell’app.",
+    "disabled": "GitHub App non configurata su questo server.",
+    "connected": "Collegato a {{repo}} sul ramo {{branch}}",
+    "intro": "Collega un repository per esportare le versioni con nome. La cronologia della lavagna resta in Virta.",
+    "provider": "Provider",
+    "github": "GitHub App",
+    "gitlab": "GitLab",
+    "gitea": "Gitea",
+    "wait": "Completa l’installazione e l’autorizzazione su GitHub, poi carica i repository.",
+    "continue": "Carica repository",
+    "repo": "Repository",
+    "branch": "Ramo",
+    "path": "Prefisso cartella",
+    "profile": "Profilo di esportazione",
+    "static": "Sito statico",
+    "vite": "Vite",
+    "agent": "Agente",
+    "confirm": "Conferma disconnessione",
+    "disconnect": "Disconnetti",
+    "cancel": "Annulla",
+    "save": "Salva impostazioni",
+    "install": "Installa GitHub App"
   }
 }
