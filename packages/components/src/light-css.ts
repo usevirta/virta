@@ -1,3 +1,6 @@
+/** Marks the `<style>` holding a light DOM component's CSS; the value is the tag. */
+export const COMPONENT_STYLE_ATTRIBUTE = "data-virta-component";
+
 function isIdentChar(char: string | undefined): boolean {
   return char !== undefined && /[A-Za-z0-9_\-\u0080-￿]/.test(char);
 }

@@ -1,6 +1,6 @@
-import { lightComponentCss } from "./light-css";
+import { COMPONENT_STYLE_ATTRIBUTE, lightComponentCss } from "./light-css";
 
-export { lightComponentCss };
+export { COMPONENT_STYLE_ATTRIBUTE, lightComponentCss };
 
 /**
  * Component CSS (07 · Rendering). Light DOM components share one `<style>` per component per
@@ -8,9 +8,6 @@ export { lightComponentCss };
  * one constructable stylesheet per component per document.
  * Only the functions touching a document need a browser; `lightComponentCss` is pure.
  */
-
-/** Marks the `<style>` holding a light DOM component's CSS; the value is the tag. */
-export const COMPONENT_STYLE_ATTRIBUTE = "data-virta-component";
 
 const installed = new WeakMap<Node, Set<string>>();
 

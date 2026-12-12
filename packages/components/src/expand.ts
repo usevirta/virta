@@ -3,7 +3,12 @@ import { defaultTreeAdapter, html as htmlSpec, parseFragment, serializeOuter } f
 import { LIMITS } from "./diagnostics";
 import { formatPropValue, readPropValues } from "./props";
 import { isSafeStyleAttribute, isSafeStyleValue, isSafeUrl, isSafeUrlList } from "./sanitize";
-import { addLightStyle, declarativeShadowRoot, lightStyleLength, shadowRootLength } from "./shadow";
+import {
+  addLightStyle,
+  declarativeShadowRoot,
+  lightStyleLength,
+  shadowRootLength,
+} from "./shadow-html";
 import { assignSlots, isBlankText } from "./slots";
 import { escapedLength } from "./template";
 import type { CompiledComponent, ComponentRegistry } from "./definition";

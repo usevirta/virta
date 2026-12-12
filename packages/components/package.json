@@ -7,7 +7,9 @@
   "exports": {
     ".": "./src/index.ts",
     "./definition": "./src/definition.ts",
+    "./expand": "./src/expand.ts",
     "./light-css": "./src/light-css.ts",
+    "./sanitize": "./src/sanitize.ts",
     "./standalone": "./src/standalone.ts"
   },
   "scripts": {

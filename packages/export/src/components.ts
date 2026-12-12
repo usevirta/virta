@@ -60,6 +60,7 @@ export function exportComponents(
     [...local, ...(resources.libraryComponents ?? [])],
     pageTexts,
   );
+  const definitions: ComponentDefinition[] = [];
   const markup: string[] = [];
   const styles: string[] = [];
   const imports: string[] = [];
@@ -91,6 +92,7 @@ export function exportComponents(
         prop.default = rewriteUrlValue(prop.default, resolve(path));
     }
     definition.css = rewriteCssAssets(definition.css, resolve(sheet));
+    definitions.push(definition);
     styles.push(definition.css);
     tree.set(
       sheet,
@@ -107,5 +109,5 @@ export function exportComponents(
     imports.push(`import "./${tag}.js";\n`);
   }
   tree.set(COMPONENTS_PATH, imports.join(""));
-  return { markup, styles };
+  return { markup, styles, definitions };
 }

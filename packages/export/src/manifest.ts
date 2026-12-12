@@ -14,12 +14,15 @@ export const ExportManifest = z
     snapshots: z.array(Snapshot.pick({ id: true, pageId: true, name: true })),
     breakpoints: z.array(Breakpoint),
     defaultBreakpointId: z.string(),
-    pageFiles: z.record(PageId, z.string().regex(/^pages\/[a-z0-9-]+\.html$/)),
+    pageFiles: z.record(PageId, z.string().regex(/^(?:pages|emails)\/[a-z0-9-]+\.html$/)),
   })
   .refine(
     ({ pages, pageFiles, snapshots, breakpoints, defaultBreakpointId }) =>
       Object.keys(pageFiles).length === pages.length &&
-      pages.every(({ id, slug }) => pageFiles[id] === `pages/${slug}.html`) &&
+      pages.every(
+        ({ id, slug, kind }) =>
+          pageFiles[id] === `${kind === "email" ? "emails" : "pages"}/${slug}.html`,
+      ) &&
       snapshots.every(({ pageId }) => Object.hasOwn(pageFiles, pageId)) &&
       breakpoints.some(({ id }) => id === defaultBreakpointId),
     "Inconsistent export manifest",

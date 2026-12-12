@@ -34,14 +34,14 @@ export function exportPages(project: ProjectDocAccessor) {
   for (const id of project.pages.ids().sort()) {
     const page = Page.parse(project.pages.get(id));
     if (page.id !== id) throw new ConflictError("Mismatched page id in version");
-    if (page.kind === "email") continue;
+    const folder = page.kind === "email" ? "emails" : "pages";
     const base = slugBase(page.name);
     let slug = base;
     let suffix = next.get(base) ?? 2;
     while (used.has(slug)) slug = `${base}-${suffix++}`;
     next.set(base, suffix);
     used.add(slug);
-    pages.push({ page, slug, path: `pages/${slug}.html` });
+    pages.push({ page, slug, path: `${folder}/${slug}.html` });
   }
   return pages;
 }
