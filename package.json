@@ -16,7 +16,7 @@
     "dev:bootstrap": "tsx scripts/dev-bootstrap.ts",
     "typecheck": "turbo run typecheck && pnpm typecheck:root",
     "typecheck:root": "tsc --noEmit -p tsconfig.json",
-    "lint": "eslint . && stylelint \"apps/web/src/**/*.css\"",
+    "lint": "node --max-old-space-size=8192 ./node_modules/eslint/bin/eslint.js . && stylelint \"apps/web/src/**/*.css\"",
     "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm test:browser && pnpm i18n:check && pnpm format:check && pnpm --filter @virta/runtime size",
     "verify:full": "pnpm verify && pnpm test:integration && pnpm e2e",
     "i18n:check": "tsx scripts/i18n-check.ts",
