@@ -379,6 +379,12 @@ export const LibraryContent = z
     prefix: LibraryPrefix,
     components: z.record(ComponentId, Component),
     iconSets: z.record(IconSetId, IconSet),
+    /**
+     * The library page's order set by hand (07 · Library page): component id to a fractional
+     * order key, read with `orderKeyOf` (a bad key reads as none). Components without one follow
+     * in the generated order.
+     */
+    pageOrder: z.record(z.string(), z.unknown()).optional(),
   })
   .superRefine((library, ctx) => {
     for (const [id, component] of Object.entries(library.components)) {

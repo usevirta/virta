@@ -15,4 +15,26 @@ describe("live thumbnail slots", () => {
     slots.request("b");
     expect(listener).toHaveBeenCalledTimes(3);
   });
+
+  it("gives slots to higher priority first, taking them from lower priority holders", () => {
+    const slots = createFrameSlots(2);
+    const live = () => ["a", "b", "c", "d"].filter(slots.isLive);
+    // Near the viewport only: first come, first served.
+    slots.request("a", 0);
+    slots.request("b", 0);
+    expect(live()).toEqual(["a", "b"]);
+    // In the viewport: takes the slot of the last near-only holder.
+    slots.request("c", 1);
+    expect(live()).toEqual(["a", "c"]);
+    slots.request("d", 1);
+    expect(live()).toEqual(["c", "d"]);
+    // A holder leaving the viewport keeps its slot until someone of higher priority waits.
+    slots.request("c", 0);
+    expect(live()).toEqual(["c", "d"]);
+    slots.request("a", 1);
+    expect(live()).toEqual(["a", "d"]);
+    // A freed slot goes to the best waiting: b and c are near only, b asked first.
+    slots.release("d");
+    expect(live()).toEqual(["a", "b"]);
+  });
 });

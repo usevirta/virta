@@ -1,0 +1,144 @@
+/* Library page (07 · Library page). Look from the mock (groups/components.css .cl-lp, .cl-sec). */
+
+.lp {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.lp-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 20px;
+  background: var(--chrome);
+  border-bottom: 1px solid var(--line);
+}
+
+.lp-spacer {
+  flex: 1;
+}
+
+.lp-canvas {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px 24px 40px;
+  background-color: var(--canvas);
+  background-image: radial-gradient(var(--dot) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+.lp-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+/* Categories share the columns of the page: one with a single section takes one column, one with
+   more spans the row and lays its sections on the same columns (two in the mock's width). */
+.lp-cats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(460px, 1fr));
+  gap: 24px 20px;
+  align-items: start;
+  max-width: 1500px;
+}
+
+.lp-cat.is-wide {
+  grid-column: 1 / -1;
+}
+
+.lp-cat__name {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: var(--fs-label);
+  font-weight: 600;
+}
+
+.lp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(460px, 1fr));
+  gap: 20px;
+  align-items: start;
+}
+
+.lp-sec {
+  overflow: hidden;
+  background: var(--raised);
+  border-radius: var(--r-lg);
+  box-shadow: var(--frame-shadow);
+  transition:
+    box-shadow var(--dur-fast),
+    transform var(--dur-fast);
+}
+
+.lp-sec.is-drag {
+  opacity: 0.45;
+}
+
+.lp-sec.is-over {
+  box-shadow:
+    0 0 0 2px var(--accent),
+    var(--frame-shadow);
+  transform: translateY(-2px);
+}
+
+.lp-sec__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.lp-sec__grip {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 28px;
+  color: var(--faint);
+  cursor: grab;
+}
+
+.lp-sec__t {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.lp-sec__t b {
+  font-weight: 600;
+}
+
+.lp-sec__tag {
+  color: var(--muted);
+}
+
+/* The preview takes the height of its variants. */
+.lp-sec__pv.ce-frame {
+  min-height: 0;
+}
+
+/* Off screen, or waiting for a live frame: the section keeps the height it last had. */
+.lp-sec__ph {
+  height: 100%;
+  padding: 18px;
+}
+
+.lp-sec__more {
+  display: block;
+  padding: 8px 14px;
+  border-top: 1px solid var(--line);
+  background: var(--chrome);
+}
+
+@media (max-width: 1100px) {
+  .lp-cats,
+  .lp-grid {
+    grid-template-columns: 1fr;
+  }
+}

@@ -39,6 +39,8 @@ type FrameProps = {
   className?: string;
   /** `content`: as tall as what renders (the preview); `fill`: the size the css gives (thumbnails). */
   fit?: "content" | "fill";
+  /** Page css instead of the default one, which follows the interface's color scheme. */
+  css?: string;
 };
 
 /** The document the preview frames reload for (their only document). */
@@ -53,7 +55,14 @@ const PREVIEW_DOCUMENT = "component-preview";
  * as its content. Its page takes the interface's color scheme, so it stays transparent over the
  * themed background around it and unstyled text reads in dark mode too.
  */
-export function PreviewFrame({ project, html, title, className, fit = "content" }: FrameProps) {
+export function PreviewFrame({
+  project,
+  html,
+  title,
+  className,
+  fit = "content",
+  css,
+}: FrameProps) {
   const env = useFrameEnv(true);
   const { resolvedTheme } = useTheme();
   // The markup lives in a local page source document, which `useComponentDefs` reads like a page.
@@ -100,7 +109,7 @@ export function PreviewFrame({ project, html, title, className, fit = "content" 
   useEffect(() => {
     if (!host || components === null) return;
     const input: FrameDocumentInput = {
-      source: { html, css: previewCss(resolvedTheme), js: "", managedCss: "" },
+      source: { html, css: css ?? previewCss(resolvedTheme), js: "", managedCss: "" },
       components,
       tokensCss,
       htmlAttributes,
@@ -123,6 +132,7 @@ export function PreviewFrame({ project, html, title, className, fit = "content" 
     html,
     components,
     resolvedTheme,
+    css,
     tokensCss,
     htmlAttributes,
     assetUrls,

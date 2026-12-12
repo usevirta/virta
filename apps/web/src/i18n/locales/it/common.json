@@ -1924,5 +1924,38 @@
       "script": "script {{size}}",
       "style": "stili {{size}}"
     }
+  },
+  "libraryPage": {
+    "title": "Libreria",
+    "summary_one": "{{count}} componente · generata in automatico",
+    "summary_many": "{{count}} componenti · generata in automatico",
+    "summary_other": "{{count}} componenti · generata in automatico",
+    "background": "Sfondo dell’anteprima",
+    "light": "Chiaro",
+    "sand": "Sabbia",
+    "dark": "Scuro",
+    "regenerate": "Rigenera",
+    "regenerated": "Board rigenerata dai componenti",
+    "hint": "Trascina le sezioni dalla maniglia, o usa le frecce, per cambiare l’ordine della board.",
+    "grip": "Trascina per riordinare",
+    "moveUp": "Sposta {{name}} su",
+    "moveDown": "Sposta {{name}} giù",
+    "edit": "Modifica",
+    "variants_one": "{{count}} variante",
+    "variants_many": "{{count}} varianti",
+    "variants_other": "{{count}} varianti",
+    "uses_one": "{{count}} uso",
+    "uses_many": "{{count}} usi",
+    "uses_other": "{{count}} usi",
+    "truncated": "{{shown}} combinazioni su {{total}}",
+    "orderUpdated": "Ordine aggiornato",
+    "uncategorized": "Altro",
+    "preview": "Anteprima di {{name}}",
+    "loading": "Caricamento dell'anteprima di {{name}}",
+    "open": "Apri la pagina della libreria",
+    "empty": {
+      "title": "Ancora nessun componente",
+      "body": "Qui compaiono i componenti della libreria in tutte le varianti."
+    }
   }
 }

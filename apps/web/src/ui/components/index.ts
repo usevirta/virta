@@ -25,6 +25,7 @@ export { PageView, type PageViewProps } from "./PageView";
 export { Popover, type PopoverProps } from "./Popover";
 export { RadialMenu, RADIAL_MAX_ITEMS, type RadialItem, type RadialMenuProps } from "./RadialMenu";
 export { Section, Prop, type PropProps, type SectionProps } from "./Section";
+export { Skeleton, type SkeletonProps } from "./Skeleton";
 export { Segmented, type SegmentedOption, type SegmentedProps } from "./Segmented";
 export { SwatchPicker, type SwatchOption, type SwatchPickerProps } from "./SwatchPicker";
 export { GroupRow, Table, type GroupRowProps } from "./Table";

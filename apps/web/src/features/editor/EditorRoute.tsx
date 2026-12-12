@@ -75,6 +75,8 @@ import { Badge, Button, EmptyState, Icon, useToast } from "../../ui";
 import { AuthContext } from "../auth/auth-context";
 // Defines the component editor page.
 import "../components/editor/ComponentEditor";
+// Defines the library page.
+import "../libraries/LibraryPage";
 import { NotificationsBell } from "../notifications/NotificationsBell";
 // Defines the notifications drawer the bell opens.
 import "../notifications/NotificationsPanel";

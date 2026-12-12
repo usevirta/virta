@@ -42,6 +42,7 @@ import {
   Search,
   Section,
   Segmented,
+  Skeleton,
   Select,
   Spacer,
   Stack,
@@ -491,6 +492,7 @@ function Showcase() {
               <Kbd>Cmd</Kbd>
               <Kbd>K</Kbd>
               <Kbd>Shift</Kbd>
+              <Skeleton label="Loading" style={{ width: 120, height: 32 }} />
             </Wrap>
             <Wrap>
               <SwatchPicker

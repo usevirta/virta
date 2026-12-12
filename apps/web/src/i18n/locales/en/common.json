@@ -1884,5 +1884,35 @@
       "script": "scripts {{size}}",
       "style": "styles {{size}}"
     }
+  },
+  "libraryPage": {
+    "title": "Library",
+    "summary_one": "{{count}} component · auto-generated",
+    "summary_other": "{{count}} components · auto-generated",
+    "background": "Preview background",
+    "light": "Light",
+    "sand": "Sand",
+    "dark": "Dark",
+    "regenerate": "Regenerate",
+    "regenerated": "Board regenerated from components",
+    "hint": "Drag sections by their handle, or use the arrows, to change the order of the board.",
+    "grip": "Drag to reorder",
+    "moveUp": "Move {{name}} up",
+    "moveDown": "Move {{name}} down",
+    "edit": "Edit",
+    "variants_one": "{{count}} variant",
+    "variants_other": "{{count}} variants",
+    "uses_one": "{{count}} use",
+    "uses_other": "{{count}} uses",
+    "truncated": "Showing {{shown}} of {{total}} combinations",
+    "orderUpdated": "Order updated",
+    "uncategorized": "Other",
+    "preview": "Preview of {{name}}",
+    "loading": "Loading the preview of {{name}}",
+    "open": "Open the library page",
+    "empty": {
+      "title": "No components yet",
+      "body": "Components of the library show here in all their variants."
+    }
   }
 }

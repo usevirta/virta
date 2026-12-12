@@ -7,7 +7,7 @@ import {
   type ComponentId,
   type ProjectDocAccessor,
 } from "@virta/schema";
-import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { useApi } from "../../../app/api-context";
 import { useErrorMessage } from "../../../app/use-error-message";
 import { useYValue } from "../../../collab/useYValue";
@@ -20,12 +20,13 @@ import {
   type ComponentEditorParams,
 } from "../../../features/components/editor/ComponentEditor";
 import { PreviewFrame } from "../../../features/components/editor/ComponentPreview";
+import { LIBRARY_PAGE } from "../../../features/libraries/LibraryPage";
 import { useT } from "../../../i18n/hooks";
 import { openPanel } from "../../../shell/panels/registry";
 import { Badge, Button, cx, EmptyState, Icon, Search, Text, Tooltip, useToast } from "../../../ui";
 import { useLeftPanel } from "../left-context";
 import { groupComponents, newComponentTag, type PanelLibrary } from "./components-model";
-import { createFrameSlots, type FrameSlots } from "./frame-slots";
+import { createFrameSlots, useFrameSlot, type FrameSlots } from "./frame-slots";
 import { useInstanceCounts } from "./useInstanceCounts";
 import "./components-panel.css";
 
@@ -204,10 +205,19 @@ function ComponentsList({ project, projectId, canEdit, libraryName }: ListProps)
         groups.map(({ library, categories }) => (
           <section key={library.id} className="cp-lib" aria-label={library.name}>
             <header className="sb-h">
-              <span className="cp-lib__name">
-                <Icon name="library" size="sm" />
-                {library.name}
-              </span>
+              <Tooltip content={t("libraryPage.open")}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="cp-lib__name"
+                  onClick={() => {
+                    openPanel(LIBRARY_PAGE);
+                  }}
+                >
+                  <Icon name="library" size="sm" />
+                  {library.name}
+                </Button>
+              </Tooltip>
               <Badge>{t(`left.components.scope.${library.scope}`)}</Badge>
             </header>
             {categories.length === 0 ? (
@@ -283,7 +293,7 @@ function ComponentCard({
   onDropped,
 }: CardProps) {
   const t = useT("common");
-  const { observe, on: live } = useLiveThumbnail(component.id, slots);
+  const { observe, on: live } = useFrameSlot(component.id, slots);
   const tip = conflict
     ? t("left.components.conflict", { tag: component.tag })
     : insertable
@@ -377,30 +387,4 @@ function ComponentCard({
       </Button>
     </li>
   );
-}
-
-/**
- * Whether the card shows a live thumbnail: only while it is on screen (or about to be) and among
- * the first `MAX_LIVE_FRAMES` cards that asked.
- */
-function useLiveThumbnail(id: string, slots: FrameSlots) {
-  const [element, setElement] = useState<HTMLElement | null>(null);
-  useEffect(() => {
-    if (!element) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const visible = entries.some((entry) => entry.isIntersecting);
-        if (visible) slots.request(id);
-        else slots.release(id);
-      },
-      { rootMargin: "120px 0px" },
-    );
-    observer.observe(element);
-    return () => {
-      observer.disconnect();
-      slots.release(id);
-    };
-  }, [element, id, slots]);
-  const on = useSyncExternalStore(slots.subscribe, () => slots.isLive(id));
-  return { observe: setElement, on };
 }
