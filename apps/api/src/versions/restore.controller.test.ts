@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { restoreKeys } from "@virta/schema/db/restore-request";
 import { expect, it, vi } from "vitest";
 import { RestoreController } from "./restore.controller";
+import { RestoreService } from "./restore.service";
 import type { VersionsService } from "./versions.service";
 import type { RateLimiter } from "../auth/rate-limiter";
 import type { DocFlushService } from "../collab/doc-flush.service";
@@ -18,29 +19,31 @@ it("routes to a source holder and keeps a slow result readable on retries", asyn
   const mget = vi.fn().mockResolvedValueOnce(["pending", keys.reply(job)]);
   const hit = vi.fn();
   const controller = new RestoreController(
-    { editable: vi.fn().mockResolvedValue("workspace") } as unknown as VersionsService,
-    { hit } as unknown as RateLimiter,
-    {
-      exists: vi.fn().mockResolvedValueOnce(0).mockResolvedValue(1),
-      set: vi.fn().mockResolvedValue("OK"),
-      publish,
-      mget,
-    } as unknown as Redis,
-    { REDIS_KEY_PREFIX: "test:" } as Config,
-    {
-      select: () => ({
-        from: () => ({
-          where: () =>
-            Promise.resolve([
-              { id: "root", kind: "project" },
-              { id: "page", kind: "page" },
-            ]),
+    new RestoreService(
+      { editable: vi.fn().mockResolvedValue("workspace") } as unknown as VersionsService,
+      { hit } as unknown as RateLimiter,
+      {
+        exists: vi.fn().mockResolvedValueOnce(0).mockResolvedValue(1),
+        set: vi.fn().mockResolvedValue("OK"),
+        publish,
+        mget,
+      } as unknown as Redis,
+      { REDIS_KEY_PREFIX: "test:" } as Config,
+      {
+        select: () => ({
+          from: () => ({
+            where: () =>
+              Promise.resolve([
+                { id: "root", kind: "project" },
+                { id: "page", kind: "page" },
+              ]),
+          }),
         }),
-      }),
-    } as unknown as Db,
-    {
-      holders: (id: string) => Promise.resolve(new Set(id === "root" ? [] : ["first", "second"])),
-    } as unknown as DocFlushService,
+      } as unknown as Db,
+      {
+        holders: (id: string) => Promise.resolve(new Set(id === "root" ? [] : ["first", "second"])),
+      } as unknown as DocFlushService,
+    ),
   );
   expect(await controller.restore(...args)).toEqual({ requestId });
   await vi.waitFor(() =>
@@ -54,4 +57,34 @@ it("routes to a source holder and keeps a slow result readable on retries", asyn
   expect(await controller.status(...args)).toEqual(result);
   expect(hit).toHaveBeenCalledTimes(1);
   expect(publish).toHaveBeenCalledTimes(1);
+});
+
+it("resolves status by project, owner and request after the agent session has ended", async () => {
+  const projectId = randomUUID(),
+    userId = randomUUID(),
+    requestId = randomUUID(),
+    versionId = randomUUID();
+  const keys = restoreKeys("test:");
+  const index = keys.version(projectId, userId, requestId);
+  const get = vi.fn((key: string) => Promise.resolve(key === index ? versionId : null));
+  const mget = vi.fn().mockResolvedValue([JSON.stringify({ status: "failed" }), null]);
+  const service = new RestoreService(
+    { editable: vi.fn().mockResolvedValue("workspace") } as unknown as VersionsService,
+    {} as RateLimiter,
+    { get, mget } as unknown as Redis,
+    { REDIS_KEY_PREFIX: "test:" } as Config,
+    {} as Db,
+    {} as DocFlushService,
+  );
+  await expect(service.agentStatus(projectId, randomUUID(), requestId)).rejects.toMatchObject({
+    code: "not_found",
+  });
+  await expect(service.agentStatus(randomUUID(), userId, requestId)).rejects.toMatchObject({
+    code: "not_found",
+  });
+  expect(await service.agentStatus(projectId, userId, requestId)).toEqual({ status: "failed" });
+  expect(mget).toHaveBeenCalledExactlyOnceWith(
+    keys.reply({ projectId, userId, requestId, versionId }),
+    keys.lock(projectId),
+  );
 });

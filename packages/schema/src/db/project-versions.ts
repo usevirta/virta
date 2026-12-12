@@ -33,7 +33,7 @@ export class ProjectVersions {
     name?: string,
     description?: string,
     actor?: string,
-    onCaptured?: (id: string, tx: Pick<Db, "insert" | "select">) => Promise<void>,
+    onCaptured?: (id: string, tx: Pick<Db, "insert" | "select" | "update">) => Promise<void>,
     lockDocuments = false,
     onUnchanged?: (id: string, tx: Pick<Db, "insert" | "select">) => Promise<void>,
   ) {

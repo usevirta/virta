@@ -1,9 +1,11 @@
+import { DEFAULT_REDIS_KEY_PREFIX } from "@virta/schema/doc-flush";
 import { z } from "zod";
 import { trustedProxies } from "./client-address";
 
 const EnvSchema = z.object({
   MCP_PORT: z.coerce.number().int().min(0).max(65535).default(3103),
   DATABASE_URL: z.string().min(1),
+  REDIS_KEY_PREFIX: z.string().min(1).default(DEFAULT_REDIS_KEY_PREFIX),
   REDIS_URL: z.string().min(1),
   /** Public base URL of this server; `{MCP_URL}/mcp` is the OAuth protected resource. */
   MCP_URL: z.url({ protocol: /^https?$/ }).default("http://localhost:3103"),

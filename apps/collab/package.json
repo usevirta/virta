@@ -6,6 +6,7 @@
   "exports": {
     "./config": "./src/config.ts",
     "./persistence": "./src/persistence/index.ts",
+    "./versions/restore": "./src/versions/restore.ts",
     "./versions/capture": "./src/versions/capture.ts",
     "./server": "./src/server.ts",
     "./testing/test-access": "./src/testing/test-access.ts",

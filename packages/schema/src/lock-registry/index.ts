@@ -175,6 +175,28 @@ end
 return out
 `;
 
+// KEYS: project index, expiry index. ARGV: project, channel.
+const RELEASE_AGENTS = `${PRELUDE}
+local ended = {}
+for i = 3, #ARGV do ended[ARGV[i]] = true end
+local at = now_ms()
+for _, object in ipairs(redis.call('SMEMBERS', KEYS[1])) do
+  local member = ARGV[1] .. ':' .. object
+  local key = 'lock:' .. member
+  local raw = redis.call('GET', key)
+  if raw then
+    local holder = cjson.decode(raw)
+    if holder.actorKind == 'agent' and ended[holder.actorId] then
+      redis.call('DEL', key)
+      redis.call('ZREM', KEYS[2], member)
+      redis.call('SREM', KEYS[1], object)
+      emit(ARGV[2], 'released', ARGV[1], object, public_holder(holder), nil, at)
+    end
+  end
+end
+return 1
+`;
+
 // KEYS: lock key. Returns {} when free, else { lock json, remaining ms }.
 const LEASE = `
 local v = redis.call('GET', KEYS[1])
@@ -337,6 +359,20 @@ export class LockRegistry {
     if (status === "not_holder" && stored !== null) throw toLocked(stored);
     if (status === "stale") throw new ConflictError("Stale lock token");
     return true;
+  }
+
+  /** Release only grants still owned by sessions invalidated by the committed restore. */
+  async releaseProjectAgents(projectId: string, sessionIds: string[]): Promise<void> {
+    LockProjectId.parse(projectId);
+    await this.redis.eval(
+      RELEASE_AGENTS,
+      2,
+      lockProjectIndexKey(projectId),
+      LOCK_EXPIRY_INDEX,
+      projectId,
+      this.channel,
+      ...sessionIds,
+    );
   }
 
   /**

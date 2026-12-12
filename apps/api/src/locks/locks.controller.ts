@@ -1,4 +1,5 @@
 import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post } from "@nestjs/common";
+import { lockRequestFields } from "@virta/schema";
 import { LockObjectId, type LockGrant, type LockHolder } from "@virta/schema/locks";
 import { z } from "zod";
 import { CurrentUser } from "../auth/current-user";
@@ -9,11 +10,7 @@ import { LockService } from "./lock.service";
 const IdParam = z.uuid();
 const TokenBody = z.object({ token: z.string().min(1) });
 type TokenBody = z.infer<typeof TokenBody>;
-const RequestBody = z.object({
-  message: z.string().max(500).optional(),
-  /** The page name as the requester sees it, shown to the holder. */
-  pageName: z.string().max(200).optional(),
-});
+const RequestBody = lockRequestFields;
 type RequestBody = z.infer<typeof RequestBody>;
 
 @Controller("projects/:id/locks")

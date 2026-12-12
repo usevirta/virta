@@ -14,7 +14,18 @@ import { createPersistence, type Persistence } from "@virta/collab/persistence";
 import { createCollabServer, type CollabServer } from "@virta/collab/server";
 import { startTestAccess } from "@virta/collab/testing/test-access";
 import { startTestLocks } from "@virta/collab/testing/test-locks";
-import { documentName, type McpScope } from "@virta/schema";
+import { restoreVersion, startRestoreResponder } from "@virta/collab/versions/restore";
+import {
+  createProjectDoc,
+  projectDoc,
+  addPage,
+  newId,
+  DocId,
+  createPageSourceDoc,
+  CURRENT_SCHEMA_VERSION,
+  documentName,
+  type McpScope,
+} from "@virta/schema";
 import { agentCollabToken, generateAgentSessionSecret } from "@virta/schema/agent-sessions";
 import {
   agentSessions,
@@ -32,6 +43,8 @@ import {
   workspaces,
   type Db,
 } from "@virta/schema/db";
+import { ProjectVersions } from "@virta/schema/db/project-versions";
+import { restoreKeys, RestoreReply } from "@virta/schema/db/restore-request";
 import { readPeers } from "@virta/schema/presence";
 import { createSession } from "@virta/schema/session";
 import { and, eq } from "drizzle-orm";
@@ -41,12 +54,16 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
 import * as Y from "yjs";
 import { z } from "zod";
+import { createBearerAuthenticate } from "../auth";
+import { registerPageReads } from "../tools/read/page";
 import { defineTool, ToolRegistry, type McpActor } from "../tools/registry";
+import { registerVersionWrites } from "../tools/write/version";
 import { AgentSessions } from "./agent-session";
 import { AgentCollabClient, type AgentCollabOptions } from "./collab-client";
 import { CallRateLimiter, type RateLimitLog } from "./rate-limit";
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import type { LockRegistry } from "@virta/schema/lock-registry";
+import type { IncomingMessage } from "node:http";
 
 const root = resolve(import.meta.dirname, "../../../..");
 process.loadEnvFile(resolve(root, existsSync(resolve(root, ".env")) ? ".env" : ".env.example"));
@@ -190,6 +207,8 @@ describe("agent sessions as multiplayer actors", () => {
     const sessions = new AgentSessions({
       db,
       locks: options.locks ?? testLocks.registry,
+      redis,
+      redisPrefix: config.REDIS_KEY_PREFIX,
       collab: { url: options.collabUrl ?? url, agentToken: AGENT_TOKEN },
       idleMs,
       ...(options.heartbeatMs ? { heartbeatMs: options.heartbeatMs } : {}),
@@ -854,5 +873,187 @@ describe("agent sessions as multiplayer actors", () => {
       ),
     ).toBe("unauthenticated");
     await sessions.closeAll();
+  });
+
+  it("restores under the lease, fences both sessions and reopens the saved source", async () => {
+    const sessions = makeSessions(),
+      locks = testLocks.registry;
+    const projectId = randomUUID(),
+      rootId = randomUUID(),
+      sourceId = DocId.parse(randomUUID()),
+      pageId = newId<"PageId">();
+    await db.insert(projects).values({
+      id: projectId,
+      workspaceId: ids.workspace,
+      name: "Restore",
+      slug: "restore",
+      createdBy: ids.user,
+    });
+    await db.insert(docs).values([
+      { id: rootId, kind: "project", ownerId: projectId, schemaVersion: CURRENT_SCHEMA_VERSION },
+      {
+        id: sourceId,
+        kind: "page",
+        ownerId: projectId,
+        parentDocId: rootId,
+        schemaVersion: CURRENT_SCHEMA_VERSION,
+      },
+    ]);
+    const rootDoc = createProjectDoc(
+      {
+        settings: {
+          breakpoints: [{ id: "desktop", name: "Desktop", width: 1280 }],
+          defaultBreakpointId: "desktop",
+          visualEditor: { writeTailwind: false },
+        },
+        libraryPrefix: "site",
+      },
+      "system",
+    );
+    addPage(
+      projectDoc(rootDoc),
+      {
+        id: pageId,
+        name: "Home",
+        sourceDocId: sourceId,
+        meta: { tags: [] },
+        attachments: [],
+        datasets: {},
+        kind: "screen",
+        deterministic: false,
+      },
+      "system",
+    );
+    for (const [docId, doc] of [
+      [rootId, rootDoc],
+      [sourceId, createPageSourceDoc({ html: "Saved" }, "system")],
+    ] as const) {
+      await db.insert(docUpdates).values({
+        docId,
+        update: Buffer.from(Y.encodeStateAsUpdate(doc)),
+        actorKind: "user",
+        actorId: ids.user,
+      });
+      doc.destroy();
+    }
+    const versions = new ProjectVersions(db, async (id) => {
+      await persistence.flushDoc(id);
+    });
+    const saved = await versions.captureProjectVersion(
+      projectId,
+      "named",
+      "Saved",
+      undefined,
+      ids.user,
+    );
+    if (!saved) throw new Error("Missing version");
+    const auth = createBearerAuthenticate({
+      resource: "https://example/mcp",
+      clientKey: () => "test",
+      verifier: {
+        verify: () =>
+          Promise.resolve({
+            ...actor(ids.liveToken),
+            kind: "api_token",
+            role: "editor",
+            scopes: ["read", "write", "lock"],
+          }),
+      },
+    });
+    const caller = await auth({
+      headers: { authorization: "Bearer test-only" },
+    } as IncomingMessage);
+    const first = await sessions.forProject(caller, projectId),
+      second = await sessions.forProject(actor(ids.otherToken), projectId);
+    const outside = await sessions.forProject(caller, ids.project);
+    const outsideId = randomUUID();
+    await outside.lock(outsideId);
+    await first.lock(sourceId);
+    await second.lock(randomUUID());
+    await first.transact(sourceId, (doc) => doc.getText("html").insert(0, "Later "), {
+      objectId: sourceId,
+    });
+    expect((await second.doc(sourceId)).getText("html").toJSON()).toBe("Later Saved");
+    const prefix = config.REDIS_KEY_PREFIX,
+      keys = restoreKeys(prefix),
+      instance = randomUUID(),
+      subscriber = redis.duplicate();
+    const stop = await startRestoreResponder(redis, subscriber, prefix, instance, {
+      db,
+      locks,
+      versions,
+      server: server.hocuspocus,
+    });
+    const job = {
+      projectId,
+      versionId: saved.id,
+      requestId: randomUUID(),
+      userId: ids.user,
+      actorKind: "agent" as const,
+    };
+    const registry = new ToolRegistry({ sessions });
+    registerPageReads(registry, { db });
+    registerVersionWrites(registry, {
+      apiUrl: "https://api.test",
+      request: async (url, init) => {
+        expect(new Headers(init?.headers).get("authorization")).toBe("Bearer test-only");
+        const path = typeof url === "string" ? url : url instanceof URL ? url.href : url.url;
+        if (path.endsWith("/version.restore")) {
+          await redis.set(keys.reply(job), "queued", "EX", 30);
+          await redis.publish(keys.worker(instance), JSON.stringify(job));
+          return Response.json({ requestId: job.requestId });
+        }
+        const raw = await redis.get(keys.reply(job));
+        if (!raw || raw === "pending" || raw === "queued")
+          return Response.json({ requestId: job.requestId, status: "pending" });
+        const reply = RestoreReply.parse(JSON.parse(raw));
+        return Response.json(
+          reply.status === "ok"
+            ? { requestId: job.requestId, status: "ok", safetyVersionId: reply.safetyId }
+            : { ...reply, requestId: job.requestId },
+        );
+      },
+    });
+    try {
+      await expect(
+        restoreVersion(
+          { db, locks, versions, server: server.hocuspocus },
+          { projectId, versionId: saved.id, userId: ids.user },
+        ),
+      ).rejects.toMatchObject({ code: "locked" });
+      expect(await isEnded(first.id)).toBe(false);
+      expect(await isEnded(second.id)).toBe(false);
+      expect(await locks.get(projectId, sourceId)).toMatchObject({ actorId: first.id });
+      await first.unlock(sourceId);
+      const result = await registry.call(
+        "version.restore",
+        { projectId, versionId: saved.id, requestId: job.requestId, confirm: true },
+        caller,
+      );
+      const { safetyVersionId } = z
+        .object({ status: z.literal("ok"), safetyVersionId: z.uuid() })
+        .parse(result.structuredContent);
+      const safety = await versions.loadProjectVersion(projectId, safetyVersionId);
+      const copy = new Y.Doc();
+      Y.applyUpdate(copy, safety.sources.get(sourceId)!);
+      expect(copy.getText("html").toJSON()).toBe("Later Saved");
+      copy.destroy();
+      for (const stale of [first, second]) {
+        expect(await isEnded(stale.id)).toBe(true);
+        await expect(
+          stale.transact(rootId, (doc) => doc.getMap("probe").set("stale", true)),
+        ).rejects.toMatchObject({ code: "conflict" });
+      }
+      expect(await locks.listByProject(projectId)).toEqual([]);
+      expect(await locks.get(ids.project, outsideId)).toMatchObject({ actorId: outside.id });
+      expect(
+        (await registry.call("page.get", { projectId, pageId }, caller)).structuredContent,
+      ).toMatchObject({ html: "Saved" });
+      expect((await sessions.forProject(caller, projectId)).id).not.toBe(first.id);
+    } finally {
+      await stop();
+      subscriber.disconnect();
+      await sessions.closeAll();
+    }
   });
 });

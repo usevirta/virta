@@ -10,16 +10,14 @@ import {
   Post,
   Query,
 } from "@nestjs/common";
+import { versionFields } from "@virta/schema";
 import { z } from "zod";
 import { CurrentUser } from "../auth/current-user";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import { VersionsService, type VersionQuery } from "./versions.service";
 
 export const uuid = new ZodValidationPipe(z.uuid());
-export const versionInput = z.object({
-  name: z.string().trim().min(1).max(160),
-  description: z.string().trim().max(4000).optional(),
-});
+export const versionInput = versionFields;
 const renameInput = versionInput.extend({ description: versionInput.shape.description.nullable() });
 const query = z.object({
   kind: z.enum(["auto", "named"]).optional(),
@@ -54,21 +52,21 @@ export class VersionsController {
   }
   @Patch(":version")
   @HttpCode(204)
-  rename(
+  async rename(
     @Param("id", uuid) id: string,
     @Param("version", uuid) version: string,
     @CurrentUser() user: string,
     @Body(new ZodValidationPipe(renameInput)) body: z.infer<typeof renameInput>,
   ) {
-    return this.service.change(id, version, user, body);
+    await this.service.change(id, version, user, body);
   }
   @Delete(":version")
   @HttpCode(204)
-  remove(
+  async remove(
     @Param("id", uuid) id: string,
     @Param("version", uuid) version: string,
     @CurrentUser() user: string,
   ) {
-    return this.service.change(id, version, user);
+    await this.service.change(id, version, user);
   }
 }

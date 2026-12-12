@@ -5,6 +5,7 @@ export const RestoreRequest = z.object({
   projectId: z.uuid(),
   versionId: z.uuid(),
   userId: z.uuid(),
+  actorKind: z.enum(["agent", "user"]).optional(),
 });
 export type RestoreRequest = z.infer<typeof RestoreRequest>;
 export const RestoreReply = z.discriminatedUnion("status", [
@@ -23,6 +24,8 @@ export function restoreKeys(prefix: string) {
     worker: (instance: string) => channel + ":worker:" + instance,
     committed: channel + ":committed",
     lock: (projectId: string) => channel + ":lock:" + projectId,
+    version: (projectId: string, userId: string, requestId: string) =>
+      [channel, "version", projectId, userId, requestId].join(":"),
     reply: ({ projectId, userId, versionId, requestId }: RestoreJob) =>
       [channel, projectId, userId, versionId, requestId].join(":"),
   };

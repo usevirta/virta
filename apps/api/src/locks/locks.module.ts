@@ -10,6 +10,6 @@ import { LocksController } from "./locks.controller";
   imports: [ProjectsModule, AuditModule, NotificationsModule],
   controllers: [LocksController],
   providers: [LockService, LockRequestsService],
-  exports: [LockService],
+  exports: [LockService, LockRequestsService],
 })
 export class LocksModule {}

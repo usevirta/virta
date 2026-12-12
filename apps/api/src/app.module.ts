@@ -6,6 +6,7 @@ import { AgentAccessController } from "./agent-api/access.controller";
 import { AgentApiController } from "./agent-api/agent-api.controller";
 import { AgentProjectController } from "./agent-api/agent-project.controller";
 import { CollaborationController } from "./agent-api/collaboration.controller";
+import { HistoryController } from "./agent-api/history.controller";
 import { WorkshopService } from "./agent-api/workshop.service";
 import { AgentRenderService } from "./agent-render.service";
 import { ApiTokensModule } from "./api-tokens/api-tokens.module";
@@ -76,6 +77,7 @@ import { WorkspacesModule } from "./workspaces/workspaces.module";
     AgentActionsController,
     AgentApiController,
     AgentAccessController,
+    HistoryController,
     CollaborationController,
     AgentExportsController,
     AgentProjectController,

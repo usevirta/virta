@@ -21,6 +21,7 @@ import {
   workspaceMembers,
   type Db,
 } from "@virta/schema/db";
+import { restoreKeys } from "@virta/schema/db/restore-request";
 import { ConflictError, ForbiddenError, LockedError, NotFoundError } from "@virta/schema/errors";
 import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
@@ -28,6 +29,7 @@ import { AgentCollabClient, WriteRefusedError, type AgentCollabOptions } from ".
 import type { McpActor } from "../tools/registry";
 import type { LockRegistry } from "@virta/schema/lock-registry";
 import type { LockGrant } from "@virta/schema/locks";
+import type { Redis } from "ioredis";
 import type * as Y from "yjs";
 
 export type SessionLog = (entry: {
@@ -39,6 +41,8 @@ export type SessionLog = (entry: {
 
 export type AgentSessionsOptions = {
   db: Db;
+  redis: Pick<Redis, "exists">;
+  redisPrefix: string;
   locks: LockRegistry;
   /** The collab server and the MCP server's agent-only credential there (COLLAB_AGENT_TOKEN). */
   collab: { url: string; agentToken: string };
@@ -52,6 +56,7 @@ export type AgentSessionsOptions = {
 };
 
 export type SessionEndReason =
+  | "restore"
   | "idle"
   | "connection_lost"
   | "shutdown"
@@ -109,6 +114,7 @@ export class AgentSession {
     readonly sessionSecret: string,
     private readonly collab: AgentCollabClient,
     private readonly deps: Required<Pick<AgentSessionsOptions, "db" | "locks">> & {
+      assertAvailable: () => Promise<void>;
       idleMs: number;
       heartbeatMs: number;
       log: SessionLog;
@@ -182,6 +188,21 @@ export class AgentSession {
     return projectDoc(await this.doc(this.rootDocId));
   }
 
+  // The restore sweep must wait for the collab acknowledgement, including for
+  // root edits that have no source lock. An ended session can never write again.
+  private async withWriter<T>(run: () => Promise<T>) {
+    return this.deps.db.transaction(async (tx) => {
+      const [active] = await tx
+        .select({ id: agentSessions.id })
+        .from(agentSessions)
+        .where(and(eq(agentSessions.id, this.id), isNull(agentSessions.endedAt)))
+        .for("share");
+      if (!active || this.closing) throw new SessionEndedError();
+      await this.deps.assertAvailable();
+      return run();
+    });
+  }
+
   /**
    * Changes a document as the agent; resolves once the collab server acknowledged it. When the
    * server refuses the write (the lock on `objectId` was lost, or write access was), the local
@@ -198,7 +219,9 @@ export class AgentSession {
       // The collab server grants a freshly taken lock to the open connection a moment later.
       const grantWaitMs =
         options.objectId !== undefined && this.held.has(options.objectId) ? LOCK_GRANT_WAIT_MS : 0;
-      await this.usingDocument(docId, () => this.collab.transact(docId, change, { grantWaitMs }));
+      await this.usingDocument(docId, () =>
+        this.withWriter(() => this.collab.transact(docId, change, { grantWaitMs })),
+      );
     } catch (error) {
       if (!(error instanceof WriteRefusedError)) throw error;
       const objectId = options.objectId;
@@ -224,11 +247,13 @@ export class AgentSession {
     if (this.closing) throw new SessionEndedError();
     await this.assertMayLock();
     if (this.closing) throw new SessionEndedError();
-    const pending = this.deps.locks.acquire(this.projectId, objectId, {
-      actorId: this.id,
-      actorKind: "agent",
-      actorName: this.label,
-    });
+    const pending = this.withWriter(() =>
+      this.deps.locks.acquire(this.projectId, objectId, {
+        actorId: this.id,
+        actorKind: "agent",
+        actorName: this.label,
+      }),
+    );
     this.acquiring.add(pending);
     let grant: LockGrant;
     try {
@@ -426,6 +451,11 @@ export class AgentSessions {
     this.connect = options.connect ?? ((collab) => AgentCollabClient.connect(collab));
   }
 
+  private async assertAvailable(projectId: string) {
+    if (await this.options.redis.exists(restoreKeys(this.options.redisPrefix).lock(projectId)))
+      throw new ConflictError("Project restore in progress");
+  }
+
   /** The caller's session in a project, started on first use. */
   async forProject(
     actor: McpActor,
@@ -433,6 +463,7 @@ export class AgentSessions {
     mcpSessionId: string | null = null,
     required: readonly McpScope[] = ["read"],
   ) {
+    await this.assertAvailable(projectId);
     const session = await this.openProject(actor, projectId, mcpSessionId);
     const live = await findLiveAgentSession(this.options.db, session.id);
     if (
@@ -457,10 +488,20 @@ export class AgentSessions {
       const session = await pending.catch(() => null);
       if (session && !session.ended) {
         await session.rebind(actor);
-        session.touch();
-        return session;
+        // Access events close live connections. Also cover missed events and a
+        // new call racing delivery of the disconnect after a restore.
+        const [row] = await this.options.db
+          .select({ endedAt: agentSessions.endedAt })
+          .from(agentSessions)
+          .where(eq(agentSessions.id, session.id));
+        if (row?.endedAt === null && !session.ended) {
+          session.touch();
+          return session;
+        }
+        await session.end("restore");
       }
-      if (this.open.get(key) === pending) this.open.delete(key);
+      if (this.open.get(key) !== pending) return this.openProject(actor, projectId, mcpSessionId);
+      this.open.delete(key);
     }
     pending = this.start(actor, projectId, mcpSessionId, key);
     this.open.set(key, pending);
@@ -537,17 +578,25 @@ export class AgentSessions {
     if (!root) throw new NotFoundError("Project not found");
 
     const secret = generateAgentSessionSecret();
-    const [row] = await db
-      .insert(agentSessions)
-      .values({
-        tokenId: actor.credentialKind === "api_token" ? actor.credentialId : null,
-        grantId: actor.credentialKind === "oauth" ? actor.credentialId : null,
-        tokenRowId: actor.credentialKind === "oauth" ? (actor.tokenRowId ?? null) : null,
-        projectId,
-        clientName: actor.clientName,
-        secretHash: secret.hash,
-      })
-      .returning({ id: agentSessions.id });
+    const [row] = await db.transaction(async (tx) => {
+      await tx
+        .select({ id: projects.id })
+        .from(projects)
+        .where(eq(projects.id, projectId))
+        .for("share");
+      await this.assertAvailable(projectId);
+      return tx
+        .insert(agentSessions)
+        .values({
+          tokenId: actor.credentialKind === "api_token" ? actor.credentialId : null,
+          grantId: actor.credentialKind === "oauth" ? actor.credentialId : null,
+          tokenRowId: actor.credentialKind === "oauth" ? (actor.tokenRowId ?? null) : null,
+          projectId,
+          clientName: actor.clientName,
+          secretHash: secret.hash,
+        })
+        .returning({ id: agentSessions.id });
+    });
     if (!row) throw new Error("Agent session insert returned no row");
     const label = agentLabel(actor.clientName, project.userName);
 
@@ -595,6 +644,7 @@ export class AgentSessions {
       {
         db,
         locks: this.options.locks,
+        assertAvailable: () => this.assertAvailable(projectId),
         idleMs: this.idleMs,
         heartbeatMs: this.heartbeatMs,
         log: this.log,

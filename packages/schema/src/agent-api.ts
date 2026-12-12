@@ -6,6 +6,7 @@ import { VOTING_LIMIT } from "./doc/board";
 import { ASSET_ALIAS_PATTERN, BoardId, ComponentId, NodeId } from "./doc/ids";
 import { ImportOriginAllowlist } from "./doc/imports";
 import { GitSource } from "./git-import";
+import { historyInputs, historyOutputs } from "./history-agent";
 import { libraryInputs, libraryOutputs } from "./library-agent";
 import { SUPPORTED_LOCALES } from "./locales";
 import { MCP_SCOPES } from "./mcp-scopes";
@@ -13,6 +14,8 @@ import { NotificationPage } from "./notifications";
 import { WORKSPACE_ROLES } from "./permissions";
 import { accessInputs, accessOutputs } from "./project-access";
 import { UiPrefs, UiPrefsPatch } from "./ui-prefs";
+
+export { versionFields, lockRequestFields } from "./history-agent";
 
 export const CreateLink = z.strictObject({
   permission: z.enum(["view", "comment"]),
@@ -42,6 +45,7 @@ const usageList = z.array(z.object({ kind: z.string(), via: z.array(z.string()) 
 export const agentInputs = {
   ...libraryInputs,
   ...accessInputs,
+  ...historyInputs,
   "notification.list": z.strictObject({
     cursor: z.string().min(1).max(256).optional(),
     unread: z.boolean().optional(),
@@ -92,6 +96,7 @@ export const agentInputs = {
 export const agentOutputs = {
   ...libraryOutputs,
   ...accessOutputs,
+  ...historyOutputs,
   "notification.list": NotificationPage,
   "notification.read": z.strictObject({ updated: z.int().nonnegative() }),
   "preferences.get": preferences,

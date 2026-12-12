@@ -1,5 +1,7 @@
+import { agentInputs } from "@virta/schema";
 import { listProjectVersions, type Db } from "@virta/schema/db";
 import { z } from "zod";
+import { workspaceApi, type AgentApi } from "../../lib/agent-api";
 import { defineTool, type ToolRegistry } from "../registry";
 import {
   assertRead,
@@ -11,7 +13,41 @@ import {
   ProjectIdInput,
 } from "./common";
 
-export function registerVersionReads(registry: ToolRegistry, { db }: { db: Db }) {
+export function registerVersionReads(registry: ToolRegistry, deps: AgentApi & { db: Db }) {
+  const { db } = deps;
+  for (const [name, title, description, permission] of [
+    [
+      "version.get",
+      "Preview a version",
+      "Compare saved pages and components with the live project.",
+      "read",
+    ],
+    [
+      "lock.list",
+      "List project locks",
+      "Show source documents, holders and acquisition times.",
+      "read",
+    ],
+    [
+      "version.restoreStatus",
+      "Check restore status",
+      "Check a restore by request ID, even after the project session ends.",
+      "write",
+    ],
+  ] as const) {
+    registry.register(
+      defineTool({
+        name,
+        title,
+        description,
+        permission,
+        annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+        input: agentInputs[name],
+        handler: async (input, ctx) => jsonResult(await workspaceApi(deps, ctx, name, input)),
+      }),
+    );
+  }
+
   registry.register(
     defineTool({
       name: "version.list",

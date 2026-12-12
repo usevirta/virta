@@ -57,10 +57,12 @@ async function commit(
   deps: Dependencies,
   request: RestoreRequest,
   checkLease: () => Promise<void>,
+  events?: Redis,
 ) {
   const result = await appendRestore(
     {
       ...deps,
+      ...(events ? { events } : {}),
       checkLease,
       authorize: async (tx) => {
         const access = await projectAccessOf(tx, request.projectId, request.userId);
@@ -94,7 +96,19 @@ export async function startRestoreResponder(
       await refresh(deps, event, event.changed);
     } else {
       const job = RestoreJob.parse(JSON.parse(raw));
-      await executeRestore(redis, prefix, job, (check) => commit(deps, job, check), report);
+      await executeRestore(
+        redis,
+        prefix,
+        job,
+        async (check) => {
+          const result = await commit(deps, job, check, redis);
+          // A reconnect can follow the status reply immediately. Refresh this holder
+          // before releasing the lease. A delivery error cannot undo a committed restore.
+          await refresh(deps, job, result.changed).catch(report);
+          return result;
+        },
+        report,
+      );
     }
   };
   const listener = (topic: string, raw: string) => {

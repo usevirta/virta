@@ -679,6 +679,8 @@ export async function startReadHarness(
   const sessions = new AgentSessions({
     db,
     locks: testLocks.registry,
+    redis,
+    redisPrefix: config.REDIS_KEY_PREFIX,
     collab: { url: `ws://127.0.0.1:${String(collabPort)}`, agentToken: AGENT_TOKEN },
     connect: async (options) => {
       const client = await AgentCollabClient.connect(options);

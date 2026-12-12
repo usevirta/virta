@@ -66,6 +66,8 @@ function bootstrap() {
     ? new AgentSessions({
         db,
         locks: new LockRegistry(redis),
+        redis,
+        redisPrefix: config.REDIS_KEY_PREFIX,
         collab: { url: config.MCP_COLLAB_URL, agentToken: config.COLLAB_AGENT_TOKEN },
         idleMs: config.MCP_SESSION_IDLE_MS,
         log: writeLog,

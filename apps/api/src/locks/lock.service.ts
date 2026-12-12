@@ -102,6 +102,7 @@ export class LockService implements OnModuleInit, OnModuleDestroy {
     projectId: string,
     objectId: string,
     userId: string,
+    actorKind: "agent" | "user" = "user",
   ): Promise<LockHolder | null> {
     const { project, role } = await this.projects.resolve(this.db, projectId, userId);
     if (!can(role, "manageMembers")) throw new ForbiddenError("Admin role required");
@@ -110,7 +111,7 @@ export class LockService implements OnModuleInit, OnModuleDestroy {
       await this.audit.record({
         workspaceId: project.workspaceId,
         actorId: userId,
-        actorKind: "user",
+        actorKind,
         action: "lock.force_release",
         target: objectId,
         meta: { projectId, holder: previous },

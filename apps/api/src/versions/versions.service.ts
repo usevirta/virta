@@ -96,9 +96,10 @@ export class VersionsService {
     projectId: string,
     id: string,
     userId: string,
-    input?: { name: string; description?: string | null | undefined },
+    input?: { name?: string | undefined; description?: string | null | undefined },
+    actorKind: "agent" | "user" = "user",
   ) {
-    await this.db.transaction(async (tx) => {
+    return this.db.transaction(async (tx) => {
       const workspaceId = await this.editable(projectId, userId, tx);
       const where = and(
         eq(versions.projectId, projectId),
@@ -110,24 +111,32 @@ export class VersionsService {
           ? tx
               .update(versions)
               .set({
-                name: input.name,
+                ...(input.name === undefined ? {} : { name: input.name }),
                 ...(input.description === undefined ? {} : { description: input.description }),
               })
               .where(where)
           : tx.delete(versions).where(where)
       ).returning();
-      if (!rows.length) throw new NotFoundError("Named version not found");
+      const row = rows[0];
+      if (!row) throw new NotFoundError("Named version not found");
       await this.audit.record(
         {
           workspaceId,
           actorId: userId,
-          actorKind: "user",
+          actorKind,
           action: input ? "version.rename" : "version.delete",
           target: id,
           meta: { projectId },
         },
         tx,
       );
+      return {
+        id: row.id,
+        kind: row.kind,
+        name: row.name,
+        description: row.description,
+        createdAt: row.createdAt,
+      };
     });
   }
 

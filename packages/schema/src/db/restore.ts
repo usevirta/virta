@@ -1,10 +1,11 @@
 import { isDeepStrictEqual } from "node:util";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import * as Y from "yjs";
+import { publishAccessChanged, type AccessEventPublisher } from "../access-events";
 import { ConflictError, ForbiddenError } from "../errors";
 import { componentSourceDocId, projectDoc, migrateDoc } from "../index";
 import { readSnapshot, type ProjectVersions } from "./project-versions";
-import { auditLog, docUpdates, users, type Db } from "./index";
+import { agentSessions, projects, auditLog, docUpdates, users, type Db } from "./index";
 import type { RestoreRequest } from "./restore-request";
 import type { LockRegistry } from "../lock-registry";
 
@@ -96,18 +97,43 @@ type Dependencies = {
   db: Db;
   versions: ProjectVersions;
   locks: LockRegistry;
+  events?: AccessEventPublisher;
   checkLease?: () => Promise<void>;
   authorize: (tx: Pick<Db, "select">) => Promise<string>;
 };
 
 /** Reconcile against the flushed recovery point, including edits made on other holders. */
 export async function appendRestore(
-  { db, versions, locks, authorize, checkLease }: Dependencies,
-  { projectId, versionId, userId, requestId }: RestoreRequest & { requestId?: string },
+  { db, versions, locks, authorize, checkLease, events }: Dependencies,
+  {
+    projectId,
+    versionId,
+    userId,
+    requestId,
+    actorKind = "user",
+  }: RestoreRequest & { requestId?: string },
 ) {
   const snapshot = await versions.loadProjectVersion(projectId, versionId);
   const [user] = await db.select({ name: users.name }).from(users).where(eq(users.id, userId));
   if (!user) throw new ForbiddenError();
+  // Drain writers admitted before the lease, without invalidating their sessions.
+  // Session creation shares the project row and writers share their session row.
+  const active = and(eq(agentSessions.projectId, projectId), isNull(agentSessions.endedAt));
+  let ended: string[] = [];
+  await db.transaction(async (tx) => {
+    await tx
+      .select({ id: projects.id })
+      .from(projects)
+      .where(eq(projects.id, projectId))
+      .for("no key update");
+    await authorize(tx);
+    await checkLease?.();
+    await tx
+      .select({ id: agentSessions.id })
+      .from(agentSessions)
+      .where(active)
+      .for("no key update");
+  });
   const release: (() => Promise<boolean>)[] = [];
   const changed: string[] = [];
   try {
@@ -140,9 +166,7 @@ export async function appendRestore(
               for (const id of metadataLocks(docId, live, target))
                 if (current.sources.has(id)) affected.add(id);
             } else affected.add(docId);
-            await tx
-              .insert(docUpdates)
-              .values({ docId, update, actorId: userId, actorKind: "user" });
+            await tx.insert(docUpdates).values({ docId, update, actorId: userId, actorKind });
             changed.push(docId);
           } finally {
             live.destroy();
@@ -162,7 +186,7 @@ export async function appendRestore(
         await tx.insert(auditLog).values({
           workspaceId,
           actorId: userId,
-          actorKind: "user",
+          actorKind,
           action: "version.restore",
           target: versionId,
           meta: { projectId, safetyId, requestId },
@@ -170,11 +194,25 @@ export async function appendRestore(
         await Promise.all(
           [...grants].map(([id, token]) => locks.heartbeat(projectId, id, userId, token)),
         );
+        if (changed.length) {
+          const sessions = await tx
+            .update(agentSessions)
+            .set({ endedAt: new Date() })
+            .where(active)
+            .returning({ id: agentSessions.id });
+          ended = sessions.map(({ id }) => id);
+        }
         await checkLease?.();
       },
       true,
     );
     if (!safety) throw new Error("Missing safety version");
+    // Delivery failures cannot undo the committed restore.
+    if (ended.length)
+      await Promise.allSettled([
+        locks.releaseProjectAgents(projectId, ended),
+        events && publishAccessChanged(events, { projectId }),
+      ]);
     return { safetyId: safety.id, changed };
   } finally {
     await Promise.allSettled(release.map((f) => f()));
