@@ -366,6 +366,14 @@ interface ShadowTree {
   lightTags: Set<string>;
 }
 
+export interface ExpandHtmlOptions extends RenderOptions {
+  /**
+   * Expand only the instances of the input itself, one level: the rendered internals and the
+   * slotted children are left as written, nested instances included (detach).
+   */
+  shallow?: boolean;
+}
+
 export interface ExpandHtmlResult {
   html: string;
   diagnostics: Diagnostic[];
@@ -383,7 +391,7 @@ export interface ExpandHtmlResult {
 export function expandHtml(
   html: string,
   components: ComponentRegistry,
-  options: RenderOptions = {},
+  { shallow = false, ...options }: ExpandHtmlOptions = {},
 ): ExpandHtmlResult {
   const diagnostics: Diagnostic[] = [];
   const report: DiagnosticReporter = (diagnostic) => diagnostics.push(diagnostic);
@@ -466,12 +474,14 @@ export function expandHtml(
         component.css,
         renderTemplate({ ...input, slots: null }, p5Backend).nodes,
       );
-      pushChildren(node, inherited, shadow);
+      if (!shallow) pushChildren(node, inherited, shadow);
       const content = defaultTreeAdapter.getTemplateContent(root);
-      pushChildren(content, innerContext(hostContext, component.tag), {
-        content,
-        lightTags: new Set(),
-      });
+      if (!shallow) {
+        pushChildren(content, innerContext(hostContext, component.tag), {
+          content,
+          lightTags: new Set(),
+        });
+      }
       const first = node.childNodes[0];
       if (first) defaultTreeAdapter.insertBefore(node, root, first);
       else defaultTreeAdapter.appendChild(node, root);
@@ -487,7 +497,7 @@ export function expandHtml(
     node.childNodes = [];
     const rendered = renderTemplate({ ...input, slots: assigned }, p5Backend);
     for (const child of rendered.nodes) defaultTreeAdapter.appendChild(node, child);
-    pushChildren(node, innerContext(hostContext, component.tag), shadow);
+    if (!shallow) pushChildren(node, innerContext(hostContext, component.tag), shadow);
   }
   return { html: serializeFragment(fragment), diagnostics, usedTags };
 }

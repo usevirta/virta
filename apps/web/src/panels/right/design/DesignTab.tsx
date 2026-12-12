@@ -26,6 +26,7 @@ import {
 import { ElementDesign } from "./ElementDesign";
 // Property panels register themselves, in tab order.
 import "./ContentPanel";
+import "./ComponentPanel";
 import "./LayoutPanel";
 import "./DimensionsPanel";
 import "./SpacingPanel";

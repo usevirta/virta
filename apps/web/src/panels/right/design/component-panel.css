@@ -1,0 +1,40 @@
+/* Component section of the Design tab (mock editor.css .ed-inst, .ed-btnrow). */
+
+.vd-inst {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+  border-radius: var(--r-md);
+  background: var(--accent-soft);
+}
+
+.vd-inst > .ic {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--accent);
+}
+
+.vd-inst__body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.vd-inst b {
+  font-weight: 600;
+  font-size: var(--fs-title);
+}
+
+.vd-inst__variant {
+  text-transform: capitalize;
+}
+
+.vd-inst__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}

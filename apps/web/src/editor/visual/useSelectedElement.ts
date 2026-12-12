@@ -22,6 +22,7 @@ import { useLeftPanel } from "../../panels/left/left-context";
 import { applyVisualEdit, type ApplyResult, type Placement, type VisualEdit } from "./apply";
 import { activeBreakpoint, type ActiveBreakpoint } from "./breakpoint";
 import { useTailwindState, withTailwindDeclarations } from "./tailwind-declarations";
+import type { ResolvedInstance } from "./useInstance";
 import type { LocatedElement } from "@virta/render/html-ops";
 import type { ElementInfo } from "@virta/runtime/protocol";
 
@@ -89,6 +90,13 @@ export type VisualElement = {
    * lock is checked when it is called, not when the panel rendered.
    */
   apply: (edit: VisualEdit) => ApplyResult;
+  /** `apply` for another element of the same page (the host of the selected instance part). */
+  applyTo: (vid: string, edit: VisualEdit) => ApplyResult;
+  /**
+   * The component instance the element is, or is an expanded element of (`useInstance`); set by
+   * the Design tab for its panels, absent elsewhere.
+   */
+  instance?: ResolvedInstance | null;
 };
 
 /** An element as written in the page source. */
@@ -340,15 +348,15 @@ function useSelection(enabled: boolean): VisualSelection {
   }, [vid, present, selectElement]);
 
   const { canWrite, canWriteNow } = lock;
-  const apply = useCallback(
-    (edit: VisualEdit): ApplyResult => {
-      if (!source || !settings || vid === null || breakpointId === null) {
+  const applyTo = useCallback(
+    (at: string, edit: VisualEdit): ApplyResult => {
+      if (!source || !settings || breakpointId === null) {
         return { status: "locked" };
       }
       return applyVisualEdit(
         {
           source,
-          vid,
+          vid: at,
           breakpointId,
           breakpoints: settings,
           canWrite: canWriteNow(),
@@ -358,7 +366,11 @@ function useSelection(enabled: boolean): VisualSelection {
         edit,
       );
     },
-    [source, settings, vid, breakpointId, canWriteNow, writeTailwind, theme],
+    [source, settings, breakpointId, canWriteNow, writeTailwind, theme],
+  );
+  const apply = useCallback(
+    (edit: VisualEdit): ApplyResult => (vid === null ? { status: "locked" } : applyTo(vid, edit)),
+    [vid, applyTo],
   );
 
   if (!editing || frameId === null) return NONE;
@@ -383,6 +395,7 @@ function useSelection(enabled: boolean): VisualSelection {
       lock,
       editable: vid !== null && canWrite && source !== null && breakpoint !== null,
       apply,
+      applyTo,
     },
   };
 }

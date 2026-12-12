@@ -5,7 +5,7 @@ import { render } from "vitest-browser-react";
 import { createFrameModeStore, FrameModeContext } from "../../../canvas/frame/frame-mode";
 import { createSelectionStore } from "../../../canvas/selection/selection-store";
 import { createSubdocPool } from "../../../collab/subdoc-pool";
-import { SubdocPoolContext } from "../../../collab/usePageSource";
+import { ProjectDocIdContext, SubdocPoolContext } from "../../../collab/usePageSource";
 import { pageSourcesApi } from "../../../doc/page-sources-api";
 import { createLockApi } from "../../../locks/lock-api";
 import { createPageLocks } from "../../../locks/page-locks";
@@ -42,11 +42,13 @@ export type DesignTabOptions = {
   extra?: ReactNode;
   /** The project's assets, for the asset picker. */
   assets?: ProjectAssets;
+  /** `docs.id` of the project root document, which component sources derive from. */
+  projectDocId?: string | null;
 };
 
 export async function renderDesignTab(
   lockRoutes: Record<string, FakeResponse>,
-  { kind = "screen", extra = null, assets = undefined }: DesignTabOptions = {},
+  { kind = "screen", extra = null, assets = undefined, projectDocId = null }: DesignTabOptions = {},
 ) {
   const { client } = fakeApi({
     [`GET /projects/${PROJECT}/locks`]: jsonResponse({ locks: [] }),
@@ -99,31 +101,33 @@ export async function renderDesignTab(
       <ToastProvider>
         <ProjectAssetsContext value={assets ?? null}>
           <SubdocPoolContext value={pool}>
-            <PageLocksContext value={{ locks, project }}>
-              <LeftPanelContext
-                value={{
-                  project,
-                  boards: [],
-                  boardId,
-                  onBoardChange: () => undefined,
-                  selection,
-                  readOnly: false,
-                  pageOps: {
-                    projectId: PROJECT,
-                    role: "editor",
+            <ProjectDocIdContext value={projectDocId}>
+              <PageLocksContext value={{ locks, project }}>
+                <LeftPanelContext
+                  value={{
                     project,
-                    api: pageSourcesApi(client),
-                  },
-                }}
-              >
-                <FrameModeContext value={modes}>
-                  <div style={{ width: 320 }}>
-                    <DesignTab />
-                  </div>
-                  {extra}
-                </FrameModeContext>
-              </LeftPanelContext>
-            </PageLocksContext>
+                    boards: [],
+                    boardId,
+                    onBoardChange: () => undefined,
+                    selection,
+                    readOnly: false,
+                    pageOps: {
+                      projectId: PROJECT,
+                      role: "editor",
+                      project,
+                      api: pageSourcesApi(client),
+                    },
+                  }}
+                >
+                  <FrameModeContext value={modes}>
+                    <div style={{ width: 320 }}>
+                      <DesignTab />
+                    </div>
+                    {extra}
+                  </FrameModeContext>
+                </LeftPanelContext>
+              </PageLocksContext>
+            </ProjectDocIdContext>
           </SubdocPoolContext>
         </ProjectAssetsContext>
       </ToastProvider>
@@ -139,5 +143,5 @@ export async function renderDesignTab(
     modes.enter(FRAME, "edit");
     await expect.poll(() => collab.subdoc(SOURCE) !== undefined).toBe(true);
   };
-  return { screen, locks, modes, source, edit, project };
+  return { screen, locks, modes, source, edit, project, collab };
 }

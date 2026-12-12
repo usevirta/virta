@@ -441,4 +441,61 @@ describe("applyVisualEdit", () => {
       expect(source.get("html")).toBe(HTML);
     });
   });
+  describe("detach", () => {
+    const BUTTON = {
+      tag: "v-button",
+      props: [],
+      variants: [{ name: "variant", values: ["primary", "ghost"] }],
+      slots: [{ name: "" }],
+      template:
+        '<button class="btn virta-r0000001" data-vid="r0000001"><span class="virta-r0000002" data-vid="r0000002"><slot></slot></span></button>',
+      css:
+        ".btn { border: 0; }\n.virta-r0000001 {\n  padding: 8px;\n  color: red;\n}\n" +
+        ".virta-r0000002 {\n  font-weight: 700;\n}\n" +
+        "@media (max-width: 390px) {\n  .virta-r0000002 {\n    font-size: 12px;\n  }\n}\n",
+    };
+    const PAGE =
+      '<main data-vid="a1b2c3d4"><v-button variant="ghost" class="virta-hhhhhhhh" data-vid="hhhhhhhh">Go</v-button></main>';
+    const OWN = ".virta-hhhhhhhh {\n  color: blue;\n}\n";
+
+    it("replaces the instance and copies the master's managed rules in one undo step", () => {
+      const doc = createPageSourceDoc({ html: PAGE, managedCss: OWN }, "system");
+      const source = pageSourceDoc(doc);
+      const updates: Uint8Array[] = [];
+      doc.on("update", (update: Uint8Array) => updates.push(update));
+      const result = applyVisualEdit(
+        {
+          source,
+          vid: "hhhhhhhh",
+          breakpointId: "desktop",
+          breakpoints: BREAKPOINTS,
+          canWrite: true,
+        },
+        { type: "detach", definitions: [BUTTON] },
+      );
+      expect(updates).toHaveLength(1);
+      const [label] = result.status === "applied" ? result.created! : [];
+      expect(source.get("html")).toBe(
+        `<main data-vid="a1b2c3d4"><button class="btn virta-hhhhhhhh" data-vid="hhhhhhhh"><span class="virta-${label}" data-vid="${label}">Go</span></button></main>`,
+      );
+      const css = source.get("managedCss");
+      const read = (vid: string, breakpoint = "desktop") =>
+        readDeclarations(css, vid, breakpoint, BREAKPOINTS);
+      // The host keeps its own color; the master's root only adds the padding.
+      expect(read("hhhhhhhh")).toEqual({ color: "blue", padding: "8px" });
+      expect(read(label!)).toEqual({ "font-weight": "700" });
+      expect(read(label!, "mobile")).toEqual({ "font-size": "12px" });
+      expect(sourceUndo(source.text("html")).undo()).toBe(true);
+      expect(source.get("html")).toBe(PAGE);
+      expect(source.get("managedCss")).toBe(OWN);
+    });
+
+    it("rejects an element that is not an instance", () => {
+      const { target } = setup();
+      expect(applyVisualEdit(target, { type: "detach", definitions: [BUTTON] })).toEqual({
+        status: "rejected",
+        code: "invalid-target",
+      });
+    });
+  });
 });

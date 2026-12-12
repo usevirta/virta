@@ -1167,7 +1167,8 @@
       "notInSource": "Created by page script: this element is not in the page source and cannot be edited.",
       "notRendered": "This element is not in the current render.",
       "sheetInvalid": "The managed CSS has errors. Fix them in the code editor to edit styles.",
-      "viewInCode": "View in code"
+      "viewInCode": "View in code",
+      "instancePart": "Part of <{{tag}}>: change it in the master, or detach the instance."
     },
     "structure": {
       "title": "Structure",
@@ -1224,6 +1225,21 @@
       "remove": "Remove {{name}}",
       "managed": "Managed by Virta",
       "classes": "Classes"
+    },
+    "component": {
+      "title": "Component",
+      "instance": "Instance · {{library}}",
+      "part": "Inside an instance of <{{tag}}>",
+      "default": "Default",
+      "assetPlaceholder": "asset://…",
+      "defaultSlot": "default",
+      "slots": "Slots",
+      "slotText": "Text",
+      "addContent": "Add content",
+      "selectContent": "Select content",
+      "goToMaster": "Go to master",
+      "detach": "Detach instance",
+      "detached": "Instance detached and replaced with HTML"
     },
     "layout": {
       "title": "Layout",

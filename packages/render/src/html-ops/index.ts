@@ -13,3 +13,5 @@ export {
   wrap,
 } from "./ops";
 export type { HtmlOpOptions, HtmlOpResult } from "./ops";
+export { detach } from "./detach";
+export type { DetachResult, ExpandInstance, InstanceExpansion } from "./detach";

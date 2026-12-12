@@ -1,4 +1,5 @@
 import {
+  detach,
   duplicate,
   HtmlOpError,
   insert,
@@ -35,7 +36,9 @@ import {
 } from "@virta/render/tailwind-classes";
 import { transact, type DocOrigin, type PageSourceDocAccessor } from "@virta/schema";
 import { sourceUndo } from "../code/source-undo";
+import { instanceExpander } from "./instance-model";
 import { fitsIn } from "./structure";
+import type { FrameComponentDefinition } from "@virta/render/components";
 import type { TextEdit } from "@virta/schema/vid";
 import type * as Y from "yjs";
 
@@ -94,7 +97,13 @@ export type VisualEdit =
    * Moves the element under `parent` (`null`: the body) to `index`, counted among the parent's
    * children once the element is taken out (see `moveTo` of the html ops).
    */
-  | { type: "moveTo"; parent: string | null; index: number };
+  | { type: "moveTo"; parent: string | null; index: number }
+  /**
+   * Replaces the component instance with its expanded HTML (see `detach` of the html ops):
+   * `definitions` are the components the page renders with. The master's managed rules for the
+   * expanded elements are copied to their page vids at every breakpoint.
+   */
+  | { type: "detach"; definitions: readonly FrameComponentDefinition[] };
 
 /** Where an edit is written: the selected element of a page, at a breakpoint. */
 export type VisualTarget = {
@@ -141,6 +150,7 @@ const STRUCTURE_EDITS: ReadonlySet<VisualEdit["type"]> = new Set([
   "wrap",
   "move",
   "moveTo",
+  "detach",
 ]);
 
 type FieldEdits = { field: "html" | "managedCss"; edits: TextEdit[] };
@@ -234,6 +244,57 @@ function duplicateWithStyles(target: VisualTarget, html: string): Plan {
   return { changes, created: result.created };
 }
 
+/** Managed declarations in a master's CSS; none when it does not parse (written by hand). */
+function masterDeclarations(
+  css: string,
+  vid: string,
+  breakpoint: string,
+  breakpoints: ManagedBreakpoints,
+): Record<string, string> {
+  try {
+    return readDeclarations(css, vid, breakpoint, breakpoints);
+  } catch (error) {
+    if (error instanceof ManagedCssError) return {};
+    throw error;
+  }
+}
+
+/**
+ * A detach whose expanded elements keep the styles the master gave them: the master's
+ * `.virta-<template vid>` rules are copied to the page vid of each element at every breakpoint.
+ * The outer element keeps the host's own rules; the master's root rules only add what they lack.
+ */
+function detachWithStyles(
+  target: VisualTarget,
+  html: string,
+  definitions: readonly FrameComponentDefinition[],
+): Plan {
+  const tag = locate(html).elements.get(target.vid)?.tagName;
+  const result = detach(html, target.vid, instanceExpander(definitions));
+  const changes: FieldEdits[] = [{ field: "html", edits: result.edits }];
+  const masterCss = definitions.find((definition) => definition.tag === tag)?.css ?? "";
+  let css = target.source.get("managedCss");
+  for (const { from, to } of result.managed) {
+    for (const breakpoint of target.breakpoints.breakpoints) {
+      const master = masterDeclarations(masterCss, from, breakpoint.id, target.breakpoints);
+      const own =
+        to === target.vid ? readDeclarations(css, to, breakpoint.id, target.breakpoints) : {};
+      const decls = Object.fromEntries(
+        Object.entries(master).filter(([property]) => own[property] === undefined),
+      );
+      if (Object.keys(decls).length === 0) continue;
+      const cloned = setDeclarations(
+        css,
+        { vid: to, breakpoint: breakpoint.id, decls },
+        target.breakpoints,
+      );
+      changes.push({ field: "managedCss", edits: cloned.edits });
+      css = cloned.css;
+    }
+  }
+  return { changes, ...(result.created.length > 0 && { created: result.created }) };
+}
+
 /**
  * The placement of the element carrying `vid` in `html`; throws `HtmlOpError` (`unknown-vid`,
  * `duplicate-vid`) when no single element carries it.
@@ -284,6 +345,8 @@ function plan(target: VisualTarget, edit: VisualEdit): Plan {
     }
     case "duplicate":
       return duplicateWithStyles(target, html);
+    case "detach":
+      return detachWithStyles(target, html, edit.definitions);
     case "remove":
       return structural(remove(html, vid));
     case "wrap": {

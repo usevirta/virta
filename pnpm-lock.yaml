@@ -429,6 +429,9 @@ importers:
       '@radix-ui/react-dismissable-layer':
         specifier: ^1.1.19
         version: 1.1.19(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      '@virta/components':
+        specifier: workspace:*
+        version: link:../../packages/components
       '@virta/render':
         specifier: workspace:*
         version: link:../../packages/render

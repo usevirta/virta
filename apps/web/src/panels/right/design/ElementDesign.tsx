@@ -1,4 +1,5 @@
-import { Fragment } from "react";
+import { Fragment, useMemo } from "react";
+import { useInstance } from "../../../editor/visual/useInstance";
 import { useT } from "../../../i18n/hooks";
 import { openPanel } from "../../../shell/panels/registry";
 import { Button, Icon } from "../../../ui";
@@ -14,16 +15,25 @@ const CODE_TAB = "inspector.code";
  * `elementPanel`): the element header, notices about what cannot be edited, the registered
  * property panels (`defineDesignSection`) and the way to its code.
  */
-export function ElementDesign({ element }: { element: VisualElement }) {
+export function ElementDesign({ element: selected }: { element: VisualElement }) {
   const t = useT("common");
+  const instance = useInstance(selected.sourceDocId, selected.vid);
+  // An element the master renders is edited in the master, or once the instance is detached.
+  const part = instance !== null && instance.templateVid !== null;
+  const element = useMemo(
+    () => ({ ...selected, instance, ...(part && { editable: false }) }),
+    [selected, instance, part],
+  );
   const notice =
     element.vid === null
       ? t("design.element.notInSource")
-      : element.missing
-        ? t("design.element.notRendered")
-        : element.declarations === null
-          ? t("design.element.sheetInvalid")
-          : null;
+      : part
+        ? t("design.element.instancePart", { tag: instance.tag })
+        : element.missing
+          ? t("design.element.notRendered")
+          : element.declarations === null
+            ? t("design.element.sheetInvalid")
+            : null;
   return (
     <div className="vd" data-testid="design-element">
       <ElementHeader element={element} />

@@ -25,6 +25,25 @@ const button: ComponentDefinitionInput = {
 };
 
 describe("expandHtml", () => {
+  it("expands only the given instances when shallow", () => {
+    const { components } = compileComponents([
+      button,
+      {
+        tag: "v-card",
+        props: [],
+        slots: [{ name: "" }],
+        template: '<div class="card"><v-button></v-button><slot></slot></div>',
+      },
+    ]);
+    const { html } = expandHtml("<v-card><v-button>in</v-button></v-card>", components, {
+      markers: false,
+      shallow: true,
+    });
+    expect(html).toBe(
+      '<v-card><div class="card"><v-button></v-button><v-button>in</v-button></div></v-card>',
+    );
+  });
+
   it("fills named and default slots and props", () => {
     const { html } = expand(
       [button],

@@ -1194,7 +1194,8 @@
       "notInSource": "Creato da uno script della pagina: l'elemento non è nel sorgente e non si può modificare.",
       "notRendered": "L'elemento non è nel render attuale.",
       "sheetInvalid": "Il CSS gestito contiene errori. Correggili nell'editor di codice per modificare gli stili.",
-      "viewInCode": "Vedi nel codice"
+      "viewInCode": "Vedi nel codice",
+      "instancePart": "Parte di <{{tag}}>: modificala nel master oppure stacca l'istanza."
     },
     "structure": {
       "title": "Struttura",
@@ -1251,6 +1252,21 @@
       "remove": "Rimuovi {{name}}",
       "managed": "Gestito da Virta",
       "classes": "Classi"
+    },
+    "component": {
+      "title": "Componente",
+      "instance": "Istanza · {{library}}",
+      "part": "Dentro un'istanza di <{{tag}}>",
+      "default": "Predefinito",
+      "assetPlaceholder": "asset://…",
+      "defaultSlot": "predefinito",
+      "slots": "Slot",
+      "slotText": "Testo",
+      "addContent": "Aggiungi contenuto",
+      "selectContent": "Seleziona contenuto",
+      "goToMaster": "Vai al master",
+      "detach": "Stacca istanza",
+      "detached": "Istanza staccata e sostituita con HTML"
     },
     "layout": {
       "title": "Layout",

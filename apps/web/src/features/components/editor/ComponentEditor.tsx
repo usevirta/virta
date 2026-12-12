@@ -85,10 +85,10 @@ type EditorProps = {
 /**
  * The component editor page (07 · Component, M5-05) for a master of the project library. Opening
  * it asks for the component lock: its holder edits the identity, the rendering, the template, css
- * and js (Monaco bound to the component source subdocument, no vid normalizer: template elements
- * carry no vids), the variant axes, props and slots, live; everyone else sees them read-only. The
- * preview renders the component with the real engine for every variant combination, with a
- * playground for the axes and props.
+ * and js (Monaco bound to the component source subdocument; the template gets vids like page
+ * html, so the elements it expands to can be selected in instances), the variant axes, props and
+ * slots, live; everyone else sees them read-only. The preview renders the component with the real
+ * engine for every variant combination, with a playground for the axes and props.
  */
 export function ComponentEditor({
   project,
@@ -404,6 +404,7 @@ function SourceSection({ sourceDocId, name, readOnly, readOnlyMessage }: SourceP
               text={source.text(tab)}
               language={current.language}
               readOnly={readOnly}
+              normalizeVids={tab === "template"}
               labels={labels}
               awareness={awareness}
               presence={null}

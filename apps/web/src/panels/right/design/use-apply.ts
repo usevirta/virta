@@ -12,22 +12,12 @@ const INVALID_INPUT: ReadonlySet<string> = new Set([
   "invalid-argument",
 ]);
 
-/**
- * `element.apply` for a panel, telling the user when nothing was written: without the lock, or
- * when the edit was rejected (an invalid value or name, a source that cannot be edited safely).
- * A style edit keeps the `!important` of the declarations it replaces (`keepImportant`).
- */
-export function useApply(element: VisualElement): (edit: VisualEdit) => ApplyResult {
+/** Tells the user why an edit wrote nothing: no lock, or rejected (see `useApply`). */
+function useReport(): (result: ApplyResult) => ApplyResult {
   const t = useT("common");
   const toast = useToast();
-  const { apply, declarations } = element;
   return useCallback(
-    (edit: VisualEdit) => {
-      const result = apply(
-        edit.type === "style"
-          ? { type: "style", decls: keepImportant(edit.decls, declarations ?? {}) }
-          : edit,
-      );
+    (result: ApplyResult) => {
       if (result.status === "locked") {
         toast({ message: t("design.apply.locked"), icon: "lock" });
       } else if (result.status === "rejected") {
@@ -39,6 +29,37 @@ export function useApply(element: VisualElement): (edit: VisualEdit) => ApplyRes
       }
       return result;
     },
-    [apply, declarations, toast, t],
+    [toast, t],
+  );
+}
+
+/**
+ * `element.apply` for a panel, telling the user when nothing was written: without the lock, or
+ * when the edit was rejected (an invalid value or name, a source that cannot be edited safely).
+ * A style edit keeps the `!important` of the declarations it replaces (`keepImportant`).
+ */
+export function useApply(element: VisualElement): (edit: VisualEdit) => ApplyResult {
+  const report = useReport();
+  const { apply, declarations } = element;
+  return useCallback(
+    (edit: VisualEdit) =>
+      report(
+        apply(
+          edit.type === "style"
+            ? { type: "style", decls: keepImportant(edit.decls, declarations ?? {}) }
+            : edit,
+        ),
+      ),
+    [apply, declarations, report],
+  );
+}
+
+/** `element.applyTo` for a panel, reporting like `useApply` (no `!important` handling). */
+export function useApplyTo(element: VisualElement): (vid: string, edit: VisualEdit) => ApplyResult {
+  const report = useReport();
+  const { applyTo } = element;
+  return useCallback(
+    (vid: string, edit: VisualEdit) => report(applyTo(vid, edit)),
+    [applyTo, report],
   );
 }

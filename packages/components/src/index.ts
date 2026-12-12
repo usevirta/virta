@@ -11,7 +11,7 @@ export type {
 export { LIMITS } from "./diagnostics";
 export type { Diagnostic, DiagnosticCode, DiagnosticReporter } from "./diagnostics";
 export { deriveVid, expandHtml, PART_ATTRIBUTE } from "./expand";
-export type { ExpandHtmlResult, RenderOptions } from "./expand";
+export type { ExpandHtmlOptions, ExpandHtmlResult, RenderOptions } from "./expand";
 export { formatPropValue, parsePropValue, parseVariantValue } from "./props";
 export type { PropValue } from "./props";
 export { assignSlots, DEFAULT_SLOT } from "./slots";
