@@ -33,11 +33,13 @@ import { useInspectTokensWanted } from "./inspect-demand";
 import { repairToWrite, writeSnapshotRepair } from "./snapshot-repair";
 import { SpacingOverlay } from "./SpacingOverlay";
 import {
+  appearanceKey,
   thumbnailCache,
   useFrameThumbnail,
   useThumbnailScope,
   type ThumbnailSlot,
 } from "./thumbnail-cache";
+import { useFrameTokenAttributes, useTokenSheet } from "./useTokenSheet";
 import { useFrameVirtualization } from "./virtualizer";
 import type { FrameDocumentInput, FrameHostState, InspectTarget } from "./FrameHost";
 import type { NodeRendererProps } from "../nodes/registry";
@@ -155,6 +157,14 @@ export function FrameNode({ id, box, node, project }: NodeRendererProps) {
   const viewportWidth = viewport?.width ?? 0;
   const viewportHeight = viewport?.height ?? "auto";
   const datasetName = dataset?.name;
+  // The project's token sheet and the modes this frame shows (08 · CSS generation).
+  const tokenSheet = useTokenSheet(project);
+  const tokenAttributes = useFrameTokenAttributes(project, props?.modes);
+  // Without tokens the slot keeps the key it had before tokens existed.
+  const appearance =
+    tokenSheet.css === "" && Object.keys(tokenAttributes).length === 0
+      ? undefined
+      : appearanceKey(tokenSheet.css, tokenAttributes);
   const slot = useMemo<ThumbnailSlot | null>(
     () =>
       pageId === undefined || scope === null
@@ -165,8 +175,9 @@ export function FrameNode({ id, box, node, project }: NodeRendererProps) {
             snapshotId,
             viewport: { width: viewportWidth, height: viewportHeight },
             ...(datasetName === undefined ? {} : { dataset: datasetName }),
+            ...(appearance === undefined ? {} : { appearance }),
           },
-    [scope, pageId, snapshotId, viewportWidth, viewportHeight, datasetName],
+    [scope, pageId, snapshotId, viewportWidth, viewportHeight, datasetName, appearance],
   );
   // The snapshot replayed after every load (05 · Execution): the frame's own, or the default
   // state's empty one on a deterministic page, seeded by the page.
@@ -247,6 +258,8 @@ export function FrameNode({ id, box, node, project }: NodeRendererProps) {
             meta={page.meta}
             dataset={dataset?.values ?? null}
             snapshot={snapshot}
+            tokensCss={tokenSheet.css}
+            htmlAttributes={tokenAttributes}
             width={viewport.width}
             height={iframeHeight}
             title={t("canvas.frame.title", { name: pageName })}

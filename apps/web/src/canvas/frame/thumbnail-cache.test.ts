@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   createThumbnailCache,
   slotKey,
+  appearanceKey,
   sourceHash,
   type ThumbnailScope,
   type ThumbnailSlot,
@@ -53,6 +54,22 @@ describe("thumbnail keys", () => {
     expect(await sourceHash({ ...input("<p>a</p>"), meta: { title: "T", tags: [] } })).not.toBe(
       base,
     );
+  });
+
+  it("hashes the token sheet and modes, so a token change invalidates the thumbnail", async () => {
+    const plain = await sourceHash(input("<p>a</p>"));
+    const tokens = { ...input("<p>a</p>"), tokensCss: ":root { --c: red; }" };
+    const hashed = await sourceHash(tokens);
+    expect(hashed).not.toBe(plain);
+    expect(await sourceHash({ ...tokens, tokensCss: ":root { --c: blue; }" })).not.toBe(hashed);
+    expect(await sourceHash({ ...tokens, htmlAttributes: { "data-mode-theme": "dark" } })).not.toBe(
+      hashed,
+    );
+    expect(appearanceKey(":root { --c: red; }", {})).not.toBe(appearanceKey("", {}));
+    expect(appearanceKey("", { "data-mode-theme": "dark" })).toBe(
+      appearanceKey("", { "data-mode-theme": "dark" }),
+    );
+    expect(slotKey({ ...slot("p1"), appearance: "0a1b2c3d" })).not.toBe(slotKey(slot("p1")));
   });
 
   it("hashes the snapshot actions and determinism", async () => {

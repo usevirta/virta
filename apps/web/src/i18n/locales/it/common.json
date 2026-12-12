@@ -862,6 +862,16 @@
     "clip": "Ritaglia contenuto",
     "manageBreakpoints": "Gestisci breakpoint"
   },
+  "frameModes": {
+    "title": "Modalità delle variabili",
+    "edit": "Modifica",
+    "auto": "Auto",
+    "collection": "Modalità {{name}}",
+    "autoHint": "Auto segue la modalità di anteprima della board ({{mode}}).",
+    "previewTitle": "Anteprima variabili",
+    "previewHint": "Ricolora ogni frame senza ricaricare le pagine. I frame possono sovrascriverla.",
+    "openTokens": "Apri variabili e stili"
+  },
   "snapshots": {
     "section": "Snapshot",
     "snapshot": "Snapshot",

@@ -2,6 +2,8 @@ import {
   FrameNode,
   transact,
   type BoardId,
+  type CollectionId,
+  type ModeId,
   type NodeId,
   type PageId,
   type ProjectDocAccessor,
@@ -132,5 +134,26 @@ export function setFrameDataset(
 ): boolean {
   if (!readFrameNode(project, boardId, id)) return false;
   write(project, boardId, id, { dataset });
+  return true;
+}
+
+/**
+ * The token modes the frame shows (08 · "Change variable mode"), as a whole: collections left out
+ * go back to "auto", which follows the board preview, so writing the modes of the collections
+ * that still exist drops stale ones. A frame with no forced mode keeps no `modes`.
+ */
+export function setFrameModes(
+  project: ProjectDocAccessor,
+  boardId: BoardId,
+  id: NodeId,
+  modes: Readonly<Partial<Record<CollectionId, ModeId>>>,
+): boolean {
+  if (!readFrameNode(project, boardId, id)) return false;
+  const next = Object.fromEntries(
+    Object.entries(modes).filter(
+      (entry): entry is [CollectionId, ModeId] => entry[1] !== undefined,
+    ),
+  ) as Record<CollectionId, ModeId>;
+  write(project, boardId, id, { modes: Object.keys(next).length > 0 ? next : undefined });
   return true;
 }

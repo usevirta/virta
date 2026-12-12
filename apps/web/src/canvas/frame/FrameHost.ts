@@ -84,6 +84,16 @@ export type FrameDocumentInput = {
    * answers reach the frame with the swapped sheets.
    */
   assets?: string;
+  /**
+   * The project's token sheet (variables and styles, `useTokenSheet`); swapped in without a
+   * reload when it changes.
+   */
+  tokensCss?: string;
+  /**
+   * Token attributes of `<html>` (`data-mode-*`, flags; `htmlAttributes` of `@virta/tokens`);
+   * set by the runtime without a reload when they change.
+   */
+  htmlAttributes?: Readonly<Record<string, string>>;
 };
 
 /** How the replay of the loaded document's snapshot ended, as the runtime reported it. */
@@ -260,10 +270,20 @@ const INITIAL_STATE: FrameHostState = {
 
 type Sheets = Record<string, string>;
 
-const sheetsOf = ({ source, resolveAsset }: FrameDocumentInput): Sheets => {
+const sheetsOf = ({ source, resolveAsset, tokensCss }: FrameDocumentInput): Sheets => {
   const css = (text: string) => (resolveAsset ? rewriteCssAssets(text, resolveAsset) : text);
-  return { [SHEET_IDS.page]: css(source.css), [SHEET_IDS.managed]: css(source.managedCss) };
+  return {
+    ...(tokensCss === undefined ? {} : { [SHEET_IDS.tokens]: css(tokensCss) }),
+    [SHEET_IDS.page]: css(source.css),
+    [SHEET_IDS.managed]: css(source.managedCss),
+  };
 };
+
+/** The `<html>` token attributes of an input, comparable as a string. */
+const attributesOf = ({ htmlAttributes }: FrameDocumentInput): string =>
+  JSON.stringify(
+    Object.entries(htmlAttributes ?? {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+  );
 
 /** What a reload is needed for: everything except the hot-swappable sheets. */
 const documentKey = ({ source, meta, dataset, snapshot, components, assets }: FrameDocumentInput) =>
@@ -300,8 +320,9 @@ const defaultRequestFrame = (callback: () => void): (() => void) => {
  * - The iframe is sandboxed with `FRAME_SANDBOX` and loaded through `srcdoc`.
  * - Every `ready` from the iframe window starts a new channel: a fresh frame id is sent in `init`,
  *   so messages of an earlier document (or an earlier load of the same one) no longer match.
- * - `css` and `managedCss` changes are sent as `replaceSheet`, never reloading; other changes
- *   recompose and reload once, `reloadDelayMs` after the last one.
+ * - `css`, `managedCss` and token sheet changes are sent as `replaceSheet`, and token attribute
+ *   changes as `setHtmlAttributes`, never reloading; other changes recompose and reload once,
+ *   `reloadDelayMs` after the last one.
  * - Frame messages are untrusted data about this frame: sizes are capped, errors are bounded, and
  *   `size` messages are coalesced to one applied update per animation frame.
  * - The input's snapshot is composed into the document, so a new snapshot reloads it. Its runtime
@@ -357,6 +378,9 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
   /** Sheets as written in the loaded `srcdoc`, and as they should be now. */
   let composedSheets: Sheets = {};
   let wantedSheets: Sheets = {};
+  /** The `<html>` token attributes in the loaded `srcdoc`, and as they should be now. */
+  let composedAttributes = "[]";
+  let wantedAttributes = "[]";
   let reloadTimer: ReturnType<typeof setTimeout> | null = null;
   let disposed = false;
   /** Latest unapplied `size` height and the pending frame callback that applies it. */
@@ -378,6 +402,14 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
     const target = iframe.contentWindow;
     if (frameId === null || !target) return;
     postToFrame(target, hostMessage(frameId, { type: "replaceSheet", id, css }));
+    requestInspect();
+  };
+
+  const sendAttributes = (input: FrameDocumentInput) => {
+    const target = iframe.contentWindow;
+    if (frameId === null || !target) return;
+    const attributes = { ...input.htmlAttributes };
+    postToFrame(target, hostMessage(frameId, { type: "setHtmlAttributes", attributes }));
     requestInspect();
   };
 
@@ -518,6 +550,8 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
     shownDocumentId = latestDocumentId;
     composedSheets = sheetsOf(input);
     wantedSheets = composedSheets;
+    composedAttributes = attributesOf(input);
+    wantedAttributes = composedAttributes;
     if (state.errors.length > 0 || state.suppressed > 0 || state.rects !== null) {
       setState({ ...state, errors: [], suppressed: 0, rects: null });
     }
@@ -658,6 +692,7 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
     for (const [id, css] of Object.entries(wantedSheets)) {
       if (composedSheets[id] !== css) sendSheet(id, css);
     }
+    if (wantedAttributes !== composedAttributes && latest) sendAttributes(latest);
     requestCapture();
     requestInspect();
     if (state.errors.length > 0 || state.suppressed > 0) {
@@ -826,6 +861,12 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
         if (wantedSheets[id] === css) continue;
         wantedSheets = { ...wantedSheets, [id]: css };
         sendSheet(id, css);
+        swapped = true;
+      }
+      const attributes = attributesOf(input);
+      if (attributes !== wantedAttributes) {
+        wantedAttributes = attributes;
+        sendAttributes(input);
         swapped = true;
       }
       if (documentKey(input) === loadedKey) {

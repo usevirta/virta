@@ -27,7 +27,23 @@ export type ThumbnailSlot = ThumbnailScope & {
   viewport: { width: number; height: number | "auto" };
   /** The dataset shown, for template pages (03 · Template pages). */
   dataset?: string;
+  /**
+   * The token sheet and modes shown (`appearanceKey`): a token change invalidates the
+   * thumbnails of every frame until it renders again.
+   */
+  appearance?: string;
 };
+
+/** A short hash (FNV-1a) of the token sheet and `<html>` attributes a frame shows. */
+export function appearanceKey(css: string, attributes: Readonly<Record<string, string>>): string {
+  const text = JSON.stringify([css, Object.entries(attributes).sort()]);
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, "0");
+}
 
 /** Total length of the data URLs kept in memory; the least recently used go first. */
 const MEMORY_BUDGET = 64 * 1024 * 1024;
@@ -63,13 +79,14 @@ export const slotKey = (slot: ThumbnailSlot) =>
     slot.snapshotId ?? "",
     `${slot.viewport.width}x${slot.viewport.height}`,
     ...(slot.dataset === undefined ? [] : [`dataset:${slot.dataset}`]),
+    ...(slot.appearance === undefined ? [] : [`tokens:${slot.appearance}`]),
   ]
     .map(part)
     .join("/");
 
 /**
- * SHA-256 of everything a frame document is composed from, dataset, snapshot and components
- * included, as hex.
+ * SHA-256 of everything a frame document is composed from, dataset, snapshot, components and
+ * token sheet and attributes included, as hex.
  */
 export async function sourceHash({
   source,
@@ -77,6 +94,8 @@ export async function sourceHash({
   dataset,
   snapshot,
   components,
+  tokensCss,
+  htmlAttributes,
 }: FrameDocumentInput): Promise<string> {
   const text = JSON.stringify([
     source.html,
@@ -87,6 +106,10 @@ export async function sourceHash({
     ...(dataset ? [dataset] : []),
     ...(snapshot ? [["snapshot", snapshot]] : []),
     ...(components?.length ? [["components", components]] : []),
+    ...(tokensCss ? [["tokens", tokensCss]] : []),
+    ...(htmlAttributes && Object.keys(htmlAttributes).length > 0
+      ? [["attributes", Object.entries(htmlAttributes).sort()]]
+      : []),
   ]);
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");

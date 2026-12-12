@@ -17,6 +17,7 @@ import {
 } from "../../../canvas/frame/FrameHost";
 import { useAssetResolver } from "../../../canvas/frame/useAssetResolver";
 import { useComponentDefs } from "../../../canvas/frame/useComponentDefs";
+import { useFrameTokenAttributes, useTokenSheet } from "../../../canvas/frame/useTokenSheet";
 import { useT } from "../../../i18n/hooks";
 import { Badge, Checkbox, cx, Input, Section, Select, useTheme } from "../../../ui";
 import {
@@ -62,6 +63,9 @@ export function PreviewFrame({ project, html, title, className, fit = "content" 
   }, [page, html]);
   useEffect(() => () => page.doc.destroy(), [page]);
   const components = useComponentDefs(project, page);
+  // The project's tokens in the board preview modes, swapped in like a frame's (08).
+  const tokensCss = useTokenSheet(project).css;
+  const htmlAttributes = useFrameTokenAttributes(project, undefined);
 
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [host, setHost] = useState<FrameHost | null>(null);
@@ -98,6 +102,8 @@ export function PreviewFrame({ project, html, title, className, fit = "content" 
     const input: FrameDocumentInput = {
       source: { html, css: previewCss(resolvedTheme), js: "", managedCss: "" },
       components,
+      tokensCss,
+      htmlAttributes,
     };
     if (assetUrls) {
       const references = collectAssetRefs({
@@ -112,7 +118,17 @@ export function PreviewFrame({ project, html, title, className, fit = "content" 
       }
     }
     host.update(input, PREVIEW_DOCUMENT);
-  }, [host, html, components, resolvedTheme, assetUrls, assetsVersion, assetConsumer]);
+  }, [
+    host,
+    html,
+    components,
+    resolvedTheme,
+    tokensCss,
+    htmlAttributes,
+    assetUrls,
+    assetsVersion,
+    assetConsumer,
+  ]);
 
   return (
     <iframe

@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { NodeId, PageId, DocId, addPage } from "../index";
+import { CollectionId, ModeId, NodeId, PageId, DocId, addPage } from "../index";
 import {
   readFrameNode,
   setFrameBreakpoint,
   setFrameClip,
   setFrameHeight,
+  setFrameModes,
   setFramePage,
   setFrameWidth,
 } from "./frame-ops";
@@ -98,6 +99,22 @@ describe("frame property writes", () => {
     const project = setup();
     expect(setFrameClip(project, BOARD, ID, false)).toBe(true);
     expect(readFrameNode(project, BOARD, ID)?.clip).toBe(false);
+  });
+
+  it("writes the forced token modes as a whole and drops the field when all are auto", () => {
+    const project = setup();
+    const theme = CollectionId.parse("coll00000001");
+    const density = CollectionId.parse("coll00000002");
+    const dark = ModeId.parse("mode00000002");
+    const compact = ModeId.parse("mode00000003");
+    expect(setFrameModes(project, BOARD, ID, { [theme]: dark, [density]: compact })).toBe(true);
+    expect(readFrameNode(project, BOARD, ID)?.modes).toEqual({ [theme]: dark, [density]: compact });
+    // A collection left out (deleted since, or back to auto) is dropped.
+    expect(setFrameModes(project, BOARD, ID, { [theme]: dark, [density]: undefined })).toBe(true);
+    expect(readFrameNode(project, BOARD, ID)?.modes).toEqual({ [theme]: dark });
+    expect(setFrameModes(project, BOARD, ID, {})).toBe(true);
+    expect(readFrameNode(project, BOARD, ID)?.modes).toBeUndefined();
+    expect(setFrameModes(project, BOARD, NodeId.parse("missing00001"), {})).toBe(false);
   });
 
   it("refuses sizes that are not usable and size changes of locked frames", () => {

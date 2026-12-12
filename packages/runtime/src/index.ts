@@ -6,6 +6,7 @@
 import { createCapture } from "./capture";
 import { createChannel } from "./channel";
 import { installErrorReporting } from "./errors";
+import { createHtmlAttributes } from "./html-attrs";
 import { getElementInfo } from "./inspect";
 import { createSizeReporter, observeLayout } from "./measure";
 import { createSelection, isFrameMode } from "./select";
@@ -84,6 +85,11 @@ function start(win: Window & { [STARTED]?: true }): void {
       // Rules forced by a `forceState` follow the new sheet (only a replay can force any).
       engine?.refreshPseudoRules(win.document);
     }
+  });
+
+  const setHtmlAttributes = createHtmlAttributes(win.document);
+  channel.on("setHtmlAttributes", (message) => {
+    setHtmlAttributes(message.attributes);
   });
 
   // Still before any page script. The error reporter and the throttles above keep the native

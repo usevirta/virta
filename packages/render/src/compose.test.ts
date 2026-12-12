@@ -182,6 +182,20 @@ describe("composeFrameDocument", () => {
     expect(JSON.stringify(definition)).toBe(before);
   });
 
+  it("keeps token attribute names with underscores and repeated dashes", () => {
+    const html = composeFrameDocument({
+      ...minimal,
+      htmlAttributes: {
+        "data-mode-color_scheme": "dark",
+        "data-a--b": "on",
+        "data-VIRTA-x": "reserved",
+        "data-a b": "x",
+      },
+    });
+    const root = elements(parse(html), "html")[0]!;
+    expect(root.attrs.map((a) => a.name)).toEqual(["data-a--b", "data-mode-color_scheme"]);
+  });
+
   it("is deterministic", () => {
     expect(composeFrameDocument({ ...full })).toBe(composeFrameDocument({ ...full }));
   });

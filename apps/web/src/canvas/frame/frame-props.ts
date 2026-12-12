@@ -15,6 +15,8 @@ import type * as Y from "yjs";
 export const FrameProps = FrameNode.pick({ viewport: true, clip: true, snapshotId: true }).extend({
   clip: z.boolean().catch(true),
   snapshotId: FrameNode.shape.snapshotId.catch(null),
+  /** Token modes the frame forces (08); collections left out follow the board preview. */
+  modes: FrameNode.shape.modes.catch(undefined),
 });
 export type FrameProps = z.infer<typeof FrameProps>;
 
@@ -23,6 +25,7 @@ export function readFrameProps(node: Y.Map<unknown>): FrameProps | null {
     viewport: node.get("viewport"),
     clip: node.get("clip"),
     snapshotId: node.get("snapshotId"),
+    modes: node.get("modes"),
   });
   if (!parsed.success) return null;
   const { viewport } = parsed.data;
@@ -43,7 +46,8 @@ export function sameFrameProps(a: FrameProps | null, b: FrameProps | null): bool
     a.snapshotId === b.snapshotId &&
     a.viewport.breakpointId === b.viewport.breakpointId &&
     a.viewport.width === b.viewport.width &&
-    a.viewport.height === b.viewport.height
+    a.viewport.height === b.viewport.height &&
+    JSON.stringify(a.modes ?? {}) === JSON.stringify(b.modes ?? {})
   );
 }
 

@@ -164,6 +164,17 @@ export interface ReplaceSheetMessage extends Envelope {
 }
 
 /**
+ * Replaces the token attributes of the frame `<html>` (`data-mode-*`, flags) as a whole: those set
+ * before (composed or by an earlier message) and absent here are removed. `data-virta-*` names
+ * and the page's own attributes are never touched.
+ */
+export interface SetHtmlAttributesMessage extends Envelope {
+  type: "setHtmlAttributes";
+  frameId: string;
+  attributes: Record<string, string>;
+}
+
+/**
  * Asks for one `thumbnail` carrying the same `seq`, captured once the document has been idle for
  * a moment. A later `capture` replaces a pending one.
  */
@@ -226,6 +237,7 @@ export type HostMessage =
   | RequestRectsMessage
   | SubscribeRectsMessage
   | ReplaceSheetMessage
+  | SetHtmlAttributesMessage
   | CaptureMessage
   | SetModeMessage
   | SelectAtMessage

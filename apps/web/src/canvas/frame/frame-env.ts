@@ -92,7 +92,16 @@ export function loadFrameEnv(): Promise<FrameEnv> {
         fetchRuntimeManifest(renderOrigin),
       ]);
       const envFor = (current: RuntimeManifest): FrameEnv => ({
-        compose: ({ source, meta, dataset, snapshot, components, resolveAsset }) => {
+        compose: ({
+          source,
+          meta,
+          dataset,
+          snapshot,
+          components,
+          resolveAsset,
+          tokensCss,
+          htmlAttributes,
+        }) => {
           if (snapshot && !current.snapshotEngine) refreshManifestSoon();
           return composeFrameDocument({
             mode: "editor",
@@ -106,6 +115,8 @@ export function loadFrameEnv(): Promise<FrameEnv> {
             componentDefinitions: components,
             componentEngine,
             ...(resolveAsset ? { resolveAsset } : {}),
+            ...(tokensCss === undefined ? {} : { tokensCss }),
+            ...(htmlAttributes ? { htmlAttributes } : {}),
           });
         },
       });

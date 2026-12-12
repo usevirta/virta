@@ -58,6 +58,10 @@ type Props = {
   dataset?: FrameDocumentInput["dataset"];
   /** The snapshot replayed after every load; none for no replay. */
   snapshot?: FrameSnapshot;
+  /** The project's token sheet, swapped in without a reload when it changes. */
+  tokensCss?: string;
+  /** Token attributes of the frame `<html>` (modes, flags), set without a reload. */
+  htmlAttributes?: Readonly<Record<string, string>>;
   /** Iframe size in board units: the viewport width and the rendered height. */
   width: number;
   height: number;
@@ -98,6 +102,8 @@ export function FrameView({
   meta,
   dataset = null,
   snapshot,
+  tokensCss,
+  htmlAttributes,
   width,
   height,
   title,
@@ -204,7 +210,15 @@ export function FrameView({
     if (!host || !source || openable !== true || components === null) return;
     const push = () => {
       const json = source.toJSON();
-      const input: FrameDocumentInput = { source: json, meta, dataset, snapshot, components };
+      const input: FrameDocumentInput = {
+        source: json,
+        meta,
+        dataset,
+        snapshot,
+        components,
+        ...(tokensCss === undefined ? {} : { tokensCss }),
+        ...(htmlAttributes ? { htmlAttributes } : {}),
+      };
       if (assetUrls) {
         const html = dataset ? renderTemplate(json.html, dataset) : json.html;
         // References in the markup, meta and components are part of the document: a new answer
@@ -240,6 +254,8 @@ export function FrameView({
     dataset,
     snapshot,
     components,
+    tokensCss,
+    htmlAttributes,
     sourceDocId,
     assetUrls,
     assetsVersion,

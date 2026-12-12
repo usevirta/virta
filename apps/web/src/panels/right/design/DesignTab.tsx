@@ -9,6 +9,7 @@ import { definePanel } from "../../../shell/panels/registry";
 import { EmptyState } from "../../../ui";
 import { useLeftPanel } from "../../left/left-context";
 import { EmailWarnings } from "../EmailWarnings";
+import { BoardTokenPreview, FrameModes } from "../FrameModes";
 import { FrameProperties } from "../FrameProperties";
 import { FrameSnapshot } from "../FrameSnapshot";
 import { GroupProperties } from "../GroupProperties";
@@ -80,6 +81,12 @@ export function DesignTab() {
           frameId={only}
           readOnly={panel.readOnly}
         />
+        <FrameModes
+          project={panel.project}
+          boardId={boardId.data}
+          frameId={only}
+          readOnly={panel.readOnly}
+        />
         <PageProperties
           project={panel.project}
           boardId={boardId.data}
@@ -129,9 +136,14 @@ export function DesignTab() {
     );
   }
   return (
-    <EmptyState icon="design" title={t("shell.tabs.nothingSelected")} className="shell-tab-empty">
-      {t("shell.tabs.designEmpty")}
-    </EmptyState>
+    <>
+      {panel && boardId.success && ids.length === 0 ? (
+        <BoardTokenPreview project={panel.project} />
+      ) : null}
+      <EmptyState icon="design" title={t("shell.tabs.nothingSelected")} className="shell-tab-empty">
+        {t("shell.tabs.designEmpty")}
+      </EmptyState>
+    </>
   );
 }
 

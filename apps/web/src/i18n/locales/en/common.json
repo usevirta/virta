@@ -847,6 +847,16 @@
     "clip": "Clip content",
     "manageBreakpoints": "Manage breakpoints"
   },
+  "frameModes": {
+    "title": "Variable modes",
+    "edit": "Edit",
+    "auto": "Auto",
+    "collection": "{{name}} mode",
+    "autoHint": "Auto follows the board preview mode ({{mode}}).",
+    "previewTitle": "Variables preview",
+    "previewHint": "Recolors every frame without reloading pages. Frames can override.",
+    "openTokens": "Open variables & styles"
+  },
   "snapshots": {
     "section": "Snapshots",
     "snapshot": "Snapshot",

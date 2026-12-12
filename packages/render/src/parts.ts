@@ -88,9 +88,10 @@ export function pageMetaElements(
 
 /**
  * `data-*` attribute names allowed on `<html>` (token modes `data-mode-<collection>`, flags
- * `data-flag-<name>`, 08). The reserved `data-virta-` prefix is rejected.
+ * `data-flag-<name>`, 08): slugs and custom property names, so `_` and repeated `-` too, the same
+ * as the runtime's `setHtmlAttributes`. The reserved `data-virta-` prefix is rejected.
  */
-const HTML_ATTRIBUTE_NAME = /^data-(?!virta-)[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const HTML_ATTRIBUTE_NAME = /^data-(?!virta-)[a-z0-9_-]+$/i;
 
 /** Serialized `<html>` attributes, sorted by name; invalid names are dropped. */
 export function htmlElementAttributes(

@@ -196,6 +196,48 @@ describe("FrameHost", () => {
     ]);
   });
 
+  it("swaps the token sheet and sets the token attributes of <html> without reloading", () => {
+    const { frame, host } = setup();
+    host.update({ ...source(), tokensCss: ":root { --c: red; }" });
+    frame.fromFrame({ type: "ready", frameId: null });
+    host.update({ ...source(), tokensCss: ":root { --c: blue; }" });
+    host.update({
+      ...source(),
+      tokensCss: ":root { --c: blue; }",
+      htmlAttributes: { "data-mode-theme": "dark" },
+    });
+    // Unchanged attributes: nothing to send.
+    host.update({
+      ...source(),
+      tokensCss: ":root { --c: blue; }",
+      htmlAttributes: { "data-mode-theme": "dark" },
+    });
+    vi.advanceTimersByTime(RELOAD_DEBOUNCE_MS * 10);
+    expect(frame.loads).toHaveLength(1);
+    expect(
+      frame.posted.filter(
+        (message) => message.type === "replaceSheet" || message.type === "setHtmlAttributes",
+      ),
+    ).toEqual([
+      expect.objectContaining({ id: "tokens", css: ":root { --c: blue; }" }),
+      expect.objectContaining({
+        type: "setHtmlAttributes",
+        attributes: { "data-mode-theme": "dark" },
+      }),
+    ]);
+  });
+
+  it("sets token attributes changed while the document was loading once it is ready", () => {
+    const { frame, host } = setup();
+    host.update(source());
+    host.update({ ...source(), htmlAttributes: { "data-mode-theme": "dark" } });
+    frame.fromFrame({ type: "ready", frameId: null });
+    expect(frame.loads).toHaveLength(1);
+    expect(frame.posted.filter((message) => message.type === "setHtmlAttributes")).toEqual([
+      expect.objectContaining({ attributes: { "data-mode-theme": "dark" } }),
+    ]);
+  });
+
   it("swaps sheets with resolved asset URLs and reloads when the resolutions change", () => {
     const { frame, host } = setup();
     const resolveAsset = ({ kind }: { kind: string }) =>
