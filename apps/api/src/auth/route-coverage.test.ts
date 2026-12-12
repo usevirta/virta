@@ -37,6 +37,7 @@ const PUBLIC_ROUTES = [
   "POST /agent-actions/:sessionId/comment.create",
   "POST /agent-actions/:sessionId/comment.reply",
   "POST /agent-actions/:sessionId/comment.resolve",
+  "POST /agent-actions/:sessionId/render",
   "POST /agent-actions/:sessionId/version.create",
   "POST /agent-uploads/:sessionId/confirm",
   "POST /agent-uploads/:sessionId/request",

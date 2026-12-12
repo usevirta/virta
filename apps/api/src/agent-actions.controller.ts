@@ -1,5 +1,7 @@
 import { Body, Controller, Headers, Inject, Param, Post } from "@nestjs/common";
+import { renderRequest } from "@virta/schema/queues";
 import { z } from "zod";
+import { AgentRenderService } from "./agent-render.service";
 import { agentActor } from "./auth/agent-actor";
 import { Public } from "./auth/public.decorator";
 import { CommentsService } from "./comments/comments.service";
@@ -19,10 +21,22 @@ const sessionId = new ZodValidationPipe(z.uuid());
 @Controller("agent-actions/:sessionId")
 export class AgentActionsController {
   constructor(
+    @Inject(AgentRenderService) private readonly renders: AgentRenderService,
     @Inject(DB) private readonly db: Db,
     @Inject(CommentsService) private readonly comments: CommentsService,
     @Inject(VersionsService) private readonly versions: VersionsService,
   ) {}
+  @Post("render")
+  async render(
+    @Param("sessionId", sessionId) id: string,
+    @Headers("authorization") auth: unknown,
+    @Body(new ZodValidationPipe(renderRequest)) input: z.infer<typeof renderRequest>,
+  ) {
+    const { projectId, userId } = await agentActor(this.db, id, auth, "read");
+    const result = await this.renders.render(projectId, userId, input);
+    await agentActor(this.db, id, auth, "read");
+    return result;
+  }
   @Post("comment.create")
   async create(
     @Param("sessionId", sessionId) id: string,

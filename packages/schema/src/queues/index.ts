@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { NodeId } from "../doc/ids";
+import type { RenderJob } from "./render";
+export * from "./render";
 
 /**
  * Queue definitions shared by the producers (api, collab) and the consumer (worker). This module
@@ -7,6 +9,7 @@ import { NodeId } from "../doc/ids";
  * the apps).
  */
 export const QUEUE_NAMES = {
+  render: "render",
   frameThumbnail: "frame-thumbnail",
   sweepThumbnails: "sweep-thumbnails",
   compactDoc: "compact-doc",
@@ -31,6 +34,7 @@ export type AssetJobPayload = z.infer<typeof assetJobPayloadSchema>;
 
 /** Payload type per queue. */
 export type QueuePayloads = {
+  [QUEUE_NAMES.render]: RenderJob;
   [QUEUE_NAMES.sweepThumbnails]: Record<string, never>;
   [QUEUE_NAMES.thinVersions]: Record<string, never>;
   [QUEUE_NAMES.frameThumbnail]: FrameThumbnailPayload;

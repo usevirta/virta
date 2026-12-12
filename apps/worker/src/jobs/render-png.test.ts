@@ -1,0 +1,84 @@
+import { randomUUID } from "node:crypto";
+import { BOARD, frame, projectWith } from "@virta/schema/ops/test-utils";
+import { MAX_PNG_BYTES, renderJob } from "@virta/schema/queues";
+import { expect, it, vi } from "vitest";
+import { boardPng } from "./board-png";
+import { collectDom } from "./page-dom";
+import { checkedPng, renderProject } from "./render-png";
+import type { Db } from "@virta/schema/db";
+
+const key = { kid: "test", secret: "x".repeat(32) };
+const db = {} as Db;
+const owner = { projectId: randomUUID(), workspaceId: randomUUID() };
+const node = frame("frame0000001", { x: 10, y: 15 });
+it("limits PNG bytes before encoding", () => {
+  expect(checkedPng(Buffer.from([1, 2, 3]))).toBe("AQID");
+  expect(() => checkedPng(Buffer.alloc(MAX_PNG_BYTES + 1))).toThrow("too_large");
+});
+it("rejects expired jobs before loading any project data", async () => {
+  const job = renderJob.parse({
+    projectId: owner.projectId,
+    requestId: randomUUID(),
+    expiresAt: 1,
+    request: { kind: "board.render", boardId: BOARD, nodeId: node.id },
+  });
+  expect(await renderProject(db, "https://render.example", key, job)).toEqual({
+    failure: "timeout",
+  });
+});
+it("crops by node bounds, scales large areas and excludes offscreen frames", async () => {
+  const project = projectWith([node, frame("frame0000002", { x: 2000 })]);
+  const capture = vi.fn().mockResolvedValue("AQID");
+  try {
+    const input = await boardPng(
+      project,
+      { kind: "board.render", boardId: BOARD, nodeId: node.id },
+      capture,
+      db,
+      owner,
+      "",
+      key,
+    );
+    expect(input.html).toContain('viewBox="10 15 400 300"');
+    expect(input.html).toContain("data:image/png;base64,AQID");
+    const wide = await boardPng(
+      project,
+      { kind: "board.render", boardId: BOARD, area: { x: 5000, y: 0, w: 8192, h: 200 } },
+      capture,
+      db,
+      owner,
+      "",
+      key,
+    );
+    expect(wide).toMatchObject({ width: 4096, height: 100 });
+    expect(capture).toHaveBeenCalledTimes(1);
+  } finally {
+    project.doc.destroy();
+  }
+});
+
+it("reports truncation only when another identified element exists", () => {
+  const element = (vid: string) => ({
+    getAttribute: (name: string) => (name === "data-vid" ? vid : null),
+    getBoundingClientRect: () => ({ x: 1, y: 2, width: 3, height: 4 }),
+    textContent: "Hello",
+  });
+  const list = [element("aaaaaaaa"), element(""), element("bbbbbbbb")];
+  vi.stubGlobal("HTMLElement", class {});
+  vi.stubGlobal("NodeFilter", { SHOW_ELEMENT: 1 });
+  vi.stubGlobal("document", {
+    createTreeWalker: () => {
+      const iterator = list.values();
+      return { nextNode: () => iterator.next().value };
+    },
+  });
+  try {
+    expect(collectDom(1)).toMatchObject({ truncated: true, nodes: [{ vid: "aaaaaaaa" }] });
+    expect(collectDom(2)).toMatchObject({
+      truncated: false,
+      nodes: [{ vid: "aaaaaaaa" }, { vid: "bbbbbbbb" }],
+    });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

@@ -5,6 +5,7 @@ import { registerComponentTools } from "./component";
 import { registerFlowTools } from "./flow";
 import { registerPageReads } from "./page";
 import { registerProjectTools } from "./project";
+import { registerRenderTools } from "./render";
 import { registerSnapshotTools } from "./snapshot";
 import { registerTokenTools } from "./tokens";
 import { registerVersionReads } from "./version";
@@ -26,6 +27,7 @@ export function registerReadTools(
   registerAssetReads(registry, deps);
   registerCommentReads(registry, deps);
   registerPageReads(registry, deps);
+  registerRenderTools(registry, deps);
   registerVersionReads(registry, deps);
   return registry;
 }

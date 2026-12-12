@@ -52,7 +52,7 @@ const manifestSchema = z.object({
     .optional(),
 });
 
-async function readDoc(db: Db, id: string) {
+export async function readDoc(db: Db, id: string) {
   const stored = await loadDocState(db, id);
   if (!stored) throw new Error("Document unavailable");
   const document = new Y.Doc();
@@ -93,19 +93,7 @@ export async function renderThumbnail(
     return { objectKey: previous.objectKey, renderError: previous.renderError };
   // Each upload has a fresh key. A sweep can never race with reuse of an orphan.
   const objectKey = base + "." + randomUUID() + ".png";
-  const html = composeFrameDocument({
-    ...input,
-    resolveAsset: (ref) => assets.signed.get(assetRefKey(ref)),
-  });
-  const resources = new Set([
-    runtimeUrl(input.renderOrigin, input.runtimeVersion),
-    ...assets.signed.values(),
-  ]);
-  if (input.snapshotEngine)
-    resources.add(
-      new URL(`/runtime/snapshot/${input.snapshotEngine.version}.js`, input.renderOrigin).href,
-    );
-  const result = await capture({ html, ...viewport, snapshot: !!input.snapshot, resources });
+  const result = await capture(captureInput(input, viewport, assets));
   await storage.put(objectKey, result.png, "image/png");
   return { objectKey, renderError: result.error };
 }
@@ -139,19 +127,7 @@ export async function frameThumbnail(
     const parsed = FrameNode.safeParse(frame);
     const page = parsed.success ? Page.safeParse(project.pages.get(parsed.data.pageId)) : null;
     const sourceDocId = page?.success ? page.data.sourceDocId : undefined;
-    const [sourceRow] = sourceDocId
-      ? await db
-          .select({ id: docs.id })
-          .from(docs)
-          .where(
-            and(
-              eq(docs.id, sourceDocId),
-              eq(docs.parentDocId, rootDocId),
-              eq(docs.ownerId, owner.projectId),
-              eq(docs.kind, "page"),
-            ),
-          )
-      : [];
+    const sourceRow = await pageSourceRow(db, rootDocId, owner.projectId, sourceDocId);
     if (!parsed.success || !page?.success || !sourceRow) {
       await db.delete(frameThumbnails).where(slot);
       return;
@@ -166,96 +142,22 @@ export async function frameThumbnail(
     // A changed input hash can recover immediately from a timed-out replay.
     if (previous?.renderError !== "snapshot_timeout" && thumbnailCoolingDown(previous)) return;
     try {
-      const sourceDoc = await readDoc(db, sourceRow.id);
-      let source;
-      try {
-        source = pageSourceToJSON(sourceDoc);
-      } finally {
-        sourceDoc.destroy();
-      }
-      const { snapshotId, pageId, viewport, modes, dataset } = parsed.data;
-      const replay = snapshotId && Snapshot.safeParse(project.snapshots.get(snapshotId));
-      const deterministic = page.data.deterministic;
-      const snapshot =
-        replay && replay.success && replay.data.pageId === pageId
-          ? { seed: snapshotId, deterministic, actions: replay.data.actions }
-          : deterministic
-            ? { seed: pageId, deterministic, actions: [] }
-            : undefined;
-      const response = await fetch(new URL("/runtime/manifest.json", origin), {
-        redirect: "error",
-        signal: AbortSignal.timeout(5000),
-      });
-      if (!response.ok) throw new Error("Runtime manifest unavailable");
-      const manifest = manifestSchema.parse(await response.json());
-      const linked = await libraries.linked(owner.projectId);
-      const tokens = mergeTokenSets(
-        readTokenSet(project).tokens,
-        linked.map((library) => publishedTokenSet(library.tokens)),
-      );
-      const tokensCss = [generateTokenCss(tokens).css, generateStylesCss(tokens).css]
-        .filter(Boolean)
-        .join("\n");
-      const { componentDocIds, ...components } = await thumbnailComponents(
+      const { componentDocIds, input, viewport, assets } = await prepareFrame(
         db,
-        rootDocId,
-        project,
-        [source.html, source.js],
-        linked.flatMap((library) => library.components),
-      );
-      const imports = pinnedImports(project);
-      const values = frameDataset(readPageDatasets(project, pageId), dataset)?.values;
-      const html = values ? renderTemplate(source.html, values) : source.html;
-      const tailwindCss = hasTailwindImport(project)
-        ? (
-            await compileFrameTailwind(
-              readTailwindImportCss(project),
-              [
-                html,
-                ...(components.componentDefinitions ?? []).map((component) => component.template),
-              ],
-              await readFile(new URL(import.meta.resolve("tailwindcss/index.css")), "utf8"),
-            )
-          ).css
-        : undefined;
-      const refs = collectAssetRefs({
-        components: components.componentDefinitions,
-        html,
-        meta: page.data.meta,
-        css: [source.css, source.managedCss, tokensCss, tailwindCss ?? ""],
-      });
-      refs.push(...imports.map((entry) => ({ kind: "id" as const, id: entry.assetId })));
-      const assets = await thumbnailAssets(
-        db,
-        owner.projectId,
-        owner.workspaceId,
-        refs,
         origin,
         key,
+        libraries,
+        owner,
+        rootDocId,
+        project,
+        page.data,
+        parsed.data,
       );
       const result = await renderThumbnail(
         storage,
         `thumbs/${owner.workspaceId}/${owner.projectId}/${frameId}`,
-        {
-          ...components,
-          mode: "editor",
-          renderOrigin: origin,
-          runtimeVersion: manifest.version,
-          source,
-          meta: page.data.meta,
-          dataset: values,
-          imports,
-          tailwindCss,
-          tokensCss,
-          htmlAttributes: htmlAttributes(tokens, modes),
-          snapshot,
-          snapshotEngine: snapshot ? manifest.snapshotEngine : undefined,
-        },
-        {
-          width: viewportDimension(viewport.width),
-          height: viewportDimension(viewport.height === "auto" ? parsed.data.h : viewport.height),
-          autoHeight: viewport.height === "auto",
-        },
+        input,
+        viewport,
         assets,
         previous,
       );
@@ -284,4 +186,140 @@ export async function frameThumbnail(
   } finally {
     root.destroy();
   }
+}
+
+export function captureInput(
+  input: ComposeEditorFrameInput,
+  viewport: { width: number; height: number; autoHeight: boolean },
+  assets: Awaited<ReturnType<typeof thumbnailAssets>>,
+) {
+  const html = composeFrameDocument({
+    ...input,
+    resolveAsset: (ref) => assets.signed.get(assetRefKey(ref)),
+  });
+  const resources = new Set([
+    runtimeUrl(input.renderOrigin, input.runtimeVersion),
+    ...assets.signed.values(),
+  ]);
+  if (input.snapshotEngine)
+    resources.add(
+      new URL(`/runtime/snapshot/${input.snapshotEngine.version}.js`, input.renderOrigin).href,
+    );
+  return { html, ...viewport, snapshot: !!input.snapshot, resources };
+}
+
+export async function pageSourceRow(
+  db: Db,
+  rootDocId: string,
+  projectId: string,
+  sourceDocId: string | undefined,
+) {
+  const [sourceRow] = sourceDocId
+    ? await db
+        .select({ id: docs.id })
+        .from(docs)
+        .where(
+          and(
+            eq(docs.id, sourceDocId),
+            eq(docs.parentDocId, rootDocId),
+            eq(docs.ownerId, projectId),
+            eq(docs.kind, "page"),
+          ),
+        )
+    : [];
+  return sourceRow;
+}
+
+export async function prepareFrame(
+  db: Db,
+  origin: string,
+  key: SigningKey,
+  libraries: PublishedLibraries,
+  owner: { projectId: string; workspaceId: string },
+  rootDocId: string,
+  project: ReturnType<typeof projectDoc>,
+  page: Page,
+  frame: Pick<FrameNode, "pageId" | "snapshotId" | "viewport" | "dataset" | "modes" | "h">,
+) {
+  const sourceDoc = await readDoc(db, page.sourceDocId);
+  let source;
+  try {
+    source = pageSourceToJSON(sourceDoc);
+  } finally {
+    sourceDoc.destroy();
+  }
+  const { snapshotId, pageId, viewport, modes, dataset } = frame;
+  const replay = snapshotId && Snapshot.safeParse(project.snapshots.get(snapshotId));
+  const deterministic = page.deterministic;
+  const snapshot =
+    replay && replay.success && replay.data.pageId === pageId
+      ? { seed: snapshotId, deterministic, actions: replay.data.actions }
+      : deterministic
+        ? { seed: pageId, deterministic, actions: [] }
+        : undefined;
+  const response = await fetch(new URL("/runtime/manifest.json", origin), {
+    redirect: "error",
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!response.ok) throw new Error("Runtime manifest unavailable");
+  const manifest = manifestSchema.parse(await response.json());
+  const linked = await libraries.linked(owner.projectId);
+  const tokens = mergeTokenSets(
+    readTokenSet(project).tokens,
+    linked.map((library) => publishedTokenSet(library.tokens)),
+  );
+  const tokensCss = [generateTokenCss(tokens).css, generateStylesCss(tokens).css]
+    .filter(Boolean)
+    .join("\n");
+  const { componentDocIds, ...components } = await thumbnailComponents(
+    db,
+    rootDocId,
+    project,
+    [source.html, source.js],
+    linked.flatMap((library) => library.components),
+  );
+  const imports = pinnedImports(project);
+  const values = frameDataset(readPageDatasets(project, pageId), dataset)?.values;
+  const html = values ? renderTemplate(source.html, values) : source.html;
+  const tailwindCss = hasTailwindImport(project)
+    ? (
+        await compileFrameTailwind(
+          readTailwindImportCss(project),
+          [html, ...(components.componentDefinitions ?? []).map((component) => component.template)],
+          await readFile(new URL(import.meta.resolve("tailwindcss/index.css")), "utf8"),
+        )
+      ).css
+    : undefined;
+  const refs = collectAssetRefs({
+    components: components.componentDefinitions,
+    html,
+    meta: page.meta,
+    css: [source.css, source.managedCss, tokensCss, tailwindCss ?? ""],
+  });
+  refs.push(...imports.map((entry) => ({ kind: "id" as const, id: entry.assetId })));
+  const assets = await thumbnailAssets(db, owner.projectId, owner.workspaceId, refs, origin, key);
+  return {
+    componentDocIds,
+    input: {
+      ...components,
+      mode: "editor",
+      renderOrigin: origin,
+      runtimeVersion: manifest.version,
+      source,
+      meta: page.meta,
+      dataset: values,
+      imports,
+      tailwindCss,
+      tokensCss,
+      htmlAttributes: htmlAttributes(tokens, modes),
+      snapshot,
+      snapshotEngine: snapshot ? manifest.snapshotEngine : undefined,
+    } satisfies ComposeEditorFrameInput,
+    viewport: {
+      width: viewportDimension(viewport.width),
+      height: viewportDimension(viewport.height === "auto" ? frame.h : viewport.height),
+      autoHeight: viewport.height === "auto",
+    },
+    assets,
+  };
 }

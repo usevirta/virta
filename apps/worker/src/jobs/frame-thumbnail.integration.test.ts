@@ -13,7 +13,7 @@ import {
   docCheckpoints,
   frameThumbnails,
 } from "@virta/schema/db";
-import { frame, projectWith } from "@virta/schema/ops/test-utils";
+import { BOARD, frame, projectWith } from "@virta/schema/ops/test-utils";
 import { ObjectStorage, storageEnvShape } from "@virta/schema/storage";
 import { chromium } from "playwright";
 import sharp from "sharp";
@@ -21,6 +21,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import { z } from "zod";
 import { frameThumbnail } from "./frame-thumbnail";
+import { renderProject } from "./render-png";
 import { readAll } from "./sanitize-svg";
 import type { ComposeEditorFrameInput } from "@virta/render";
 
@@ -71,8 +72,8 @@ describe.skipIf(!existsSync(executable))("Chromium frame thumbnails", () => {
         integrity: "sha384-" + createHash("sha384").update(engine).digest("base64"),
       },
       source: {
-        html: '<input type="checkbox" data-vid="aaaaaaaa"><div></div><img src="https://blocked.example/pixel"><img src="https://render.example/private">',
-        css: "div{height:80px;background:red}input:checked+div{background:blue}",
+        html: '<input type="checkbox" aria-label="Show" data-vid="aaaaaaaa"><div data-vid="cccccccc"><span data-vid="dddddddd"></span></div><img src="https://blocked.example/pixel"><img src="https://render.example/private">',
+        css: "div{height:80px;background:red}input:checked+div{background:blue;height:81px}",
         managedCss: "",
         js: "",
       },
@@ -111,12 +112,13 @@ describe.skipIf(!existsSync(executable))("Chromium frame thumbnails", () => {
         .insert(docs)
         .values({ id: sourceDocId, parentDocId: rootDocId, kind: "page", ownerId: projectId });
       const viewport = { width: 120, height: 100 };
-      const normal = frame("frame0000001", { viewport });
+      const normal = frame("frame0000001", { viewport, x: 500 });
       const good = frame("frame0000002", {
         viewport,
         snapshotId: SnapshotId.parse("snap00000001"),
       });
       const broken = frame("frame0000003", {
+        x: 1000,
         viewport,
         snapshotId: SnapshotId.parse("snap00000002"),
       });
@@ -170,6 +172,42 @@ describe.skipIf(!existsSync(executable))("Chromium frame thumbnails", () => {
           { rootDocId, frameId },
         );
       for (const { id } of [normal, good, broken]) await render(id);
+      const job = { projectId, requestId: randomUUID(), expiresAt: Date.now() + 30000 };
+      const target = { pageId: good.pageId, snapshotId: good.snapshotId, viewport };
+      const key = { kid: "test", secret: "x".repeat(32) };
+      const dom = await renderProject(db, origin, key, {
+        ...job,
+        request: { ...target, kind: "page.dom" },
+      });
+      expect(dom).toMatchObject({
+        truncated: false,
+        nodes: [
+          { vid: "aaaaaaaa", name: "Show", role: "checkbox" },
+          { vid: "cccccccc", rect: { height: 81 } },
+          { vid: "dddddddd", parent: 1 },
+        ],
+      });
+      if (!("nodes" in dom)) throw new Error("Missing DOM");
+      for (const { rect } of dom.nodes) {
+        expect(Object.values(rect).every(Number.isFinite)).toBe(true);
+      }
+      for (const request of [
+        { ...target, kind: "page.render" },
+        { kind: "board.render", boardId: BOARD, nodeId: good.id },
+      ] as const) {
+        const result = await renderProject(db, origin, key, { ...job, request });
+        if (!("png" in result)) throw new Error(JSON.stringify(result));
+        const png = sharp(Buffer.from(result.png, "base64"));
+        const size = request.kind === "page.render" ? viewport : { width: good.w, height: good.h };
+        expect(await png.metadata()).toMatchObject({ ...size, format: "png" });
+        expect([
+          ...(await png
+            .extract({ left: size.width / 2, top: size.height / 2, width: 1, height: 1 })
+            .removeAlpha()
+            .raw()
+            .toBuffer()),
+        ]).toEqual([0, 0, 255]);
+      }
       const rows = await db.select().from(frameThumbnails);
       for (const row of rows) if (row.objectKey) keys.push(row.objectKey);
       const read = async (id: string) => {

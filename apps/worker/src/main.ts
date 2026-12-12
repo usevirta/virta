@@ -1,7 +1,13 @@
 import { createDb } from "@virta/schema/db";
 import { PublishedLibraries } from "@virta/schema/library-content";
 import { sendMail } from "@virta/schema/mail";
-import { frameThumbnailPayload, QUEUE_NAMES } from "@virta/schema/queues";
+import {
+  frameThumbnailPayload,
+  QUEUE_NAMES,
+  renderJob,
+  renderKey,
+  renderResult,
+} from "@virta/schema/queues";
 import { DEVELOPMENT_SIGNING_SECRET, signingKeyIssues } from "@virta/schema/signing";
 import { ObjectStorage } from "@virta/schema/storage";
 import { Worker } from "bullmq";
@@ -16,6 +22,7 @@ import {
   generateImageVariants,
   imageJobConcurrency,
 } from "./jobs/image-variants";
+import { renderProject } from "./jobs/render-png";
 import { sanitizeSvgAsset } from "./jobs/sanitize-svg";
 import { startThumbnailSweep } from "./jobs/sweep-thumbnails";
 import { startVersionThinning } from "./jobs/thin-versions";
@@ -65,24 +72,53 @@ async function bootstrap() {
       return false;
     },
   );
+  function renderSigningKey() {
+    const issues = signingKeyIssues({
+      production: config.NODE_ENV === "production",
+      devKey: config.VIRTA_DEV_SIGNING_KEY === true,
+      secrets: [["RENDER_SIGNING_SECRET", config.RENDER_SIGNING_SECRET]],
+    });
+    if (issues.length) throw new Error(issues[0]?.message);
+    return {
+      kid: config.RENDER_SIGNING_KEY_ID,
+      secret: config.RENDER_SIGNING_SECRET ?? DEVELOPMENT_SIGNING_SECRET,
+    };
+  }
+  const renders = new Worker(
+    QUEUE_NAMES.render,
+    async (job) => {
+      const data = renderJob.parse(job.data);
+      if (Date.now() >= data.expiresAt) return;
+      const result = thumbnailsEnabled
+        ? await renderProject(
+            db,
+            new URL(config.RENDER_ORIGIN_URL).origin,
+            renderSigningKey(),
+            data,
+          )
+        : { failure: "failed" };
+      if (Date.now() < data.expiresAt)
+        await redis.set(
+          renderKey(data.requestId),
+          JSON.stringify(renderResult.parse(result)),
+          "EX",
+          30,
+        );
+    },
+    { connection: redis, concurrency: 1 },
+  );
+  renders.on("error", (error) =>
+    writeLog({ level: "warn", message: "Render queue error", error: error.message }),
+  );
   const thumbnailWorker = thumbnailsEnabled
     ? new Worker(
         QUEUE_NAMES.frameThumbnail,
         async (job) => {
-          const issues = signingKeyIssues({
-            production: config.NODE_ENV === "production",
-            devKey: config.VIRTA_DEV_SIGNING_KEY === true,
-            secrets: [["RENDER_SIGNING_SECRET", config.RENDER_SIGNING_SECRET]],
-          });
-          if (issues.length) throw new Error(issues[0]?.message);
           await frameThumbnail(
             db,
             storage,
             new URL(config.RENDER_ORIGIN_URL).origin,
-            {
-              kid: config.RENDER_SIGNING_KEY_ID,
-              secret: config.RENDER_SIGNING_SECRET ?? DEVELOPMENT_SIGNING_SECRET,
-            },
+            renderSigningKey(),
             frameThumbnailPayload.parse(job.data),
             libraries,
           );
@@ -102,6 +138,7 @@ async function bootstrap() {
     await startCommentDigest(redis, () =>
       runCommentDigest(db, config.WEB_URL, (mail) => sendMail(config, mail)),
     ),
+    renders,
     ...(thumbnailWorker ? [thumbnailWorker] : []),
     createCompactDocWorker({
       connection: redis,

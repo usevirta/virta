@@ -1,5 +1,5 @@
 import { EDITOR_CSP } from "@virta/render/csp";
-import { chromium } from "playwright";
+import { chromium, type Page } from "playwright";
 
 export type CaptureInput = {
   html: string;
@@ -45,11 +45,28 @@ export async function checkChromium() {
 }
 
 /** The browser has no direct network route. The host supplies only named render resources. */
-export async function captureFrame(input: CaptureInput) {
+export function captureFrame(input: CaptureInput) {
+  return withFrame(input, async (page, error) => ({
+    png: await page.screenshot({ type: "png", timeout: 5000 }),
+    error,
+  }));
+}
+
+export async function withFrame<T>(
+  input: CaptureInput,
+  read: (page: Page, error: string | null) => Promise<T>,
+  staticBoard = false,
+  timeoutMs = 25_000,
+) {
   const browser = await launchBrowser();
-  const deadline = setTimeout(() => {
-    void browser.close().catch(() => undefined);
-  }, 25_000);
+  let timedOut = false;
+  const deadline = setTimeout(
+    () => {
+      timedOut = true;
+      void browser.close().catch(() => undefined);
+    },
+    Math.min(25_000, Math.max(0, timeoutMs)),
+  );
   try {
     const context = await browser.newContext({
       viewport: { width: viewportDimension(input.width), height: viewportDimension(input.height) },
@@ -115,10 +132,10 @@ export async function captureFrame(input: CaptureInput) {
     );
     await page.goto(host);
     await page.evaluate(
-      ({ html, snapshot }) => {
+      ({ html, snapshot, staticBoard }) => {
         document.body.style.margin = "0";
         const frame = document.createElement("iframe");
-        frame.setAttribute("sandbox", "allow-scripts");
+        frame.setAttribute("sandbox", staticBoard ? "" : "allow-scripts");
         frame.style.cssText = "border:0;width:100vw;height:100vh;display:block";
         const state = document.documentElement.dataset;
         if (!snapshot) state.snapshot = "ready";
@@ -156,11 +173,12 @@ export async function captureFrame(input: CaptureInput) {
         });
         frame.addEventListener("load", () => {
           state.loaded = "true";
+          if (staticBoard) state.ready = "true";
         });
         frame.srcdoc = html;
         document.body.append(frame);
       },
-      { html: input.html, snapshot: input.snapshot },
+      { html: input.html, snapshot: input.snapshot, staticBoard },
     );
     try {
       await page.waitForFunction((autoHeight) => {
@@ -192,8 +210,10 @@ export async function captureFrame(input: CaptureInput) {
         width: viewportDimension(input.width),
         height: viewportDimension(Number(result.height)),
       });
-    const png = await page.screenshot({ type: "png", timeout: 5000 });
-    return { png, error: result.error ?? (result.snapshot ? null : "snapshot_timeout") };
+    return await read(page, result.error ?? (result.snapshot ? null : "snapshot_timeout"));
+  } catch (error) {
+    if (timedOut) throw new Error("Render timed out", { cause: error });
+    throw error;
   } finally {
     clearTimeout(deadline);
     await browser.close();
