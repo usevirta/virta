@@ -88,6 +88,7 @@ const COLOR_TOKENS = [
   "success",
   "success-soft",
   "rec",
+  "grid-overlay",
   "c1",
   "c2",
   "c3",

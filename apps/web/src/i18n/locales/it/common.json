@@ -609,7 +609,8 @@
         "zoomSelection": "Adatta alla selezione",
         "zoom100": "Zoom al 100%",
         "zoomIn": "Ingrandisci",
-        "zoomOut": "Riduci"
+        "zoomOut": "Riduci",
+        "gridOverlay": "Mostra o nascondi la griglia di layout"
       },
       "edit": {
         "undo": "Annulla",
@@ -856,6 +857,12 @@
     "x": "Posizione X",
     "y": "Posizione Y",
     "clip": "Ritaglia contenuto",
+    "grid": "Griglia di layout",
+    "gridShow": "Mostra la griglia di layout",
+    "gridStyle": "Stile griglia",
+    "gridOption": "{{name}} · {{columns}} col",
+    "gridMissing": "Stile griglia eliminato",
+    "gridEmpty": "Ancora nessuno stile griglia: aggiungine uno in Variabili e stili.",
     "manageBreakpoints": "Gestisci breakpoint"
   },
   "frameModes": {

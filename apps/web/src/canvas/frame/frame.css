@@ -101,3 +101,22 @@
   pointer-events: none;
   user-select: none;
 }
+
+/* Layout grid of a frame (08 · Grid style): drawn over the page, never inside the iframe. */
+.fr-grid {
+  position: absolute;
+  left: 0;
+  top: 0;
+  right: 0;
+  pointer-events: none;
+}
+
+.fr-grid__col {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: color-mix(in srgb, var(--grid-overlay) 10%, transparent);
+  box-shadow:
+    inset 1px 0 color-mix(in srgb, var(--grid-overlay) 35%, transparent),
+    inset -1px 0 color-mix(in srgb, var(--grid-overlay) 35%, transparent);
+}

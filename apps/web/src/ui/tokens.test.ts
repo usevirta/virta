@@ -99,6 +99,7 @@ const COLORS: Record<string, [light: string, dark: string]> = {
   "--success": ["#0F9D6E", "#2FD08F"],
   "--success-soft": ["#E2F5EE", "#11322A"],
   "--rec": ["#E5383B", "#FF5A5F"],
+  "--grid-overlay": ["#E5484D", "#FF6B6B"],
   "--me": ["#5B3DF5", "#8C78FF"],
   "--c1": ["#E8590C", "#FF8A3D"],
   "--c2": ["#0F9D6E", "#2FD08F"],

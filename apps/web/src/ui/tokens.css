@@ -136,6 +136,7 @@ html[data-theme="light"],
   --success: #0c7a56;
   --success-soft: #e2f5ee;
   --rec: #e22427;
+  --grid-overlay: #e5484d;
   --c1: #e8590c;
   --c2: #0f9d6e;
   --c3: #d33a82;
@@ -195,6 +196,7 @@ html[data-theme="dark"],
   --success: #2fd08f;
   --success-soft: #11322a;
   --rec: #ff5a5f;
+  --grid-overlay: #ff6b6b;
   --c1: #ff8a3d;
   --c2: #2fd08f;
   --c3: #f062a8;

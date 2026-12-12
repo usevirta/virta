@@ -8,6 +8,7 @@ import {
 } from "@virta/schema";
 import { updateBreakpoint, readFrameNode } from "@virta/schema/ops";
 import { BOARD, DESKTOP, frame, MOBILE, projectWith, TABLET } from "@virta/schema/ops/test-utils";
+import { createGridStyle } from "@virta/tokens";
 import { describe, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
@@ -145,5 +146,36 @@ describe("FrameProperties", () => {
     await expect.element(page.getByLabelText("Width")).toBeDisabled();
     await expect.element(page.getByLabelText("Page")).toBeDisabled();
     await expect.element(page.getByRole("switch", { name: "Clip content" })).toBeDisabled();
+  });
+
+  it("shows a grid style over the frame, picks another and hides it", async () => {
+    const project = await setup();
+    const toggle = page.getByRole("switch", { name: "Show layout grid" });
+    // No grid style yet: nothing to show.
+    await expect.element(toggle).toBeDisabled();
+    await expect.element(page.getByText("No grid styles yet", { exact: false })).toBeVisible();
+
+    const mobile = createGridStyle(
+      project,
+      { name: "Mobile", columns: 4, gutter: 16, margin: 16 },
+      "user",
+    );
+    const desktop = createGridStyle(
+      project,
+      { name: "Desktop", columns: 12, gutter: 24, margin: 32 },
+      "user",
+    );
+    await expect.element(toggle).toBeEnabled();
+    await toggle.click({ force: true });
+    // The first style by name.
+    expect(readFrameNode(project, BOARD, ID)?.gridOverlay).toBe(desktop.id);
+    const style = page.getByLabelText("Grid style");
+    await expect.element(style).toHaveValue(desktop.id);
+    await style.selectOptions("Mobile · 4 col");
+    expect(readFrameNode(project, BOARD, ID)?.gridOverlay).toBe(mobile.id);
+
+    await toggle.click({ force: true });
+    expect(readFrameNode(project, BOARD, ID)?.gridOverlay).toBeUndefined();
+    await expect.element(style).not.toBeInTheDocument();
   });
 });

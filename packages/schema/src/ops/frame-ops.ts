@@ -7,6 +7,7 @@ import {
   type NodeId,
   type PageId,
   type ProjectDocAccessor,
+  type StyleId,
 } from "../index";
 import { readBreakpointSettings } from "./breakpoint-ops";
 import { MAX_SIZE } from "./geometry";
@@ -155,5 +156,20 @@ export function setFrameModes(
     ),
   ) as Record<CollectionId, ModeId>;
   write(project, boardId, id, { modes: Object.keys(next).length > 0 ? next : undefined });
+  return true;
+}
+
+/**
+ * The grid style the frame shows as an overlay (08 · Grid style), or null to hide it: a hidden
+ * overlay keeps no `gridOverlay`. Not geometry, so a locked frame takes it too.
+ */
+export function setFrameGridOverlay(
+  project: ProjectDocAccessor,
+  boardId: BoardId,
+  id: NodeId,
+  styleId: StyleId | null,
+): boolean {
+  if (!readFrameNode(project, boardId, id)) return false;
+  write(project, boardId, id, { gridOverlay: styleId ?? undefined });
   return true;
 }

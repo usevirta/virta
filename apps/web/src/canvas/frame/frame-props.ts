@@ -17,6 +17,8 @@ export const FrameProps = FrameNode.pick({ viewport: true, clip: true, snapshotI
   snapshotId: FrameNode.shape.snapshotId.catch(null),
   /** Token modes the frame forces (08); collections left out follow the board preview. */
   modes: FrameNode.shape.modes.catch(undefined),
+  /** The grid style shown as an overlay (08); null or missing: none. */
+  gridOverlay: FrameNode.shape.gridOverlay.catch(undefined),
 });
 export type FrameProps = z.infer<typeof FrameProps>;
 
@@ -26,6 +28,7 @@ export function readFrameProps(node: Y.Map<unknown>): FrameProps | null {
     clip: node.get("clip"),
     snapshotId: node.get("snapshotId"),
     modes: node.get("modes"),
+    gridOverlay: node.get("gridOverlay"),
   });
   if (!parsed.success) return null;
   const { viewport } = parsed.data;
@@ -47,7 +50,8 @@ export function sameFrameProps(a: FrameProps | null, b: FrameProps | null): bool
     a.viewport.breakpointId === b.viewport.breakpointId &&
     a.viewport.width === b.viewport.width &&
     a.viewport.height === b.viewport.height &&
-    JSON.stringify(a.modes ?? {}) === JSON.stringify(b.modes ?? {})
+    JSON.stringify(a.modes ?? {}) === JSON.stringify(b.modes ?? {}) &&
+    (a.gridOverlay ?? null) === (b.gridOverlay ?? null)
   );
 }
 

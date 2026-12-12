@@ -1,5 +1,7 @@
 import { NodeId } from "@virta/schema";
+import { readFrameNode, setFrameGridOverlay } from "@virta/schema/ops";
 import { BOARD, frame, projectWith } from "@virta/schema/ops/test-utils";
+import { createGridStyle } from "@virta/tokens";
 import { useEffect } from "react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -247,6 +249,50 @@ describe("selection", () => {
     undo.undo();
     expect(position(project, A).x).toBe(100);
     undo.destroy();
+  });
+
+  it("shows and hides the layout grid of the selected frames with Shift+G, one undo step", async () => {
+    const { project, store } = await setup();
+    const style = createGridStyle(
+      project,
+      { name: "Desktop", columns: 4, gutter: 16, margin: 20 },
+      "user",
+    );
+    store.set([A, B]);
+    const undo = createBoardUndo(project);
+    await expect.poll(() => document.querySelector(".sel-box--group")).not.toBeNull();
+    key("G", { code: "KeyG", shiftKey: true });
+    await expect.poll(() => readFrameNode(project, BOARD, A)?.gridOverlay).toBe(style.id);
+    expect(readFrameNode(project, BOARD, B)?.gridOverlay).toBe(style.id);
+    // Drawn on the board over each frame: four columns inside the 20px margins.
+    await expect.poll(() => document.querySelectorAll("[data-testid=grid-overlay]").length).toBe(2);
+    const columns = document.querySelectorAll<HTMLElement>(
+      "[data-node-id=frame0000001] .fr-grid__col",
+    );
+    expect(columns).toHaveLength(4);
+    expect(columns[0]?.style.left).toBe("20px");
+
+    // Both frames in one undo step.
+    undo.undo();
+    expect(readFrameNode(project, BOARD, A)?.gridOverlay).toBeUndefined();
+    expect(readFrameNode(project, BOARD, B)?.gridOverlay).toBeUndefined();
+    undo.destroy();
+
+    // Any frame showing a grid: Shift+G hides them all.
+    setFrameGridOverlay(project, BOARD, A, style.id);
+    key("G", { code: "KeyG", shiftKey: true });
+    await expect.poll(() => readFrameNode(project, BOARD, A)?.gridOverlay).toBeUndefined();
+    expect(readFrameNode(project, BOARD, B)?.gridOverlay).toBeUndefined();
+    await expect.poll(() => document.querySelectorAll("[data-testid=grid-overlay]").length).toBe(0);
+  });
+
+  it("leaves the layout grid alone in a read-only session", async () => {
+    const { project, store } = await setup({ readOnly: true });
+    createGridStyle(project, { name: "Desktop", columns: 4, gutter: 16, margin: 20 }, "user");
+    store.set([A]);
+    key("G", { code: "KeyG", shiftKey: true });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(readFrameNode(project, BOARD, A)?.gridOverlay).toBeUndefined();
   });
 
   it("Esc during a drag abandons it", async () => {

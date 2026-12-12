@@ -600,7 +600,8 @@
         "zoomSelection": "Zoom to selection",
         "zoom100": "Zoom to 100%",
         "zoomIn": "Zoom in",
-        "zoomOut": "Zoom out"
+        "zoomOut": "Zoom out",
+        "gridOverlay": "Show or hide the layout grid"
       },
       "edit": {
         "undo": "Undo",
@@ -841,6 +842,12 @@
     "x": "X position",
     "y": "Y position",
     "clip": "Clip content",
+    "grid": "Layout grid",
+    "gridShow": "Show layout grid",
+    "gridStyle": "Grid style",
+    "gridOption": "{{name}} · {{columns}} col",
+    "gridMissing": "Deleted grid style",
+    "gridEmpty": "No grid styles yet: add one in Variables & styles.",
     "manageBreakpoints": "Manage breakpoints"
   },
   "frameModes": {

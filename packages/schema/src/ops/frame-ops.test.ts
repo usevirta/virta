@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { CollectionId, ModeId, NodeId, PageId, DocId, addPage } from "../index";
+import { CollectionId, ModeId, NodeId, PageId, DocId, StyleId, addPage } from "../index";
 import {
   readFrameNode,
   setFrameBreakpoint,
   setFrameClip,
+  setFrameGridOverlay,
   setFrameHeight,
   setFrameModes,
   setFramePage,
@@ -115,6 +116,16 @@ describe("frame property writes", () => {
     expect(setFrameModes(project, BOARD, ID, {})).toBe(true);
     expect(readFrameNode(project, BOARD, ID)?.modes).toBeUndefined();
     expect(setFrameModes(project, BOARD, NodeId.parse("missing00001"), {})).toBe(false);
+  });
+
+  it("shows a grid style as the overlay and hides it, locked frames too", () => {
+    const project = setup(true);
+    const grid = StyleId.parse("grid00000001");
+    expect(setFrameGridOverlay(project, BOARD, ID, grid)).toBe(true);
+    expect(readFrameNode(project, BOARD, ID)?.gridOverlay).toBe(grid);
+    expect(setFrameGridOverlay(project, BOARD, ID, null)).toBe(true);
+    expect(readFrameNode(project, BOARD, ID)?.gridOverlay).toBeUndefined();
+    expect(setFrameGridOverlay(project, BOARD, NodeId.parse("missing00001"), grid)).toBe(false);
   });
 
   it("refuses sizes that are not usable and size changes of locked frames", () => {

@@ -18,6 +18,7 @@ import {
   type Rect,
 } from "../coords";
 import { useFrameModeState, type FrameModeStore } from "../frame/frame-mode";
+import { gridOverlayShortcut } from "../frame/grid-overlay";
 import { gesturePreview, NODE_PREVIEW_EVENT } from "../nodes/node-preview";
 import { Guides } from "../snap/Guides";
 import { snapMove, snapResize, snapTargets, snapThreshold, type SnapGuides } from "../snap/snap";
@@ -746,6 +747,7 @@ export function SelectionLayer({
         store.clear();
       },
     },
+    gridOverlayShortcut(project, boardId, selected, canEdit),
     ...ALIGN_COMMANDS.map((command): Shortcut => ({
       id: `arrange.${alignKey(command)}`,
       combo: command.combo,

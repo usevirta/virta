@@ -29,6 +29,7 @@ import {
 import { FrameBadges } from "./FrameBadges";
 import { FrameLabel } from "./FrameLabel";
 import { FrameView } from "./FrameView";
+import { GridOverlay } from "./GridOverlay";
 import { useInspectTokensWanted } from "./inspect-demand";
 import { repairToWrite, writeSnapshotRepair } from "./snapshot-repair";
 import { SpacingOverlay } from "./SpacingOverlay";
@@ -280,6 +281,15 @@ export function FrameNode({ id, box, node, project }: NodeRendererProps) {
             alt=""
             draggable={false}
             style={{ width: viewport.width, height: iframeHeight }}
+          />
+        ) : null}
+        {props?.gridOverlay && viewport ? (
+          <GridOverlay
+            project={project}
+            styleId={props.gridOverlay}
+            modes={props.modes}
+            width={viewport.width}
+            height={iframeHeight}
           />
         ) : null}
         {spacing && spacingRect ? (

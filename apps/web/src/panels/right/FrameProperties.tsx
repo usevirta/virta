@@ -20,6 +20,7 @@ import { PROJECT_SETTINGS_PANEL } from "../../settings/settings-panel";
 import { openPanel } from "../../shell/panels/registry";
 import { Button, Icon, Prop, Section, Segmented, Select, Toggle, type IconName } from "../../ui";
 import { readPages, samePages } from "../left/pages-model";
+import { FrameGridProp } from "./FrameGrid";
 import { FrameSnapshotProp } from "./FrameSnapshot";
 import { NumberField } from "./NumberField";
 import type * as Y from "yjs";
@@ -223,6 +224,7 @@ export function FrameProperties({ project, boardId, frameId, readOnly = false }:
           }}
         />
       </Prop>
+      <FrameGridProp project={project} boardId={boardId} frameId={frameId} readOnly={readOnly} />
       <Button
         variant="ghost"
         size="sm"
