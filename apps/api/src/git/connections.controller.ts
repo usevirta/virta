@@ -15,7 +15,13 @@ import {
   ServiceUnavailableException,
 } from "@nestjs/common";
 import { can } from "@virta/schema";
-import { gitConnections as connections, gitImports, projects, type Db } from "@virta/schema/db";
+import {
+  gitConnections as connections,
+  exportJobs,
+  gitImports,
+  projects,
+  type Db,
+} from "@virta/schema/db";
 import { ConflictError, ForbiddenError, ValidationError } from "@virta/schema/errors";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -31,10 +37,23 @@ import { GitImportsService, sourceRepos } from "../imports/git-imports.service";
 import { ProjectsService } from "../projects/projects.service";
 import { REDIS } from "../redis/redis.module";
 import { seal, verified } from "./crypto";
-import { github, Settings, grantKey, readGrant, Repo } from "./github-app";
+import { github, SaveSettings, grantKey, readGrant, Repo } from "./github-app";
 import type { Response } from "express";
 import type { Redis } from "ioredis";
 
+const sha = z.string().regex(/^[a-f0-9]{40}$/);
+const mergedPull = z.object({
+  action: z.literal("closed"),
+  installation: z.object({ id: z.number().int().positive() }),
+  repository: z.object({ full_name: Repo }),
+  pull_request: z.object({
+    number: z.number().int().positive(),
+    merged: z.literal(true),
+    merge_commit_sha: sha,
+    head: z.object({ ref: z.string().startsWith("virta/"), sha }),
+    base: z.object({ ref: z.string() }),
+  }),
+});
 const Push = z.object({
   repository: z.object({ full_name: Repo }),
   ref: z.string(),
@@ -86,6 +105,7 @@ export class ConnectionsController {
         repo: connections.repo,
         branch: connections.branch,
         pathPrefix: connections.pathPrefix,
+        autoSync: connections.autoSync,
         exportProfile: connections.exportProfile,
       })
       .from(connections)
@@ -165,8 +185,10 @@ export class ConnectionsController {
   async save(
     @Project() id: string,
     @CurrentUser() user: string,
-    @Body(new ZodValidationPipe(Settings)) settings: z.infer<typeof Settings>,
+    @Body(new ZodValidationPipe(SaveSettings)) input: z.infer<typeof SaveSettings>,
   ) {
+    const { repo, branch, pathPrefix, exportProfile, autoSync } = input;
+    const settings = { repo, branch, pathPrefix, exportProfile, autoSync };
     const project = await this.check(id, user);
     const app = this.app();
     const [existing] = await this.db
@@ -268,13 +290,70 @@ export class ConnectionsController {
   }
 
   private async handle(raw: Buffer, event?: string) {
-    if (event !== "push" && event !== "installation" && event !== "installation_repositories")
+    if (
+      event !== "pull_request" &&
+      event !== "push" &&
+      event !== "installation" &&
+      event !== "installation_repositories"
+    )
       return;
     let payload: unknown;
     try {
       payload = JSON.parse(raw.toString("utf8"));
     } catch {
       throw new ValidationError([]);
+    }
+    if (event === "pull_request") {
+      const parsed = mergedPull.safeParse(payload);
+      if (!parsed.success) return;
+      const { installation, repository, pull_request: pr } = parsed.data;
+      const repo = repository.full_name;
+      const scope = and(
+        eq(connections.provider, "github"),
+        eq(connections.installationRef, String(installation.id)),
+        eq(connections.repo, repo),
+        eq(connections.branch, pr.base.ref),
+      );
+      const [match] = await this.db
+        .select({
+          id: connections.id,
+          path: connections.pathPrefix,
+          last: connections.lastSyncedSha,
+        })
+        .from(connections)
+        .innerJoin(
+          exportJobs,
+          and(
+            eq(exportJobs.projectId, connections.projectId),
+            eq(exportJobs.status, "succeeded"),
+            eq(exportJobs.target, "git"),
+            sql`${exportJobs.gitSync}->>'connectionId' = ${connections.id}::text`,
+            sql`${exportJobs.gitSync}->>'pathPrefix' = ${connections.pathPrefix}`,
+            sql`${exportJobs.gitSync} @> ${JSON.stringify({ repo, branch: pr.base.ref, pullRequest: true, number: pr.number, sha: pr.head.sha })}::jsonb`,
+          ),
+        )
+        .where(scope);
+      if (!match) return;
+      const lastSyncedSha = await this.app().folderCommit(
+        String(installation.id),
+        repo,
+        pr.merge_commit_sha,
+        match.path,
+        match.last,
+      );
+      if (!lastSyncedSha) return;
+      await this.db
+        .update(connections)
+        .set({ lastSyncedSha })
+        .where(
+          and(
+            scope,
+            eq(connections.id, match.id),
+            eq(connections.pathPrefix, match.path),
+            sql`${connections.lastSyncedSha} is not distinct from ${match.last}`,
+          ),
+        );
+      return;
     }
     if (event === "push") {
       const push = Push.safeParse(payload);

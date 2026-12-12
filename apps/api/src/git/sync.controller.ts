@@ -19,6 +19,7 @@ import { Settings } from "./github-app";
 const uuid = new ZodValidationPipe(z.uuid());
 export const SyncRequest = z
   .strictObject({
+    confirmRoot: z.boolean().optional(),
     message: z
       .string()
       .trim()
@@ -58,6 +59,7 @@ export class SyncController {
     @Body(new ZodValidationPipe(SyncRequest)) body: z.infer<typeof SyncRequest>,
   ) {
     const { id, repo, branch, pathPrefix, exportProfile } = await this.connection(projectId, user);
+    if (!pathPrefix && !body.confirmRoot) throw new ValidationError([]);
     const expected = body.expected;
     if (
       expected &&

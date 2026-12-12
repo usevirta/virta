@@ -25,6 +25,7 @@ export const gitConnections = pgTable(
     repo: text("repo").notNull(),
     branch: text("branch").notNull(),
     pathPrefix: text("path_prefix").notNull().default(""),
+    autoSync: boolean("auto_sync").notNull().default(false),
     lastSyncedSha: text("last_synced_sha"),
     exportProfile: exportProfile("export_profile").notNull(),
     // Provider-side reference, for example a GitHub App installation id. Not a secret.
@@ -61,6 +62,8 @@ export const exportJobs = pgTable(
       actorId: string;
       message: string;
       pullRequest: boolean;
+      automatic?: boolean;
+      dispatchAfter?: number;
       sha?: string;
       number?: number;
     }>(),

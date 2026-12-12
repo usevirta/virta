@@ -18,7 +18,7 @@ import { ProjectsService } from "../projects/projects.service";
 import { REDIS } from "../redis/redis.module";
 import { ConnectionsController } from "./connections.controller";
 import { seal, unseal, verified } from "./crypto";
-import { github, Settings } from "./github-app";
+import { github, SaveSettings, Settings } from "./github-app";
 
 it("authenticates the ciphertext and project binding with a fresh nonce", () => {
   const key = randomBytes(32),
@@ -46,6 +46,10 @@ it("accepts nested branch and output paths and rejects unsafe refs and prefixes"
     pathPrefix: "dist/site/",
     exportProfile: "static",
   };
+  for (const pathPrefix of ["", "/"]) {
+    expect(SaveSettings.safeParse({ ...valid, pathPrefix }).success).toBe(false);
+    expect(SaveSettings.parse({ ...valid, pathPrefix, confirmRoot: true }).pathPrefix).toBe("");
+  }
   expect(Settings.parse(valid).pathPrefix).toBe("dist/site");
   for (const pathPrefix of ["/etc", "../dist", "dist/../site", "a\\b", ".git/config"])
     expect(Settings.safeParse({ ...valid, pathPrefix }).success).toBe(false);
@@ -213,4 +217,107 @@ it("claims signed deliveries once and rejects missing or malformed ids", async (
   await expect(deliver("push")).rejects.toThrow("queue");
   expect(del).toHaveBeenCalledWith("git:delivery:" + delivery);
   await module.close();
+});
+
+it("pins merged PR folder history to the merge SHA and skips lookup for the root", async () => {
+  const merge = "a".repeat(40),
+    folder = "b".repeat(40);
+  const fetchFn = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ token: "test", expires_at: "2030-01-01T00:00:00Z" }))
+    .mockResolvedValueOnce(Response.json([{ sha: folder }]));
+  const app = github(
+    {
+      ...config,
+      GITHUB_API_URL: "https://github.test",
+      GITHUB_APP_PRIVATE_KEY: generateKeyPairSync("rsa", { modulusLength: 2048 })
+        .privateKey.export({ type: "pkcs8", format: "pem" })
+        .toString(),
+    },
+    fetchFn,
+  )!;
+  expect(await app.folderCommit("42", "org/site", merge, "")).toBe(merge);
+  expect(fetchFn).not.toHaveBeenCalled();
+  expect(await app.folderCommit("42", "org/site", merge, "dist")).toBe(folder);
+  expect(fetchFn.mock.calls[1]?.[0]).toBe(
+    "https://github.test/repos/org/site/commits?sha=" + merge + "&path=dist&per_page=1",
+  );
+});
+
+it("keeps the newer merge baseline when an older PR is delivered last", async () => {
+  const older = "a".repeat(40),
+    newer = "b".repeat(40);
+  let last: string | null = null;
+  const set = vi.fn(({ lastSyncedSha }: { lastSyncedSha: string }) => ({
+    where: () => {
+      last = lastSyncedSha;
+    },
+  }));
+  const db = {
+    select: () => ({
+      from: () => ({ innerJoin: () => ({ where: () => [{ id: "git", path: "", last }] }) }),
+    }),
+    update: () => ({ set }),
+  };
+  const module = await Test.createTestingModule({
+    controllers: [ConnectionsController],
+    providers: [
+      {
+        provide: CONFIG,
+        useValue: {
+          ...config,
+          GITHUB_APP_PRIVATE_KEY: generateKeyPairSync("rsa", { modulusLength: 2048 })
+            .privateKey.export({ type: "pkcs8", format: "pem" })
+            .toString(),
+        },
+      },
+      { provide: REDIS, useValue: { set: () => "OK" } },
+      { provide: DB, useValue: db },
+      ...[GitImportsService, ProjectsService, AuditService, RateLimiter].map((provide) => ({
+        provide,
+        useValue: {},
+      })),
+    ],
+  }).compile();
+  const controller = module.get(ConnectionsController);
+  const deliver = async (number: number, merge: string) => {
+    const raw = Buffer.from(
+      JSON.stringify({
+        action: "closed",
+        installation: { id: 42 },
+        repository: { full_name: "org/site" },
+        pull_request: {
+          number,
+          merged: true,
+          merge_commit_sha: merge,
+          head: { ref: "virta/release", sha: "c".repeat(40) },
+          base: { ref: "main" },
+        },
+      }),
+    );
+    const signature = "sha256=" + createHmac("sha256", "hook").update(raw).digest("hex");
+    await controller.webhook(raw, signature, "pull_request", crypto.randomUUID());
+  };
+  const request = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(Response.json({ token: "test", expires_at: "2030-01-01T00:00:00Z" }))
+    .mockResolvedValueOnce(Response.json({ status: "behind" }));
+  try {
+    await deliver(2, newer);
+    await deliver(1, older);
+    expect(request.mock.calls[1]?.[0]).toBe(
+      "https://api.github.com/repos/org/site/compare/" + newer + "..." + older + "?per_page=1",
+    );
+    expect(last).toBe(newer);
+    expect(set).toHaveBeenCalledTimes(1);
+    request
+      .mockResolvedValueOnce(Response.json({ token: "test", expires_at: "2030-01-01T00:00:00Z" }))
+      .mockResolvedValueOnce(Response.json({ status: "ahead" }));
+    const descendant = "d".repeat(40);
+    await deliver(3, descendant);
+    expect(last).toBe(descendant);
+  } finally {
+    request.mockRestore();
+    await module.close();
+  }
 });

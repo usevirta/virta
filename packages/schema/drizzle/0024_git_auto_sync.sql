@@ -1,0 +1,1 @@
+ALTER TABLE "git_connections" ADD COLUMN "auto_sync" boolean DEFAULT false NOT NULL;

@@ -59,6 +59,7 @@ export function SyncDialog({
     gitPath.replace(/\/git$/, "/versions?kind=named&limit=100"),
     versions,
   );
+  const [confirmed, setConfirmed] = useState(false);
   const [version, setVersion] = useState("");
   const choices = list.resource.status === "ready" ? list.resource.data.items : [];
   const { resource, reload } = useApiResource(path, historySchema);
@@ -95,9 +96,11 @@ export function SyncDialog({
       await api.json("POST", path, z.object({ id: z.uuid() }), {
         ...(version ? { versionId: version } : {}),
         expected: connection,
+        ...(!connection.pathPrefix ? { confirmRoot: confirmed } : {}),
         message: message.trim(),
         pullRequest: pr || blocked,
       });
+      setConfirmed(false);
       setSubmittedFrom(data);
       reload();
     } catch (e) {
@@ -144,6 +147,15 @@ export function SyncDialog({
                 onChange={(event) => setMessage(event.target.value)}
               />
             </label>
+            {!connection.pathPrefix && (
+              <Checkbox
+                checked={confirmed}
+                disabled={busy}
+                onChange={(event) => setConfirmed(event.target.checked)}
+              >
+                {t("git.rootWarning")}
+              </Checkbox>
+            )}
             <Checkbox
               checked={blocked || pr}
               disabled={busy || blocked}
@@ -162,7 +174,7 @@ export function SyncDialog({
               <Spacer />
               <Button
                 variant="primary"
-                disabled={busy || !message.trim()}
+                disabled={busy || !message.trim() || (!connection.pathPrefix && !confirmed)}
                 onClick={() => void submit()}
               >
                 <Icon name="git" />

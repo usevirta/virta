@@ -93,3 +93,30 @@ it("refuses a stale destination before starting an export", async () => {
   ).rejects.toMatchObject({ code: "conflict" });
   expect(service.enqueue).not.toHaveBeenCalled();
 });
+
+it("requires explicit consent before opening a PR replacing the repository root", async () => {
+  const row = {
+    id: randomUUID(),
+    repo: "org/site",
+    branch: "main",
+    installationRef: "12",
+    pathPrefix: "",
+    exportProfile: "static",
+  };
+  const db = { select: () => ({ from: () => ({ where: () => [row] }) }) };
+  const service = { access: vi.fn().mockResolvedValue({ role: "editor" }), enqueue: vi.fn() };
+  const controller = new SyncController(
+    db as unknown as Db,
+    service as unknown as ExportService,
+    {} as RateLimiter,
+  );
+  const request = { message: "Publish", pullRequest: true };
+  const project = randomUUID(),
+    user = randomUUID();
+  await expect(controller.create(project, user, SyncRequest.parse(request))).rejects.toMatchObject({
+    code: "validation",
+  });
+  expect(service.enqueue).not.toHaveBeenCalled();
+  await controller.create(project, user, SyncRequest.parse({ ...request, confirmRoot: true }));
+  expect(service.enqueue).toHaveBeenCalledTimes(1);
+});

@@ -1,4 +1,4 @@
-import { ForbiddenError } from "@virta/schema/errors";
+import { ConflictError, ForbiddenError } from "@virta/schema/errors";
 import { installationClient, type Permissions } from "@virta/schema/github-app";
 import { z } from "zod";
 import { codeChallenge } from "../auth/oauth/oauth-provider";
@@ -35,8 +35,12 @@ export const Settings = z.object({
     .max(512)
     .transform((value) => value.replace(/\/$/, ""))
     .refine((value) => !value || value.split("/").every((part) => /^[\w-][\w.-]*$/.test(part))),
+  autoSync: z.boolean().default(false),
   exportProfile: z.enum(["static", "vite", "agent"]),
 });
+export const SaveSettings = Settings.extend({ confirmRoot: z.boolean().optional() }).refine(
+  (value) => value.pathPrefix !== "" || value.confirmRoot === true,
+);
 type GitConfig = Pick<
   Config,
   | "API_URL"
@@ -72,6 +76,36 @@ export function github(config: GitConfig, fetchFn: typeof fetch = fetch) {
       ? Buffer.from(config.GIT_ENCRYPTION_KEY_PREVIOUS, "hex")
       : undefined,
     webhook,
+    async folderCommit(
+      installation: string,
+      repo: string,
+      sha: string,
+      path: string,
+      baseline?: string | null,
+    ) {
+      if (baseline === sha) return null;
+      if (!path && !baseline) return sha;
+      const { token } = await issue(installation, repo.split("/")[1]!, { contents: "read" });
+      // Compare the merge itself before resolving the path-specific baseline.
+      if (baseline) {
+        const { status } = await request(
+          api + "/repos/" + repo + "/compare/" + baseline + "..." + sha + "?per_page=1",
+          z.object({ status: z.enum(["ahead", "behind", "identical", "diverged"]) }),
+          token,
+        );
+        if (status !== "ahead") return null;
+      }
+      if (!path) return sha;
+      // Path-filtered history can report the PR parent instead of the merge itself.
+      const query = new URLSearchParams({ sha, path, per_page: "1" });
+      const [latest] = await request(
+        api + "/repos/" + repo + "/commits?" + query.toString(),
+        z.array(z.object({ sha: z.string().regex(/^[a-f0-9]{40}$/) })),
+        token,
+      );
+      if (!latest) throw new ConflictError("Missing Git folder history");
+      return latest.sha;
+    },
     web,
     install: (state: string) =>
       web + "/apps/" + slug + "/installations/new?state=" + encodeURIComponent(state),

@@ -162,6 +162,13 @@
       "when": 1797099109583,
       "tag": "0023_git_sync",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797100226441,
+      "tag": "0024_git_auto_sync",
+      "breakpoints": true
     }
   ]
 }

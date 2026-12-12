@@ -357,7 +357,7 @@ describe("projects", () => {
     expect((await call(editor.cookie, "PUT", path, updated)).status).toBe(200);
     expect(await (await call(editor.cookie, "GET", path)).json()).toEqual({
       configured: true,
-      connection: updated,
+      connection: { ...updated, autoSync: false },
     });
     expect((await call(editor.cookie, "DELETE", path)).status).toBe(204);
     expect(await rows()).toEqual([]);

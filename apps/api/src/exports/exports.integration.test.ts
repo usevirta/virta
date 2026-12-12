@@ -1,5 +1,5 @@
 import "reflect-metadata";
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import {
@@ -25,13 +25,17 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import * as Y from "yjs";
 import { AuditService } from "../audit/audit.service";
 import { RateLimiter } from "../auth/rate-limiter";
+import { AutoSyncListener } from "../git/auto-sync.listener";
+import { ConnectionsController } from "../git/connections.controller";
 import { SyncController, SyncRequest } from "../git/sync.controller";
 import { ProjectsService } from "../projects/projects.service";
+import { VersionsService } from "../versions/versions.service";
 import { ExportService } from "./export.service";
 import { ExportsController } from "./exports.controller";
 import type { AccessEventsService } from "../access/access-events.service";
 import type { DocFlushService } from "../collab/doc-flush.service";
 import type { Config } from "../config/config";
+import type { GitImportsService } from "../imports/git-imports.service";
 import type { ObjectStorage } from "@virta/schema/storage";
 
 const root = resolve(import.meta.dirname, "../../../..");
@@ -170,4 +174,139 @@ it("audits Git dispatch and exposes a folder conflict only to editors of the con
     .set({ pathPrefix: "other" })
     .where(eq(gitConnections.projectId, projectId));
   expect((await sync.history(projectId, editor)).history).toEqual([]);
+});
+
+it("enqueues exactly one pinned Git job for an enabled named version and none when disabled", async () => {
+  const editor = randomUUID();
+  await db.insert(users).values({ id: editor, email: editor + "@example.com", name: "Editor" });
+  await db.insert(workspaceMembers).values({ workspaceId, userId: editor, role: "editor" });
+  const versions = new VersionsService(
+    db,
+    new ProjectsService(db, audit, {} as AccessEventsService),
+    audit,
+    new RateLimiter(redis),
+    flush,
+  );
+  const [connection] = await db
+    .insert(gitConnections)
+    .values({
+      projectId,
+      provider: "github",
+      installationRef: "12",
+      repo: "org/auto",
+      branch: "main",
+      pathPrefix: "dist",
+      exportProfile: "vite",
+      createdBy: editor,
+    })
+    .returning();
+  const listener = new AutoSyncListener(db, versions, service);
+  for (const autoSync of [false, true]) {
+    await db.update(gitConnections).set({ autoSync }).where(eq(gitConnections.id, connection!.id));
+    listener.onModuleInit();
+    const version = await versions.create(projectId, editor, { name: "Launch" }, "agent");
+    await listener.onModuleDestroy();
+    const rows = await db.select().from(exportJobs).where(eq(exportJobs.versionId, version.id));
+    expect(rows).toHaveLength(autoSync ? 1 : 0);
+    if (autoSync) {
+      const job = rows[0]!;
+      jobs.push(job.id);
+      expect(job).toMatchObject({
+        projectId,
+        profile: "vite",
+        target: "git",
+        gitSync: {
+          actorId: editor,
+          message: "Launch",
+          connectionId: connection!.id,
+          pullRequest: false,
+        },
+      });
+      expect(await queue.getJob(job.id)).toBeDefined();
+      const [event] = await db.select().from(auditLog).where(eq(auditLog.target, job.id));
+      expect(event).toMatchObject({ actorKind: "agent", actorId: editor, action: "git.sync" });
+    }
+  }
+});
+
+it("only adopts a signed merge matching a successful Virta PR and its unchanged head", async () => {
+  const config = {
+    GITHUB_APP_ID: "1",
+    GITHUB_APP_SLUG: "app",
+    GITHUB_APP_CLIENT_ID: "client",
+    GITHUB_APP_CLIENT_SECRET: "test",
+    GITHUB_APP_PRIVATE_KEY: "unused",
+    GITHUB_APP_WEBHOOK_SECRET: "hook",
+    GIT_ENCRYPTION_KEY: "a".repeat(64),
+  } as Config;
+  const controller = new ConnectionsController(
+    {} as GitImportsService,
+    db,
+    redis,
+    config,
+    {} as ProjectsService,
+    audit,
+    new RateLimiter(redis),
+  );
+  const repo = "org/merged",
+    branch = "main",
+    sha = "a".repeat(40),
+    merge = "b".repeat(40);
+  const [row] = await db
+    .insert(gitConnections)
+    .values({
+      projectId,
+      provider: "github",
+      installationRef: "12",
+      repo,
+      branch,
+      pathPrefix: "",
+      exportProfile: "static",
+      createdBy: member,
+    })
+    .returning();
+  const connectionId = row!.id;
+  await db.insert(exportJobs).values({
+    projectId,
+    target: "git",
+    profile: "static",
+    status: "succeeded",
+    gitSync: {
+      repo,
+      branch,
+      pathPrefix: "",
+      connectionId,
+      actorId: member,
+      message: "Release",
+      pullRequest: true,
+      sha,
+      number: 42,
+    },
+  });
+  const deliver = async (head: string, merged: boolean) => {
+    const raw = Buffer.from(
+      JSON.stringify({
+        action: "closed",
+        installation: { id: 12 },
+        repository: { full_name: repo },
+        pull_request: {
+          number: 42,
+          merged,
+          merge_commit_sha: merge,
+          head: { ref: "virta/release", sha: head },
+          base: { ref: branch },
+        },
+      }),
+    );
+    const signature = "sha256=" + createHmac("sha256", "hook").update(raw).digest("hex");
+    await controller.webhook(raw, signature, "pull_request", randomUUID());
+    const [current] = await db
+      .select()
+      .from(gitConnections)
+      .where(eq(gitConnections.id, connectionId));
+    return current?.lastSyncedSha;
+  };
+  expect(await deliver(sha, false)).toBeNull();
+  expect(await deliver("c".repeat(40), true)).toBeNull();
+  expect(await deliver(sha, true)).toBe(merge);
 });

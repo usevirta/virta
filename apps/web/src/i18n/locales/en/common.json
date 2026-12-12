@@ -2871,6 +2871,10 @@
     }
   },
   "git": {
+    "auto": "Auto-sync on named versions",
+    "autoHint": "Push a commit each time a named version is created.",
+    "rootWarning": "I understand that syncing to the repository root replaces all files, including through a merged pull request.",
+
     "sync": "Sync",
     "settings": "Settings",
     "syncNow": "Sync now",

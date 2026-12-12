@@ -2931,6 +2931,10 @@
     }
   },
   "git": {
+    "auto": "Sincronizzazione automatica delle versioni con nome",
+    "autoHint": "Invia un commit ogni volta che viene creata una versione con nome.",
+    "rootWarning": "Confermo di aver capito che sincronizzare nella radice del repository sostituisce tutti i file, anche tramite una pull request unita.",
+
     "sync": "Sincronizza",
     "settings": "Impostazioni",
     "syncNow": "Sincronizza ora",

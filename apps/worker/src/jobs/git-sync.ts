@@ -132,6 +132,7 @@ export async function syncGit(db: Db, job: Job, files: FileTree, config?: GitCon
   const { actorId, connectionId, repo, branch, pathPrefix } = sync;
   const scope = and(
     eq(gitConnections.id, connectionId),
+    sync.automatic ? eq(gitConnections.autoSync, true) : undefined,
     eq(gitConnections.projectId, job.projectId),
     eq(gitConnections.provider, "github"),
     eq(gitConnections.repo, repo),

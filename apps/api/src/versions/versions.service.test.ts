@@ -39,6 +39,8 @@ it("publishes the project, version and actor only after named capture succeeds",
     projectId: "p",
     versionId: "v",
     actorId: "u",
+    name: "Draft",
+    actorKind: "user",
   });
 });
 

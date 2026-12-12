@@ -7,6 +7,8 @@ import { useT } from "../../i18n/hooks";
 import { definePanel, type PanelProps } from "../../shell/panels/registry";
 import {
   Button,
+  Checkbox,
+  Toggle,
   Card,
   CardBody,
   Divider,
@@ -30,6 +32,7 @@ const syncTab = "sync",
 const repository = z.object({ repo: z.string(), branch: z.string() });
 const settings = repository.extend({
   pathPrefix: z.string(),
+  autoSync: z.boolean().default(false),
   exportProfile: z.enum(["static", "vite", "agent"]),
 });
 const status = z.object({ configured: z.boolean(), connection: settings.nullable() });
@@ -64,6 +67,9 @@ function SettingsForm({
     api = useApi(),
     message = useErrorMessage();
   const [draft, setDraft] = useState(connection);
+  const [confirmed, setConfirmed] = useState(false);
+  const root = draft && !draft.pathPrefix.replace(/\/$/, "");
+
   const [repos, setRepos] = useState<z.infer<typeof repository>[]>(connection ? [connection] : []);
   const [busy, setBusy] = useState(false),
     [waiting, setWaiting] = useState(false),
@@ -112,8 +118,10 @@ function SettingsForm({
       }
       setRepos(items);
       setWaiting(false);
+      setConfirmed(false);
       setDraft({
         ...first,
+        autoSync: false,
         pathPrefix: connection?.pathPrefix ?? "",
         exportProfile: connection?.exportProfile ?? "static",
       });
@@ -179,6 +187,7 @@ function SettingsForm({
                     value={draft.repo}
                     onChange={(event) => {
                       const selected = repos.find((item) => item.repo === event.target.value);
+                      setConfirmed(false);
                       if (selected) setDraft({ ...draft, ...selected });
                     }}
                   >
@@ -193,7 +202,10 @@ function SettingsForm({
                     disabled={busy}
                     maxLength={255}
                     value={draft.branch}
-                    onChange={(e) => setDraft({ ...draft, branch: e.target.value })}
+                    onChange={(e) => {
+                      setConfirmed(false);
+                      setDraft({ ...draft, branch: e.target.value });
+                    }}
                   />
                 </label>
                 <label>
@@ -202,7 +214,10 @@ function SettingsForm({
                     disabled={busy}
                     maxLength={512}
                     value={draft.pathPrefix}
-                    onChange={(e) => setDraft({ ...draft, pathPrefix: e.target.value })}
+                    onChange={(e) => {
+                      setConfirmed(false);
+                      setDraft({ ...draft, pathPrefix: e.target.value });
+                    }}
                   />
                 </label>
                 <label>
@@ -225,6 +240,32 @@ function SettingsForm({
                   </Select>
                 </label>
               </Grid>
+            )}
+            {draft && (
+              <HStack>
+                <Stack>
+                  <Text variant="label">{t("git.auto")}</Text>
+                  <Text variant="micro" tone="muted">
+                    {t("git.autoHint")}
+                  </Text>
+                </Stack>
+                <Spacer />
+                <Toggle
+                  label={t("git.auto")}
+                  checked={draft.autoSync}
+                  disabled={busy}
+                  onChange={(event) => setDraft({ ...draft, autoSync: event.target.checked })}
+                />
+              </HStack>
+            )}
+            {root && (
+              <Checkbox
+                checked={confirmed}
+                disabled={busy}
+                onChange={(event) => setConfirmed(event.target.checked)}
+              >
+                {t("git.rootWarning")}
+              </Checkbox>
             )}
             {error && <Text role="alert">{error}</Text>}
             <Divider />
@@ -254,10 +295,12 @@ function SettingsForm({
               {draft ? (
                 <Button
                   variant="primary"
-                  disabled={!configured || busy || !draft.branch.trim() || waiting}
+                  disabled={
+                    !configured || busy || !draft.branch.trim() || waiting || (!!root && !confirmed)
+                  }
                   onClick={() =>
                     void run(async () => {
-                      await api.send("PUT", path, draft);
+                      await api.send("PUT", path, root ? { ...draft, confirmRoot: true } : draft);
                       reload();
                     })
                   }

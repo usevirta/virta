@@ -27,6 +27,8 @@ export class VersionsService {
     projectId: string;
     versionId: string;
     actorId: string;
+    name: string;
+    actorKind: "user" | "agent";
   }>();
   readonly namedVersionCreated = this.created.asObservable();
 
@@ -80,7 +82,13 @@ export class VersionsService {
       },
     );
     if (!row) throw new Error("Named capture produced no version");
-    this.created.next({ projectId, versionId: row.id, actorId: userId });
+    this.created.next({
+      projectId,
+      versionId: row.id,
+      actorId: userId,
+      name: input.name,
+      actorKind,
+    });
     return { id: row.id };
   }
 

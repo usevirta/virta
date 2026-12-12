@@ -31,11 +31,17 @@ it("updates the selected branch without sending credentials", async () => {
     </ThemeProvider>,
   );
   await screen.getByRole("tab", { name: "Settings" }).click();
+  await screen.getByLabelText("Folder prefix").fill("");
+  await expect.element(screen.getByRole("button", { name: "Save settings" })).toBeDisabled();
+  await screen.getByRole("checkbox", { name: /repository root/ }).click();
+  await expect.element(screen.getByRole("button", { name: "Save settings" })).toBeEnabled();
+  await screen.getByLabelText("Folder prefix").fill("site");
+  await screen.getByRole("switch").click();
   await screen.getByLabelText("Branch").fill("release");
   await screen.getByRole("button", { name: "Save settings" }).click();
   await expect
     .poll(() => calls.find((call) => call.method === "PUT")?.body)
-    .toEqual({ ...connection, branch: "release" });
+    .toEqual({ ...connection, branch: "release", autoSync: true });
 });
 
 it.each(["classic", "focus"] as const)("offers a PR for an external commit in %s", async (mode) => {
@@ -99,6 +105,6 @@ it.each(["classic", "focus"] as const)("offers a PR for an external commit in %s
   expect(calls.find((call) => call.method === "POST")?.body).toEqual({
     message: "Release",
     pullRequest: true,
-    expected: connection,
+    expected: { ...connection, autoSync: false },
   });
 });
