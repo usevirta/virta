@@ -56,3 +56,17 @@ it("centres an offscreen pin and fits its surroundings on a narrow canvas", () =
     y: 50,
   });
 });
+
+it("maps a scrolled viewport pick to document space and follows later scrolling", async () => {
+  const vid = Vid.parse("button01");
+  const p = { x: 140, y: 80 };
+  const pick = () => Promise.resolve({ vid, rect: { x: 10, y: 20, width: 60, height: 40 } });
+  const a = await makeAnchor(boardId, nodes, p, p, 0.5, new Map([[id, pick]]), { x: 10, y: 100 });
+  expect(a).toMatchObject({ kind: "element", rx: 0.5, ry: 0.25, fallback: { x: 50, y: 130 } });
+  const rects = () => ({ [vid]: [{ x: 20, y: 160, width: 60, height: 40 }] });
+  expect(anchorPosition(a, boxes, rects, { x: 10, y: 120 })?.point).toEqual({ x: 140, y: 100 });
+  expect(anchorPosition(a, boxes, () => ({}), { x: 10, y: 120 })).toEqual({
+    point: { x: 140, y: 60 },
+    missing: true,
+  });
+});

@@ -17,6 +17,7 @@ const People = z.array(z.object({ id: z.uuid(), name: z.string() }));
 const Message = z.object({
   id: z.uuid(),
   authorId: z.uuid(),
+  guest: z.boolean().optional(),
   authorKind: z.enum(["user", "agent"]),
   body: CommentBody.nullable(),
   createdAt: z.iso.datetime(),
@@ -183,6 +184,7 @@ export function ThreadPopover({
                   <div className="cm-by">
                     <strong>{author}</strong>
                     {agent ? <Badge tone="agent">{t("thread.agent")}</Badge> : null}
+                    {m.guest ? <Badge>{t("links.guest")}</Badge> : null}
                     <time className="v-micro" dateTime={m.createdAt}>
                       {fmt.date(new Date(m.createdAt), {
                         month: "short",

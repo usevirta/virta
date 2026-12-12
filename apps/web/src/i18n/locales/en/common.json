@@ -1201,6 +1201,7 @@
     "title": "Variables & styles"
   },
   "viewer": {
+    "comment": "Comment",
     "share": "Share",
     "shareTitle": "Share prototype",
     "shareAccess": "Only people with project access can open this link.",

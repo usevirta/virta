@@ -1074,6 +1074,24 @@ describe("FrameHost", () => {
       expect(host.getState().rects).toBeNull();
     });
 
+    it("switches between full comment measurements and prototype hotspots", () => {
+      const { frame, host } = setup();
+      host.update(source());
+      frame.fromFrame({ type: "ready", frameId: null });
+      host.setTrackRects("all");
+      expect(frame.posted.at(-1)).toMatchObject({
+        type: "subscribeRects",
+        enabled: true,
+        all: true,
+      });
+      host.setTrackRects(true);
+      expect(frame.posted.at(-1)).toMatchObject({
+        type: "subscribeRects",
+        enabled: true,
+        all: false,
+      });
+    });
+
     it("keeps the rect map current in any mode while rects are tracked", () => {
       const { frame, host } = setup();
       host.update(source());

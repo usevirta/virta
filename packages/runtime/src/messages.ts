@@ -150,6 +150,8 @@ export interface SubscribeRectsMessage extends Envelope {
   type: "subscribeRects";
   frameId: string;
   enabled: boolean;
+  /** Include elements without prototype flows for comment anchors. */
+  all?: boolean;
 }
 
 /**

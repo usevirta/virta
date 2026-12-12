@@ -1,4 +1,5 @@
 import { viewerShortcut } from "@virta/runtime/protocol";
+import { can } from "@virta/schema";
 import { readBoardNodes, readFlows, readStartingPoints } from "@virta/schema/ops";
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
 import { useFrameEnv } from "../../canvas/frame/frame-env";
@@ -7,12 +8,14 @@ import { frameTitle } from "../../canvas/prototype/flow-labels";
 import { useYValue } from "../../collab/useYValue";
 import { useT } from "../../i18n/hooks";
 import { Button, Icon, useReducedMotion } from "../../ui";
+import { CommentFrames, useCommentMode } from "../comments/CommentMode";
 import { begin, externalUrl } from "./navigator";
 import { prototypePath } from "./prototype-link";
 import { Screen, type Device } from "./Screen";
 import { playback, playTransition, type Playback } from "./transitions";
 import { ViewerHints, ViewerMenu } from "./ViewerMenu";
 import type { Collect } from "./smart-animate";
+import type { ViewerSession } from "./ViewerComments";
 import type { FrameEnv } from "../../canvas/frame/frame-env";
 import type { BoardId, ProjectDocAccessor, StartingPoint, NodeId, Flow } from "@virta/schema";
 import "./viewer.css";
@@ -22,6 +25,7 @@ function openExternal(url: string) {
 }
 
 type Props = {
+  session?: ViewerSession;
   projectId: string;
   project: ProjectDocAccessor;
   boardId: BoardId;
@@ -31,7 +35,15 @@ type Props = {
 };
 const same = <T,>(a: T, b: T) => JSON.stringify(a) === JSON.stringify(b);
 
-export function PrototypeViewer({ projectId, project, boardId, frame, start, close }: Props) {
+export function PrototypeViewer({
+  session,
+  projectId,
+  project,
+  boardId,
+  frame,
+  start,
+  close,
+}: Props) {
   const t = useT("common");
   const env = useFrameEnv(true);
   const devices =
@@ -75,13 +87,14 @@ export function PrototypeViewer({ projectId, project, boardId, frame, start, clo
   if (!env) return <p role="status">{t("auth.loading")}</p>;
   return (
     <Player
-      {...{ projectId, boardId, project, env, devices, flows, points, initial, close }}
+      {...{ session, projectId, boardId, project, env, devices, flows, points, initial, close }}
       startId={point?.id ?? ""}
     />
   );
 }
 
 function Player({
+  session,
   projectId,
   boardId,
   project,
@@ -102,6 +115,7 @@ function Player({
   points: StartingPoint[];
   initial: NodeId;
   close: () => void;
+  session?: ViewerSession;
   startId: string;
 }) {
   const t = useT("common");
@@ -111,6 +125,14 @@ function Player({
   const reduced = useReducedMotion();
   const [selected, select] = useState(startId);
   const [presenting, present] = useState(false);
+  const writable = !!session && can(session.role, "comment");
+  const [commenting, setCommenting] = useState(false);
+  const comments = useCommentMode(
+    session ? project : null,
+    projectId,
+    session?.events ?? null,
+    writable && commenting,
+  );
   const [pinned, pin] = useState(false);
   const [flash, show] = useState<{ layer: number; sequence: number } | null>(null);
   useEffect(() => {
@@ -175,6 +197,7 @@ function Player({
     if (value === "ArrowLeft") dispatch("back");
     if (value.toLowerCase() === "r") dispatch("restart");
     if (value === "Escape") {
+      if (commenting) return setCommenting(false);
       if (presenting) {
         present(false);
         if (document.fullscreenElement) void document.exitFullscreen();
@@ -209,6 +232,8 @@ function Player({
               ? prototypePath(projectId, boardId, { frameId: state.start, startId: point?.id })
               : null
           }
+          commenting={commenting}
+          toggleComments={writable ? () => setCommenting(!commenting) : undefined}
           pinned={pinned}
           toggle={() => {
             show(null);
@@ -226,6 +251,7 @@ function Player({
             dispatch({ start: p.frameId });
           }}
           present={() => {
+            setCommenting(false);
             present(true);
             void document.documentElement.requestFullscreen?.().catch(() => {});
           }}
@@ -253,6 +279,10 @@ function Player({
                     ((layer.position === "right" ? 1 : 0.9) * base.height) / device.height,
                   )
                 : 1;
+              const discussion =
+                session && current && interactive && scale > 0
+                  ? { session, mode: comments, writable, scale: scale * fit, boardId }
+                  : undefined;
               return (
                 <div
                   key={layer.key}
@@ -278,37 +308,44 @@ function Player({
                       transform: `scale(${fit})`,
                     }}
                   >
-                    <Screen
-                      {...{ project, device, env, flows }}
-                      hints={
-                        pinned ? "pinned" : flash?.layer === top?.key ? flash?.sequence : undefined
-                      }
-                      smartRef={(collect) => {
-                        if (collect) collectors.current.set(layer.key, collect);
-                        else collectors.current.delete(layer.key);
-                      }}
-                      onEvent={(event) => {
-                        if (event.type === "flow:ready") return dispatch({ ready: layer.key });
-                        if (!interactive && !(incoming && event.type === "flow:trigger")) return;
-                        if (event.type === "flow:miss") return hint();
-                        if (event.type === "flow:key") return key(event.key);
-                        if (event.type === "flow:end") return dispatch({ end: event.flowId });
-                        if (event.type !== "flow:trigger" || held) return;
-                        const flow = flows.find(
-                          (f) => f.id === event.flowId && f.from.frameId === layer.id,
-                        );
-                        if (!flow || (incoming && flow.trigger !== "after-delay")) return;
-                        const target = flow.to;
-                        if ("frameId" in target) {
-                          if (!devices.some((d) => d.id === target.frameId)) return;
-                        } else if (target.action === "url") {
-                          const url = externalUrl(target.url);
-                          if (url) openExternal(url);
-                          return;
+                    <CommentFrames value={discussion?.mode.context ?? null}>
+                      <Screen
+                        {...{ project, device, env, flows, discussion }}
+                        hints={
+                          pinned
+                            ? "pinned"
+                            : flash?.layer === top?.key
+                              ? flash?.sequence
+                              : undefined
                         }
-                        dispatch(flow);
-                      }}
-                    />
+                        smartRef={(collect) => {
+                          if (collect) collectors.current.set(layer.key, collect);
+                          else collectors.current.delete(layer.key);
+                        }}
+                        onEvent={(event) => {
+                          if (event.type === "flow:ready") return dispatch({ ready: layer.key });
+                          if (!interactive && !(incoming && event.type === "flow:trigger")) return;
+                          if (event.type === "flow:miss") return hint();
+                          if (event.type === "flow:key") return key(event.key);
+                          if (event.type === "flow:end") return dispatch({ end: event.flowId });
+                          if (event.type !== "flow:trigger" || held) return;
+                          if (commenting) return;
+                          const flow = flows.find(
+                            (f) => f.id === event.flowId && f.from.frameId === layer.id,
+                          );
+                          if (!flow || (incoming && flow.trigger !== "after-delay")) return;
+                          const target = flow.to;
+                          if ("frameId" in target) {
+                            if (!devices.some((d) => d.id === target.frameId)) return;
+                          } else if (target.action === "url") {
+                            const url = externalUrl(target.url);
+                            if (url) openExternal(url);
+                            return;
+                          }
+                          dispatch(flow);
+                        }}
+                      />
+                    </CommentFrames>
                   </div>
                 </div>
               );

@@ -1223,6 +1223,7 @@
     "title": "Variabili e stili"
   },
   "viewer": {
+    "comment": "Commenta",
     "share": "Condividi",
     "shareTitle": "Condividi prototipo",
     "shareAccess": "Solo chi ha accesso al progetto può aprire questo link.",

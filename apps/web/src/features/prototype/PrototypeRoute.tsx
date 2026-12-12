@@ -76,6 +76,7 @@ function Connected({ project, boardId }: { project: Project; boardId: BoardId })
           >
             <LinkedLibrariesLoader projectId={project.id} project={doc.project} />
             <PrototypeViewer
+              session={{ role: project.role, self: userId, events: doc.events }}
               projectId={project.id}
               project={doc.project}
               boardId={boardId}

@@ -11,7 +11,9 @@ import { FrameView } from "../../canvas/frame/FrameView";
 import { useFrameTokenAttributes, useTokenSheet } from "../../canvas/frame/useTokenSheet";
 import { useYValue } from "../../collab/useYValue";
 import { useT } from "../../i18n/hooks";
+import { useCommentFrame } from "../comments/CommentMode";
 import { useTailwindCss } from "../tailwind/useTailwindCss";
+import { ViewerComments, type ViewerDiscussion } from "./ViewerComments";
 import type { FrameEnv } from "../../canvas/frame/frame-env";
 import type { FrameHost, FrameHostOptions, FrameHostState } from "../../canvas/frame/FrameHost";
 import type { NodeId, PageId, ProjectDocAccessor, Flow } from "@virta/schema";
@@ -33,12 +35,14 @@ export function Screen({
   flows,
   onEvent,
   smartRef,
+  discussion,
   hints,
 }: {
   device: Device;
   project: ProjectDocAccessor;
   env: FrameEnv;
   flows: Flow[];
+  discussion?: ViewerDiscussion;
   hints: "pinned" | number | undefined;
   smartRef: Ref<FrameHost["collectSmart"] | null>;
   onEvent: NonNullable<FrameHostOptions["onPrototypeEvent"]>;
@@ -60,6 +64,7 @@ export function Screen({
   const tailwind = useTailwindCss(project);
   const [state, setState] = useState<FrameHostState>();
   const sources = new Set(flows.filter((f) => f.from.frameId === id).map((f) => f.from.vid));
+  const comments = useCommentFrame(id);
   const t = useT("common");
   if (!page) return <p role="alert">{t("viewer.unavailable")}</p>;
   const deterministic = page.deterministic;
@@ -87,7 +92,8 @@ export function Screen({
         smartRef={smartRef}
         prototype={{ frameId: id, flows }}
         onPrototypeEvent={onEvent}
-        trackRects={hints !== undefined && sources.size > 0}
+        commentRef={comments.register}
+        trackRects={comments.track ? "all" : hints !== undefined && sources.size > 0}
         onState={setState}
       />
       {hints !== undefined &&
@@ -111,6 +117,7 @@ export function Screen({
               ),
           ),
         )}
+      {discussion && <ViewerComments discussion={discussion} device={device} state={state} />}
       {state?.snapshot?.failure && <div role="alert">{t("viewer.snapshot")}</div>}
     </>
   );

@@ -148,3 +148,10 @@
     opacity: 0;
   }
 }
+
+.pv-comments {
+  position: absolute;
+  inset: 0;
+  transform-origin: top left;
+  pointer-events: none;
+}

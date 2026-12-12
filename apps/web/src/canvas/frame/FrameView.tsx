@@ -93,7 +93,7 @@ type Props = {
   /** Escape pressed inside the frame while it has the keys. */
   onEscape?: () => void;
   /** Keep the rect map in the state current in every mode (prototype arrows). */
-  trackRects?: boolean;
+  trackRects?: boolean | "all";
   /** The element whose rendered state is kept in the state (`inspected`); null for none. */
   inspect?: InspectTarget | null;
 };

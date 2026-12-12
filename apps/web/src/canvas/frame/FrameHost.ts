@@ -277,7 +277,7 @@ export type FrameHost<Target extends CaptureTarget = CaptureTarget> = {
    */
   setMode: (mode: FrameMode) => void;
   /** Keeps the rect map current in every mode (prototype arrows), not only in edit mode. */
-  setTrackRects: (track: boolean) => void;
+  setTrackRects: (track: boolean | "all") => void;
   /** In edit mode, selects the element at a viewport point (CSS pixels), once the runtime runs. */
   commentAt: CommentPick;
   selectAt: (point: { x: number; y: number }) => void;
@@ -492,8 +492,8 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
   /** The frame was restored once since the last edit or document switch: it is not again. */
   let restored = false;
   let mode: FrameMode = "board";
-  let trackRects = false;
-  const wantsRects = () => mode === "edit" || trackRects;
+  let trackRects: boolean | "all" = false;
+  const wantsRects = () => mode === "edit" || !!trackRects;
   let commentSeq = 0;
   let finishPick: ((target: Awaited<ReturnType<CommentPick>>) => void) | null = null;
   /** A `selectAt` waiting for the runtime of the current document. */
@@ -523,9 +523,11 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
   };
 
   /** Tells the runtime the mode and sends a waiting pick; nothing before it runs. */
+  const subscribeRects = () =>
+    post({ type: "subscribeRects", enabled: wantsRects(), all: trackRects === "all" });
   const sendMode = () => {
     if (!post({ type: "setMode", mode })) return;
-    post({ type: "subscribeRects", enabled: wantsRects() });
+    subscribeRects();
     if (mode === "edit" && pendingPick !== null) {
       post({ type: "selectAt", ...pendingPick });
       pendingPick = null;
@@ -1054,7 +1056,7 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
     setTrackRects(track) {
       if (disposed || track === trackRects) return;
       trackRects = track;
-      post({ type: "subscribeRects", enabled: wantsRects() });
+      subscribeRects();
       if (!wantsRects() && state.rects !== null) setState({ ...state, rects: null });
     },
     commentAt(point) {

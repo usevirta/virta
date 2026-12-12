@@ -71,7 +71,8 @@ function start(win: Window & { [STARTED]?: true }): void {
     }
   });
   let sources: ReadonlySet<string> | undefined;
-  const rects = createRectsReporter(win, post, () => sources);
+  let allRects = false;
+  const rects = createRectsReporter(win, post, () => (allRects ? undefined : sources));
   channel.on("requestRects", (message) => {
     if (typeof message.seq === "number") {
       rects.request(message.seq);
@@ -79,6 +80,7 @@ function start(win: Window & { [STARTED]?: true }): void {
   });
   channel.on("subscribeRects", (message) => {
     if (typeof message.enabled === "boolean") {
+      allRects = message.all === true;
       rects.subscribe(message.enabled);
     }
   });

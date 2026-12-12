@@ -27,6 +27,7 @@ export async function makeAnchor(
   end: Point,
   zoom: number,
   pickers: ReadonlyMap<string, CommentPick>,
+  scroll?: Point,
 ): Promise<Anchor> {
   const node = [...nodes]
     .reverse()
@@ -56,7 +57,8 @@ export async function makeAnchor(
         vid: vid.data,
         rx: fraction(p.x - x, width),
         ry: fraction(p.y - y, height),
-        fallback: p,
+        // The picker reports viewport coordinates, the rect map uses document coordinates.
+        fallback: scroll ? { x: p.x + scroll.x, y: p.y + scroll.y } : p,
       };
     }
   }
@@ -73,6 +75,7 @@ export function anchorPosition(
   a: Anchor,
   boxes: ReadonlyMap<string, HitBox>,
   rectsOf: (id: string) => VidRectMap | undefined,
+  scroll?: Point,
 ) {
   if (a.kind === "board") return { point: { x: a.x, y: a.y }, missing: false };
   const id = a.kind === "node" ? a.nodeId : a.frameId;
@@ -93,10 +96,9 @@ export function anchorPosition(
     return { point: place({ x: box.w * a.rx, y: box.h * a.ry }), missing: false };
   const map = rectsOf(a.frameId);
   const rect = map?.[a.vid]?.[0];
+  const p = rect ? { x: rect.x + rect.width * a.rx, y: rect.y + rect.height * a.ry } : a.fallback;
   return {
-    point: place(
-      rect ? { x: rect.x + rect.width * a.rx, y: rect.y + rect.height * a.ry } : a.fallback,
-    ),
+    point: place(scroll ? { x: p.x - scroll.x, y: p.y - scroll.y } : p),
     missing: map !== undefined && !rect,
   };
 }

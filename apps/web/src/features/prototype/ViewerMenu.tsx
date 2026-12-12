@@ -14,6 +14,8 @@ export function ViewerMenu({
   choose,
   present,
   sharePath,
+  commenting,
+  toggleComments,
   pinned,
   toggle,
 }: {
@@ -26,6 +28,8 @@ export function ViewerMenu({
   close: () => void;
   choose: (point: StartingPoint) => void;
   sharePath: string | null;
+  commenting: boolean;
+  toggleComments: (() => void) | undefined;
   pinned: boolean;
   toggle: () => void;
   present: () => void;
@@ -74,6 +78,18 @@ export function ViewerMenu({
         <Icon name="target" />
         {t("viewer.hotspots")}
       </Button>
+      {toggleComments && (
+        <Button
+          size="sm"
+          variant="ghost"
+          active={commenting}
+          aria-pressed={commenting}
+          onClick={toggleComments}
+        >
+          <Icon name="comment" />
+          {t("viewer.comment")}
+        </Button>
+      )}
       <Button variant="ghost" aria-label={t("shell.present")} onClick={present}>
         <Icon name="present" />
       </Button>

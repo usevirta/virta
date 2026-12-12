@@ -9,7 +9,14 @@ import {
 } from "react";
 import { useErrorMessage } from "../../app/use-error-message";
 import { useCamera, useCameraStore } from "../../canvas/camera-hooks";
-import { boardToScreen, clientToScreen, screenToBoard, type Point } from "../../canvas/coords";
+import {
+  boardToScreen,
+  clientToScreen,
+  screenToBoard,
+  type Camera,
+  type Size,
+  type Point,
+} from "../../canvas/coords";
 import { readBoardNodes, sameBoardNodes } from "../../canvas/selection/board-nodes";
 import { useYValue } from "../../collab/useYValue";
 import { useT } from "../../i18n/hooks";
@@ -17,6 +24,8 @@ import { openPanel } from "../../shell/panels/registry";
 import { Avatar, Button, Checkbox, Icon, Popover } from "../../ui";
 import { anchorPosition, makeAnchor, rectangle, pinCamera } from "./anchor-position";
 import type { ThreadSummary, useCommentMode } from "./CommentMode";
+import type { CameraStore } from "../../canvas/camera";
+import type { VidRectMap } from "../../canvas/frame/FrameHost";
 import type { PrototypeStore } from "../../canvas/prototype/prototype-store";
 import type { Anchor, BoardId, ProjectDocAccessor } from "@virta/schema";
 import "./pins.css";
@@ -39,6 +48,10 @@ type Props = {
   renderThread?: (detail: PinDetail) => ReactNode;
 };
 
+function isFrameAnchor(anchor: Anchor) {
+  return anchor.kind !== "board" && (anchor.kind !== "area" || !!anchor.frameId);
+}
+
 const openComments = () => openPanel("comments.panel");
 const EMPTY: ReturnType<typeof readBoardNodes> = [];
 type Drag = { id: number; start: Point; end: Point };
@@ -52,10 +65,59 @@ export function CommentPins({
   jump,
   onJump,
 }: Props) {
-  const t = useT();
-  const errorMessage = useErrorMessage();
   const cameraStore = useCameraStore();
   const camera = useCamera(cameraStore);
+  const nodes =
+    useYValue(
+      project.boards.at(boardId)?.y ?? null,
+      () => readBoardNodes(project, boardId),
+      sameBoardNodes,
+    ) ?? EMPTY;
+  const rectsVersion = useSyncExternalStore(store.subscribeRects, store.rectsVersion);
+  return (
+    <PinLayer
+      {...{
+        boardId,
+        mode,
+        writable,
+        renderThread,
+        jump,
+        onJump,
+        cameraStore,
+        camera,
+        nodes,
+        rectsVersion,
+      }}
+      rectsOf={store.rectsOf}
+    />
+  );
+}
+
+type LayerProps = Omit<Props, "project" | "store"> & {
+  camera: Camera;
+  nodes: ReturnType<typeof readBoardNodes>;
+  rectsOf: (id: string) => VidRectMap | undefined;
+  cameraStore?: CameraStore;
+  rectsVersion?: number;
+  viewport?: Size & { scroll: Point };
+};
+
+export function PinLayer({
+  boardId,
+  mode,
+  writable,
+  renderThread,
+  jump,
+  onJump,
+  cameraStore,
+  camera,
+  nodes,
+  rectsVersion,
+  rectsOf,
+  viewport,
+}: LayerProps) {
+  const t = useT();
+  const errorMessage = useErrorMessage();
   const active = mode.context.active;
   const [show, setShow] = useState(false);
   const [open, setOpen] = useState<string | Anchor | null>(null);
@@ -73,26 +135,19 @@ export function CommentPins({
     setDrag(null);
     setOpen(null);
   }
-  const nodes =
-    useYValue(
-      project.boards.at(boardId)?.y ?? null,
-      () => readBoardNodes(project, boardId),
-      sameBoardNodes,
-    ) ?? EMPTY;
   const boxes = useMemo(() => new Map(nodes.map((n) => [n.id, n.box])), [nodes]);
-  const rectsVersion = useSyncExternalStore(store.subscribeRects, store.rectsVersion);
   useEffect(() => {
-    if (!jump || jump.anchor.boardId !== boardId) return;
+    if (!cameraStore || !jump || jump.anchor.boardId !== boardId) return;
     const timeout = setTimeout(() => onJump?.(null), 2000);
     return () => clearTimeout(timeout);
-  }, [jump, boardId, onJump]);
+  }, [cameraStore, jump, boardId, onJump]);
   useEffect(() => {
-    if (!jump || jump.anchor.boardId !== boardId) return;
+    if (!cameraStore || !jump || jump.anchor.boardId !== boardId) return;
     const frame = requestAnimationFrame(() => {
       const { anchor } = jump;
       // An element's fallback is only final once its frame has reported a layout.
-      if (anchor.kind === "element" && !store.rectsOf(anchor.frameId)) return;
-      const pos = anchorPosition(anchor, boxes, store.rectsOf);
+      if (anchor.kind === "element" && !rectsOf(anchor.frameId)) return;
+      const pos = anchorPosition(anchor, boxes, rectsOf);
       if (!pos) return;
       request.current++;
       cameraStore.setCamera(pinCamera(pos.point, cameraStore.getViewport()));
@@ -100,7 +155,7 @@ export function CommentPins({
       onJump?.(null);
     });
     return () => cancelAnimationFrame(frame);
-  }, [jump, onJump, boardId, boxes, cameraStore, store, rectsVersion]);
+  }, [jump, onJump, boardId, boxes, cameraStore, rectsOf, rectsVersion]);
   const toBoard = (e: PointerEvent<HTMLDivElement>) =>
     screenToBoard(
       clientToScreen({ x: e.clientX, y: e.clientY }, e.currentTarget.getBoundingClientRect()),
@@ -108,15 +163,32 @@ export function CommentPins({
     );
   function place(start: Point, end: Point) {
     const seq = ++request.current;
-    void makeAnchor(boardId, nodes, start, end, camera.zoom, mode.context.pickers).then(
-      (anchor) => {
-        if (seq === request.current) setOpen(anchor);
-      },
-    );
+    void makeAnchor(
+      boardId,
+      nodes,
+      start,
+      end,
+      camera.zoom,
+      mode.context.pickers,
+      viewport?.scroll,
+    ).then((anchor) => {
+      if (seq !== request.current) return;
+      if (viewport && !isFrameAnchor(anchor)) return;
+      setOpen(anchor);
+    });
   }
   function pin(anchor: Anchor, thread: ThreadSummary | null) {
-    const pos = anchorPosition(anchor, boxes, store.rectsOf);
+    if (viewport && !isFrameAnchor(anchor)) return null;
+    const pos = anchorPosition(anchor, boxes, rectsOf, viewport?.scroll);
     if (!pos) return null;
+    if (
+      viewport &&
+      (pos.point.x < 0 ||
+        pos.point.y < 0 ||
+        pos.point.x > viewport.width ||
+        pos.point.y > viewport.height)
+    )
+      return null;
     const point = boardToScreen(pos.point, camera);
     const area = pos.area;
     const key = thread?.id ?? "draft";
@@ -154,7 +226,8 @@ export function CommentPins({
             request.current++;
             setOpen(next && thread ? thread.id : null);
           }}
-          placement="right-start"
+          // Narrow viewers have no room beside the pin: below it the popover can shift sideways.
+          placement={viewport ? "bottom-start" : "right-start"}
           follow
           className="cm-pop"
           aria-label={label}
@@ -165,7 +238,14 @@ export function CommentPins({
               data-resolved={thread?.status === "resolved"}
               aria-label={label}
               title={label}
-              style={{ left: point.x, top: point.y }}
+              style={
+                viewport
+                  ? {
+                      left: `min(${point.x}px, 100% - var(--pin-size))`,
+                      top: `max(${point.y}px, var(--pin-size))`,
+                    }
+                  : { left: point.x, top: point.y }
+              }
             >
               {thread ? (
                 <Avatar
@@ -240,7 +320,7 @@ export function CommentPins({
           : null,
       )}
       {creating && open && typeof open !== "string" ? pin(open, null) : null}
-      {active && (
+      {cameraStore && active && (
         <div className="cm-filter">
           <Button size="sm" variant="ghost" onClick={openComments}>
             {t("thread.title")}
