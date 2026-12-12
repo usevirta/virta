@@ -13,8 +13,9 @@ import { boardToScreen, clientToScreen, screenToBoard, type Point } from "../../
 import { readBoardNodes, sameBoardNodes } from "../../canvas/selection/board-nodes";
 import { useYValue } from "../../collab/useYValue";
 import { useT } from "../../i18n/hooks";
+import { openPanel } from "../../shell/panels/registry";
 import { Avatar, Button, Checkbox, Icon, Popover } from "../../ui";
-import { anchorPosition, makeAnchor, rectangle } from "./anchor-position";
+import { anchorPosition, makeAnchor, rectangle, pinCamera } from "./anchor-position";
 import type { ThreadSummary, useCommentMode } from "./CommentMode";
 import type { PrototypeStore } from "../../canvas/prototype/prototype-store";
 import type { Anchor, BoardId, ProjectDocAccessor } from "@virta/schema";
@@ -33,15 +34,28 @@ type Props = {
   store: PrototypeStore;
   mode: ReturnType<typeof useCommentMode>;
   writable: boolean;
+  jump?: ThreadSummary | null;
+  onJump?: (value: null) => void;
   renderThread?: (detail: PinDetail) => ReactNode;
 };
 
+const openComments = () => openPanel("comments.panel");
 const EMPTY: ReturnType<typeof readBoardNodes> = [];
 type Drag = { id: number; start: Point; end: Point };
-export function CommentPins({ project, boardId, store, mode, writable, renderThread }: Props) {
+export function CommentPins({
+  project,
+  boardId,
+  store,
+  mode,
+  writable,
+  renderThread,
+  jump,
+  onJump,
+}: Props) {
   const t = useT();
   const errorMessage = useErrorMessage();
-  const camera = useCamera(useCameraStore());
+  const cameraStore = useCameraStore();
+  const camera = useCamera(cameraStore);
   const active = mode.context.active;
   const [show, setShow] = useState(false);
   const [open, setOpen] = useState<string | Anchor | null>(null);
@@ -66,7 +80,27 @@ export function CommentPins({ project, boardId, store, mode, writable, renderThr
       sameBoardNodes,
     ) ?? EMPTY;
   const boxes = useMemo(() => new Map(nodes.map((n) => [n.id, n.box])), [nodes]);
-  useSyncExternalStore(store.subscribeRects, store.rectsVersion);
+  const rectsVersion = useSyncExternalStore(store.subscribeRects, store.rectsVersion);
+  useEffect(() => {
+    if (!jump || jump.anchor.boardId !== boardId) return;
+    const timeout = setTimeout(() => onJump?.(null), 2000);
+    return () => clearTimeout(timeout);
+  }, [jump, boardId, onJump]);
+  useEffect(() => {
+    if (!jump || jump.anchor.boardId !== boardId) return;
+    const frame = requestAnimationFrame(() => {
+      const { anchor } = jump;
+      // An element's fallback is only final once its frame has reported a layout.
+      if (anchor.kind === "element" && !store.rectsOf(anchor.frameId)) return;
+      const pos = anchorPosition(anchor, boxes, store.rectsOf);
+      if (!pos) return;
+      request.current++;
+      cameraStore.setCamera(pinCamera(pos.point, cameraStore.getViewport()));
+      setOpen(jump.id);
+      onJump?.(null);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [jump, onJump, boardId, boxes, cameraStore, store, rectsVersion]);
   const toBoard = (e: PointerEvent<HTMLDivElement>) =>
     screenToBoard(
       clientToScreen({ x: e.clientX, y: e.clientY }, e.currentTarget.getBoundingClientRect()),
@@ -200,13 +234,17 @@ export function CommentPins({ project, boardId, store, mode, writable, renderThr
         </div>
       )}
       {mode.threads.map((thread) =>
-        thread.anchor.boardId === boardId && (show || thread.status === "open")
+        thread.anchor.boardId === boardId &&
+        (show || open === thread.id || thread.status === "open")
           ? pin(thread.anchor, thread)
           : null,
       )}
       {creating && open && typeof open !== "string" ? pin(open, null) : null}
       {active && (
         <div className="cm-filter">
+          <Button size="sm" variant="ghost" onClick={openComments}>
+            {t("thread.title")}
+          </Button>
           <Checkbox checked={show} onChange={(e) => setShow(e.currentTarget.checked)}>
             {t("pins.show")}
           </Checkbox>

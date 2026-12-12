@@ -1,4 +1,19 @@
 {
+  "commentsPanel": {
+    "open": "Open",
+    "unread": "Unread",
+    "mine": "Mine",
+    "mentions": "Mentions",
+    "resolved": "Resolved",
+    "boards": "All boards",
+    "pages": "All pages",
+    "page": "Page",
+    "sort": "Sort by date",
+    "new": "Newest",
+    "old": "Oldest",
+    "empty": "No threads match these filters.",
+    "deletedBoard": "Deleted board"
+  },
   "thread": {
     "title": "Comments",
     "board": "Board",

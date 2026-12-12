@@ -1,7 +1,7 @@
 import { NodeId, Vid, type Anchor } from "@virta/schema";
 import { BOARD } from "@virta/schema/ops/test-utils";
 import { expect, it } from "vitest";
-import { anchorPosition, makeAnchor } from "./anchor-position";
+import { anchorPosition, makeAnchor, pinCamera } from "./anchor-position";
 
 const id = NodeId.parse("frame0000001");
 const box = { x: 100, y: 50, w: 200, h: 100, rotation: 0, type: "frame" as const };
@@ -46,5 +46,13 @@ it("normalizes reverse drags and stores cross-frame areas on the board", async (
     kind: "area",
     boardId,
     rect: { x: 1, y: 5, w: 139, h: 75 },
+  });
+});
+
+it("centres an offscreen pin and fits its surroundings on a narrow canvas", () => {
+  expect(pinCamera({ x: -800, y: 500 }, { width: 444, height: 600 })).toEqual({
+    zoom: 0.5,
+    x: 622,
+    y: 50,
   });
 });

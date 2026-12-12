@@ -1,6 +1,7 @@
 import { TextLockContext, type TextLockScope } from "../../canvas/text-editing/cooperative-lock";
 import { TextEditContext, type TextEditStore } from "../../canvas/whiteboard/text-edit";
 import { ProjectDocIdContext, SubdocPoolContext } from "../../collab/usePageSource";
+import { CommentsContext } from "../comments/CommentsPanel";
 import { HistoryContext } from "../versions/HistoryPanel";
 import type { ComponentProps, ReactNode } from "react";
 
@@ -10,6 +11,7 @@ type Props = {
   subdocs: ComponentProps<typeof SubdocPoolContext>["value"];
   textLocks: TextLockScope | null;
   edits: TextEditStore;
+  comments: ComponentProps<typeof CommentsContext>["value"];
   history: ComponentProps<typeof HistoryContext>["value"];
   children: ReactNode;
 };
@@ -24,6 +26,7 @@ export function EditorContexts({
   subdocs,
   textLocks,
   edits,
+  comments,
   history,
   children,
 }: Props) {
@@ -32,7 +35,9 @@ export function EditorContexts({
       <SubdocPoolContext value={subdocs}>
         <TextLockContext value={textLocks}>
           <TextEditContext value={edits}>
-            <HistoryContext value={history}>{children}</HistoryContext>
+            <HistoryContext value={history}>
+              <CommentsContext value={comments}>{children}</CommentsContext>
+            </HistoryContext>
           </TextEditContext>
         </TextLockContext>
       </SubdocPoolContext>

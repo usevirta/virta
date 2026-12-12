@@ -1,0 +1,67 @@
+.cm-list,
+.cm-controls,
+.cm-entry,
+.cm-summary {
+  display: flex;
+  gap: var(--sp-2);
+}
+.cm-list,
+.cm-summary {
+  flex-direction: column;
+}
+.cm-controls,
+.cm-entry {
+  align-items: center;
+}
+.cm-controls {
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+}
+.cm-controls select,
+.cm-jump.v-btn,
+.cm-summary {
+  flex: 1;
+  min-width: 0;
+}
+.cm-entry {
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: var(--sp-2);
+}
+.cm-entry:hover {
+  background: var(--hover);
+}
+.cm-jump.v-btn {
+  height: auto;
+  white-space: normal;
+  text-align: left;
+  border-radius: var(--r-md);
+  padding: var(--sp-1);
+  align-items: flex-start;
+}
+.cm-summary {
+  overflow-wrap: anywhere;
+  gap: var(--sp-1);
+}
+.cm-excerpt {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.cm-list {
+  padding: var(--sp-4);
+  gap: var(--sp-3);
+}
+.cm-filter {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.cm-replies {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  white-space: nowrap;
+}

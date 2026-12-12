@@ -1,7 +1,8 @@
-import { Vid } from "@virta/schema";
-import { BOARD } from "@virta/schema/ops/test-utils";
+import { addBoard, BoardId, Vid } from "@virta/schema";
+import { BOARD, frame, projectWith } from "@virta/schema/ops/test-utils";
 import { expect, inject, it, vi } from "vitest";
 import { page } from "vitest/browser";
+import { render } from "vitest-browser-react";
 import { createCameraStore } from "../../canvas/camera";
 import { CameraContext } from "../../canvas/camera-hooks";
 import {
@@ -87,5 +88,109 @@ it("picks without dispatching a click and moves the pin after frame layout chang
   expect(await context.pickers.get(FRAME)?.({ x: 20, y: 30 })).toMatchObject({ vid });
   write({ html: html(120) });
   await expect.poll(top).toBe("200px");
+  await screen.unmount();
+});
+
+it("opens a resolved pin on a newly mounted board without changing the resolved filter", async () => {
+  const camera = createCameraStore({ x: 0, y: 0, zoom: 1 });
+  camera.setViewport({ width: 1000, height: 800 });
+  const thread: ThreadSummary = {
+    id: crypto.randomUUID(),
+    creatorName: "Ada",
+    authorKind: "user",
+    count: 1,
+    status: "resolved",
+    unread: false,
+    anchor: { kind: "board", boardId: BOARD, x: 2500, y: -800 },
+  };
+  const renderThread = vi.fn((_detail: PinDetail) => null);
+  const { screen } = await renderFrame({}, (project) => (
+    <CameraContext value={camera}>
+      <CommentPins
+        project={project}
+        boardId={BOARD}
+        store={createPrototypeStore()}
+        jump={thread}
+        writable={false}
+        renderThread={renderThread}
+        mode={{
+          context: { active: false, pickers: new Map(), tracked: new Set() },
+          threads: [thread],
+          path: "",
+          reload: vi.fn(),
+          error: null,
+        }}
+      />
+    </CameraContext>
+  ));
+  await expect.poll(() => renderThread.mock.calls[0]?.[0].thread?.id).toBe(thread.id);
+  expect(camera.getSnapshot()).toEqual({ zoom: 1, x: -2000, y: 1200 });
+  await screen.unmount();
+});
+
+it("waits for the destination frame measurement when jumping across boards", async () => {
+  const node = frame("frame0000001", { x: 2000, y: 1000 });
+  const project = projectWith([node]);
+  const source = BoardId.parse("board0000002");
+  addBoard(
+    project,
+    { id: source, name: "Source", order: 1, nodes: {}, flows: {}, startingPoints: {} },
+    "system",
+  );
+  const camera = createCameraStore({ x: 0, y: 0, zoom: 1 });
+  camera.setViewport({ width: 1000, height: 800 });
+  const store = createPrototypeStore();
+  const vid = Vid.parse("button01");
+  const thread: ThreadSummary = {
+    id: crypto.randomUUID(),
+    creatorName: "Ada",
+    authorKind: "user",
+    count: 1,
+    status: "open",
+    unread: false,
+    anchor: {
+      kind: "element",
+      boardId: BOARD,
+      frameId: node.id,
+      vid,
+      rx: 0.5,
+      ry: 0.5,
+      fallback: { x: 0, y: 0 },
+    },
+  };
+  const onJump = vi.fn();
+  const renderThread = vi.fn((_detail: PinDetail) => null);
+  const pins = (boardId: BoardId) => (
+    <CameraContext value={camera}>
+      <CommentPins
+        key={boardId}
+        project={project}
+        boardId={boardId}
+        store={store}
+        jump={thread}
+        onJump={onJump}
+        writable={false}
+        renderThread={renderThread}
+        mode={{
+          context: { active: false, pickers: new Map(), tracked: new Set([node.id]) },
+          threads: [thread],
+          path: "",
+          reload: vi.fn(),
+          error: null,
+        }}
+      />
+    </CameraContext>
+  );
+  const screen = await render(pins(source));
+  await screen.rerender(pins(BOARD));
+  await new Promise<void>((resolve) =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+  );
+  expect(onJump).not.toHaveBeenCalled();
+  expect(renderThread).not.toHaveBeenCalled();
+  store.reportRects(node.id, { [vid]: [{ x: 100, y: 80, width: 60, height: 40 }] });
+  await expect.poll(() => renderThread.mock.calls[0]?.[0].thread?.id).toBe(thread.id);
+  expect(camera.getSnapshot()).toEqual({ zoom: 1, x: -1630, y: -700 });
+  expect(onJump).toHaveBeenCalledExactlyOnceWith(null);
   await screen.unmount();
 });

@@ -1,4 +1,19 @@
 {
+  "commentsPanel": {
+    "open": "Aperti",
+    "unread": "Non letti",
+    "mine": "Miei",
+    "mentions": "Menzioni",
+    "resolved": "Risolti",
+    "boards": "Tutte le lavagne",
+    "pages": "Tutte le pagine",
+    "page": "Pagina",
+    "sort": "Ordina per data",
+    "new": "Più recenti",
+    "old": "Meno recenti",
+    "empty": "Nessuna discussione corrisponde ai filtri.",
+    "deletedBoard": "Lavagna eliminata"
+  },
   "thread": {
     "title": "Commenti",
     "board": "Bacheca",

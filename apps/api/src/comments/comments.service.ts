@@ -87,6 +87,13 @@ export class CommentsService {
       }
     }
     const live = and(eq(comments.threadId, threads.id), isNull(comments.deletedAt));
+    const mentioned = exists(
+      this.db
+        .select({ id: comments.id })
+        .from(comments)
+        .innerJoin(mentions, eq(mentions.commentId, comments.id))
+        .where(and(live, eq(mentions.userId, userId))),
+    );
     const unread = exists(
       this.db
         .select({ id: comments.id })
@@ -102,6 +109,14 @@ export class CommentsService {
       .select({
         ...getTableColumns(threads),
         creatorName: users.name,
+        mentioned: sql<boolean>`${mentioned}`,
+        participated: sql<boolean>`exists(select 1 from ${comments} where ${live} and ${comments.authorId} = ${userId})`,
+        latest: sql`(select json_build_object(
+          'body', ${comments.body}, 'at', ${comments.createdAt}, 'name', ${users.name},
+          'names', (select json_object_agg(${mentions.userId}, ${users.name}) from ${mentions}
+            join ${users} on ${users.id} = ${mentions.userId} where ${mentions.commentId} = ${comments.id})
+        ) from ${comments} join ${users} on ${users.id} = ${comments.authorId}
+          where ${live} order by ${comments.createdAt} desc, ${comments.id} desc limit 1)`,
         unread: sql<boolean>`${unread}`,
         count: sql<number>`(select count(*)::int from ${comments} where ${live})`,
         authorKind: sql<string>`(select ${comments.authorKind} from ${comments} where ${comments.threadId}=${threads.id} order by ${comments.createdAt}, ${comments.id} limit 1)`,
@@ -116,15 +131,7 @@ export class CommentsService {
           pageFrames && inArray(frame, pageFrames),
           filters.status && eq(threads.status, filters.status),
           filters.mine ? eq(threads.createdBy, userId) : undefined,
-          filters.mentions
-            ? exists(
-                this.db
-                  .select({ id: comments.id })
-                  .from(comments)
-                  .innerJoin(mentions, eq(mentions.commentId, comments.id))
-                  .where(and(live, eq(mentions.userId, userId))),
-              )
-            : undefined,
+          filters.mentions ? mentioned : undefined,
           filters.unread ? unread : undefined,
         ),
       )

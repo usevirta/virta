@@ -76,7 +76,7 @@ import { Shell } from "../../shell/Shell";
 import { useShortcut, useShortcutFormat } from "../../shortcuts/useShortcut";
 import { Badge, Button, EmptyState, Icon, useToast } from "../../ui";
 import { AuthContext } from "../auth/auth-context";
-import { CommentFrames, useCommentMode } from "../comments/CommentMode";
+import { CommentFrames, useCommentMode, type ThreadSummary } from "../comments/CommentMode";
 import { CommentPins } from "../comments/CommentPins";
 import { ThreadPopover } from "../comments/ThreadPopover";
 import {
@@ -386,6 +386,7 @@ export function EditorRoute({
 
   const ready = doc.project !== null && doc.openable === true;
   const canComment = can(project.role, "comment");
+  const [jumpThread, setJumpThread] = useState<ThreadSummary | null>(null);
   const comments = useCommentMode(doc.project, project.id, doc.events, tool === "comment");
   const showBoard = ready && !doc.denied && doc.failure === null;
 
@@ -460,6 +461,11 @@ export function EditorRoute({
     () => ({
       ...chrome?.menu,
       project: [
+        {
+          label: t("thread.title"),
+          icon: "comment" as const,
+          onSelect: () => openPanel("comments.panel"),
+        },
         { label: t("versions.history"), icon: "history" as const, onSelect: () => openHistory() },
         {
           label: t("tokensEditor.title"),
@@ -488,6 +494,21 @@ export function EditorRoute({
 
   return (
     <EditorContexts
+      comments={
+        doc.project
+          ? {
+              project: doc.project,
+              mode: comments,
+              writable: canComment,
+              self: selfId ?? "",
+              events: doc.events,
+              jump(thread) {
+                setActiveBoard(thread.anchor.boardId);
+                setJumpThread(thread);
+              },
+            }
+          : null
+      }
       history={history}
       projectDocId={project.rootDocId}
       subdocs={doc.subdocs}
@@ -654,6 +675,8 @@ export function EditorRoute({
                                     project={doc.project}
                                     boardId={currentBoard.id}
                                     store={prototype}
+                                    jump={jumpThread}
+                                    onJump={setJumpThread}
                                     mode={comments}
                                     writable={canComment}
                                     renderThread={(detail) => (

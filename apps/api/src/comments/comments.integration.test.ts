@@ -179,7 +179,15 @@ describe("project comment threads", () => {
     });
     expect(create.status).toBe(201);
     expect(await (await call(reader, "GET", path)).json()).toMatchObject([
-      { creatorName: "Reader", authorKind: "user", count: 1, unread: true },
+      {
+        creatorName: "Reader",
+        authorKind: "user",
+        count: 1,
+        unread: true,
+        mentioned: true,
+        participated: false,
+        latest: { body: { nodes: [{ type: "mention", userId: reader.id }] } },
+      },
     ]);
     const thread = (await create.json()) as { id: string; comment: { id: string } };
     const route = path + "/" + thread.id,
@@ -210,6 +218,9 @@ describe("project comment threads", () => {
     expect((await call(reader, "PUT", route + "/read")).status).toBe(204);
     expect(await list(reader, "unread=true")).not.toContain(thread.id);
     expect((await call(reader, "POST", route + "/comments", { body })).status).toBe(201);
+    expect(await (await call(reader, "GET", path)).json()).toMatchObject([
+      { participated: true, latest: { body } },
+    ]);
     const emoji = comment + "/reactions/" + encodeURIComponent("👍");
     expect((await call(reader, "PUT", emoji)).status).toBe(204);
     const get = async () =>

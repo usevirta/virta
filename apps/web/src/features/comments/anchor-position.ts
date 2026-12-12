@@ -1,6 +1,8 @@
 import { Vid, type Anchor, type BoardId } from "@virta/schema";
 import { centerOf, rotatePoint, type HitBox, type Point, type BoardNode } from "@virta/schema/ops";
+import { fitCamera } from "../../canvas/camera";
 import { containsPoint } from "../../canvas/selection/hit-test";
+import type { Size } from "../../canvas/coords";
 import type { CommentPick, VidRectMap } from "../../canvas/frame/FrameHost";
 
 function local(box: HitBox, point: Point) {
@@ -97,4 +99,8 @@ export function anchorPosition(
     ),
     missing: map !== undefined && !rect,
   };
+}
+
+export function pinCamera(point: Point, size: Size) {
+  return fitCamera({ x: point.x - 300, y: point.y - 200, w: 600, h: 400 }, size, { padding: 72 });
 }

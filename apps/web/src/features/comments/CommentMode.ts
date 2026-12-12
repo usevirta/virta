@@ -1,4 +1,4 @@
-import { Anchor, type ProjectDocAccessor } from "@virta/schema";
+import { Anchor, CommentBody, type ProjectDocAccessor } from "@virta/schema";
 import { createContext, useCallback, useContext, useEffect, useMemo } from "react";
 import { z } from "zod";
 import { useApiResource } from "../../app/use-api-resource";
@@ -13,6 +13,17 @@ const ThreadList = z.array(
     status: z.enum(["open", "resolved"]),
     creatorName: z.string(),
     authorKind: z.enum(["user", "agent"]).nullable(),
+    createdAt: z.string().optional(),
+    mentioned: z.boolean().optional(),
+    participated: z.boolean().optional(),
+    latest: z
+      .object({
+        body: CommentBody,
+        at: z.string(),
+        name: z.string(),
+        names: z.record(z.string(), z.string()).nullable(),
+      })
+      .nullish(),
     count: z.number().int(),
     unread: z.boolean(),
   }),
@@ -60,10 +71,7 @@ export function useCommentMode(
   useEffect(
     () =>
       events?.((event) => {
-        if (
-          event.type === "resync" ||
-          (event.type === "thread" && event.action !== "reaction" && event.action !== "edited")
-        )
+        if (event.type === "resync" || (event.type === "thread" && event.action !== "reaction"))
           reload();
       }),
     [events, reload],
