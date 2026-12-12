@@ -41,6 +41,8 @@ type SetupOptions = {
   role?: "editor" | "viewer";
   /** Someone else holds the master's lock. */
   masterHeld?: boolean;
+  /** Holds the answer to releasing the master's lock until it resolves. */
+  releaseGate?: Promise<void>;
   /** Runs while the API creates a copy's source, before the client goes on. */
   onCreate?: () => void;
 };
@@ -57,7 +59,12 @@ const MASTER_HELD = () =>
     { status: 423 },
   );
 
-async function setup({ role = "editor", masterHeld = false, onCreate }: SetupOptions = {}) {
+async function setup({
+  role = "editor",
+  masterHeld = false,
+  releaseGate,
+  onCreate,
+}: SetupOptions = {}) {
   const tab = await renderDesignTab(
     {
       [`POST ${LOCK_PATH}`]: () => jsonResponse(GRANT),
@@ -72,7 +79,10 @@ async function setup({ role = "editor", masterHeld = false, onCreate }: SetupOpt
           },
         }),
       [`POST ${MASTER_LOCK}/heartbeat`]: () => jsonResponse(GRANT),
-      [`DELETE ${MASTER_LOCK}`]: () => jsonResponse({ released: true }),
+      [`DELETE ${MASTER_LOCK}`]: async () => {
+        await releaseGate;
+        return jsonResponse({ released: true });
+      },
       [`GET ${PROJECT_PATH}/components/${BUTTON}/instances`]: () => jsonResponse({ instances: 2 }),
       [`POST ${PROJECT_PATH}/components`]: (call) => {
         onCreate?.();
@@ -136,6 +146,30 @@ describe("InstanceEditDialog", () => {
     await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
     expect(html()).toBe(HTML);
     expect(master()).toBe(TEMPLATE);
+  });
+
+  it("gets the master's lock again when the dialog is cancelled and reopened at once", async () => {
+    let open = () => undefined as void;
+    const releaseGate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    const { screen, calls, selectPart, editText } = await setup({ releaseGate });
+    await selectPart();
+    await editText("Pay");
+    await screen.getByRole("button", { name: "Cancel" }).click();
+    await expect.element(screen.getByRole("dialog")).not.toBeInTheDocument();
+    await editText("Pay");
+    const locks = () =>
+      calls
+        .filter((call) => call.url === MASTER_LOCK)
+        .map((call) => call.method)
+        .join(" ");
+    // The second take waits for the release of the first, so it cannot be undone by it.
+    expect(locks()).toBe("POST DELETE");
+    open();
+    const confirm = screen.getByRole("button", { name: "Apply to component" });
+    await expect.element(confirm).toBeEnabled();
+    expect(locks()).toBe("POST DELETE POST");
   });
 
   it("applies the edit to the master under its lock, showing the instances it reaches", async () => {

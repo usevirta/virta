@@ -207,4 +207,39 @@ describe("createPageLocks", () => {
     tab.pagehide();
     expect(calls).toHaveLength(2);
   });
+
+  it("takes a lock again only after its release went through", async () => {
+    const fake = fakeLockApi();
+    let finish = () => undefined as void;
+    const slowRelease = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const locks = createPageLocks({
+      api: {
+        ...fake.api,
+        release: async (objectId, token) => {
+          await fake.api.release(objectId, token);
+          await slowRelease;
+        },
+      },
+      selfId: ME,
+      target: fakeTab().target,
+      window: fakeTab().window,
+    });
+    locks.start();
+    const first = locks.retain(PAGE_A);
+    await flush();
+    first.release();
+    const second = locks.retain(PAGE_A);
+    await flush();
+    expect(fake.calls).toEqual([`acquire ${PAGE_A} -> t1`, "release t1"]);
+    finish();
+    await flush();
+    expect(fake.calls).toEqual([
+      `acquire ${PAGE_A} -> t1`,
+      "release t1",
+      `acquire ${PAGE_A} -> t2`,
+    ]);
+    expect(second.lock.getSnapshot().status).toBe("held");
+  });
 });

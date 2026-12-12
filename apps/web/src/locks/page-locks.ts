@@ -49,7 +49,7 @@ export type PageLocksOptions = {
  * arrives expire after the server TTL.
  */
 export function createPageLocks({
-  api,
+  api: rawApi,
   selfId,
   timings,
   hiddenReleaseMs = HIDDEN_RELEASE_MS,
@@ -57,6 +57,30 @@ export function createPageLocks({
   target = globalThis.document,
   window: win = globalThis.window,
 }: PageLocksOptions): PageLocks {
+  // A lock taken again while its release is still on the way would be handed the same grant
+  // and then undone by that release: acquiring waits for the release of the same object.
+  const releasing = new Map<string, Promise<unknown>>();
+  const api: LockApi = {
+    ...rawApi,
+    acquire: (objectId) => {
+      const pending = releasing.get(objectId);
+      return pending === undefined
+        ? rawApi.acquire(objectId)
+        : pending.then(() => rawApi.acquire(objectId));
+    },
+    release: (objectId, token) => {
+      const done = rawApi.release(objectId, token);
+      const settled = done.then(
+        () => undefined,
+        () => undefined,
+      );
+      releasing.set(objectId, settled);
+      void settled.then(() => {
+        if (releasing.get(objectId) === settled) releasing.delete(objectId);
+      });
+      return done;
+    },
+  };
   const locks = new Map<string, PageLock>();
   let started = false;
   let hiddenTimer: ReturnType<typeof setTimeout> | null = null;
