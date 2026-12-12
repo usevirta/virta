@@ -3,6 +3,7 @@ import {
   ModeId,
   VarId,
   VariableType,
+  VariableScope,
   VariableValue,
   TextStyle,
   GridStyle,
@@ -16,6 +17,7 @@ import { z } from "zod";
 import { jsonResult, ProjectIdInput } from "../read/common";
 import { defineTool, type ToolRegistry } from "../registry";
 import { changeProject, checkSize, writeHints } from "./common";
+import { registerTokenTransfer } from "./token-transfer";
 import type { Db } from "@virta/schema/db";
 
 const name = z.string().trim().min(1).max(200);
@@ -26,6 +28,23 @@ const text = TextStyle.omit({ id: true }).strict();
 const grid = GridStyle.omit({ id: true }).strict();
 const effect = z.strictObject({ name, effects: z.array(Effect).max(MAX_EFFECTS_PER_STYLE) });
 const Operation = z.discriminatedUnion("action", [
+  z.strictObject({ action: z.literal("collection.duplicate"), ...collection }),
+  z.strictObject({
+    action: z.literal("variable.scopes"),
+    ...variable,
+    value: z.array(VariableScope),
+  }),
+  z.strictObject({ action: z.literal("variable.hide"), ...variable, value: z.boolean() }),
+  z.strictObject({
+    action: z.literal("variable.describe"),
+    ...variable,
+    value: z.string().nullable(),
+  }),
+  z.strictObject({
+    action: z.literal("variable.cssName"),
+    ...variable,
+    value: z.string().nullable(),
+  }),
   z.strictObject({ action: z.literal("collection.create"), name }),
   z.strictObject({ action: z.literal("collection.rename"), ...collection, name }),
   z.strictObject({ action: z.literal("collection.delete"), ...collection }),
@@ -61,6 +80,21 @@ const Operation = z.discriminatedUnion("action", [
 function apply(root: ProjectDocAccessor, op: z.output<typeof Operation>) {
   checkSize(op);
   switch (op.action) {
+    case "collection.duplicate":
+      return { collectionId: ops.duplicateCollection(root, op.collectionId, "agent") };
+    case "variable.scopes":
+      ops.setScopes(root, op.collectionId, op.variableId, op.value, "agent");
+      return { variableId: op.variableId };
+    case "variable.hide":
+      ops.setHiddenFromPublishing(root, op.collectionId, op.variableId, op.value, "agent");
+      return { variableId: op.variableId };
+    case "variable.describe":
+      ops.setDescription(root, op.collectionId, op.variableId, op.value ?? undefined, "agent");
+      return { variableId: op.variableId };
+    case "variable.cssName":
+      ops.setCssName(root, op.collectionId, op.variableId, op.value ?? undefined, "agent");
+      return { variableId: op.variableId };
+
     case "collection.create":
       return ops.createCollection(root, { name: op.name }, "agent");
     case "collection.rename":
@@ -129,12 +163,13 @@ function apply(root: ProjectDocAccessor, op: z.output<typeof Operation>) {
   return { action: op.action };
 }
 export function registerTokenWrites(registry: ToolRegistry, { db }: { db: Db }) {
+  registerTokenTransfer(registry, db);
   registry.register(
     defineTool({
       name: "tokens.update",
       title: "Edit project tokens",
       description:
-        "Apply one collection, mode, variable or style operation. Creation returns the new id.",
+        "Apply one collection, mode, variable or style operation. Delete actions remove the target. Creation returns the new id.",
       permission: "write",
       annotations: writeHints(true),
       input: z.strictObject({ projectId: ProjectIdInput, operation: Operation }),

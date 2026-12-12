@@ -64,3 +64,6 @@ export function newId<T extends string = string>(): string & z.BRAND<T> {
 export function newVid(): Vid {
   return generateVid() as Vid;
 }
+
+/** Project asset aliases (`asset://@<alias>`, 09 · References) the signing endpoint accepts. */
+export const ASSET_ALIAS_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;

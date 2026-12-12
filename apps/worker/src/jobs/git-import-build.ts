@@ -95,6 +95,7 @@ async function publish(
   tx: Tx,
   row: Row,
   actorId: string,
+  actorKind: "agent" | "user",
   source: GitSource,
   outputs: (typeof assets.$inferSelect)[],
 ) {
@@ -149,7 +150,7 @@ async function publish(
   await tx.insert(docUpdates).values({
     docId: root,
     actorId,
-    actorKind: "user",
+    actorKind,
     update: Buffer.from(Y.encodeStateAsUpdate(doc, before)),
   });
   await tx.execute(sql`select pg_notify('virta_library_copy', ${root})`);
@@ -163,7 +164,7 @@ export async function buildGitImport(
   fetchSource: Checkout = checkout,
   runner: BuildRunner = dockerRunner,
 ) {
-  const { id, runId, actorId } = gitBuildPayload.parse(payload);
+  const { id, runId, actorId, actorKind = "user" } = gitBuildPayload.parse(payload);
   const current = and(
     eq(gitImports.id, id),
     eq(gitImports.disconnected, false),
@@ -249,7 +250,7 @@ export async function buildGitImport(
       const outputs = bundle ? await tx.insert(assets).values(additions).returning() : cached;
       const esm = outputs.find((a) => a.kind === "script");
       if (!esm) throw new Error("Missing ESM");
-      await publish(tx, row, actorId, source, outputs);
+      await publish(tx, row, actorId, actorKind, source, outputs);
       await tx
         .update(gitImports)
         .set({

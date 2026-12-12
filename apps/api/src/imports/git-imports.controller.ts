@@ -28,18 +28,18 @@ import type { Redis } from "ioredis";
 
 const uuid = new ZodValidationPipe(z.uuid());
 export const CreateGitImport = GitSource.extend({ private: z.boolean().optional() });
-@Controller("projects/:projectId/git-imports")
-export class GitImportsController {
-  constructor(
-    @Inject(GitImportsService) private readonly imports: GitImportsService,
-    @Inject(DB) private readonly db: Db,
-    @Inject(CONFIG) private readonly config: Config,
-    @Inject(REDIS) private readonly redis: Redis,
-  ) {}
-  private async installation(projectId: string, userId: string, repo: string) {
-    const app = github(this.config);
+export async function newGitImport(
+  db: Db,
+  config: Config,
+  redis: Redis,
+  projectId: string,
+  userId: string,
+  input: z.infer<typeof CreateGitImport>,
+) {
+  async function installation(projectId: string, userId: string, repo: string) {
+    const app = github(config);
     if (!app || app.web !== "https://github.com") throw new ForbiddenError();
-    const grant = await readGrant(app, this.redis, projectId, userId);
+    const grant = await readGrant(app, redis, projectId, userId);
     if (grant) {
       const repos = await app.repositories(grant.installation, grant.token, { contents: "read" });
       if (!repos.some((r) => r.full_name.toLowerCase() === repo.toLowerCase()))
@@ -47,7 +47,7 @@ export class GitImportsController {
       return grant.installation;
     }
     // A saved connection already passed the repository check at setup.
-    const [saved] = await this.db
+    const [saved] = await db
       .select()
       .from(gitConnections)
       .where(
@@ -60,6 +60,38 @@ export class GitImportsController {
     if (!saved?.installationRef) throw new ForbiddenError();
     return saved.installationRef;
   }
+  const { private: isPrivate, ...source } = input;
+  const id = randomUUID();
+
+  return {
+    id,
+    projectId,
+    createdBy: userId,
+    source,
+    installationRef: isPrivate
+      ? await installation(projectId, userId, repoName(source.repo))
+      : null,
+    disconnected: false,
+    publishedSource: null,
+    importId: newId(),
+    esmId: newId(),
+    cssId: newId(),
+    runId: id,
+    status: "queued" as const,
+    log: "",
+    commit: null,
+    esmAssetId: null,
+    cssAssetId: null,
+  };
+}
+@Controller("projects/:projectId/git-imports")
+export class GitImportsController {
+  constructor(
+    @Inject(GitImportsService) private readonly imports: GitImportsService,
+    @Inject(DB) private readonly db: Db,
+    @Inject(CONFIG) private readonly config: Config,
+    @Inject(REDIS) private readonly redis: Redis,
+  ) {}
   @Post()
   @Header("Cache-Control", "no-store")
   async create(
@@ -68,30 +100,8 @@ export class GitImportsController {
     @Body(new ZodValidationPipe(CreateGitImport)) input: z.infer<typeof CreateGitImport>,
   ) {
     await this.imports.access(projectId, userId);
-    const { private: isPrivate, ...source } = input;
-    const id = randomUUID();
-
     return this.imports.enqueue(
-      {
-        id,
-        projectId,
-        createdBy: userId,
-        source,
-        installationRef: isPrivate
-          ? await this.installation(projectId, userId, repoName(source.repo))
-          : null,
-        disconnected: false,
-        publishedSource: null,
-        importId: newId(),
-        esmId: newId(),
-        cssId: newId(),
-        runId: id,
-        status: "queued",
-        log: "",
-        commit: null,
-        esmAssetId: null,
-        cssAssetId: null,
-      },
+      await newGitImport(this.db, this.config, this.redis, projectId, userId, input),
       userId,
       "create",
     );

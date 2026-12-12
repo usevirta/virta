@@ -577,6 +577,15 @@ export async function deleteComponent(
   if (!componentsMap(project)?.has(id)) return fail("not_found");
   const inUse = await instancesCheck(project, id, check);
   if (inUse) return inUse;
+  return deleteCountedComponent(project, id, origin);
+}
+
+/** Synchronous commit after an authoritative instance check, inside a live document transaction. */
+export function deleteCountedComponent(
+  project: ProjectDocAccessor,
+  id: ComponentId,
+  origin: DocOrigin,
+): ComponentResult {
   const components = componentsMap(project);
   if (!components?.has(id)) return fail("not_found");
   transact(project.doc, origin, () => {

@@ -5,7 +5,7 @@ import {
   exportDtcg,
   importDtcg,
   importFigmaVariables,
-  planImport,
+  previewImport,
   slugify,
   type ConflictPolicy,
   type ImportResult,
@@ -60,15 +60,6 @@ function uniqueCollectionName(tokens: TokenSet, base: string): string {
   return name;
 }
 
-function countOf(result: ImportResult) {
-  const collections = Object.values(result.tokens.collections);
-  return {
-    collections: collections.length,
-    modes: collections.reduce((sum, c) => sum + c.modes.length, 0),
-    variables: collections.reduce((sum, c) => sum + Object.keys(c.variables).length, 0),
-  };
-}
-
 function ImportDialog({
   kind,
   projectId,
@@ -98,21 +89,10 @@ function ImportDialog({
       modeName,
     });
   }, [file, kind, targetName, modeName]);
-  const found = result ? countOf(result) : null;
-  const plan = useMemo(
-    () =>
-      result && found && found.variables > 0 ? planImport(tokens, result.tokens, policy) : null,
-    [result, found, tokens, policy],
+  const { found, plan, failure, conflicts, canApply } = useMemo(
+    () => previewImport(tokens, result, policy),
+    [result, tokens, policy],
   );
-
-  const failure =
-    result && !plan ? result.issues.find((entry) => entry.severity === "error") : null;
-  const conflicts = plan?.entries.some(
-    (entry) => entry.status === "skipped" || entry.status === "changed",
-  );
-  const changes = plan?.entries.filter(
-    (e) => e.status === "added" || e.status === "changed",
-  ).length;
 
   const sourceVersion = useRef(0);
   const pick = async (picked: File | undefined) => {
@@ -125,7 +105,7 @@ function ImportDialog({
   };
 
   const apply = () => {
-    if (!plan) return;
+    if (!plan || !canApply) return;
     let stale = false;
     const done = run(() => {
       try {
@@ -176,7 +156,7 @@ function ImportDialog({
       footer={
         <>
           <Button onClick={onClose}>{t("import.cancel")}</Button>
-          <Button variant="primary" disabled={!plan || !changes} onClick={apply}>
+          <Button variant="primary" disabled={!canApply} onClick={apply}>
             {t("import.apply")}
           </Button>
         </>

@@ -1,16 +1,21 @@
 import { createHash } from "node:crypto";
-import { AssetId, PageId } from "@virta/schema";
+import { setTimeout as delay } from "node:timers/promises";
+import { AssetId, PageId, FontFace, newId, IconSet } from "@virta/schema";
 import { isAllowedMime } from "@virta/schema/asset-mime";
 import { assets, assetKind, type Db } from "@virta/schema/db";
 import { ConflictError } from "@virta/schema/errors";
-import { addPageAttachment } from "@virta/schema/ops";
-import { and, eq } from "drizzle-orm";
+import { addPageAttachment, editFontFace, readFontFaces } from "@virta/schema/ops";
+import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { agentApi, type AgentApi } from "../../lib/agent-api";
 import { downloadAsset, MAX_UPLOAD_BYTES } from "../../lib/asset-download";
 import { found, jsonResult, ProjectIdInput } from "../read/common";
 import { defineTool, type ToolRegistry } from "../registry";
-import { assertWrite, changeProject, invalid, writeHints } from "./common";
+import { checkSize, assertWrite, changeProject, invalid, writeHints } from "./common";
+import { registerImports } from "./imports";
+import { registerProjectLibrary } from "./project-library";
+import { readyAsset } from "./ready-asset";
+import type { AgentSession } from "../../session/agent-session";
 
 const Ticket = z.discriminatedUnion("status", [
   z.object({ status: z.literal("exists"), uploadId: z.uuid() }),
@@ -31,9 +36,165 @@ const data = z.discriminatedUnion("type", [
   }),
   z.strictObject({ type: z.literal("url"), value: z.url().max(2048) }),
 ]);
+export const IconSources = z
+  .record(
+    z.string().regex(/^[\p{L}\p{N}_.-]{1,120}$/u),
+    z
+      .string()
+      .trim()
+      .regex(/^(?:<\?xml[^>]*>\s*)?<svg(?:\s|\/?>)/i),
+  )
+  .refine((v) => Object.keys(v).length > 0 && Object.keys(v).length <= 32);
+
 export function registerAssetTools(registry: ToolRegistry, deps: AgentApi & { db: Db }) {
   const { db } = deps;
   const { post, send } = agentApi(deps, "agent-uploads");
+  registerProjectLibrary(registry, deps);
+  registerImports(registry, db);
+  async function upload(
+    agent: AgentSession,
+    signal: AbortSignal,
+    kind: (typeof assetKind.enumValues)[number],
+    mime: string,
+    name: string,
+    bytes: Buffer,
+  ) {
+    if (!bytes.length || bytes.length > MAX_UPLOAD_BYTES) throw invalid("Invalid asset size");
+    const ticket = await post(
+      agent,
+      signal,
+      "request",
+      {
+        projectId: agent.projectId,
+        kind,
+        mime,
+        name,
+        size: bytes.length,
+        sha256: createHash("sha256").update(bytes).digest("hex"),
+      },
+      Ticket,
+    );
+    if (ticket.status === "upload") {
+      const put = await send(
+        ticket.upload.url,
+        {
+          method: "PUT",
+          redirect: "error",
+          headers: ticket.upload.headers,
+          body: new Uint8Array(bytes),
+          signal,
+        },
+        "Asset storage PUT",
+      );
+      if (!put.ok) throw new ConflictError(`Asset storage PUT failed (HTTP ${String(put.status)})`);
+    }
+    return post(
+      agent,
+      signal,
+      "confirm",
+      { uploadId: ticket.uploadId },
+      z.object({ id: AssetId, status: z.enum(["ready", "pending", "rejected"]) }),
+    );
+  }
+  registry.register(
+    defineTool({
+      name: "font.set",
+      title: "Set a font face",
+      description:
+        "Add or edit a ready font by asset ID. A null assetId removes a unique family, weight and style match.",
+      permission: "write",
+      annotations: writeHints(true),
+      input: z.strictObject({
+        projectId: ProjectIdInput,
+        ...FontFace.omit({ order: true }).shape,
+        assetId: AssetId.nullable(),
+      }),
+      handler: async ({ projectId, assetId, ...face }, { session }) => {
+        const agent = await session(projectId);
+        await assertWrite(db, agent);
+        if (assetId) await readyAsset(db, agent, assetId, "font");
+        return jsonResult(
+          await changeProject(db, agent, (root) => {
+            const fonts = found(root.library.record("fonts"), "Fonts");
+            if (assetId) editFontFace(root, assetId, face.family, face, "agent");
+            else {
+              const matches = readFontFaces(root).filter(
+                (current) =>
+                  current.family === face.family &&
+                  current.style === face.style &&
+                  current.weight === face.weight,
+              );
+              if (matches.length > 1) throw invalid("Multiple font faces match");
+              if (matches[0]) fonts.delete(matches[0].id, "agent");
+            }
+            return { faces: readFontFaces(root) };
+          }),
+        );
+      },
+    }),
+  );
+  registry.register(
+    defineTool({
+      name: "iconSet.import",
+      title: "Import SVG icons",
+      description:
+        "Upload named SVG source strings and publish the icon set after worker sanitization.",
+      permission: "write",
+      annotations: writeHints(false),
+      input: z.strictObject({
+        projectId: ProjectIdInput,
+        name: z.string().trim().min(1).max(128),
+        svgs: IconSources,
+      }),
+      handler: async ({ projectId, name, svgs }, { session, signal }) => {
+        const agent = await session(projectId);
+        await assertWrite(db, agent);
+        checkSize(svgs);
+        const icons = new Map<string, AssetId>();
+        for (const [key, svg] of Object.entries(svgs)) {
+          const asset = await upload(
+            agent,
+            signal,
+            "icon",
+            "image/svg+xml",
+            key + ".svg",
+            Buffer.from(svg),
+          );
+          if (asset.status === "rejected") throw invalid("Rejected SVG");
+          icons.set(key, asset.id);
+        }
+        const deadline = Date.now() + 30000;
+        while (true) {
+          const rows = await db
+            .select({ status: assets.status })
+            .from(assets)
+            .where(
+              and(
+                eq(assets.projectId, projectId),
+                eq(assets.workspaceId, agent.workspaceId),
+                eq(assets.kind, "icon"),
+                eq(assets.mime, "image/svg+xml"),
+                inArray(assets.id, [...icons.values()]),
+              ),
+            );
+          if (
+            rows.length !== new Set(icons.values()).size ||
+            rows.some((row) => row.status === "rejected")
+          )
+            throw invalid("Rejected SVG");
+          if (rows.every((row) => row.status === "ready")) break;
+          if (Date.now() >= deadline) throw new ConflictError("SVG sanitization still pending");
+          await delay(300, undefined, { signal });
+        }
+        const iconSetId = newId<"IconSetId">();
+        const set = IconSet.parse({ id: iconSetId, name, icons: Object.fromEntries(icons) });
+        await changeProject(db, agent, (root) =>
+          found(root.library.record("iconSets"), "Icon sets").set(iconSetId, set, "agent"),
+        );
+        return jsonResult({ iconSetId });
+      },
+    }),
+  );
   registry.register(
     defineTool({
       name: "page.attach",
@@ -90,43 +251,7 @@ export function registerAssetTools(registry: ToolRegistry, deps: AgentApi & { db
           data.type === "base64"
             ? Buffer.from(data.value, "base64")
             : await downloadAsset(data.value, mime, signal);
-        if (!bytes.length || bytes.length > MAX_UPLOAD_BYTES) throw invalid("Invalid asset size");
-        const ticket = await post(
-          agent,
-          signal,
-          "request",
-          {
-            projectId,
-            kind,
-            mime,
-            name,
-            size: bytes.length,
-            sha256: createHash("sha256").update(bytes).digest("hex"),
-          },
-          Ticket,
-        );
-        if (ticket.status === "upload") {
-          const put = await send(
-            ticket.upload.url,
-            {
-              method: "PUT",
-              redirect: "error",
-              headers: ticket.upload.headers,
-              body: new Uint8Array(bytes),
-              signal,
-            },
-            "Asset storage PUT",
-          );
-          if (!put.ok)
-            throw new ConflictError(`Asset storage PUT failed (HTTP ${String(put.status)})`);
-        }
-        const asset = await post(
-          agent,
-          signal,
-          "confirm",
-          { uploadId: ticket.uploadId },
-          z.object({ id: AssetId, status: z.enum(["ready", "pending", "rejected"]) }),
-        );
+        const asset = await upload(agent, signal, kind, mime, name, bytes);
         return jsonResult({ assetId: asset.id, uri: `asset://${asset.id}`, status: asset.status });
       },
     }),

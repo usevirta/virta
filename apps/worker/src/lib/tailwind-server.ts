@@ -1,4 +1,5 @@
 import { Worker } from "node:worker_threads";
+import { MAX_TAILWIND_SOURCE_BYTES } from "@virta/schema";
 
 export class TailwindLimitError extends Error {
   override name = "TailwindLimitError";
@@ -9,7 +10,7 @@ export async function compileTailwind(
   classes: readonly string[],
   timeoutMs = 15_000,
 ): Promise<string> {
-  if (Buffer.byteLength(config) > 64 * 1024)
+  if (Buffer.byteLength(config) > MAX_TAILWIND_SOURCE_BYTES)
     throw new TailwindLimitError("Tailwind source exceeds 64 KiB");
   if (classes.length > 20_000) throw new TailwindLimitError("Tailwind input exceeds 20000 classes");
   const deadline = Math.min(timeoutMs, 15_000);

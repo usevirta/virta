@@ -10,6 +10,31 @@ import { ToastProvider } from "../../ui";
 import { ImportsManager } from "../imports/ImportsPanel";
 import { tokenFixture } from "../tokens/test-fixture";
 
+it("keeps a disabled import out of the active Tailwind configuration", async () => {
+  const { project } = tokenFixture();
+  const id = ImportId.parse("tailwindcss4");
+  project.imports.set(
+    id,
+    { kind: "tailwind", version: "4", css: "@theme {}", enabled: false },
+    "agent",
+  );
+  const screen = await render(
+    <ToastProvider>
+      <ImportsManager project={project} assets={null} canEdit initialTab="tailwind" />
+    </ToastProvider>,
+  );
+  await expect.element(screen.getByRole("switch", { name: "Enable Tailwind" })).not.toBeChecked();
+  expect(readTailwindImportCss(project)).toBe("");
+  expect(project.imports.get(id)).toMatchObject({ enabled: false });
+  await expect
+    .element(screen.getByRole("textbox", { name: "Configuration" }))
+    .toHaveValue("@theme {}");
+  await screen.getByRole("switch", { name: "Enable Tailwind" }).click({ force: true });
+  expect(project.imports.get(id)).toEqual({ kind: "tailwind", version: "4", css: "@theme {}" });
+  expect(readTailwindImportCss(project)).toBe("@theme {}");
+  expect(readVisualEditorSettings(project).writesTailwind).toBe(true);
+});
+
 it("opens the Tailwind tab without loading a worker, then enables writing and maps tokens", async () => {
   const { project } = tokenFixture();
   const worker = vi.spyOn(window, "Worker");

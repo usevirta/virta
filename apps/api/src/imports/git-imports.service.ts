@@ -104,7 +104,12 @@ export class GitImportsService {
     return row;
   }
 
-  async enqueue(row: Row, actorId: string, trigger: "create" | "manual" | "webhook") {
+  async enqueue(
+    row: Row,
+    actorId: string,
+    trigger: "create" | "manual" | "webhook",
+    actorKind: "user" | "agent" = "user",
+  ) {
     const { workspaceId } = await this.access(row.projectId, actorId);
     await this.limiter.hit({
       key: trigger === "webhook" ? "git-hook:" + row.id : "git-build:" + workspaceId,
@@ -145,7 +150,7 @@ export class GitImportsService {
         {
           workspaceId,
           actorId,
-          actorKind: "user",
+          actorKind,
           action: trigger === "create" ? "git.connect" : "git.sync",
           target: row.projectId,
           meta: { id, runId, trigger },
@@ -162,7 +167,7 @@ export class GitImportsService {
       }
       await this.queue.add(
         "build",
-        { id, runId, actorId },
+        { id, runId, actorId, actorKind },
         { jobId: runId, removeOnComplete: true, removeOnFail: 100 },
       );
     } catch (error) {
@@ -191,7 +196,12 @@ export class GitImportsService {
       }
     }
   }
-  async remove(projectId: string, id: string, userId: string) {
+  async remove(
+    projectId: string,
+    id: string,
+    userId: string,
+    actorKind: "user" | "agent" = "user",
+  ) {
     const { workspaceId, rootDocId } = await this.access(projectId, userId);
     await this.db.transaction(async (tx) => {
       const [removed] = await tx
@@ -211,7 +221,7 @@ export class GitImportsService {
         removePublishedImports(doc, removed);
         await tx.insert(docUpdates).values({
           docId: rootDocId,
-          actorKind: "user",
+          actorKind,
           actorId: userId,
           update: Buffer.from(Y.encodeStateAsUpdate(doc, before)),
         });
@@ -221,7 +231,7 @@ export class GitImportsService {
         {
           workspaceId,
           actorId: userId,
-          actorKind: "user",
+          actorKind,
           action: "git.disconnect",
           target: projectId,
           meta: { id },

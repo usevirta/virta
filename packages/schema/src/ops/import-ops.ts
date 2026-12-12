@@ -5,13 +5,15 @@ import {
   newId,
   transact,
   type AssetId,
+  type DocOrigin,
   type ProjectDocAccessor,
 } from "../index";
+import { setWriteTailwind } from "./visual-editor-ops";
 
 /*
  * External imports of a project (07 · External libraries): CSS sheets and ESM bundles stored as
- * assets and loaded by every frame, pinned to their bytes. Tailwind and Git imports have their
- * own tasks; these helpers only read them through `readImports`.
+ * assets and loaded by every frame, pinned to their bytes. Tailwind configuration lives inline.
+ * Git imports are managed by the Git build service.
  */
 
 export type ImportEntry = { id: ImportId; entry: ExternalImport };
@@ -95,6 +97,7 @@ export function externalComponents(project: ProjectDocAccessor): ExternalCompone
 }
 
 export type NewImport =
+  | { kind: "tailwind"; css: string; version: string }
   | {
       kind: "css";
       assetId: AssetId;
@@ -111,9 +114,29 @@ export type NewImport =
       origins?: readonly string[];
     };
 
-/** Adds a CSS or ESM import as one undoable user step; its new id. */
-export function addImport(project: ProjectDocAccessor, input: NewImport): ImportId {
+export function activateTailwind(
+  project: ProjectDocAccessor,
+  id: ImportId,
+  config: Extract<NewImport, { kind: "tailwind" }>,
+  origin: DocOrigin = "user",
+) {
+  transact(project.doc, origin, () => {
+    project.imports.set(id, ExternalImport.parse(config), origin);
+    setWriteTailwind(project, true, origin);
+  });
+}
+
+/** Adds an import and returns its new id. */
+export function addImport(
+  project: ProjectDocAccessor,
+  input: NewImport,
+  origin: DocOrigin = "user",
+): ImportId {
   const id = ImportId.parse(newId<"ImportId">());
+  if (input.kind === "tailwind") {
+    activateTailwind(project, id, input, origin);
+    return id;
+  }
   const { kind, assetId, name, sha256 } = input;
   const origins = input.origins?.length ? { origins: [...input.origins] } : {};
   const entry = ExternalImport.parse(
@@ -121,33 +144,47 @@ export function addImport(project: ProjectDocAccessor, input: NewImport): Import
       ? { kind, assetId, name, sha256, registers: [...input.registers], ...origins }
       : { kind, assetId, name, sha256, ...origins },
   );
-  transact(project.doc, "user", () => {
-    project.imports.set(id, entry, "user");
+  transact(project.doc, origin, () => {
+    project.imports.set(id, entry, origin);
   });
   return id;
 }
 
-export function removeImport(project: ProjectDocAccessor, id: ImportId): boolean {
+export function removeImport(
+  project: ProjectDocAccessor,
+  id: ImportId,
+  origin: DocOrigin = "user",
+): boolean {
   if (!project.imports.has(id)) return false;
-  transact(project.doc, "user", () => {
-    project.imports.delete(id, "user");
+  transact(project.doc, origin, () => {
+    project.imports.delete(id, origin);
   });
   return true;
 }
 
-/** Loads (or keeps without loading) a CSS or ESM import. */
+/** Enables or disables a stored import without losing its configuration. */
 export function setImportEnabled(
   project: ProjectDocAccessor,
   id: ImportId,
   enabled: boolean,
+  origin: DocOrigin = "user",
 ): boolean {
   const entry = readStoredImport(project.imports.get(id));
-  if (!entry || (entry.kind !== "css" && entry.kind !== "esm")) return false;
+  if (!entry || entry.kind === "git") return false;
   if ((entry.enabled ?? true) === enabled) return false;
+  if (entry.kind === "tailwind" && enabled) {
+    activateTailwind(
+      project,
+      id,
+      { kind: entry.kind, css: entry.css, version: entry.version },
+      origin,
+    );
+    return true;
+  }
   const next: typeof entry = { ...entry, enabled };
   if (enabled) delete next.enabled;
-  transact(project.doc, "user", () => {
-    project.imports.set(id, next, "user");
+  transact(project.doc, origin, () => {
+    project.imports.set(id, next, origin);
   });
   return true;
 }

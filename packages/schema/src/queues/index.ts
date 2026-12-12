@@ -112,7 +112,12 @@ export function thumbnailCoolingDown(
   return now < row.failedAt.getTime() + delay;
 }
 
-export const gitBuildPayload = z.object({ id: z.uuid(), runId: z.uuid(), actorId: z.uuid() });
+export const gitBuildPayload = z.object({
+  id: z.uuid(),
+  runId: z.uuid(),
+  actorId: z.uuid(),
+  actorKind: z.enum(["user", "agent"]).optional(),
+});
 export type GitBuildPayload = z.infer<typeof gitBuildPayload>;
 
 export const exportOptions = z.strictObject({

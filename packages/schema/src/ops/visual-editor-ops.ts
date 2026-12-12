@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ExternalImport, transact, type ProjectDocAccessor } from "../index";
+import { ExternalImport, transact, type DocOrigin, type ProjectDocAccessor } from "../index";
 
 /*
  * How the visual editor writes styles (02 · ProjectSettings.visualEditor, 04 · Visual editor):
@@ -19,19 +19,21 @@ export type VisualEditorSettings = {
 const Stored = z.object({ visualEditor: z.object({ writeTailwind: z.boolean() }) });
 
 export function hasTailwindImport(project: ProjectDocAccessor): boolean {
-  return Object.values(project.imports.toJSON()).some(
-    (entry) => ExternalImport.safeParse(entry).data?.kind === "tailwind",
-  );
+  return Object.values(project.imports.toJSON()).some((entry) => {
+    const parsed = ExternalImport.safeParse(entry).data;
+    return parsed?.kind === "tailwind" && parsed.enabled !== false;
+  });
 }
 
 /** The CSS of the project's Tailwind imports (their `@theme` names the utilities), in key order. */
-export function readTailwindImportCss(project: ProjectDocAccessor): string {
+export function readTailwindImportCss(project: ProjectDocAccessor, additionalCss?: string): string {
   return Object.entries(project.imports.toJSON())
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .flatMap(([, entry]) => {
       const parsed = ExternalImport.safeParse(entry).data;
-      return parsed?.kind === "tailwind" ? [parsed.css] : [];
+      return parsed?.kind === "tailwind" && parsed.enabled !== false ? [parsed.css] : [];
     })
+    .concat(additionalCss === undefined ? [] : [additionalCss])
     .join("\n");
 }
 
@@ -51,11 +53,15 @@ export function sameVisualEditorSettings(a: VisualEditorSettings, b: VisualEdito
 }
 
 /** Stores the setting as one undoable step; false without writing when the project has none. */
-export function setWriteTailwind(project: ProjectDocAccessor, value: boolean): boolean {
+export function setWriteTailwind(
+  project: ProjectDocAccessor,
+  value: boolean,
+  origin: DocOrigin = "user",
+): boolean {
   const settings = project.meta.object("settings");
   if (!settings) return false;
-  transact(project.doc, "user", () => {
-    settings.set("visualEditor", { writeTailwind: value }, "user");
+  transact(project.doc, origin, () => {
+    settings.set("visualEditor", { writeTailwind: value }, origin);
   });
   return true;
 }

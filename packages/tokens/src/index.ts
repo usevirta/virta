@@ -8,6 +8,7 @@ export * from "./fonts";
 export * from "./ops";
 export * from "./normalize";
 export * from "./tailwind";
+export * from "./import-tailwind";
 export * from "./dtcg/export";
 export * from "./dtcg/import";
 export {

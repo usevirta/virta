@@ -1,5 +1,5 @@
 import { ImportId, transact, type ProjectDocAccessor } from "@virta/schema";
-import { readImports, removeImport, setWriteTailwind } from "@virta/schema/ops";
+import { activateTailwind, readImports, removeImport, setImportEnabled } from "@virta/schema/ops";
 import { generateTailwindTheme, readTokenSet } from "@virta/tokens";
 import { useState } from "react";
 import { dependencies } from "../../../package.json";
@@ -17,26 +17,34 @@ export function TailwindImportEditor({
   editable: boolean;
 }) {
   const t = useT("common");
-  const entries =
+  const stored =
     useYValue(
       project.imports.y,
       () =>
         readImports(project).flatMap(({ id, entry }) =>
-          entry.kind === "tailwind" ? [{ id, css: entry.css }] : [],
+          entry.kind === "tailwind" ? [{ id, ...entry }] : [],
         ),
       (a, b) => JSON.stringify(a) === JSON.stringify(b),
     ) ?? [];
-  const [draft, setDraft] = useState("@theme {\n}\n");
+  const [draft, setDraft] = useState<string>();
+  const [disabledIds, setDisabledIds] = useState<ImportId[]>();
+  const entries = stored.filter((entry) => entry.enabled !== false);
   const enabled = entries.length > 0;
-  const css = enabled ? entries.map((e) => e.css).join("\n") : draft;
+  const previous = stored.filter((entry) => disabledIds?.includes(entry.id));
+  const visible = enabled ? entries : previous.length ? previous : stored;
+  const config = visible.length ? visible.map((e) => e.css).join("\n") : "@theme {\n}\n";
+  const css = enabled ? config : (draft ?? config);
   const result = useTailwindCss(project);
   const write = (value: string) => {
-    project.imports.set(
-      entries[0]?.id ?? key,
-      { kind: "tailwind", version: dependencies.tailwindcss, css: value },
-      "user",
-    );
-    for (const extra of entries.slice(1)) removeImport(project, extra.id);
+    const id = visible[0]?.id ?? key;
+    const config = {
+      kind: "tailwind" as const,
+      version: visible[0]?.version ?? dependencies.tailwindcss,
+      css: value,
+    };
+    if (enabled) project.imports.set(id, config, "user");
+    else activateTailwind(project, id, config);
+    for (const extra of visible.slice(1)) removeImport(project, extra.id);
   };
   const update = (value: string) => {
     if (enabled) transact(project.doc, "user", () => write(value));
@@ -62,13 +70,13 @@ export function TailwindImportEditor({
               checked={enabled}
               onChange={(event) => {
                 transact(project.doc, "user", () => {
-                  if (event.target.checked) {
-                    write(draft);
-                    setWriteTailwind(project, true);
-                  } else {
-                    setDraft(css);
-                    for (const entry of entries) removeImport(project, entry.id);
+                  const checked = event.target.checked;
+                  if (checked && (draft !== undefined || !visible.length)) write(css);
+                  else {
+                    for (const entry of visible) setImportEnabled(project, entry.id, checked);
                   }
+                  setDisabledIds(checked ? undefined : entries.map((entry) => entry.id));
+                  setDraft(undefined);
                 });
               }}
             />

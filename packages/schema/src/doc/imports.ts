@@ -26,6 +26,10 @@ export const ImportOriginRule = z
   .strict();
 export type ImportOriginRule = z.infer<typeof ImportOriginRule>;
 
+export function allowedRule(rules: readonly ImportOriginRule[], origin: string) {
+  return rules.find((rule) => rule.origin === origin);
+}
+export const MAX_TAILWIND_SOURCE_BYTES = 64 * 1024;
 export const IMPORT_ORIGIN_ALLOWLIST_MAX = 50;
 
 /** The workspace allowlist: each origin once. */
@@ -71,7 +75,12 @@ const pinnedAsset = {
 /** Stored in `ProjectDoc.imports`, keyed by `ImportId`. */
 export const ExternalImport = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("css"), ...pinnedAsset }),
-  z.object({ kind: z.literal("tailwind"), version: z.string(), css: z.string() }),
+  z.object({
+    kind: z.literal("tailwind"),
+    version: z.string(),
+    css: z.string(),
+    enabled: z.boolean().optional(),
+  }),
   z.object({
     kind: z.literal("esm"),
     ...pinnedAsset,

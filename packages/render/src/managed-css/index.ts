@@ -5,6 +5,7 @@ export {
   MANAGED_CLASS_PREFIX,
   mediaParams,
   parseMediaParams,
+  parseManagedCss,
   readDeclarations,
 } from "./read";
 export type { ManagedBreakpoints, ManagedCssErrorCode, MediaCondition } from "./read";

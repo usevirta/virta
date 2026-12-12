@@ -3,8 +3,9 @@ import { AUDIT_ACTIONS } from "./audit";
 import { CommentBody } from "./comment-body";
 import { CommentSettings, CommentSettingsPatch } from "./comment-settings";
 import { VOTING_LIMIT } from "./doc/board";
-import { BoardId, NodeId } from "./doc/ids";
+import { ASSET_ALIAS_PATTERN, BoardId, ComponentId, NodeId } from "./doc/ids";
 import { ImportOriginAllowlist } from "./doc/imports";
+import { GitSource } from "./git-import";
 import { libraryInputs, libraryOutputs } from "./library-agent";
 import { SUPPORTED_LOCALES } from "./locales";
 import { MCP_SCOPES } from "./mcp-scopes";
@@ -33,6 +34,10 @@ const page = z.strictObject({
   limit: z.int().min(1).max(100).default(50),
 });
 const empty = z.strictObject({});
+const projectId = z.uuid().toLowerCase();
+const assetId = z.uuid().toLowerCase();
+const alias = z.string().regex(ASSET_ALIAS_PATTERN);
+const usageList = z.array(z.object({ kind: z.string(), via: z.array(z.string()) }).passthrough());
 export const agentInputs = {
   ...libraryInputs,
   "notification.list": z.strictObject({
@@ -53,6 +58,26 @@ export const agentInputs = {
   "shareLink.list": project,
   "shareLink.create": CreateLink.extend(project.shape),
   "shareLink.revoke": project.extend({ linkId: z.uuid() }),
+  "component.instances": z.strictObject({ projectId, componentId: ComponentId.optional() }),
+  "component.count": z.strictObject({ projectId, componentId: ComponentId }),
+  "asset.usages": z.strictObject({ projectId, assetId: assetId.optional() }),
+  "asset.delete": z.strictObject({ projectId, assetId, force: z.boolean().optional() }),
+  "asset.alias": z
+    .strictObject({ projectId, op: z.enum(["set", "delete"]), alias, assetId: assetId.optional() })
+    .refine((v) => (v.op === "set") === (v.assetId !== undefined)),
+  "import.git": z
+    .strictObject({
+      projectId,
+      op: z.enum(["create", "status", "rebuild", "update", "remove"]),
+      id: z.uuid().optional(),
+      ...GitSource.omit({ kind: true }).partial().shape,
+      private: z.boolean().optional(),
+    })
+    .refine((v) => {
+      if (v.op === "create") return !v.id && !!v.repo && !!v.ref && !!v.entry;
+      if (!v.id || v.repo || v.build || v.private !== undefined) return false;
+      return (v.op === "update") === !!(v.ref || v.entry);
+    }),
   "session.whoami": empty,
   "workspace.get": empty,
   "member.list": page,
@@ -82,6 +107,23 @@ export const agentOutputs = {
   }),
   "shareLink.create": z.strictObject({ url: z.url(), warning: z.string().optional() }),
   "shareLink.revoke": z.strictObject({ revoked: z.literal(true) }),
+  "component.instances": z.union([
+    z.strictObject({ counts: z.record(z.string(), z.int()) }),
+    z.strictObject({ instances: z.array(z.strictObject({ pageId: z.string(), vid: z.string() })) }),
+  ]),
+  "component.count": z.strictObject({ instances: z.int() }),
+  "asset.usages": z.strictObject({ usages: z.union([usageList, z.record(z.string(), usageList)]) }),
+  "asset.delete": z.strictObject({ deleted: z.boolean(), usages: usageList }),
+  "asset.alias": z.strictObject({ alias, assetId: assetId.optional() }),
+  "import.git": z.union([
+    z.strictObject({ removed: z.boolean() }),
+    z.strictObject({
+      id: z.uuid(),
+      status: z.string(),
+      commit: z.string().nullable().optional(),
+      log: z.string().optional(),
+    }),
+  ]),
   "session.whoami": z.strictObject({
     userId: z.uuid(),
     workspaceId: z.uuid(),

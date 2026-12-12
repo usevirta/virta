@@ -15,6 +15,7 @@ import {
   isAlias,
   type VariableEntry,
 } from "./values";
+import type { ImportResult } from "./import-shared";
 
 /** What to do with an imported variable whose name already exists in the target collection. */
 export type ConflictPolicy = "skip" | "overwrite";
@@ -253,4 +254,31 @@ function reaches(
     }
   }
   return false;
+}
+
+function countOf(result: ImportResult) {
+  const collections = Object.values(result.tokens.collections);
+  return {
+    collections: collections.length,
+    modes: collections.reduce((sum, c) => sum + c.modes.length, 0),
+    variables: collections.reduce((sum, c) => sum + Object.keys(c.variables).length, 0),
+  };
+}
+
+export function previewImport(
+  existing: TokenSet,
+  result: ImportResult | null,
+  policy: ConflictPolicy,
+) {
+  const found = result ? countOf(result) : null;
+  const plan =
+    result && found && found.variables > 0 ? planImport(existing, result.tokens, policy) : null;
+  const failure =
+    result && !plan ? result.issues.find((entry) => entry.severity === "error") : null;
+  const conflicts = plan?.entries.some(
+    (entry) => entry.status === "skipped" || entry.status === "changed",
+  );
+  const canApply =
+    plan?.entries.some((entry) => entry.status === "added" || entry.status === "changed") ?? false;
+  return { found, plan, failure, conflicts, canApply };
 }

@@ -46,10 +46,4 @@ export function useImportAllowlist(): ImportAllowlist | null {
   return useContext(ImportAllowlistContext);
 }
 
-/** The rule of the allowlist for a declared origin; undefined when it is not allowed. */
-export function allowedRule(
-  rules: readonly ImportOriginRule[],
-  origin: string,
-): ImportOriginRule | undefined {
-  return rules.find((rule) => rule.origin === origin);
-}
+export { allowedRule } from "@virta/schema";

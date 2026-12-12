@@ -38,6 +38,13 @@ const SESSION_ROUTES = {
 };
 
 const AGENT_ROUTES = {
+  "POST /agent-api/component.instances": "read",
+  "POST /agent-api/component.count": "write",
+  "POST /agent-api/asset.usages": "read",
+  "POST /agent-api/asset.delete": "write",
+  "POST /agent-api/asset.alias": "write",
+  "POST /agent-api/import.git": "git",
+
   "POST /agent-api/session.whoami": "read",
   "POST /agent-api/workspace.get": "read",
   "POST /agent-api/member.list": "read",

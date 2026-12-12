@@ -22,6 +22,6 @@ import { UsagesService } from "./usages.service";
     UsagesController,
   ],
   providers: [AssetsService, AssetJobsService, AssetUrlsService, AliasesService, UsagesService],
-  exports: [AssetUrlsService],
+  exports: [AssetUrlsService, AssetsService, AliasesService, UsagesService],
 })
 export class AssetsModule {}

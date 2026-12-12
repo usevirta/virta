@@ -48,15 +48,24 @@ export class AliasesService {
       .orderBy(asc(assetAliases.alias));
   }
 
-  async create(projectId: string, userId: string, input: AliasDto): Promise<AliasDto> {
+  async create(
+    projectId: string,
+    userId: string,
+    input: AliasDto,
+    replace = false,
+  ): Promise<AliasDto> {
     const created = await this.db.transaction(async (tx) => {
       const project = await this.editable(tx, projectId, userId);
       const assetId = await this.target(tx, project, userId, input.assetId);
-      const [row] = await tx
-        .insert(assetAliases)
-        .values({ projectId, alias: input.alias, assetId })
-        .onConflictDoNothing()
-        .returning({ alias: assetAliases.alias, assetId: assetAliases.assetId });
+      const insert = tx.insert(assetAliases).values({ projectId, alias: input.alias, assetId });
+      const [row] = await (
+        replace
+          ? insert.onConflictDoUpdate({
+              target: [assetAliases.projectId, assetAliases.alias],
+              set: { assetId },
+            })
+          : insert.onConflictDoNothing()
+      ).returning({ alias: assetAliases.alias, assetId: assetAliases.assetId });
       if (!row) throw new ConflictError(`The alias "${input.alias}" is already in use`);
       return row;
     });

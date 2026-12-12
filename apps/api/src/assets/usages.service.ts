@@ -12,6 +12,7 @@ import {
 } from "@virta/schema";
 import { applyStoredDoc, assetAliases, docs, loadDocState, type Db } from "@virta/schema/db";
 import { ForbiddenError, NotFoundError } from "@virta/schema/errors";
+import { readFontFaces, readImports } from "@virta/schema/ops";
 import { eq, or, sql } from "drizzle-orm";
 import * as Y from "yjs";
 import { RateLimiter } from "../auth/rate-limiter";
@@ -31,6 +32,8 @@ export type AssetUsageTarget =
     }
   | { kind: "component"; componentId: string; name: string }
   | { kind: "image"; boardId: string; boardName: string; nodeId: string }
+  | { kind: "font"; name: string }
+  | { kind: "import"; importId: string; name: string }
   | { kind: "iconSet"; iconSetId: string; name: string };
 
 /**
@@ -116,11 +119,13 @@ export class UsagesService {
     @Inject(RateLimiter) private readonly rateLimiter: RateLimiter,
   ) {}
 
-  async usages(projectId: string, userId: string): Promise<AssetUsagesDto> {
+  async usages(projectId: string, userId: string, fresh = false): Promise<AssetUsagesDto> {
     await this.rateLimiter.hit({ key: `asset-usages:${userId}`, ...RATE_LIMIT });
     const { project, role, rootDocId } = await this.projects.resolve(this.db, projectId, userId);
     if (!can(role, "view")) throw new ForbiddenError("No access to this project");
-    const scanned = await this.scan(project.id, rootDocId);
+    const scanned = fresh
+      ? await this.rescan(project.id, rootDocId, true)
+      : await this.scan(project.id, rootDocId);
     const aliases = new Map(
       (
         await this.db
@@ -161,7 +166,11 @@ export class UsagesService {
   }
 
   /** Flushes the project's live documents, then scans what is persisted. */
-  private async rescan(projectId: string, rootDocId: string): Promise<RawUsage[]> {
+  private async rescan(
+    projectId: string,
+    rootDocId: string,
+    includeConfiguration = false,
+  ): Promise<RawUsage[]> {
     const projectDocs = await this.db
       .select({ id: docs.id })
       .from(docs)
@@ -174,6 +183,24 @@ export class UsagesService {
     const usages = await scanProject(projectDoc(root), rootDocId, async (docId) =>
       sources.has(docId) ? this.read(docId) : null,
     );
+    // The panel navigates to canvas targets. Deletion checks also need configuration references.
+    if (includeConfiguration) {
+      const project = projectDoc(root);
+      for (const face of readFontFaces(project)) {
+        usages.push({
+          target: { kind: "font", name: face.family },
+          refs: [{ via: "id", assetId: face.id.toLowerCase() }],
+        });
+      }
+      for (const { id, entry } of readImports(project)) {
+        if (entry.kind === "css" || entry.kind === "esm")
+          usages.push({
+            target: { kind: "import", importId: id, name: entry.name ?? entry.kind },
+            refs: [{ via: "id", assetId: entry.assetId.toLowerCase() }],
+          });
+      }
+      return usages;
+    }
     this.remember(projectId, { version, checkedAt: Date.now(), usages });
     return usages;
   }

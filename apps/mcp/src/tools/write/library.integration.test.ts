@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { AssetId, CollectionId, ComponentId, componentSourceDocId, newId } from "@virta/schema";
-import { assetAliases, assets, projects } from "@virta/schema/db";
+import { assetAliases, assets, projects, projectMembersOverride } from "@virta/schema/db";
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { MAX_UPLOAD_BYTES } from "../../lib/asset-download";
@@ -25,6 +26,15 @@ describe("project library tools", () => {
   beforeAll(async () => {
     h = await startReadHarness(6, (input, init) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes("/agent-api/")) {
+        expect(new Headers(init?.headers).get("authorization")).toBe("Bearer " + TOKENS.designer);
+        if (url.endsWith("/component.count")) return answer({ instances: 2 });
+        if (url.endsWith("/component.instances"))
+          return answer({ counts: { [h.seeded.component]: 2 } });
+        if (url.endsWith("/asset.alias")) return answer({ alias: "mark", assetId });
+        if (url.endsWith("/asset.delete"))
+          return answer({ deleted: false, usages: [{ kind: "page", via: ["id"] }] });
+      }
       if (url === "https://store.test/upload") {
         expect(init?.headers).toEqual({ "content-type": "application/json" });
         expect(init?.method).toBe("PUT");
@@ -35,6 +45,7 @@ describe("project library tools", () => {
       expect(new Headers(init?.headers).get("authorization")).toMatch(/^Bearer [\w-]{43}$/);
       if (url.endsWith("/urls"))
         return answer({
+          limits: { maxBytes: { file: 12345 } },
           ids: { [assetId]: { url: "https://render.test/a", expiresAt: "2030-01-01T00:00:00Z" } },
         });
       if (url.endsWith("/request")) {
@@ -257,6 +268,125 @@ describe("project library tools", () => {
       action: "collection.delete",
     });
   });
+  it("edits variable metadata and duplicates a collection without a source lock", async () => {
+    const writer = await h.connect(TOKENS.writerWithoutLock);
+    const op = (operation: Record<string, unknown>) => call("tokens.update", { operation }, writer);
+    const { collectionId } = z
+      .object({ collectionId: CollectionId })
+      .parse(await op({ action: "collection.create", name: "Brand" }));
+    const { variableId } = z
+      .object({ variableId: z.string() })
+      .parse(await op({ action: "variable.create", collectionId, name: "ink", type: "color" }));
+    for (const [action, value] of [
+      ["variable.scopes", ["fill"]],
+      ["variable.describe", "Primary ink"],
+      ["variable.cssName", "--brand-ink"],
+      ["variable.hide", true],
+    ] as const) {
+      expect(await op({ action, collectionId, variableId, value })).toEqual({ variableId });
+    }
+    const copy = z
+      .object({ collectionId: CollectionId })
+      .parse(await op({ action: "collection.duplicate", collectionId }));
+    expect(copy.collectionId).not.toBe(collectionId);
+    expect(await call("tokens.get", copy, writer)).toMatchObject({ total: 1 });
+  });
+  describe("design tools", () => {
+    let designer: Client;
+    beforeAll(async () => {
+      designer = await h.connect(TOKENS.designer);
+    });
+    const design = (name: string, args: Record<string, unknown>, client?: Client) =>
+      call(name, args, client ?? designer);
+    it("bridges counts and aliases and refuses in-use deletions", async () => {
+      expect(await design("component.instances", {})).toEqual({
+        counts: { [h.seeded.component]: 2 },
+      });
+      expect(await design("component.delete", { componentId: h.seeded.component })).toEqual({
+        deleted: false,
+        instances: 2,
+      });
+      expect(await design("asset.alias", { op: "set", alias: "mark", assetId })).toEqual({
+        alias: "mark",
+        assetId,
+      });
+      expect(await design("asset.delete", { assetId })).toMatchObject({
+        deleted: false,
+        usages: [{ kind: "page" }],
+      });
+    });
+    it("edits component metadata and previews tokens before applying them", async () => {
+      const componentId = h.seeded.component;
+      const patch = {
+        componentId,
+        category: "Controls",
+        props: [{ name: "label", type: "string" }],
+      };
+      expect(await design("component.updateMeta", patch)).toMatchObject({ category: "Controls" });
+      expect(await design("component.get", { componentId }, reader)).toMatchObject({
+        component: { category: "Controls", props: patch.props },
+      });
+      const input = {
+        format: "tailwind",
+        mode: "merge",
+        content: "@theme { --color-moss: #128856; }",
+      };
+      const before = await design("tokens.get", {});
+      expect(await design("tokens.import", { ...input, dryRun: true })).toMatchObject({
+        applied: false,
+      });
+      expect(await design("tokens.get", {})).toEqual(before);
+      expect(await design("tokens.import", input)).toMatchObject({ applied: true });
+      await h.db
+        .insert(projectMembersOverride)
+        .values({ projectId: h.seeded.project, userId: h.seeded.user, role: "viewer" });
+      try {
+        expect(await design("component.updateMeta", patch)).toMatchObject({ code: "forbidden" });
+        const exporter = await h.connect(TOKENS.exporter);
+        expect(await design("tokens.export", { format: "css" }, exporter)).toMatchObject({
+          text: expect.stringContaining("#128856") as string,
+        });
+      } finally {
+        await h.db
+          .delete(projectMembersOverride)
+          .where(eq(projectMembersOverride.projectId, h.seeded.project));
+      }
+    });
+
+    it("checks origins before writing and pins ready assets", async () => {
+      const style = randomUUID();
+      await h.db.insert(assets).values({
+        id: style,
+        workspaceId: h.seeded.workspace,
+        projectId: h.seeded.project,
+        createdBy: h.seeded.user,
+        kind: "style",
+        name: "app.css",
+        mime: "text/css",
+        size: 5,
+        sha256: "b".repeat(64),
+        storageKey: "app.css",
+      });
+      const input = { kind: "css", assetId: style };
+      const before = await design("project.get", {});
+      expect(
+        await design("import.add", { ...input, origins: ["https://unlisted.example"] }),
+      ).toMatchObject({ code: "validation" });
+      expect(await design("project.get", {})).toEqual(before);
+      const { importId } = z
+        .object({ importId: z.string() })
+        .parse(await design("import.add", input));
+      const imports = z
+        .object({ imports: z.array(z.unknown()) })
+        .parse(await design("project.get", {})).imports;
+      expect(imports).toContainEqual({
+        id: importId,
+        entry: { ...input, sha256: "b".repeat(64), name: "app.css" },
+      });
+      expect(await design("import.update", { importId, enabled: false })).toEqual({});
+      expect(await design("import.update", { importId, remove: true })).toEqual({});
+    });
+  });
   it("uploads through a signed ticket and exposes scoped metadata and attachments", async () => {
     expect(await call("asset.upload", upload)).toMatchObject({ uri: `asset://${assetId}` });
     expect(requests).toEqual(["request", "put", "confirm"]);
@@ -271,6 +401,8 @@ describe("project library tools", () => {
     });
     expect(await call("asset.get", { assetId }, reader)).toMatchObject({
       name: "data",
+      status: "ready",
+      limits: { maxBytes: { file: 12345 } },
       url: "https://render.test/a",
       expiresAt: "2030-01-01T00:00:00Z",
     });

@@ -3,6 +3,7 @@ import { APP_FILTER } from "@nestjs/core";
 import { AccessEventsModule } from "./access/access-events.module";
 import { AgentActionsController } from "./agent-actions.controller";
 import { AgentApiController } from "./agent-api/agent-api.controller";
+import { AgentProjectController } from "./agent-api/agent-project.controller";
 import { CollaborationController } from "./agent-api/collaboration.controller";
 import { WorkshopService } from "./agent-api/workshop.service";
 import { AgentRenderService } from "./agent-render.service";
@@ -75,6 +76,7 @@ import { WorkspacesModule } from "./workspaces/workspaces.module";
     AgentApiController,
     CollaborationController,
     AgentExportsController,
+    AgentProjectController,
     ConnectionsController,
   ],
   providers: [

@@ -51,6 +51,7 @@ import { createCollection, createVariable } from "@virta/tokens";
 import { Redis } from "ioredis";
 import postgres from "postgres";
 import * as Y from "yjs";
+import { createBearerAuthenticate } from "../auth";
 import { registerResources } from "../resources";
 import { createServer, MCP_PATH } from "../server";
 import { AgentSessions } from "../session/agent-session";
@@ -156,6 +157,8 @@ export type ReadHarness = {
 
 /** Bearer tokens the test server accepts, and the scopes each grants. */
 export const TOKENS = {
+  exporter: "export-only",
+  designer: "design-tools",
   reader: "reader-token",
   writer: "write-only-token",
   writerWithoutLock: "read-write-token",
@@ -608,6 +611,8 @@ export async function startReadHarness(
     [TOKENS.editor, ["read", "write", "lock", "comment"]],
     [TOKENS.publisher, ["read", "export", "git"]],
     [TOKENS.reader, ["read"]],
+    [TOKENS.exporter, ["read", "export"]],
+    [TOKENS.designer, ["read", "write", "lock"]],
     [TOKENS.writer, ["write"]],
     [TOKENS.writerWithoutLock, ["read", "write"]],
   ] as [string, McpScope[]][]) {
@@ -700,11 +705,22 @@ export async function startReadHarness(
   registerCommentWrites(registry, api);
   registerPageStructure(registry, db);
   registerPageTools(registry, { db });
+  const authenticate = createBearerAuthenticate({
+    resource: "https://mcp.test",
+    verifier: {
+      verify: (token) => {
+        const actor = credentials[token];
+        return Promise.resolve(
+          actor ? { ...actor, scopes: [...actor.scopes], kind: "api_token", role: "editor" } : null,
+        );
+      },
+    },
+  });
   const server: Server = createServer({
     registry,
     authenticate: (req) => {
       const token = req.headers.authorization?.replace(/^Bearer /, "") ?? "";
-      return Promise.resolve(credentials[token] ?? null);
+      return credentials[token] ? authenticate(req) : Promise.resolve(null);
     },
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));

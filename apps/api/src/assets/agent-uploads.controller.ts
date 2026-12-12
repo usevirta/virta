@@ -39,10 +39,11 @@ export class AgentUploadsController {
           inArray(assets.id, body.ids),
         ),
       );
-    return this.urls.sign(live.projectId, live.userId, {
+    const signed = await this.urls.sign(live.projectId, live.userId, {
       ids: rows.map((row) => row.id),
       aliases: [],
     });
+    return { ...signed, limits: this.assets.limits() };
   }
   @Post("request")
   @HttpCode(200)

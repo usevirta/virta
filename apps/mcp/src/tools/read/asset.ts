@@ -1,6 +1,6 @@
 import { AssetId } from "@virta/schema";
 import { assetAliases, assets, type Db } from "@virta/schema/db";
-import { and, eq, gt, inArray, ne } from "drizzle-orm";
+import { and, eq, gt, inArray, ne, or } from "drizzle-orm";
 import { z } from "zod";
 import { agentApi, type AgentApi } from "../../lib/agent-api";
 import { defineTool, type ToolRegistry } from "../registry";
@@ -44,6 +44,7 @@ export function registerAssetReads(registry: ToolRegistry, deps: AgentApi & { db
       "urls",
       { ids },
       z.object({
+        limits: z.object({ maxBytes: z.record(z.string(), z.number()) }),
         ids: z.record(
           z.string(),
           z.union([
@@ -64,6 +65,7 @@ export function registerAssetReads(registry: ToolRegistry, deps: AgentApi & { db
     );
     return {
       truncated,
+      limits: signed.limits,
       assets: items.map((row) => ({
         ...row,
         aliases: aliases.filter((alias) => alias.id === row.id).map((alias) => alias.alias),
@@ -102,8 +104,10 @@ export function registerAssetReads(registry: ToolRegistry, deps: AgentApi & { db
           .orderBy(assets.id)
           .limit(limit + 1);
         const items = rows.slice(0, limit);
+        const pageData = await metadata(agent, signal, items);
         return jsonResult({
-          ...(await metadata(agent, signal, items)),
+          assets: pageData.assets,
+          truncated: pageData.truncated,
           nextCursor:
             rows.length > limit ? encodeCursor("assets", [projectId], items[limit - 1]!.id) : null,
         });
@@ -114,7 +118,8 @@ export function registerAssetReads(registry: ToolRegistry, deps: AgentApi & { db
     defineTool({
       name: "asset.get",
       title: "Get asset metadata",
-      description: "Get aliases and a temporary signed URL for a ready project asset.",
+      description:
+        "Get upload limits, status, aliases and a temporary URL when the project asset is ready.",
       permission: "read",
       annotations: { readOnlyHint: true },
       input: z.strictObject({ projectId: ProjectIdInput, assetId: AssetId }),
@@ -127,16 +132,17 @@ export function registerAssetReads(registry: ToolRegistry, deps: AgentApi & { db
           .where(
             and(
               eq(assets.id, assetId),
+              or(ne(assets.status, "rejected"), eq(assets.createdBy, agent.actor.userId)),
               eq(assets.projectId, projectId),
               eq(assets.workspaceId, agent.workspaceId),
-              ne(assets.status, "rejected"),
             ),
           );
         const {
           assets: [result],
+          limits,
           truncated,
         } = await metadata(agent, signal, [found(asset, "Asset")]);
-        return jsonResult({ ...found(result, "Asset"), truncated });
+        return jsonResult({ ...found(result, "Asset"), truncated, limits });
       },
     }),
   );

@@ -3,6 +3,7 @@ import { Inject, Injectable, Logger, ServiceUnavailableException } from "@nestjs
 import {
   can,
   ComponentId,
+  readComponent,
   componentSourceDoc,
   componentSourceDocId,
   countAllInstances,
@@ -18,6 +19,7 @@ import {
 } from "@virta/schema";
 import { applyStoredDoc, docCheckpoints, docs, loadDocState, type Db } from "@virta/schema/db";
 import { ConflictError, ForbiddenError, NotFoundError } from "@virta/schema/errors";
+import { collectVidElements } from "@virta/schema/vid";
 import { and, eq } from "drizzle-orm";
 import * as Y from "yjs";
 import { DocFlushService } from "../collab/doc-flush.service";
@@ -97,6 +99,32 @@ export class ComponentsService {
       }
       return { sourceDocId: id };
     });
+  }
+
+  /** Navigable page instances. Counts also cover templates and slot defaults. */
+  async locations(projectId: string, componentId: ComponentId, userId: string) {
+    const { rootDocId } = await this.projects.resolve(this.db, projectId, userId);
+    const root = projectDoc(await this.readLive(rootDocId));
+    const master = readComponent(root, componentId);
+    if (!master) throw new NotFoundError("Component not found");
+    try {
+      const { sources } = projectInstanceSources(root, rootDocId);
+      const texts = await readInstanceSources(
+        sources.filter((s) => s.kind === "page"),
+        this.sourceReader(projectId, rootDocId),
+      );
+      return root.pages.ids().flatMap((pageId) => {
+        const html = texts.get(root.pages.get(pageId)?.sourceDocId ?? "") ?? "";
+        return collectVidElements(html).flatMap((el) =>
+          el.tagName === master.tag && el.attribute?.value
+            ? [{ pageId, vid: el.attribute.value }]
+            : [],
+        );
+      });
+    } catch (error) {
+      if (error instanceof IncompleteInstanceCountError) throw new ConflictError(error.message);
+      throw error;
+    }
   }
 
   /**
