@@ -27,7 +27,18 @@ export type AssetAliasesChanged = z.infer<typeof AssetAliasesChanged>;
 export const ProjectResync = z.object({ type: z.literal("resync") });
 export type ProjectResync = z.infer<typeof ProjectResync>;
 
-export const ProjectEvent = z.discriminatedUnion("type", [AssetAliasesChanged, ProjectResync]);
+export const ThreadChanged = z.object({
+  type: z.literal("thread"),
+  threadId: z.uuid(),
+  action: z.enum(["created", "replied", "resolved", "reopened", "edited", "deleted", "reaction"]),
+});
+export type ThreadChanged = z.infer<typeof ThreadChanged>;
+
+export const ProjectEvent = z.discriminatedUnion("type", [
+  AssetAliasesChanged,
+  ThreadChanged,
+  ProjectResync,
+]);
 export type ProjectEvent = z.infer<typeof ProjectEvent>;
 
 /** What travels on the Redis channel: the event and the project it belongs to. */

@@ -5,6 +5,7 @@ import { ApiTokensModule } from "./api-tokens/api-tokens.module";
 import { AssetsModule } from "./assets/assets.module";
 import { AuditModule } from "./audit/audit.module";
 import { AuthModule } from "./auth/auth.module";
+import { CommentsModule } from "./comments/comments.module";
 import { DomainExceptionFilter } from "./common/errors";
 import { RequestContextMiddleware } from "./common/request-context";
 import { ComponentsModule } from "./components/components.module";
@@ -46,6 +47,7 @@ import { WorkspacesModule } from "./workspaces/workspaces.module";
     PagesModule,
     VersionsModule,
     AssetsModule,
+    CommentsModule,
     ComponentsModule,
     LibrariesModule,
     LocksModule,

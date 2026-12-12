@@ -91,6 +91,23 @@ describe("project event relay", () => {
     expect(other.sent).not.toHaveBeenCalled();
   });
 
+  it.each(["created", "replied", "resolved"])(
+    "relays a %s thread event to the project socket",
+    async (action) => {
+      const { subscriber } = fakeSubscriber();
+      const relay = new ProjectEventRelay(subscriber);
+      await relay.start();
+      const root = fakeConnection();
+      await connect(relay, context("project", { kind: "project", projectId }), root.connection);
+      const change = { type: "thread", threadId: otherProjectId, action };
+      publish(subscriber, { projectId, event: change });
+      expect(root.sent).toHaveBeenCalledExactlyOnceWith(
+        JSON.stringify({ type: "project_event", event: change }),
+      );
+      await relay.stop();
+    },
+  );
+
   it("ignores invalid messages and other channels, and forgets closed connections", async () => {
     const { subscriber } = fakeSubscriber();
     const relay = new ProjectEventRelay(subscriber);

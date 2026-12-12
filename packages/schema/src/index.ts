@@ -12,3 +12,4 @@ export * from "./presence";
 export * from "./persistence-status";
 export * from "./ui-prefs";
 export * from "./mcp-scopes";
+export * from "./comment-body";
