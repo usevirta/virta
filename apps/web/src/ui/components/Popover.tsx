@@ -22,6 +22,8 @@ export type PopoverProps = {
   "aria-label"?: string;
   /** Padded body (`v-popover--pad`) for free content. */
   pad?: boolean;
+  /** Keep attached to an anchor moving on the canvas. */
+  follow?: boolean;
   /** Portal target, `document.body` by default. */
   container?: HTMLElement | null;
   className?: string;
@@ -40,6 +42,7 @@ export function Popover({
   title,
   "aria-label": ariaLabel,
   pad,
+  follow,
   container,
   className,
   children,
@@ -54,6 +57,7 @@ export function Popover({
       {virtualRef ? <Primitive.Anchor virtualRef={virtualRef} /> : null}
       <Primitive.Portal container={container}>
         <Primitive.Content
+          updatePositionStrategy={follow ? "always" : "optimized"}
           className={cx("v-popover", pad && "v-popover--pad", className)}
           aria-label={ariaLabel ?? title}
           {...positionProps(placement, offset)}

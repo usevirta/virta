@@ -1,0 +1,99 @@
+import { Anchor, type ProjectDocAccessor } from "@virta/schema";
+import { createContext, useCallback, useContext, useEffect, useMemo } from "react";
+import { z } from "zod";
+import { useApiResource } from "../../app/use-api-resource";
+import { orphanRegistry } from "../../doc/orphans";
+import type { ProjectEventSource } from "../../canvas/frame/asset-alias-events";
+import type { CommentPick } from "../../canvas/frame/FrameHost";
+
+const ThreadList = z.array(
+  z.object({
+    id: z.uuid(),
+    anchor: Anchor,
+    status: z.enum(["open", "resolved"]),
+    creatorName: z.string(),
+    authorKind: z.enum(["user", "agent"]).nullable(),
+    count: z.number().int(),
+    unread: z.boolean(),
+  }),
+);
+export type ThreadSummary = z.infer<typeof ThreadList>[number];
+const EMPTY: ThreadSummary[] = [];
+export const CommentFrames = createContext<{
+  pickers: Map<string, CommentPick>;
+  tracked: Set<string>;
+  active: boolean;
+} | null>(null);
+export function useCommentFrame(id: string) {
+  const frames = useContext(CommentFrames);
+  const pickers = frames?.pickers;
+  const register = useCallback(
+    (pick: CommentPick | null) => {
+      if (pick) pickers?.set(id, pick);
+      else pickers?.delete(id);
+    },
+    [id, pickers],
+  );
+  return { register, track: frames?.active || !!frames?.tracked.has(id) };
+}
+
+export function useCommentMode(
+  project: ProjectDocAccessor | null,
+  projectId: string,
+  events: ProjectEventSource | null,
+  active: boolean,
+) {
+  const path = `/projects/${projectId}/threads`;
+  const { resource, reload } = useApiResource(project ? path : null, ThreadList);
+  const threads = resource.status === "ready" ? resource.data : EMPTY;
+  const frames = useMemo(() => new Map<string, CommentPick>(), []);
+  const context = useMemo(
+    () => ({
+      active,
+      pickers: frames,
+      tracked: new Set(
+        threads.flatMap(({ anchor }) => (anchor.kind === "element" ? [anchor.frameId] : [])),
+      ),
+    }),
+    [active, frames, threads],
+  );
+  useEffect(
+    () =>
+      events?.((event) => {
+        if (
+          event.type === "resync" ||
+          (event.type === "thread" && event.action !== "reaction" && event.action !== "edited")
+        )
+          reload();
+      }),
+    [events, reload],
+  );
+  useEffect(() => {
+    if (!project) return;
+    return orphanRegistry.register({
+      kind: "comment",
+      subscribe(source, notify) {
+        if (source.doc !== project.doc) return () => undefined;
+        source.boards.y.observeDeep(notify);
+        return () => source.boards.y.unobserveDeep(notify);
+      },
+      find(query) {
+        if (query.project.doc !== project.doc) return [];
+        return threads.flatMap(({ id, anchor: a }) => {
+          if (a.kind !== "element" || !query.lostVids.has(a.vid)) return [];
+          const frame = project.boards.at(a.boardId)?.record("nodes")?.at(a.frameId)?.y;
+          return frame?.get("pageId") === query.pageId
+            ? [{ kind: "comment", id, boardId: a.boardId, vid: a.vid }]
+            : [];
+        });
+      },
+    });
+  }, [project, threads]);
+  return {
+    context,
+    threads,
+    reload,
+    path,
+    error: resource.status === "error" ? resource.error : null,
+  };
+}

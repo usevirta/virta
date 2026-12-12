@@ -263,6 +263,7 @@ export type HostMessage =
   | SetHtmlAttributesMessage
   | CaptureMessage
   | SetModeMessage
+  | (Envelope & { type: "commentAt"; frameId: string; seq: number; x: number; y: number })
   | SelectAtMessage
   | GetElementInfoMessage
   | StopRecordingMessage;
@@ -478,6 +479,13 @@ export type FrameMessage =
   | SizeMessage
   | RectsMessage
   | ThumbnailMessage
+  | (Envelope & {
+      type: "commentTarget";
+      frameId: string;
+      seq: number;
+      vid: string | null;
+      rect: VidRect | null;
+    })
   | ElementSelectedMessage
   | ElementInfoMessage
   | EscapeMessage

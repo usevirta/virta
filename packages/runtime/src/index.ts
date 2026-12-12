@@ -88,6 +88,17 @@ function start(win: Window & { [STARTED]?: true }): void {
       selection.setMode(message.mode);
     }
   });
+  channel.on("commentAt", ({ x, y, seq }) => {
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isSafeInteger(seq)) return;
+    const target = win.document.elementFromPoint(x, y)?.closest("[data-vid]");
+    const rect = target?.getBoundingClientRect();
+    post({
+      type: "commentTarget",
+      seq,
+      vid: target?.getAttribute("data-vid") ?? null,
+      rect: rect ? { x: rect.x, y: rect.y, width: rect.width, height: rect.height } : null,
+    });
+  });
   channel.on("selectAt", (message) => {
     if (Number.isFinite(message.x) && Number.isFinite(message.y)) {
       selection.selectAt(message.x, message.y);

@@ -12,6 +12,7 @@ import { saveRecordingDuplicate } from "../../doc/undo";
 import { ElementDrag } from "../../editor/visual/ElementDrag";
 import { INSPECTED_PROPERTIES } from "../../editor/visual/inspected";
 import { InstanceDropLayer } from "../../editor/visual/InstanceDropLayer";
+import { useCommentFrame } from "../../features/comments/CommentMode";
 import { QuickStateMenu } from "../../features/snapshots/QuickStateMenu";
 import { RecorderPanel } from "../../features/snapshots/recorder/RecorderPanel";
 import { RepairPanel } from "../../features/snapshots/RepairPanel";
@@ -133,6 +134,7 @@ export function FrameNode({ id, box, node, project }: NodeRendererProps) {
   );
   // The Prototype tab draws arrows from elements: their rects are kept and reported while it is open.
   const prototype = usePrototype();
+  const comments = useCommentFrame(id);
   const rects = state.rects;
   useEffect(() => {
     if (rects !== null) prototype.store?.reportRects(id, rects);
@@ -294,7 +296,8 @@ export function FrameNode({ id, box, node, project }: NodeRendererProps) {
           setContextTarget(selected.menu ? { element: selected, snapshotId, pageId } : null);
         }}
         onEscape={() => modes?.exit()}
-        trackRects={prototype.state.active}
+        commentRef={comments.register}
+        trackRects={prototype.state.active || comments.track}
         inspect={inspect}
       />
     ) : null;

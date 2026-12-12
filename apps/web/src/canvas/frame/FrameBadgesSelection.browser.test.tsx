@@ -49,6 +49,7 @@ vi.mock("./FrameHost", async (importOriginal) => {
         collectSmart: () => Promise.resolve([]),
         setMode: () => undefined,
         setTrackRects: () => undefined,
+        commentAt: () => Promise.resolve(null),
         selectAt: () => undefined,
         stopRecording: () => undefined,
         inspect: () => undefined,

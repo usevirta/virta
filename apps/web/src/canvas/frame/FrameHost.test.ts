@@ -1132,6 +1132,34 @@ describe("FrameHost", () => {
       ]);
     });
 
+    it("matches comment picks to the latest request without entering edit mode", async () => {
+      const { frame, host } = setup();
+      host.update(source());
+      frame.fromFrame({ type: "ready", frameId: null });
+      const old = host.commentAt({ x: 1, y: 2 });
+      const pick = host.commentAt({ x: 20, y: 10 });
+      expect(frame.posted.at(-1)).toMatchObject({ type: "commentAt", seq: 2, x: 20, y: 10 });
+      frame.fromFrame({
+        type: "commentTarget",
+        frameId: "id-1",
+        seq: 1,
+        vid: "stale001",
+        rect: RECT,
+      });
+      frame.fromFrame({
+        type: "commentTarget",
+        frameId: "id-1",
+        seq: 2,
+        vid: "button01",
+        rect: RECT,
+      });
+      expect(await old).toBeNull();
+      expect(await pick).toEqual({ vid: "button01", rect: RECT });
+      const missing = host.commentAt({ x: 20, y: 10 });
+      vi.advanceTimersByTime(501);
+      expect(await missing).toBeNull();
+    });
+
     it("passes selected elements on in edit mode and Escape outside board mode", () => {
       const selected: unknown[] = [];
       let escapes = 0;

@@ -76,6 +76,9 @@ import { Shell } from "../../shell/Shell";
 import { useShortcut, useShortcutFormat } from "../../shortcuts/useShortcut";
 import { Badge, Button, EmptyState, Icon, useToast } from "../../ui";
 import { AuthContext } from "../auth/auth-context";
+import { CommentFrames, useCommentMode } from "../comments/CommentMode";
+import { CommentPins } from "../comments/CommentPins";
+import { ThreadPopover } from "../comments/ThreadPopover";
 import {
   ImportAllowlistContext,
   ImportOriginsResponse,
@@ -374,6 +377,8 @@ export function EditorRoute({
   };
 
   const ready = doc.project !== null && doc.openable === true;
+  const canComment = can(project.role, "comment");
+  const comments = useCommentMode(doc.project, project.id, doc.events, tool === "comment");
   const showBoard = ready && !doc.denied && doc.failure === null;
 
   // A synced project without boards (concurrent deletes of the last ones) gets a default board.
@@ -470,7 +475,7 @@ export function EditorRoute({
   );
   // Viewers cannot create nodes: the tool goes back to select.
   useEffect(() => {
-    if (doc.readOnly && tool !== "select" && tool !== "hand") tools.reset();
+    if (doc.readOnly && tool !== "select" && tool !== "hand" && tool !== "comment") tools.reset();
   }, [doc.readOnly, tool, tools]);
 
   return (
@@ -636,6 +641,24 @@ export function EditorRoute({
                                     publisher={presence}
                                     selection={presenceSelection}
                                   />
+                                  <CommentPins
+                                    key={currentBoard.id}
+                                    project={doc.project}
+                                    boardId={currentBoard.id}
+                                    store={prototype}
+                                    mode={comments}
+                                    writable={canComment}
+                                    renderThread={(detail) => (
+                                      <ThreadPopover
+                                        {...detail}
+                                        self={selfId ?? ""}
+                                        writable={canComment}
+                                        path={comments.path}
+                                        refresh={comments.reload}
+                                        events={doc.events}
+                                      />
+                                    )}
+                                  />
                                   <SpotlightBanner follow={follow} />
                                   <LockRequestPrompts projectId={project.id} />
                                 </>
@@ -644,9 +667,11 @@ export function EditorRoute({
                           >
                             {currentBoard ? (
                               <ThumbnailScopeContext value={thumbnailScope}>
-                                {/* Frames report element rects for the prototype arrows. */}
+                                {/* Frames share element measurements between arrows and pins. */}
                                 <PrototypeContext value={prototype}>
-                                  <NodeLayer project={doc.project} boardId={currentBoard.id} />
+                                  <CommentFrames value={comments.context}>
+                                    <NodeLayer project={doc.project} boardId={currentBoard.id} />
+                                  </CommentFrames>
                                 </PrototypeContext>
                               </ThumbnailScopeContext>
                             ) : null}

@@ -1,0 +1,85 @@
+.cm-pins,
+.cm-surface {
+  position: absolute;
+  inset: 0;
+}
+.cm-pins {
+  z-index: var(--z-canvas-ui);
+  pointer-events: none;
+}
+.cm-surface {
+  cursor: crosshair;
+  pointer-events: auto;
+}
+.cm-area {
+  position: absolute;
+  transform-origin: top left;
+  background: var(--accent-soft);
+  border: 1px dashed var(--accent);
+  pointer-events: none;
+}
+.cm-filter {
+  position: absolute;
+  top: var(--sp-3);
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--raised);
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-pill);
+  box-shadow: var(--shadow-dock);
+  pointer-events: auto;
+}
+.cm-pin.v-btn {
+  position: absolute;
+  pointer-events: auto;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  translate: 0 -100%;
+  background: var(--raised);
+  border-radius: 50% 50% 50% var(--r-xs);
+  box-shadow: var(--shadow-dock);
+}
+.cm-pin[data-state="open"] {
+  outline: 2px solid var(--accent);
+  z-index: 1;
+}
+.cm-pin[data-resolved="true"] {
+  opacity: 0.65;
+}
+.cm-pin[data-resolved="true"] .v-avatar {
+  background: var(--success);
+}
+.cm-count,
+.cm-missing {
+  position: absolute;
+  top: calc(-1 * var(--sp-1));
+  left: 80%;
+  background: var(--text);
+  color: var(--chrome);
+  font-size: var(--fs-micro);
+  padding: 0 var(--sp-1);
+  border-radius: var(--r-pill);
+}
+.cm-missing {
+  top: 100%;
+  left: 0;
+}
+.cm-pin[data-unread="true"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--sp-2);
+  height: var(--sp-2);
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--raised);
+}
+.cm-pop {
+  width: 340px;
+}
+
+.cm-view {
+  cursor: default;
+}

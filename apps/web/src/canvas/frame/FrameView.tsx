@@ -84,6 +84,7 @@ type Props = {
   /** How the frame is used (03 · Frame modes); `board` by default. */
   mode?: FrameMode;
   prototype?: { frameId: NodeId; flows: readonly Flow[] };
+  commentRef?: Ref<FrameHost["commentAt"] | null>;
   smartRef?: Ref<FrameHost["collectSmart"] | null>;
   onPrototypeEvent?: FrameHostOptions["onPrototypeEvent"];
   /** In edit mode, the point (document pixels) whose element should be selected. */
@@ -123,6 +124,7 @@ export function FrameView({
   onThumbnail,
   mode = "board",
   prototype,
+  commentRef,
   smartRef,
   onPrototypeEvent,
   pick = null,
@@ -204,6 +206,7 @@ export function FrameView({
     };
   }, [env]);
 
+  useImperativeHandle(commentRef, () => host?.commentAt ?? (() => Promise.resolve(null)), [host]);
   useImperativeHandle(smartRef, () => host?.collectSmart ?? (() => Promise.resolve([])), [host]);
   const prototypeFlows = prototype?.flows;
   const prototypeFrameId = prototype?.frameId;

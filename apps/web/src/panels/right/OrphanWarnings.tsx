@@ -35,7 +35,11 @@ type Row = {
 
 const sameRows = (a: Row[], b: Row[]) => JSON.stringify(a) === JSON.stringify(b);
 
-const KIND_ICONS: Record<string, IconName> = { flow: "flow", "snapshot-action": "record" };
+const KIND_ICONS: Record<string, IconName> = {
+  comment: "comment",
+  flow: "flow",
+  "snapshot-action": "record",
+};
 
 function frameName(project: ProjectDocAccessor, boardId: BoardId, id: NodeId): string | null {
   const parsed = FrameNode.safeParse(project.boards.at(boardId)?.record("nodes")?.get(id));
@@ -120,7 +124,9 @@ export function OrphanWarnings({ project, boardId, frameId }: Props) {
       ? t("orphans.flow")
       : row.kind === "snapshot-action"
         ? t("orphans.snapshotAction")
-        : t("orphans.other");
+        : row.kind === "comment"
+          ? t("canvas.tools.comment")
+          : t("orphans.other");
   const detail = (row: Row) =>
     row.kind === "flow"
       ? row.name

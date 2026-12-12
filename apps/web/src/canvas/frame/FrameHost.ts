@@ -195,6 +195,10 @@ export type SelectedElement = {
   tag: string;
 };
 
+export type CommentPick = (point: {
+  x: number;
+  y: number;
+}) => Promise<{ vid: string; rect: VidRect } | null>;
 /** Rects of the `[data-vid]` elements of the frame document, by vid (see `RectsMessage`). */
 export type VidRectMap = Readonly<Record<string, readonly VidRect[]>>;
 
@@ -275,6 +279,7 @@ export type FrameHost<Target extends CaptureTarget = CaptureTarget> = {
   /** Keeps the rect map current in every mode (prototype arrows), not only in edit mode. */
   setTrackRects: (track: boolean) => void;
   /** In edit mode, selects the element at a viewport point (CSS pixels), once the runtime runs. */
+  commentAt: CommentPick;
   selectAt: (point: { x: number; y: number }) => void;
   /**
    * Ends the recording of the loaded document: the runtime adds the final scroll positions and
@@ -489,6 +494,8 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
   let mode: FrameMode = "board";
   let trackRects = false;
   const wantsRects = () => mode === "edit" || trackRects;
+  let commentSeq = 0;
+  let finishPick: ((target: Awaited<ReturnType<CommentPick>>) => void) | null = null;
   /** A `selectAt` waiting for the runtime of the current document. */
   let pendingPick: { x: number; y: number } | null = null;
   /** The snapshot composed into the loaded document, which its runtime replays. */
@@ -591,6 +598,7 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
   const load = (input: FrameDocumentInput, restore = false) => {
     dropPendingSize();
     cancelCheck();
+    finishPick?.(null);
     frameId = null;
     pendingCapture = null;
     dropInspectPending();
@@ -872,6 +880,12 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
       case "elementInfo":
         onElementInfo(message.seq, message.info);
         return;
+      case "commentTarget":
+        if (message.seq === commentSeq)
+          finishPick?.(
+            message.vid && message.rect ? { vid: message.vid, rect: message.rect } : null,
+          );
+        return;
       case "elementSelected":
         if (mode === "edit") {
           onElementSelected?.({
@@ -1043,6 +1057,20 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
       post({ type: "subscribeRects", enabled: wantsRects() });
       if (!wantsRects() && state.rects !== null) setState({ ...state, rects: null });
     },
+    commentAt(point) {
+      finishPick?.(null);
+      return new Promise((resolve) => {
+        const seq = ++commentSeq;
+        const timer = setTimeout(() => finish(null), 500);
+        function finish(target: Awaited<ReturnType<CommentPick>>) {
+          clearTimeout(timer);
+          finishPick = null;
+          resolve(target);
+        }
+        finishPick = finish;
+        if (disposed || !post({ type: "commentAt", seq, x: point.x, y: point.y })) finish(null);
+      });
+    },
     selectAt(point) {
       if (disposed) return;
       pendingPick = { x: point.x, y: point.y };
@@ -1072,6 +1100,7 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
     },
     dispose() {
       disposed = true;
+      finishPick?.(null);
       answerSmart?.([]);
       dropPendingSize();
       cancelRecordingFrame?.();
