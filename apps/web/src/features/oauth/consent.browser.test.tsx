@@ -105,6 +105,7 @@ describe("OAuth consent screen", () => {
         approved: ["projects"],
       }),
     );
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith("http://localhost:43123/callback"));
   });
 
   it("shows a dynamically registered client by its opaque id, its name unverified", async () => {
