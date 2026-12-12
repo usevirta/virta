@@ -90,6 +90,17 @@ describe("edit mode selection", () => {
     expect(h.selected()[0]?.vid).toBe("a1b2c3d4");
   });
 
+  it("lets clicks that scripts dispatch reach the page in edit mode", async () => {
+    const h = await mountFrame(
+      PAGE +
+        '<script>addEventListener("message", (e) => { if (e.data === "go") document.getElementById("title").click(); })</script>',
+    );
+    h.send({ type: "setMode", mode: "edit" });
+    h.iframe.contentWindow?.postMessage("go", "*");
+    await vi.waitFor(() => expect(h.pageData).toEqual(["page-click"]));
+    expect(h.selected()).toEqual([]);
+  });
+
   it("lets clicks through to the page outside edit mode and forwards Escape", async () => {
     const h = await mountFrame(PAGE);
     h.send({ type: "setMode", mode: "interact" });

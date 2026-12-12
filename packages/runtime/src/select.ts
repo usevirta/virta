@@ -117,7 +117,9 @@ export function createSelection(win: Window, post: (body: FrameMessageBody) => v
   };
 
   const block = (event: Event): void => {
-    if (mode !== "edit") {
+    // Only the pointer of the person editing is the board's: events built by scripts, like the
+    // clicks a snapshot replay dispatches, still reach the page.
+    if (mode !== "edit" || !event.isTrusted) {
       return;
     }
     event.preventDefault();
