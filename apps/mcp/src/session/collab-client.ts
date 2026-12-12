@@ -1,6 +1,7 @@
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from "@hocuspocus/provider";
 import { documentName } from "@virta/schema";
 import { agentCollabToken } from "@virta/schema/agent-sessions";
+import { ConflictError } from "@virta/schema/errors";
 import { CollabAccessMessage } from "@virta/schema/locks";
 import {
   createPresencePublisher,
@@ -80,6 +81,7 @@ export class AgentCollabClient {
   private readonly attached = new Map<string, Attached>();
   private presence: PresencePublisher | null = null;
   private closed = false;
+  private socketOpened = false;
 
   private constructor(private readonly options: AgentCollabOptions) {
     this.socket = new HocuspocusProviderWebsocket({
@@ -87,6 +89,9 @@ export class AgentCollabClient {
       WebSocketPolyfill: WebSocket,
       // An agent session that loses the server fails its calls instead of retrying forever.
       maxAttempts: 3,
+      onOpen: () => {
+        this.socketOpened = true;
+      },
       onMaxAttemptsFailed: () => {
         this.lost("collab unreachable");
       },
@@ -314,7 +319,8 @@ export class AgentCollabClient {
       };
       const timer = setTimeout(() => {
         done();
-        reject(new CollabUnavailableError(`Timed out waiting for collab ${what}`));
+        if (!this.socketOpened) reject(new ConflictError("Collab server unreachable"));
+        else reject(new CollabUnavailableError(`Timed out waiting for collab ${what}`));
       }, timeoutMs);
       const done = () => {
         clearTimeout(timer);

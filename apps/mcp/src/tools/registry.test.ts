@@ -47,6 +47,23 @@ describe("ToolRegistry", () => {
     });
   });
 
+  it("explains why project tools cannot open a session when disabled", async () => {
+    const registry = new ToolRegistry().register({
+      ...echo,
+      handler: async (_, { session }) => {
+        await session("p1");
+        return { content: [] };
+      },
+    });
+    expect(await registry.call("stub.echo", { text: "ok" }, actor)).toMatchObject({
+      isError: true,
+      structuredContent: {
+        code: "conflict",
+        message: "Agent sessions are disabled: COLLAB_AGENT_TOKEN is not configured",
+      },
+    });
+  });
+
   it("answers an unknown tool with not_found", async () => {
     expect((await new ToolRegistry().call("nope", {}, actor)).structuredContent).toMatchObject({
       code: "not_found",

@@ -7,7 +7,7 @@ import {
   RateLimitedError,
   UnauthenticatedError,
 } from "@virta/schema/errors";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import {
   RESOURCE_DOMAIN_ERROR,
@@ -16,6 +16,9 @@ import {
   toolError,
   validationError,
 } from "./errors";
+import { writeLog } from "./log";
+
+vi.mock("./log", () => ({ writeLog: vi.fn() }));
 
 describe("tool error payloads", () => {
   it("locked carries the holder and since when", () => {
@@ -81,11 +84,22 @@ describe("tool error payloads", () => {
   });
 
   it("anything else is internal without leaking its message", () => {
-    expect(toErrorPayload(new Error("secret detail"))).toEqual({
+    vi.mocked(writeLog).mockClear();
+    const result = toolError(new Error("secret detail\n    at secret detail"), "project.get");
+    expect(result.structuredContent).toEqual({
       code: "internal",
       message: "Internal error",
     });
+    expect(JSON.stringify(result)).not.toContain("secret detail");
+    expect(vi.mocked(writeLog).mock.calls[0]?.[0]).toMatchObject({
+      level: "error",
+      message: "Internal MCP error",
+      tool: "project.get",
+    });
+    expect(vi.mocked(writeLog).mock.calls[0]?.[0].stack).toContain("errors.test.ts");
     expect(toErrorPayload("boom")).toEqual({ code: "internal", message: "Internal error" });
+    expect(writeLog).toHaveBeenCalledTimes(2);
+    expect(JSON.stringify(vi.mocked(writeLog).mock.calls)).not.toMatch(/secret detail|boom/);
   });
 
   it("builds a tool result flagged as an error with the payload as structured and text content", () => {
@@ -125,8 +139,11 @@ describe("resource read errors", () => {
   });
 
   it("unknown failures are internal without their message", () => {
+    vi.mocked(writeLog).mockClear();
     const error = resourceError(new Error("db password hunter2"), uri);
     expect(error).toMatchObject({ code: -32603, message: "Internal error" });
     expect(JSON.stringify(error.data)).not.toContain("hunter2");
+    expect(writeLog).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(vi.mocked(writeLog).mock.calls)).not.toContain("hunter2");
   });
 });

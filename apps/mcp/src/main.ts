@@ -6,6 +6,8 @@ import { Redis } from "ioredis";
 import { createBearerAuthenticate, protectedResourceMetadata } from "./auth";
 import { clientAddress } from "./client-address";
 import { ConfigError, loadConfig } from "./config";
+import { AGENT_SESSIONS_DISABLED } from "./errors";
+import { writeLog } from "./log";
 import { registerResources } from "./resources";
 import { createServer } from "./server";
 import { AgentSessions } from "./session/agent-session";
@@ -35,12 +37,9 @@ function fail(error: unknown): never {
   process.exit(1);
 }
 
-function writeLog(entry: { level: string; message: string } & Record<string, unknown>): void {
-  process.stderr.write(`${JSON.stringify({ ...entry, time: new Date().toISOString() })}\n`);
-}
-
 function bootstrap() {
   const config = loadConfig();
+  if (!config.COLLAB_AGENT_TOKEN) writeLog({ level: "warn", message: AGENT_SESSIONS_DISABLED });
   const db = createDb(config.DATABASE_URL);
   const redis = new Redis(config.REDIS_URL, { maxRetriesPerRequest: 1 });
   redis.on("error", (error: Error) => {

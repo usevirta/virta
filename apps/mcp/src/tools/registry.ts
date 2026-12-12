@@ -1,6 +1,17 @@
 import { ResourceTemplate } from "@modelcontextprotocol/server";
-import { ForbiddenError, NotFoundError, UnauthenticatedError } from "@virta/schema/errors";
-import { protocolError, resourceError, toolError, validationError } from "../errors";
+import {
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+  UnauthenticatedError,
+} from "@virta/schema/errors";
+import {
+  AGENT_SESSIONS_DISABLED,
+  protocolError,
+  resourceError,
+  toolError,
+  validationError,
+} from "../errors";
 import { callKindOf, type CallRateLimiter } from "../session/rate-limit";
 import type { AgentSession, AgentSessions } from "../session/agent-session";
 import type {
@@ -340,7 +351,7 @@ export class ToolRegistry {
     mcpSessionId: string | null,
   ): Promise<AgentSession> {
     const { sessions } = this.options;
-    if (!sessions) throw new Error("Agent sessions are not configured");
+    if (!sessions) throw new ConflictError(AGENT_SESSIONS_DISABLED);
     return sessions.forProject(actor, projectId, mcpSessionId);
   }
 
@@ -370,7 +381,7 @@ export class ToolRegistry {
       // `input` is the output of `definition.input`, checked by `admit` or by the SDK.
       result = await definition.handler(input as z.output<z.ZodObject>, { actor, signal, session });
     } catch (error) {
-      result = toolError(error);
+      result = toolError(error, definition.name);
     }
     if (call.session && kind === "write") {
       await call.session.audit("agent.action", definition.name, { ok: result.isError !== true });

@@ -5,7 +5,11 @@ import {
   type CallToolResult,
 } from "@modelcontextprotocol/server";
 import { DomainError, ValidationError, type DomainErrorCode } from "@virta/schema/errors";
+import { writeLog } from "./log";
 import type { z } from "zod";
+
+export const AGENT_SESSIONS_DISABLED =
+  "Agent sessions are disabled: COLLAB_AGENT_TOKEN is not configured";
 
 type ErrorFields = { message: string };
 
@@ -35,9 +39,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /** Flattens a domain error into its payload: the code, the message and the documented fields. */
-export function toErrorPayload(error: unknown): ToolErrorPayload {
+export function toErrorPayload(error: unknown, tool?: string): ToolErrorPayload {
   if (!(error instanceof DomainError)) {
-    // Unknown failures never leak their message to the client.
+    // Error messages can contain credentials, including on subsequent lines.
+    const failure = error instanceof Error && error.stack ? error : new Error();
+    const stack = failure.stack
+      ?.slice(Error.prototype.toString.call(failure).length)
+      .split("\n")
+      .filter((line) => line.startsWith("    at ") && !/[?#@]/.test(line))
+      .join("\n");
+    writeLog({ level: "error", message: "Internal MCP error", tool, stack });
     return { code: "internal", message: "Internal error" };
   }
   const details = isRecord(error.details) ? error.details : {};
@@ -45,8 +56,8 @@ export function toErrorPayload(error: unknown): ToolErrorPayload {
 }
 
 /** The tool result for a failure; the SDK sends it as a normal result the agent can act on. */
-export function toolError(error: unknown): CallToolResult {
-  const payload = toErrorPayload(error);
+export function toolError(error: unknown, tool?: string): CallToolResult {
+  const payload = toErrorPayload(error, tool);
   return {
     isError: true,
     content: [{ type: "text", text: JSON.stringify(payload) }],
@@ -91,7 +102,8 @@ export function protocolError(error: unknown): ProtocolError {
 
 /** The JSON-RPC error of a failed read of `uri` (see `protocolError` for the mapping). */
 export function resourceError(error: unknown, uri: string): ProtocolError {
-  const payload = toErrorPayload(error);
-  if (payload.code === "not_found") return new ResourceNotFoundError(uri, payload.message);
+  if (error instanceof DomainError && error.code === "not_found") {
+    return new ResourceNotFoundError(uri, error.message);
+  }
   return protocolError(error);
 }
