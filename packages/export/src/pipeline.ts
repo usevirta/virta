@@ -18,6 +18,7 @@ import { exportManifest, type ExportWarning } from "./manifest";
 import { ExportOptions } from "./options";
 import { composePage, exportPages } from "./pages";
 import { packageStatic } from "./profiles/static";
+import { packageVite } from "./profiles/vite";
 import {
   exportTokens,
   resolveStyleAssets,
@@ -68,14 +69,15 @@ export async function runExport(
   const isStatic = (parsed.profile ?? "static") === "static";
   if (input.destination && !input.catalog)
     throw new ConflictError("Public export requires an asset catalog");
-  const assets = input.catalog && createAssetExport(input.catalog, input.destination);
+  const assets =
+    input.catalog && createAssetExport(input.catalog, input.destination, parsed.profile === "vite");
   const resources = { ...input, resolveAsset: assets?.resolveAsset ?? input.resolveAsset };
   const doc = new Y.Doc();
   try {
     Y.applyUpdate(doc, input.root.state);
     migrateDoc(doc);
     const project = projectDoc(doc);
-    const tree: FileTree = new Map();
+    let tree: FileTree = new Map();
     const entries = exportPages(project);
     const imports = pinnedImports(project);
     const emailImports = imports.filter((item) => item.kind === "css");
@@ -87,9 +89,9 @@ export async function runExport(
     const tailwind = hasTailwindImport(project);
     if (tailwind) resources.libraryStyles = [...(input.libraryStyles ?? []), TAILWIND_PATH];
     const documents: string[] = [];
-    const pages = [];
+
     const links = exportFlows(project, entries, tree);
-    for (const { page, slug, path } of entries) {
+    for (const { page, path } of entries) {
       const state = input.sources.get(page.sourceDocId);
       if (!state) throw new ConflictError("Missing page source in version", { pageId: page.id });
       const source = readCheckpoint(state, pageSourceToJSON);
@@ -106,7 +108,6 @@ export async function runExport(
       );
       tree.set(path, html);
       documents.push(html);
-      pages.push({ id: page.id, slug, path });
     }
     const components = exportComponents(
       project,
@@ -142,11 +143,13 @@ export async function runExport(
       warnings,
       input.catalog,
     );
+    if (parsed.profile === "vite") tree = packageVite(entries, tree);
     tree.set(
       "virta.json",
       JSON.stringify(exportManifest(project, entries, warnings, input.versionId), null, 2),
     );
     await assets?.finish(tree);
+    const pages = entries.map(({ page, slug, path }) => ({ id: page.id, slug, path }));
     return { tree, pages };
   } finally {
     doc.destroy();

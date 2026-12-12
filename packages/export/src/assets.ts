@@ -51,7 +51,11 @@ function extension(mime: string) {
 
 /** One allocation table per export. Resolve synchronously during composition, publish only
  * after all stages succeed. Content-addressed public paths survive concurrent exports. */
-export function createAssetExport(catalog: AssetCatalog, destination?: PublicDestination) {
+export function createAssetExport(
+  catalog: AssetCatalog,
+  destination?: PublicDestination,
+  publicDir = false,
+) {
   const base = destination && publicBase(destination.baseUrl);
   const paths = new Map<string, string>();
   const files = new Map<string, ExportAsset>();
@@ -76,12 +80,12 @@ export function createAssetExport(catalog: AssetCatalog, destination?: PublicDes
       files.set(path, asset);
       paths.set(id, path);
     }
-    return base ? base + path : relativeTo(from, path);
+    return base ? base + path : publicDir ? "/" + path : relativeTo(from, path);
   }
   async function finish(tree: FileTree) {
     for (const [path, asset] of files) {
       if (destination) await destination.put(path, asset.bytes, asset.mime);
-      else tree.set(path, asset.bytes);
+      else tree.set(publicDir ? "public/" + path : path, asset.bytes);
     }
   }
   return { resolveAsset, finish };
