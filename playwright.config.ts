@@ -43,6 +43,15 @@ export default defineConfig({
           timeout: 120_000,
         },
         {
+          // Asset uploads stay pending until the worker has sanitized the SVG.
+          command:
+            "pnpm --dir apps/worker exec node --env-file=../../.env.example --env-file-if-exists=../../.env --import tsx src/main.ts",
+          gracefulShutdown: { signal: "SIGTERM", timeout: 15_000 },
+          url: `http://localhost:${process.env["WORKER_PORT"] ?? "3104"}/health`,
+          reuseExistingServer: false,
+          timeout: 120_000,
+        },
+        {
           // Frames load the runtime bundle from the render origin: build it, then serve it.
           command:
             "pnpm --filter @virta/runtime build && pnpm --dir apps/render-origin exec node --env-file=../../.env.example --env-file-if-exists=../../.env --import tsx src/main.ts",
