@@ -1,5 +1,10 @@
+import {
+  ProtocolError,
+  ProtocolErrorCode,
+  ResourceNotFoundError,
+  type CallToolResult,
+} from "@modelcontextprotocol/server";
 import { DomainError, ValidationError, type DomainErrorCode } from "@virta/schema/errors";
-import type { CallToolResult } from "@modelcontextprotocol/server";
 import type { z } from "zod";
 
 type ErrorFields = { message: string };
@@ -58,4 +63,35 @@ export function validationError(error: z.ZodError): ValidationError {
       message: issue.message,
     })),
   );
+}
+
+/** JSON-RPC code of a failed resource request other than not found or invalid arguments. */
+export const RESOURCE_DOMAIN_ERROR = -32001;
+
+/**
+ * The JSON-RPC error of a failed resource request (`resources/read`, `resources/list`). The
+ * mapping, by domain code:
+ * - `not_found`: the protocol's resource-not-found error, -32602 with data exactly `{ uri }`
+ *   (see `resourceError`);
+ * - `validation`: -32602 (invalid params), the request's arguments cannot be served as given
+ *   (a bad cursor, a result over the size budget); data is the tool-error payload;
+ * - `internal`: -32603 with a generic message, never the failure's own;
+ * - every other code (`unauthenticated`, `forbidden`, `rate_limited`, ...): -32001, data the
+ *   tool-error payload.
+ */
+export function protocolError(error: unknown): ProtocolError {
+  const payload = toErrorPayload(error);
+  if (payload.code === "internal") {
+    return new ProtocolError(ProtocolErrorCode.InternalError, payload.message, payload);
+  }
+  const code =
+    payload.code === "validation" ? ProtocolErrorCode.InvalidParams : RESOURCE_DOMAIN_ERROR;
+  return new ProtocolError(code, payload.message, payload);
+}
+
+/** The JSON-RPC error of a failed read of `uri` (see `protocolError` for the mapping). */
+export function resourceError(error: unknown, uri: string): ProtocolError {
+  const payload = toErrorPayload(error);
+  if (payload.code === "not_found") return new ResourceNotFoundError(uri, payload.message);
+  return protocolError(error);
 }

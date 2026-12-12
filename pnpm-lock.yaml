@@ -391,6 +391,9 @@ importers:
       '@virta/schema':
         specifier: workspace:*
         version: link:../../packages/schema
+      '@virta/tokens':
+        specifier: workspace:*
+        version: link:../../packages/tokens
       drizzle-orm:
         specifier: ^0.45.3
         version: 0.45.3(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(pg@8.23.1)(postgres@3.4.9)

@@ -6,9 +6,11 @@ import { Redis } from "ioredis";
 import { createBearerAuthenticate, protectedResourceMetadata } from "./auth";
 import { clientAddress } from "./client-address";
 import { ConfigError, loadConfig } from "./config";
+import { registerResources } from "./resources";
 import { createServer } from "./server";
 import { AgentSessions } from "./session/agent-session";
 import { CallRateLimiter } from "./session/rate-limit";
+import { configureCursorKey } from "./tools/read/common";
 import { ToolRegistry } from "./tools/registry";
 import type { IncomingMessage } from "node:http";
 
@@ -56,6 +58,9 @@ function bootstrap() {
     ...(sessions ? { sessions } : {}),
     limiter: new CallRateLimiter(redis, writeLog),
   });
+  // Every instance shares this secret, so a cursor issued by one is accepted by the others.
+  if (config.COLLAB_AGENT_TOKEN) configureCursorKey(config.COLLAB_AGENT_TOKEN);
+  registerResources(registry, { db });
   const server = createServer({
     registry,
     allowedHosts: config.MCP_ALLOWED_HOSTS,

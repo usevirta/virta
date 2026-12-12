@@ -1,10 +1,13 @@
+import { ResourceTemplate } from "@modelcontextprotocol/server";
 import { ForbiddenError, NotFoundError, UnauthenticatedError } from "@virta/schema/errors";
-import { toolError, validationError } from "../errors";
+import { protocolError, resourceError, toolError, validationError } from "../errors";
 import { callKindOf, type CallRateLimiter } from "../session/rate-limit";
 import type { AgentSession, AgentSessions } from "../session/agent-session";
 import type {
   CallToolResult,
   McpServer,
+  ReadResourceResult,
+  Resource,
   ServerContext,
   ToolAnnotations,
 } from "@modelcontextprotocol/server";
@@ -58,6 +61,36 @@ export type ToolDefinition<S extends z.ZodObject = z.ZodObject> = {
   handler: (input: z.output<S>, ctx: ToolContext) => Promise<CallToolResult>;
 };
 
+/** What a resource read returns: one or more text contents. */
+export type ResourceContents = ReadResourceResult["contents"];
+
+/** A concrete resource a template lists (`resources/list`). */
+export type ListedResource = Pick<Resource, "uri" | "name" | "title" | "description">;
+
+export type ResourceDefinition<V extends z.ZodObject = z.ZodObject> = {
+  name: string;
+  /** A fixed URI, or a URI template (RFC 6570) whose variables `variables` checks. */
+  uri: string;
+  title: string;
+  description: string;
+  mimeType: string;
+  /**
+   * The template's variables: a value it rejects is a resource that does not exist. Every
+   * resource needs the `read` scope; the user's access to the target is checked by `read`.
+   */
+  variables: V;
+  /** The concrete resources of a template the caller can read; none are listed without it. */
+  list?: (ctx: ToolContext) => Promise<ListedResource[]>;
+  read: (uri: URL, variables: z.output<V>, ctx: ToolContext) => Promise<ResourceContents>;
+};
+
+/** Keeps the inferred variables type of a resource definition. */
+export function defineResource<V extends z.ZodObject>(
+  definition: ResourceDefinition<V>,
+): ResourceDefinition<V> {
+  return definition;
+}
+
 /** Keeps the inferred input type of a tool definition. */
 export function defineTool<S extends z.ZodObject>(
   definition: ToolDefinition<S>,
@@ -72,6 +105,7 @@ export function defineTool<S extends z.ZodObject>(
  */
 export class ToolRegistry {
   private readonly tools = new Map<string, ToolDefinition>();
+  private readonly resources = new Map<string, ResourceDefinition>();
 
   constructor(private readonly options: ToolRegistryOptions = {}) {}
 
@@ -83,13 +117,32 @@ export class ToolRegistry {
     return this;
   }
 
+  registerResource<V extends z.ZodObject>(definition: ResourceDefinition<V>): this {
+    if ([...this.resources.values()].some((known) => known.uri === definition.uri)) {
+      throw new Error(`Resource ${definition.uri} is already registered`);
+    }
+    if (this.resources.has(definition.name)) {
+      throw new Error(`Resource ${definition.name} is already registered`);
+    }
+    this.resources.set(definition.name, definition);
+    return this;
+  }
+
   /**
    * The first scope a JSON-RPC message (or batch) needs and `scopes` lacks: the permission of a
-   * `tools/call` of a registered tool. Null when every call is allowed.
+   * `tools/call` of a registered tool, `read` to list or read resources. Null when every call is
+   * allowed.
    */
   missingScope(message: unknown, scopes: readonly McpScope[]): McpScope | null {
     for (const entry of Array.isArray(message) ? message : [message]) {
       const { method, params } = (entry ?? {}) as { method?: unknown; params?: { name?: unknown } };
+      if (
+        this.resources.size > 0 &&
+        (method === "resources/read" || method === "resources/list") &&
+        !scopes.includes("read")
+      ) {
+        return "read";
+      }
       if (method !== "tools/call" || typeof params?.name !== "string") continue;
       const definition = this.tools.get(params.name);
       if (definition && !scopes.includes(definition.permission)) return definition.permission;
@@ -163,6 +216,52 @@ export class ToolRegistry {
           ),
       );
     }
+    for (const definition of this.resources.values()) {
+      const metadata = {
+        title: definition.title,
+        description: definition.description,
+        mimeType: definition.mimeType,
+      };
+      const read = (uri: URL, variables: unknown, ctx: ServerContext) =>
+        this.readResource(definition, uri, variables, actorOf(ctx), ctx);
+      if (!definition.uri.includes("{")) {
+        server.registerResource(definition.name, definition.uri, metadata, (uri, ctx) =>
+          read(uri, {}, ctx),
+        );
+        continue;
+      }
+      const { list } = definition;
+      const template = new ResourceTemplate(definition.uri, {
+        list: list
+          ? async (ctx) => ({
+              // Authorized and counted once per request, by the `resources/list` middleware.
+              resources: await this.withContext(
+                actorOf(ctx),
+                ctx,
+                definition.uri,
+                (context) => list(context),
+                false,
+              ),
+            })
+          : undefined,
+      });
+      server.registerResource(definition.name, template, metadata, (uri, variables, ctx) =>
+        read(uri, variables, ctx),
+      );
+    }
+    if (this.resources.size > 0) {
+      // One `resources/list` request is one read call, however many templates it enumerates.
+      server.server.use("resources/list", async (request, ctx, next) => {
+        const actor = actorOf(ctx);
+        try {
+          this.authorizeRead(actor);
+          await this.options.limiter?.credential(actor.credentialId, "read");
+        } catch (error) {
+          throw protocolError(error);
+        }
+        return next(request, ctx);
+      });
+    }
     server.server.use("tools/call", async (request, ctx, next) => {
       const params = (request.params ?? {}) as { name?: unknown; arguments?: unknown };
       const definition = typeof params.name === "string" ? this.tools.get(params.name) : undefined;
@@ -172,6 +271,77 @@ export class ToolRegistry {
       }
       return next(request, ctx);
     });
+  }
+
+  /**
+   * Reads a resource: caller authenticated with the `read` scope, variables valid (otherwise the
+   * resource does not exist), then the definition's reader, counted as a read call. Failures are
+   * JSON-RPC errors (see `resourceError`).
+   */
+  private async readResource(
+    definition: ResourceDefinition,
+    uri: URL,
+    variables: unknown,
+    actor: McpActor | null,
+    ctx: ServerContext,
+  ): Promise<ReadResourceResult> {
+    const parsed = definition.variables.safeParse(variables);
+    if (!parsed.success) throw resourceError(new NotFoundError("Resource not found"), uri.href);
+    const contents = await this.withContext(actor, ctx, uri.href, (context) =>
+      definition.read(uri, parsed.data, context),
+    );
+    return { contents };
+  }
+
+  /** Fails unless the caller is authenticated with the `read` scope. */
+  private authorizeRead(actor: McpActor | null): asserts actor is McpActor {
+    if (!actor) throw new UnauthenticatedError();
+    if (!actor.scopes.includes("read")) {
+      throw new ForbiddenError("The credential lacks the read scope");
+    }
+  }
+
+  /**
+   * Runs a resource callback for an authenticated caller with `read`, as a read call counted
+   * against the credential unless `charge` is false (already counted for the request).
+   */
+  private async withContext<T>(
+    actor: McpActor | null,
+    ctx: ServerContext,
+    uri: string,
+    callback: (context: ToolContext) => Promise<T>,
+    charge = true,
+  ): Promise<T> {
+    try {
+      this.authorizeRead(actor);
+      const { limiter } = this.options;
+      if (charge) await limiter?.credential(actor.credentialId, "read");
+      const opened = new Set<string>();
+      return await callback({
+        actor,
+        signal: ctx.mcpReq.signal,
+        session: async (projectId) => {
+          const session = await this.openSession(actor, projectId, ctx.sessionId ?? null);
+          if (!opened.has(session.id)) {
+            opened.add(session.id);
+            await limiter?.session(session.id, actor.credentialId, "read");
+          }
+          return session;
+        },
+      });
+    } catch (error) {
+      throw resourceError(error, uri);
+    }
+  }
+
+  private openSession(
+    actor: McpActor,
+    projectId: string,
+    mcpSessionId: string | null,
+  ): Promise<AgentSession> {
+    const { sessions } = this.options;
+    if (!sessions) throw new Error("Agent sessions are not configured");
+    return sessions.forProject(actor, projectId, mcpSessionId);
   }
 
   /**
@@ -185,15 +355,14 @@ export class ToolRegistry {
     signal: AbortSignal,
     mcpSessionId: string | null,
   ): Promise<CallToolResult> {
-    const { sessions, limiter } = this.options;
+    const { limiter } = this.options;
     const kind = callKindOf(definition.permission);
     const call: { session: AgentSession | null } = { session: null };
     let result: CallToolResult;
     try {
       await limiter?.credential(actor.credentialId, kind);
       const session = async (projectId: string) => {
-        if (!sessions) throw new Error("Agent sessions are not configured");
-        const opened = await sessions.forProject(actor, projectId, mcpSessionId);
+        const opened = await this.openSession(actor, projectId, mcpSessionId);
         if (call.session !== opened) await limiter?.session(opened.id, actor.credentialId, kind);
         call.session = opened;
         return opened;

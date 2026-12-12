@@ -127,6 +127,29 @@ export class AgentCollabClient {
   }
 
   /**
+   * Closes a document opened for a read, so a session that reads many documents does not keep
+   * them all. The project's root document stays open (it carries the agent's presence).
+   */
+  release(docId: string): void {
+    if (docId === this.options.rootDocId) return;
+    const pending = this.providers.get(docId);
+    if (!pending) return;
+    this.providers.delete(docId);
+    this.attached.delete(docId);
+    pending.then(
+      ({ provider }) => {
+        provider.destroy();
+      },
+      () => undefined,
+    );
+  }
+
+  /** Whether a document is open on this connection. */
+  isOpen(docId: string): boolean {
+    return this.providers.has(docId);
+  }
+
+  /**
    * Applies a change to a document and waits until the server has acknowledged it. Fails with
    * `WriteRefusedError`, without changing the document, when the connection is read-only, and
    * when the server refuses the update; the copy is then discarded so no later read sees the

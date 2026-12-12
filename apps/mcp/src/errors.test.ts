@@ -9,7 +9,13 @@ import {
 } from "@virta/schema/errors";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { toErrorPayload, toolError, validationError } from "./errors";
+import {
+  RESOURCE_DOMAIN_ERROR,
+  resourceError,
+  toErrorPayload,
+  toolError,
+  validationError,
+} from "./errors";
 
 describe("tool error payloads", () => {
   it("locked carries the holder and since when", () => {
@@ -89,5 +95,38 @@ describe("tool error payloads", () => {
       content: [{ type: "text", text: '{"code":"not_found","message":"No such page"}' }],
       structuredContent: { code: "not_found", message: "No such page" },
     });
+  });
+});
+
+describe("resource read errors", () => {
+  const uri = "virta://projects/p1";
+
+  it("a missing resource is the protocol's not found, its data exactly the uri", () => {
+    const error = resourceError(new NotFoundError("Project not found"), uri);
+    expect(error).toMatchObject({ code: -32602, data: { uri } });
+    expect(Object.keys(error.data as object)).toEqual(["uri"]);
+  });
+
+  it("other domain errors carry the tool error payload", () => {
+    expect(resourceError(new ForbiddenError("No access"), uri)).toMatchObject({
+      code: RESOURCE_DOMAIN_ERROR,
+      data: { code: "forbidden", message: "No access" },
+    });
+    expect(resourceError(new RateLimitedError(3), uri)).toMatchObject({
+      code: RESOURCE_DOMAIN_ERROR,
+      data: { code: "rate_limited", retryAfterSeconds: 3 },
+    });
+    expect(
+      resourceError(
+        validationError(z.object({ id: z.uuid() }).safeParse({}).error as z.ZodError),
+        uri,
+      ),
+    ).toMatchObject({ code: -32602, data: { code: "validation" } });
+  });
+
+  it("unknown failures are internal without their message", () => {
+    const error = resourceError(new Error("db password hunter2"), uri);
+    expect(error).toMatchObject({ code: -32603, message: "Internal error" });
+    expect(JSON.stringify(error.data)).not.toContain("hunter2");
   });
 });

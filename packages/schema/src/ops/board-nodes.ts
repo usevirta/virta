@@ -66,7 +66,9 @@ function withGroupBounds(list: readonly BoardNode[]): BoardNode[] {
   const children = new Map<string, BoardNode[]>();
   for (const node of list) {
     if (node.parentId === undefined) continue;
-    children.set(node.parentId, [...(children.get(node.parentId) ?? []), node]);
+    const siblings = children.get(node.parentId);
+    if (siblings) siblings.push(node);
+    else children.set(node.parentId, [node]);
   }
   const bounds = new Map<string, NodeBox | null>();
   const boundsOfGroup = (group: BoardNode, visiting: Set<string>): NodeBox | null => {

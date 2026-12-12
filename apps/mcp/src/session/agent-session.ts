@@ -1,4 +1,10 @@
-import { can, resolveProjectRole, type AuditAction } from "@virta/schema";
+import {
+  can,
+  projectDoc,
+  resolveProjectRole,
+  type AuditAction,
+  type ProjectDocAccessor,
+} from "@virta/schema";
 import {
   agentLabel,
   findLiveAgentSession,
@@ -71,6 +77,10 @@ const ProjectId = z.uuid();
  */
 export class AgentSession {
   private readonly held = new Map<string, LockGrant>();
+  /** Documents opened with `doc`, kept open for the session. */
+  private readonly kept = new Set<string>();
+  /** Reads in progress per document (`read`); it closes when the last one ends. */
+  private readonly reading = new Map<string, number>();
   /** Acquisitions in flight; the end waits for them and releases what they got. */
   private readonly acquiring = new Set<Promise<unknown>>();
   private idleTimer: NodeJS.Timeout | null = null;
@@ -90,6 +100,8 @@ export class AgentSession {
     private tokenRowId: string | undefined,
     /** Shown in presence and lock badges: `<client name> · <user name>`. */
     readonly label: string,
+    /** The project's root document (`docs.id`): boards, pages, tokens, components, snapshots. */
+    readonly rootDocId: string,
     private readonly collab: AgentCollabClient,
     private readonly deps: Required<Pick<AgentSessionsOptions, "db" | "locks">> & {
       idleMs: number;
@@ -128,9 +140,37 @@ export class AgentSession {
     this.idleTimer.unref();
   }
 
-  /** A document of the project, synced through the session's collab connection. */
+  /**
+   * A document of the project, synced through the session's collab connection; it stays open
+   * for the rest of the session.
+   */
   doc(docId: string): Promise<Y.Doc> {
+    this.kept.add(docId);
     return this.collab.open(docId);
+  }
+
+  /**
+   * Runs `read` on a document of the project, then closes the document unless another read is
+   * still on it or it was opened with `doc` (kept for the session).
+   */
+  async read<T>(docId: string, read: (doc: Y.Doc) => T): Promise<T> {
+    this.reading.set(docId, (this.reading.get(docId) ?? 0) + 1);
+    try {
+      return read(await this.collab.open(docId));
+    } finally {
+      const left = (this.reading.get(docId) ?? 1) - 1;
+      if (left > 0) {
+        this.reading.set(docId, left);
+      } else {
+        this.reading.delete(docId);
+        if (!this.kept.has(docId)) this.collab.release(docId);
+      }
+    }
+  }
+
+  /** The project's root document, live, through the typed accessor. */
+  async project(): Promise<ProjectDocAccessor> {
+    return projectDoc(await this.doc(this.rootDocId));
   }
 
   /**
@@ -512,6 +552,7 @@ export class AgentSessions {
       mcpSessionId,
       actor.tokenRowId,
       label,
+      root.id,
       collab,
       {
         db,
