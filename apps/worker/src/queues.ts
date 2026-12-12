@@ -17,7 +17,12 @@ export type LogEntry = { level: "info" | "warn" | "error"; message: string } & R
 export function writeLog(entry: LogEntry): void {
   const { level, message, ...rest } = entry;
   process.stderr.write(
-    `${JSON.stringify({ level, time: new Date().toISOString(), message, ...rest })}\n`,
+    `${JSON.stringify(
+      { level, time: new Date().toISOString(), message, ...rest },
+      (_key, value: unknown) =>
+        // Update ids are bigint; JSON.stringify would throw and fail an already finished job.
+        typeof value === "bigint" ? value.toString() : value,
+    )}\n`,
   );
 }
 
