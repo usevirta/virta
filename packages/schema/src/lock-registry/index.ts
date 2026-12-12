@@ -244,6 +244,14 @@ export class LockRegistry {
    * (idempotent, no event). Another holder yields `LockedError` with its name and `since`.
    */
   async acquire(projectId: string, objectId: string, actor: LockActor): Promise<LockGrant> {
+    return (await this.acquireWithStatus(projectId, objectId, actor)).grant;
+  }
+
+  async acquireWithStatus(
+    projectId: string,
+    objectId: string,
+    actor: LockActor,
+  ): Promise<{ grant: LockGrant; acquired: boolean }> {
     assertIds(projectId, objectId);
     const value: LockGrant = {
       actorId: actor.actorId,
@@ -269,7 +277,7 @@ export class LockRegistry {
     );
     if (stored === null) throw new Error("Lock acquire returned no value");
     if (status === "locked") throw toLocked(stored);
-    return stored;
+    return { grant: stored, acquired: status === "acquired" };
   }
 
   /** Extends the lock. Only the holder with the grant's token may; an expired lock is `conflict`. */

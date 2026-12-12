@@ -156,8 +156,8 @@ export async function projectRoleOf(
   return (await projectAccessOf(db, projectId, userId))?.role ?? null;
 }
 
-async function projectAccessOf(
-  db: Db,
+export async function projectAccessOf(
+  db: Pick<Db, "select">,
   projectId: string,
   userId: string,
 ): Promise<{ role: ProjectRole; workspaceId: string } | null> {

@@ -1,5 +1,6 @@
 import { isTransactionOrigin } from "@hocuspocus/server";
 import { documentName, parseDocumentName, type CollabPersistenceMessage } from "@virta/schema";
+import * as Y from "yjs";
 import { addWriteVeto } from "../write-gate";
 import { Batcher, type RetryPolicy } from "./batcher";
 import { loadDocument, SYSTEM_ACTOR, toLoadError } from "./load";
@@ -34,6 +35,15 @@ export {
   type CompactionScheduler,
 } from "./enqueue-compaction";
 export { createDocStore, type ActorRef, type DocStore, type PendingUpdate } from "./store";
+
+const committedOrigins = new WeakSet<object>();
+
+/** Broadcast a local transaction whose exact update already committed to doc_updates. */
+export function applyCommittedUpdate(doc: Y.Doc, update: Uint8Array, context: ConnectionContext) {
+  const origin = { source: "local", context };
+  committedOrigins.add(origin);
+  Y.applyUpdate(doc, update, origin);
+}
 
 export type PersistenceOptions = {
   db: Db;
@@ -264,6 +274,7 @@ export function createPersistence(options: PersistenceOptions): Persistence {
 
   /** Buffers an applied update; runs inside the transaction, before the client gets its answer. */
   const record = (document: Document, update: Uint8Array, origin: unknown) => {
+    if (typeof origin === "object" && origin !== null && committedOrigins.has(origin)) return;
     const buffer = buffers.get(document);
     if (buffer === undefined) return;
     buffer.pushed += 1;

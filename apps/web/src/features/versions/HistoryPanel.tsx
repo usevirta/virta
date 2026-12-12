@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react";
+import { createContext, Fragment, useContext, useState } from "react";
 import { z } from "zod";
 import { useApi } from "../../app/api-context";
 import { useApiResource } from "../../app/use-api-resource";
@@ -20,7 +20,9 @@ import {
   Stack,
   Text,
 } from "../../ui";
+import { RestoreButton } from "./RestoreButton";
 import { SaveVersionDialog } from "./SaveVersionDialog";
+import { VersionPreview, type PreviewTarget } from "./VersionPreview";
 
 const item = z.object({
   id: z.uuid(),
@@ -32,20 +34,20 @@ const item = z.object({
 });
 type Item = z.infer<typeof item>;
 const page = z.object({ items: z.array(item), nextCursor: z.string().nullable() });
-export type HistoryParams = {
+type HistoryState = {
   projectId: string;
   editable: boolean;
   synced: boolean;
-  save?: boolean;
-  preview: (id: string, name: string) => void;
 };
+export const HistoryContext = createContext<HistoryState | null>(null);
+type HistoryParams = { save?: boolean };
 function Timeline({
   params,
   path,
   filter,
   refresh,
 }: {
-  params: HistoryParams;
+  params: HistoryState;
   path: string;
   filter: string;
   refresh: () => void;
@@ -67,10 +69,35 @@ function Timeline({
       (cursor ? "&cursor=" + encodeURIComponent(cursor) : ""),
     page,
   );
+  const [target, setTarget] = useState<PreviewTarget | null>(null);
   const rows = previous.concat(resource.status === "ready" ? resource.data.items : []);
 
   return (
     <Stack>
+      {target && (
+        <VersionPreview
+          key={target.id}
+          target={target}
+          projectId={params.projectId}
+          path={path}
+          exit={() => setTarget(null)}
+          actions={
+            params.editable && (
+              <RestoreButton
+                preview
+                path={path + "/" + target.id}
+                name={target.name}
+                onRestored={refresh}
+              />
+            )
+          }
+        />
+      )}
+      {filter === "all" && (
+        <Text tone="muted" variant="micro">
+          {t("versions.thinning")}
+        </Text>
+      )}
       <HStack>
         <Dot className="version-live-dot" />
         <Text variant="title">{t("versions.current")}</Text>
@@ -105,10 +132,17 @@ function Timeline({
                 {v.description && <Text tone="muted">{v.description}</Text>}
               </Stack>
               <HStack className="version-actions">
-                <Button size="sm" variant="ghost" onClick={() => params.preview(v.id, label)}>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setTarget({ id: v.id, name: label })}
+                >
                   <Icon name="eye" />
                   {t("versions.preview")}
                 </Button>
+                {params.editable && (
+                  <RestoreButton path={path + "/" + v.id} name={label} onRestored={refresh} />
+                )}
                 {params.editable && v.kind === "named" && (
                   <Menu
                     trigger={
@@ -118,7 +152,14 @@ function Timeline({
                     }
                     items={[
                       { label: t("versions.rename"), onSelect: () => setEditing(v) },
-                      { label: t("versions.delete"), danger: true, onSelect: () => setRemove(v) },
+                      {
+                        label: t("versions.delete"),
+                        danger: true,
+                        onSelect: () => {
+                          setError("");
+                          setRemove(v);
+                        },
+                      },
                     ]}
                   />
                 )}
@@ -144,7 +185,7 @@ function Timeline({
           {t("versions.more")}
         </Button>
       )}
-      {editing && (
+      {editing && params.editable && (
         <SaveVersionDialog
           version={editing}
           path={path}
@@ -152,7 +193,7 @@ function Timeline({
           onSaved={refresh}
         />
       )}
-      {remove && (
+      {remove && params.editable && (
         <Modal
           open
           title={t("versions.delete")}
@@ -161,30 +202,37 @@ function Timeline({
             if (!v && !busy) setRemove(null);
           }}
         >
-          <Button
-            variant="danger"
-            disabled={busy}
-            onClick={() => {
-              setBusy(true);
-              void api.send("DELETE", path + "/" + remove.id).then(refresh, (e: unknown) => {
-                setError(message(e));
-                setBusy(false);
-              });
-            }}
-          >
-            {t("versions.delete")}
-          </Button>
+          <HStack>
+            <Spacer />
+            <Button disabled={busy} onClick={() => setRemove(null)}>
+              {t("versions.cancel")}
+            </Button>
+            <Button
+              variant="danger"
+              disabled={busy}
+              onClick={() => {
+                setBusy(true);
+                void api.send("DELETE", path + "/" + remove.id).then(refresh, (e: unknown) => {
+                  setError(message(e));
+                  setBusy(false);
+                });
+              }}
+            >
+              {t("versions.delete")}
+            </Button>
+          </HStack>
           {error && <Text role="alert">{error}</Text>}
         </Modal>
       )}
     </Stack>
   );
 }
-export function HistoryPanel({ params }: PanelProps<HistoryParams>) {
+export function HistoryPanel({ params: options }: PanelProps<HistoryParams>) {
+  const params = useContext(HistoryContext);
   const t = useT(),
     [filter, setFilter] = useState<"all" | "named">("all"),
     [epoch, setEpoch] = useState(0),
-    [saving, setSaving] = useState(params?.save ?? false);
+    [saving, setSaving] = useState(options?.save ?? false);
   if (!params) return null;
   const path = "/projects/" + params.projectId + "/versions";
   return (

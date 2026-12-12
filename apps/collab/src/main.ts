@@ -28,6 +28,7 @@ import { createCollabServer } from "./server";
 import { shutdown } from "./shutdown";
 import { AutomaticVersions } from "./versions/auto";
 import { ProjectVersions } from "./versions/capture";
+import { startRestoreResponder } from "./versions/restore";
 
 function fail(error: unknown): never {
   const message =
@@ -176,6 +177,18 @@ async function bootstrap() {
     flush: (docId) => persistence.flushDoc(docId),
     log: writeLog,
   });
+  const stopRestore = await startRestoreResponder(
+    redis,
+    subscriber,
+    config.REDIS_KEY_PREFIX,
+    instanceId,
+    {
+      db,
+      versions,
+      server: server.hocuspocus,
+      locks: registry,
+    },
+  );
   await server.listen(config.COLLAB_PORT);
 
   let stopping = false;
@@ -184,6 +197,7 @@ async function bootstrap() {
     stopping = true;
     shutdown({
       stop: async () => {
+        await stopRestore();
         await server.close();
         await automatic.stop();
         await flush.close();

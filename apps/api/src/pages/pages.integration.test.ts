@@ -181,14 +181,64 @@ describe("pages", () => {
     );
     expect(await secondPage.json()).toMatchObject({ items: [{ id }], nextCursor: null });
     expect((await call(viewer.cookie, "GET", path + "/" + id + "/state")).status).toBe(200);
+    expect((await call(viewer.cookie, "POST", path + "/" + id + "/restore")).status).toBe(403);
     expect((await call(editor.cookie, "DELETE", path + "/" + newest.id)).status).toBe(204);
     expect((await call(viewer.cookie, "PATCH", path + "/" + id, { name: "New" })).status).toBe(403);
     expect((await call(editor.cookie, "PATCH", path + "/" + id, { name: "Approved" })).status).toBe(
       204,
     );
+    expect(await (await call(viewer.cookie, "GET", path)).json()).toMatchObject({
+      items: [{ name: "Approved", description: "First pass" }],
+    });
+    expect(
+      (await call(editor.cookie, "PATCH", path + "/" + id, { name: "Approved", description: null }))
+        .status,
+    ).toBe(204);
+    expect(await (await call(viewer.cookie, "GET", path)).json()).toMatchObject({
+      items: [{ description: null }],
+    });
     expect((await call(viewer.cookie, "DELETE", path + "/" + id)).status).toBe(403);
     expect((await call(editor.cookie, "DELETE", path + "/" + id)).status).toBe(204);
     expect(await (await call(viewer.cookie, "GET", path)).json()).toMatchObject({ items: [] });
+  });
+
+  const restore = async (cookie: string, url: string) => {
+    const requestId = randomUUID(),
+      post = url + "?requestId=" + requestId;
+    const res = await call(cookie, "POST", post);
+    expect(res.status).toBe(202);
+    expect(await res.json()).toEqual({ requestId });
+    const read = async () =>
+      (await (await call(cookie, "GET", url + "/" + requestId)).json()) as {
+        status: string;
+        safetyId: string;
+      };
+    await waitFor(async () => (await read()).status !== "pending", "restore result");
+    const result = await read();
+    expect(result.status).toBe("ok");
+    expect((await call(cookie, "POST", post)).status).toBe(202);
+    expect(await read()).toEqual(result);
+    return result;
+  };
+
+  it("appends directly for a project without live documents and retains one recovery point", async () => {
+    const { project, editor } = await setup();
+    const path = "/projects/" + project.id + "/versions";
+    const { id } = (await (
+      await call(editor.cookie, "POST", path, { name: "Original" })
+    ).json()) as { id: string };
+    const edit = new Y.Doc();
+    edit.getMap("meta").set("title", "Later");
+    await db
+      .insert(docUpdates)
+      .values({ docId: project.rootDocId, update: Y.encodeStateAsUpdate(edit), actorKind: "user" });
+    await restore(editor.cookie, path + "/" + id + "/restore");
+    const state = await loadDocState(db, project.rootDocId);
+    const current = new Y.Doc();
+    applyStoredDoc(current, state!);
+    expect(current.getMap("meta").has("title")).toBe(false);
+    const list = (await (await call(editor.cookie, "GET", path)).json()) as { items: unknown[] };
+    expect(list.items).toHaveLength(2);
   });
 
   const createPage = async (cookie: string, projectId: string) => {
@@ -425,6 +475,28 @@ describe("pages", () => {
       await waitFor(() => provider.isSynced, "initial sync");
       return { doc, provider };
     };
+
+    it("restores through the API and delivers the update to two connected project clients", async () => {
+      const { editor, viewer, project } = await setup();
+      const path = "/projects/" + project.id + "/versions";
+      const writer = await openSource(editor.cookie, project.rootDocId);
+      const reader = await openSource(viewer.cookie, project.rootDocId);
+      const before = await call(editor.cookie, "POST", path, { name: "Review" });
+      expect(before.status).toBe(201);
+      const { id } = (await before.json()) as { id: string };
+      writer.doc.getMap("meta").set("title", "New title");
+      await waitFor(() => reader.doc.getMap("meta").get("title") === "New title", "live edit");
+      const { safetyId } = await restore(editor.cookie, path + "/" + id + "/restore");
+      await waitFor(
+        () => [writer, reader].every((c) => !c.doc.getMap("meta").has("title")),
+        "restored title",
+      );
+      const saved = await call(viewer.cookie, "GET", path + "/" + safetyId + "/state");
+      const state = (await saved.json()) as { root: { state: string } };
+      const doc = new Y.Doc();
+      Y.applyUpdate(doc, Buffer.from(state.root.state, "base64"));
+      expect(doc.getMap("meta").get("title")).toBe("New title");
+    });
 
     it("includes an edit made right before the duplicate", async () => {
       const { editor, project } = await setup();

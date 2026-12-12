@@ -32,6 +32,7 @@ export const AUDIT_ACTIONS = [
   "version.create",
   "version.rename",
   "version.delete",
+  "version.restore",
   "library.create",
   "library.rename",
   "library.delete",

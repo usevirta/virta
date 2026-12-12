@@ -6,8 +6,9 @@ import { render } from "vitest-browser-react";
 import * as Y from "yjs";
 import { ApiProvider } from "../../app/api-context";
 import { FRAME, PAGE, PROJECT_DOC, SOURCE } from "../../canvas/frame/frame-test-utils";
-import { fakeApi, jsonResponse } from "../../test/fake-fetch";
-import { HistoryPanel } from "./HistoryPanel";
+import { errorResponse, fakeApi, jsonResponse } from "../../test/fake-fetch";
+import { ToastProvider } from "../../ui";
+import { HistoryContext, HistoryPanel } from "./HistoryPanel";
 import { SaveVersionDialog } from "./SaveVersionDialog";
 import { SnapshotBoard } from "./VersionPreview";
 import type { FrameEnv } from "../../canvas/frame/frame-env";
@@ -59,7 +60,17 @@ it("lets viewers filter and preview history without offering management actions"
     author: "Editor",
     createdAt: "2026-10-10T12:00:00.000Z",
   };
+  const root = projectWith([]).doc;
   const api = fakeApi({
+    ["GET " + path + "/" + SOURCE + "/state"]: jsonResponse({
+      root: { id: PROJECT_DOC, state: btoa(String.fromCharCode(...Y.encodeStateAsUpdate(root))) },
+      sources: {},
+      differences: [
+        { id: "a", name: "Pricing", kind: "page", change: "added" },
+        { id: "b", name: "Header", kind: "component", change: "changed" },
+        { id: "c", name: "Old page", kind: "page", change: "removed" },
+      ],
+    }),
     ["GET " + path]: (call) =>
       jsonResponse({
         items: call.search?.includes("kind=named")
@@ -68,25 +79,39 @@ it("lets viewers filter and preview history without offering management actions"
         nextCursor: null,
       }),
   });
-  const preview = vi.fn();
-  const screen = await render(
+  const panel = (editable: boolean, synced: boolean) => (
     <ApiProvider client={api.client}>
-      <HistoryPanel
-        mode="focus"
-        placement="drawer"
-        close={() => {}}
-        params={{ projectId: PROJECT_DOC, editable: false, synced: true, preview }}
-      />
-    </ApiProvider>,
+      <ToastProvider>
+        <HistoryContext value={{ projectId: PROJECT_DOC, editable, synced }}>
+          <HistoryPanel mode="focus" placement="drawer" close={() => {}} params={{}} />
+        </HistoryContext>
+      </ToastProvider>
+    </ApiProvider>
   );
+  const screen = await render(panel(false, true));
+  await expect.element(screen.getByText(/older than 30 days/)).toBeVisible();
+  await expect.element(screen.getByText("Autosaving")).toBeVisible();
   await expect.element(screen.getByText("Automatic version")).toBeVisible();
   await screen.getByRole("radio", { name: "Named" }).click();
   await expect.element(screen.getByText("Automatic version")).not.toBeInTheDocument();
   await screen.getByRole("button", { name: "Preview" }).click();
-  expect(preview).toHaveBeenCalledWith(SOURCE, "Review");
+  await expect.element(screen.getByText("Differences from current")).toBeVisible();
+  for (const name of ["Added", "Pricing", "Changed", "Header", "Removed", "Old page"])
+    await expect.element(screen.getByText(name, { exact: true })).toBeVisible();
   await expect
     .element(screen.getByRole("button", { name: "Save version" }))
     .not.toBeInTheDocument();
+  await expect.element(screen.getByRole("button", { name: /Restore/ })).not.toBeInTheDocument();
+  await screen.rerender(panel(true, false));
+  await expect.element(screen.getByText("Autosaving")).not.toBeInTheDocument();
+  await screen.getByRole("button", { name: "Restore this version" }).click();
+  const dialog = browserPage.getByRole("dialog", { name: "Restore" });
+  await expect.element(dialog.getByRole("list", { name: "Restored" })).toBeVisible();
+  await expect.element(dialog.getByRole("list", { name: "Kept as they are" })).toBeVisible();
+  await expect.element(dialog.getByText(/History is never rewritten/)).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await screen.getByRole("button", { name: "Exit preview" }).click();
+  await expect.element(screen.getByText("Differences from current")).not.toBeInTheDocument();
 });
 
 it("saves a named version with the entered description", async () => {
@@ -106,4 +131,58 @@ it("saves a named version with the entered description", async () => {
   expect(api.calls).toMatchObject([
     { method: "POST", body: { name: "Review", description: "Ready for review" } },
   ]);
+});
+
+it("resets delete errors and polls a pending restore before showing success", async () => {
+  const path = "/projects/" + PROJECT_DOC + "/versions",
+    url = path + "/" + SOURCE + "/restore";
+  let polls = 0;
+  const api = fakeApi({
+    ["GET " + path]: jsonResponse({
+      items: [
+        {
+          id: SOURCE,
+          name: "Draft",
+          kind: "named",
+          author: null,
+          description: null,
+          createdAt: "2026-10-10T12:00:00.000Z",
+        },
+      ],
+      nextCursor: null,
+    }),
+    ["DELETE " + path + "/" + SOURCE]: errorResponse(409, "conflict"),
+    ["POST " + url]: jsonResponse({ requestId: SOURCE }, { status: 202 }),
+    ["GET " + url + "/" + SOURCE]: () =>
+      jsonResponse(polls++ ? { status: "ok", safetyId: PROJECT_DOC } : { status: "pending" }),
+  });
+  const screen = await render(
+    <ApiProvider client={api.client}>
+      <ToastProvider>
+        <HistoryContext value={{ projectId: PROJECT_DOC, editable: true, synced: true }}>
+          <HistoryPanel mode="classic" placement="drawer" close={() => {}} params={{}} />
+        </HistoryContext>
+      </ToastProvider>
+    </ApiProvider>,
+  );
+  const openDelete = async () => {
+    await screen.getByRole("button", { name: "Manage Draft" }).click();
+    await browserPage.getByRole("menuitem", { name: "Delete version" }).click();
+  };
+  await openDelete();
+  const modal = browserPage.getByRole("dialog", { name: "Delete version" });
+  await modal.getByRole("button", { name: "Delete version" }).click();
+  await expect.element(modal.getByRole("alert")).toBeVisible();
+  await modal.getByRole("button", { name: "Cancel" }).click();
+  await openDelete();
+  await expect.element(modal.getByRole("alert")).not.toBeInTheDocument();
+  await modal.getByRole("button", { name: "Cancel" }).click();
+  await screen.getByRole("button", { name: "Restore" }).click();
+  const dialog = browserPage.getByRole("dialog", { name: "Restore" });
+  await dialog.getByRole("button", { name: "Restore" }).click();
+  await expect.element(dialog.getByRole("status")).toBeVisible();
+  await expect.element(dialog.getByRole("button", { name: "Restore" })).toBeDisabled();
+  await expect.element(browserPage.getByText("Restored Draft")).toBeVisible();
+  expect(polls).toBe(2);
+  expect(api.calls.filter((c) => c.method === "POST")).toHaveLength(1);
 });

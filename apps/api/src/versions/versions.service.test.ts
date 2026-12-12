@@ -41,3 +41,21 @@ it("publishes the project, version and actor only after named capture succeeds",
     actorId: "u",
   });
 });
+
+it("limits state reads by user and rejects oversized checkpoint sets before comparing", async () => {
+  const hit = vi.fn();
+  const service = new VersionsService(
+    {} as Db,
+    { resolve: vi.fn().mockResolvedValue({ role: "viewer" }) } as unknown as ProjectsService,
+    {} as AuditService,
+    { hit } as unknown as RateLimiter,
+    {} as DocFlushService,
+  );
+  const load = vi.spyOn(ProjectVersions.prototype, "loadProjectVersion").mockResolvedValue(null);
+  await expect(service.state("p", "v", "u")).rejects.toMatchObject({ status: 413 });
+  expect(hit).toHaveBeenCalledWith({ key: "version-state:u", limit: 30, windowSeconds: 60 });
+  expect(load).toHaveBeenCalledWith("p", "v", 24 * 1024 * 1024);
+  hit.mockRejectedValueOnce(new Error("limited"));
+  await expect(service.state("p", "v", "u")).rejects.toThrow("limited");
+  expect(load).toHaveBeenCalledTimes(1);
+});

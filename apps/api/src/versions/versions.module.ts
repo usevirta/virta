@@ -3,12 +3,13 @@ import { AuditModule } from "../audit/audit.module";
 import { AuthModule } from "../auth/auth.module";
 import { CollabModule } from "../collab/collab.module";
 import { ProjectsModule } from "../projects/projects.module";
+import { RestoreController } from "./restore.controller";
 import { StateController } from "./state.controller";
 import { VersionsController } from "./versions.controller";
 import { VersionsService } from "./versions.service";
 @Module({
   imports: [AuthModule, ProjectsModule, AuditModule, CollabModule],
-  controllers: [VersionsController, StateController],
+  controllers: [VersionsController, StateController, RestoreController],
   providers: [VersionsService],
   exports: [VersionsService],
 })

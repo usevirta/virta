@@ -116,7 +116,7 @@ export class DocFlushClient {
    * entry expired is stale and removed; an entry whose instance is no longer alive fails the
    * request, since that instance's buffer may still be draining.
    */
-  private async holders(docId: string): Promise<Set<string>> {
+  async holders(docId: string): Promise<Set<string>> {
     const indexKey = this.keys.holders(docId);
     const registered = await this.redis.smembers(indexKey);
     if (registered.length === 0) return new Set();

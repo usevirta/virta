@@ -1,6 +1,6 @@
-import { Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable, PayloadTooLargeException } from "@nestjs/common";
 import { can } from "@virta/schema";
-import { projectVersions as versions, users, type Db } from "@virta/schema/db";
+import { projectVersions as versions, users, loadDocState, type Db } from "@virta/schema/db";
 import { ProjectVersions } from "@virta/schema/db/project-versions";
 import { ForbiddenError, NotFoundError } from "@virta/schema/errors";
 import { and, desc, eq, sql } from "drizzle-orm";
@@ -10,6 +10,7 @@ import { RateLimiter } from "../auth/rate-limiter";
 import { DocFlushService } from "../collab/doc-flush.service";
 import { DB } from "../db/db.module";
 import { ProjectsService } from "../projects/projects.service";
+import { versionDifferences } from "./version-differences";
 
 type VersionInput = { name: string; description?: string | undefined };
 export type VersionQuery = {
@@ -33,7 +34,7 @@ export class VersionsService {
     @Inject(ProjectsService) private readonly projects: ProjectsService,
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(RateLimiter) private readonly limiter: RateLimiter,
-    @Inject(DocFlushService) flush: DocFlushService,
+    @Inject(DocFlushService) private readonly flush: DocFlushService,
   ) {
     this.snapshots = new ProjectVersions(db, (id) => flush.flush(id));
   }
@@ -77,7 +78,12 @@ export class VersionsService {
     return { id: row.id };
   }
 
-  async change(projectId: string, id: string, userId: string, input?: VersionInput) {
+  async change(
+    projectId: string,
+    id: string,
+    userId: string,
+    input?: { name: string; description?: string | null | undefined },
+  ) {
     await this.db.transaction(async (tx) => {
       const workspaceId = await this.editable(projectId, userId, tx);
       const where = and(
@@ -89,7 +95,10 @@ export class VersionsService {
         input
           ? tx
               .update(versions)
-              .set({ name: input.name, description: input.description })
+              .set({
+                name: input.name,
+                ...(input.description === undefined ? {} : { description: input.description }),
+              })
               .where(where)
           : tx.delete(versions).where(where)
       ).returning();
@@ -139,12 +148,23 @@ export class VersionsService {
 
   async state(projectId: string, id: string, userId: string) {
     await this.projects.resolve(this.db, projectId, userId);
-    const { root, sources } = await this.snapshots.loadProjectVersion(projectId, id);
-    return {
+    await this.limiter.hit({ key: "version-state:" + userId, limit: 30, windowSeconds: 60 });
+    const snapshot = await this.snapshots.loadProjectVersion(projectId, id, 24 * 1024 * 1024);
+    if (!snapshot) throw new PayloadTooLargeException("Version exceeds preview limit");
+    const { root, sources } = snapshot;
+    const differences = await versionDifferences(async (docId) => {
+      await this.flush.flush(docId);
+      return loadDocState(this.db, docId);
+    }, snapshot);
+    const response = {
+      differences,
       root: { id: root.docId, state: Buffer.from(root.state).toString("base64") },
       sources: Object.fromEntries(
         [...sources].map(([key, state]) => [key, Buffer.from(state).toString("base64")]),
       ),
     };
+    if (Buffer.byteLength(JSON.stringify(response)) > 32 * 1024 * 1024)
+      throw new PayloadTooLargeException("Version exceeds preview limit");
+    return response;
   }
 }

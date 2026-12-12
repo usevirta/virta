@@ -20,6 +20,7 @@ const input = z.object({
   name: z.string().trim().min(1).max(160),
   description: z.string().trim().max(4000).optional(),
 });
+const renameInput = input.extend({ description: input.shape.description.nullable() });
 const query = z.object({
   kind: z.enum(["auto", "named"]).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
@@ -57,7 +58,7 @@ export class VersionsController {
     @Param("id", uuid) id: string,
     @Param("version", uuid) version: string,
     @CurrentUser() user: string,
-    @Body(new ZodValidationPipe(input)) body: z.infer<typeof input>,
+    @Body(new ZodValidationPipe(renameInput)) body: z.infer<typeof renameInput>,
   ) {
     return this.service.change(id, version, user, body);
   }

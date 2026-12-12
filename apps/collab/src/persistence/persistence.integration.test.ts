@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from "@hocuspocus/provider";
 import { IncomingMessage, MessageType, OutgoingMessage, type Extension } from "@hocuspocus/server";
 import {
+  BoardId,
   canOpen,
   CollabPersistenceMessage,
   createProjectDoc,
@@ -12,6 +13,8 @@ import {
   documentName,
 } from "@virta/schema";
 import {
+  comments,
+  commentThreads,
   createDb,
   docCheckpoints,
   docs,
@@ -24,6 +27,7 @@ import {
   workspaces,
   type Db,
 } from "@virta/schema/db";
+import { restoreKeys } from "@virta/schema/db/restore-request";
 import { docFlushKeys } from "@virta/schema/doc-flush";
 import { DocFlushClient } from "@virta/schema/doc-flush/client";
 import { createSession } from "@virta/schema/session";
@@ -40,6 +44,7 @@ import { startTestAccess } from "../testing/test-access";
 import { startTestLocks } from "../testing/test-locks";
 import { AutomaticVersions } from "../versions/auto";
 import { ProjectVersions } from "../versions/capture";
+import { restoreVersion, startRestoreResponder } from "../versions/restore";
 import {
   createDocStore,
   createPersistence,
@@ -49,6 +54,7 @@ import {
   type PersistenceOptions,
 } from ".";
 import type { ConnectionContext } from "../auth";
+import type { LockRegistry } from "@virta/schema/lock-registry";
 
 const root = resolve(import.meta.dirname, "../../../..");
 process.loadEnvFile(resolve(root, existsSync(resolve(root, ".env")) ? ".env" : ".env.example"));
@@ -109,7 +115,12 @@ describe("collab persistence", () => {
     flushIntervalMs: number,
     limits: Pick<PersistenceOptions, "docLimit" | "maxBufferedBytes"> = {},
     extensions: Extension<ConnectionContext>[] = [],
-  ): Promise<{ server: CollabServer; url: string; persistence: Persistence }> {
+  ): Promise<{
+    server: CollabServer;
+    url: string;
+    persistence: Persistence;
+    registry: LockRegistry;
+  }> {
     const store = createDocStore(db);
     const reachable = () => {
       if (databaseDown) throw new Error("connection refused");
@@ -152,7 +163,7 @@ describe("collab persistence", () => {
     });
     servers.push(server);
     const { port } = await server.listen(0, "127.0.0.1");
-    return { server, url: `ws://127.0.0.1:${port}`, persistence };
+    return { server, url: `ws://127.0.0.1:${port}`, persistence, registry: testLocks.registry };
   }
 
   async function connect(
@@ -181,7 +192,9 @@ describe("collab persistence", () => {
     // lacks again once it accepts updates again.
     const saves: CollabPersistenceMessage[] = [];
     provider.on("stateless", ({ payload }: { payload: string }) => {
-      const message = CollabPersistenceMessage.parse(JSON.parse(payload));
+      const parsed = CollabPersistenceMessage.safeParse(JSON.parse(payload));
+      if (!parsed.success) return;
+      const message = parsed.data;
       const resumed = saves.at(-1)?.accepting === false && message.accepting;
       saves.push(message);
       if (resumed) provider.forceSync();
@@ -300,6 +313,104 @@ describe("collab persistence", () => {
     await admin.end();
   });
 
+  it("restores both clients, keeps earlier updates and comments, and refuses a foreign lock", async () => {
+    const rootId = await seedProject(),
+      page = randomUUID();
+    const [root] = await db.select().from(docs).where(eq(docs.id, rootId));
+    const projectId = root!.ownerId;
+    await db
+      .insert(docs)
+      .values({ id: page, kind: "page", ownerId: projectId, parentDocId: rootId });
+    const { server, url, persistence, registry: locks } = await startServer(LONG_INTERVAL_MS);
+    const a = await connect(url, rootId, { cookie: editorCookie }),
+      b = await connect(url, rootId, { cookie: viewerCookie });
+    const mine = await locks.acquire(projectId, page, {
+      actorKind: "user",
+      actorId: ids.editor,
+      actorName: "Editor",
+    });
+    const source = await connect(url, page, { cookie: editorCookie }),
+      observer = await connect(url, page, { cookie: viewerCookie });
+    const versions = new ProjectVersions(db, async (id) => {
+      await persistence.flushDoc(id);
+    });
+    a.doc.getMap("boards").set("title", "Original");
+    source.doc.getText("html").insert(0, "Old");
+    await waitFor(
+      () =>
+        b.doc.getMap("boards").get("title") === "Original" &&
+        observer.doc.getText("html").toJSON() === "Old",
+      "original edits",
+    );
+    const version = await versions.captureProjectVersion(
+      projectId,
+      "named",
+      "Review",
+      undefined,
+      ids.editor,
+    );
+    const expected = snapshot(b.doc);
+    a.doc.getMap("boards").set("title", "Later");
+    source.doc.getText("html").insert(3, " page");
+    await waitFor(
+      () =>
+        b.doc.getMap("boards").get("title") === "Later" &&
+        observer.doc.getText("html").toJSON() === "Old page",
+      "later edits",
+    );
+    const boardId = BoardId.parse("board0000001");
+    const [thread] = await db
+      .insert(commentThreads)
+      .values({
+        projectId,
+        boardId,
+        createdBy: ids.editor,
+        anchor: { kind: "board", boardId, x: 0, y: 0 },
+      })
+      .returning();
+    const [comment] = await db
+      .insert(comments)
+      .values({
+        threadId: thread!.id,
+        authorId: ids.editor,
+        authorKind: "user",
+        body: { text: "Keep me" },
+      })
+      .returning();
+    await persistence.flushAll();
+    const earlier = await rowsOf(rootId);
+    await locks.release(projectId, page, ids.editor, mine.token);
+    const restore = () =>
+      restoreVersion(
+        { db, versions, server: server.hocuspocus, locks },
+        { projectId, versionId: version!.id, userId: ids.editor },
+      );
+    const grant = await locks.acquire(projectId, page, {
+      actorKind: "user",
+      actorId: ids.viewer,
+      actorName: "Peer",
+    });
+    await expect(restore()).rejects.toMatchObject({ code: "locked" });
+    expect(b.doc.getMap("boards").get("title")).toBe("Later");
+    await locks.release(projectId, page, ids.viewer, grant.token);
+    const safetyId = await restore();
+    await waitFor(
+      () =>
+        [a, b].every((c) => c.doc.getMap("boards").get("title") === "Original") &&
+        [source, observer].every((c) => c.doc.getText("html").toJSON() === "Old"),
+      "restored replicas",
+    );
+    expect(snapshot(b.doc)).toEqual(expected);
+    const safety = await versions.loadProjectVersion(projectId, safetyId);
+    const copy = new Y.Doc();
+    Y.applyUpdate(copy, safety.root.state);
+    expect(copy.getMap("boards").get("title")).toBe("Later");
+    const after = await rowsOf(rootId);
+    expect(after.slice(0, -1)).toEqual(earlier);
+    expect(after.at(-1)?.actorId).toBe(ids.editor);
+    expect(await db.select().from(comments).where(eq(comments.id, comment!.id))).toHaveLength(1);
+  });
+
   it("round trips the flushed root and both source kinds and reuses an unchanged checkpoint", async () => {
     const rootId = await seedProject();
     const [root] = await db.select().from(docs).where(eq(docs.id, rootId));
@@ -367,71 +478,132 @@ describe("collab persistence", () => {
     expect(forDoc(page).size).toBe(2);
   });
 
+  async function startHolder(rootId: string, prefix: string, auto = false) {
+    const keys = docFlushKeys(prefix);
+
+    const instanceId = randomUUID();
+    const connection = redis.duplicate();
+    const client = new DocFlushClient(connection, prefix, 3000, (message) =>
+      logs.push({ level: "warn", message }),
+    );
+    const versions = new ProjectVersions(db, (id) => client.flush(id));
+    const holders = new DocHolders({
+      redis,
+      keys,
+      instanceId,
+      heldDocs: () => [rootId],
+      heartbeatMs: 5000,
+      ttlMs: 15000,
+      holderTtlMs: 75000,
+      failClosedAfterMs: 7500,
+      onLost: () => {
+        throw new Error("holder lease lost");
+      },
+      log: (entry) => logs.push(entry),
+    });
+    await holders.start();
+    lockHandles.push(holders);
+    const automatic = auto
+      ? new AutomaticVersions({
+          redis: connection,
+          prefix,
+          intervalMs: 800,
+          idleGapMs: 260,
+          capture: (id) => versions.captureProjectVersion(id, "auto"),
+          onError: (error) => logs.push({ level: "error", message: String(error) }),
+        })
+      : null;
+    if (automatic) lockHandles.push(automatic);
+    const result = await startServer(LONG_INTERVAL_MS, {}, [
+      holders.extension,
+      ...(automatic ? [automatic.extension] : []),
+    ]);
+    const subscriber = redis.duplicate();
+    const stop = await startDocFlushResponder({
+      subscriber,
+      publisher: redis,
+      keys,
+      instanceId,
+      flush: (id) => result.persistence.flushDoc(id),
+      log: (entry) => logs.push(entry),
+    });
+    const stopRestore = await startRestoreResponder(redis, subscriber, prefix, instanceId, {
+      db,
+      versions,
+      server: result.server.hocuspocus,
+      locks: result.registry,
+    });
+    lockHandles.push({
+      stop: async () => {
+        await stopRestore();
+        await stop();
+        await subscriber.quit();
+      },
+    });
+    lockHandles.push({
+      stop: async () => {
+        await client.close();
+        await connection.quit();
+      },
+    });
+    return { ...result, versions, instanceId, client };
+  }
+
+  it("restores once across two holders and includes both buffers in the safety copy", async () => {
+    const rootId = await seedProject(),
+      prefix = randomUUID();
+    const [root] = await db.select().from(docs).where(eq(docs.id, rootId));
+    const projectId = root!.ownerId;
+    const a = await startHolder(rootId, prefix),
+      b = await startHolder(rootId, prefix);
+    const left = await connect(a.url, rootId, { cookie: editorCookie }),
+      right = await connect(b.url, rootId, { cookie: editorCookie });
+    const version = await a.versions.captureProjectVersion(
+      projectId,
+      "named",
+      "Review",
+      undefined,
+      ids.editor,
+    );
+    left.doc.getMap("probe").set("left", 1);
+    right.doc.getMap("probe").set("right", 2);
+    await waitFor(
+      () => !!a.persistence.pendingByDoc()[rootId] && !!b.persistence.pendingByDoc()[rootId],
+      "both buffers",
+    );
+    const keys = restoreKeys(prefix);
+    const job = { projectId, versionId: version!.id, userId: ids.editor, requestId: randomUUID() };
+    const holders = await a.client.holders(rootId);
+    expect(holders).toEqual(new Set([a.instanceId, b.instanceId]));
+    await redis.set(keys.reply(job), "queued", "EX", 30);
+    for (const id of holders) await redis.publish(keys.worker(id), JSON.stringify(job));
+    await waitFor(
+      async () => !!(await redis.get(keys.reply(job)))?.includes('"ok"'),
+      "restore result",
+    );
+    const reply = JSON.parse((await redis.get(keys.reply(job)))!) as { safetyId: string };
+    const copy = new Y.Doc();
+    Y.applyUpdate(
+      copy,
+      (await a.versions.loadProjectVersion(projectId, reply.safetyId)).root.state,
+    );
+    expect(copy.getMap("probe").toJSON()).toEqual({ left: 1, right: 2 });
+    await waitFor(
+      () => [left, right].every((c) => c.doc.getMap("probe").size === 0),
+      "convergence",
+    );
+    expect(
+      await db.select().from(projectVersions).where(eq(projectVersions.projectId, projectId)),
+    ).toHaveLength(2);
+    expect(await redis.ttl(keys.reply(job))).toBeGreaterThan(120);
+  });
+
   it("shares continuous editing and the last disconnect across two servers", async () => {
     const rootId = await seedProject();
     const [root] = await db.select().from(docs).where(eq(docs.id, rootId));
     const project = root!.ownerId;
     const prefix = randomUUID();
-    const keys = docFlushKeys(prefix);
-    const start = async () => {
-      const instanceId = randomUUID();
-      const connection = redis.duplicate();
-      const client = new DocFlushClient(connection, prefix, 3000, (message) =>
-        logs.push({ level: "warn", message }),
-      );
-      const versions = new ProjectVersions(db, (id) => client.flush(id));
-      const holders = new DocHolders({
-        redis,
-        keys,
-        instanceId,
-        heldDocs: () => [rootId],
-        heartbeatMs: 5000,
-        ttlMs: 15000,
-        holderTtlMs: 75000,
-        failClosedAfterMs: 7500,
-        onLost: () => {
-          throw new Error("holder lease lost");
-        },
-        log: (entry) => logs.push(entry),
-      });
-      await holders.start();
-      lockHandles.push(holders);
-      const automatic = new AutomaticVersions({
-        redis: connection,
-        prefix,
-        intervalMs: 800,
-        idleGapMs: 260,
-        capture: (id) => versions.captureProjectVersion(id, "auto"),
-        onError: (error) => logs.push({ level: "error", message: String(error) }),
-      });
-      lockHandles.push(automatic);
-      const result = await startServer(LONG_INTERVAL_MS, {}, [
-        holders.extension,
-        automatic.extension,
-      ]);
-      const subscriber = redis.duplicate();
-      const stop = await startDocFlushResponder({
-        subscriber,
-        publisher: redis,
-        keys,
-        instanceId,
-        flush: (id) => result.persistence.flushDoc(id),
-        log: (entry) => logs.push(entry),
-      });
-      lockHandles.push({
-        stop: async () => {
-          await stop();
-          await subscriber.quit();
-        },
-      });
-      lockHandles.push({
-        stop: async () => {
-          await client.close();
-          await connection.quit();
-        },
-      });
-      return { ...result, versions };
-    };
+    const start = () => startHolder(rootId, prefix, true);
     const a = await start();
     const b = await start();
     const left = await connect(a.url, rootId, { cookie: editorCookie });
@@ -804,7 +976,9 @@ describe("collab persistence", () => {
         providers.push(provider);
         const saves: CollabPersistenceMessage[] = [];
         provider.on("stateless", ({ payload }: { payload: string }) => {
-          const message = CollabPersistenceMessage.parse(JSON.parse(payload));
+          const parsed = CollabPersistenceMessage.safeParse(JSON.parse(payload));
+          if (!parsed.success) return;
+          const message = parsed.data;
           const resumed = saves.at(-1)?.accepting === false && message.accepting;
           saves.push(message);
           if (resumed) provider.forceSync();

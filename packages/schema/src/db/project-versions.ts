@@ -34,6 +34,7 @@ export class ProjectVersions {
     description?: string,
     actor?: string,
     onCaptured?: (id: string, tx: Pick<Db, "insert" | "select">) => Promise<void>,
+    lockDocuments = false,
   ) {
     // A subdocument may be created while the holders flush. Retry if the cut includes a
     // document we have not flushed yet. Never hold a pool connection while awaiting holders.
@@ -55,6 +56,14 @@ export class ProjectVersions {
           .where(eq(projects.id, projectId))
           .for("no key update");
         if (!project) throw new NotFoundError("Project not found");
+        // A restore appends against this exact cut. Serialize with persistence writers.
+        if (lockDocuments)
+          await tx
+            .select({ id: docs.id })
+            .from(docs)
+            .where(eq(docs.ownerId, projectId))
+            .orderBy(docs.id)
+            .for("no key update");
         const { rows } = await tx.execute<Cut>(sql`
           select d.id, d.kind, cp.id as checkpoint,
                  case when changes.updates is not null then cp.state end as base,
@@ -138,23 +147,45 @@ export class ProjectVersions {
     throw new ConflictError("Project documents changed during capture");
   }
 
-  async loadProjectVersion(projectId: string, versionId: string) {
+  loadProjectVersion(projectId: string, versionId: string): Promise<ProjectSnapshot>;
+  loadProjectVersion(
+    projectId: string,
+    versionId: string,
+    maxBytes: number,
+  ): Promise<ProjectSnapshot | null>;
+  async loadProjectVersion(projectId: string, versionId: string, maxBytes?: number) {
     return this.db.transaction(
       async (tx) => {
-        const [root] = await tx
-          .select({ docId: docCheckpoints.docId, state: docCheckpoints.state })
-          .from(projectVersions)
-          .innerJoin(docCheckpoints, eq(docCheckpoints.id, projectVersions.checkpointId))
-          .where(and(eq(projectVersions.id, versionId), eq(projectVersions.projectId, projectId)));
-        if (!root) throw new NotFoundError("Project version not found");
-        const sources = await tx
-          .select({ docId: projectVersionSources.docId, state: docCheckpoints.state })
-          .from(projectVersionSources)
-          .innerJoin(docCheckpoints, eq(docCheckpoints.id, projectVersionSources.checkpointId))
-          .where(eq(projectVersionSources.versionId, versionId));
-        return { root, sources: new Map(sources.map((row) => [row.docId, row.state])) };
+        // Bound the entire snapshot before fetching any bytea into the API process.
+        if (maxBytes !== undefined) {
+          const { rows } = await tx.execute<{ bytes: string }>(sql`
+            select sum(octet_length(c.state))::text as bytes from project_versions v
+            join lateral (
+              select v.checkpoint_id union all
+              select checkpoint_id from project_version_sources where version_id=v.id
+            ) refs on true join doc_checkpoints c on c.id=refs.checkpoint_id
+            where v.project_id=${projectId} and v.id=${versionId}`);
+          if (Number(rows[0]?.bytes) > maxBytes) return null;
+        }
+        return readSnapshot(tx, projectId, versionId);
       },
       { isolationLevel: "repeatable read", accessMode: "read only" },
     );
   }
+}
+
+export type ProjectSnapshot = Awaited<ReturnType<typeof readSnapshot>>;
+export async function readSnapshot(tx: Pick<Db, "select">, projectId: string, versionId: string) {
+  const [root] = await tx
+    .select({ docId: docCheckpoints.docId, state: docCheckpoints.state })
+    .from(projectVersions)
+    .innerJoin(docCheckpoints, eq(docCheckpoints.id, projectVersions.checkpointId))
+    .where(and(eq(projectVersions.id, versionId), eq(projectVersions.projectId, projectId)));
+  if (!root) throw new NotFoundError("Project version not found");
+  const sources = await tx
+    .select({ docId: projectVersionSources.docId, state: docCheckpoints.state })
+    .from(projectVersionSources)
+    .innerJoin(docCheckpoints, eq(docCheckpoints.id, projectVersionSources.checkpointId))
+    .where(eq(projectVersionSources.versionId, versionId));
+  return { root, sources: new Map(sources.map((row) => [row.docId, row.state])) };
 }
