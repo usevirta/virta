@@ -9,6 +9,7 @@ import { registerRenderTools } from "./render";
 import { registerSnapshotTools } from "./snapshot";
 import { registerTokenTools } from "./tokens";
 import { registerVersionReads } from "./version";
+import { registerWireframeRead } from "./wireframe";
 import type { AgentApi } from "../../lib/agent-api";
 import type { ToolRegistry } from "../registry";
 import type { Db } from "@virta/schema/db";
@@ -29,5 +30,6 @@ export function registerReadTools(
   registerPageReads(registry, deps);
   registerRenderTools(registry, deps);
   registerVersionReads(registry, deps);
+  registerWireframeRead(registry, deps);
   return registry;
 }

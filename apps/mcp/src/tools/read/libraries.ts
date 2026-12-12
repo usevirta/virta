@@ -12,12 +12,13 @@ import {
   libraries,
   libraryVersions,
   libraryVersionSources,
+  projectLibraryComponentPins,
   projectLibraryLinks,
   workspaceMembers,
   type Db,
 } from "@virta/schema/db";
 import { ForbiddenError, NotFoundError, ValidationError } from "@virta/schema/errors";
-import { and, desc, eq, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import * as Y from "yjs";
 import { MAX_LINKED_LIBRARIES } from "./common";
 import type { McpActor } from "../registry";
@@ -170,6 +171,7 @@ export async function linkedLibraries(
   projectId: string,
   workspaceId: string,
   limit = MAX_LINKED_LIBRARIES,
+  ids?: ReadonlySet<string>,
 ): Promise<LinkedLibrary[]> {
   const links = await db
     .select({
@@ -179,9 +181,13 @@ export async function linkedLibraries(
     })
     .from(projectLibraryLinks)
     .innerJoin(libraries, eq(libraries.id, projectLibraryLinks.libraryId))
-    // A link never reaches a library of another workspace.
     .where(
-      and(eq(projectLibraryLinks.projectId, projectId), eq(libraries.workspaceId, workspaceId)),
+      and(
+        eq(projectLibraryLinks.projectId, projectId),
+        eq(libraries.workspaceId, workspaceId),
+        or(eq(libraries.scope, "workspace"), eq(libraries.projectId, projectId)),
+        ids && inArray(libraries.id, [...ids]),
+      ),
     )
     .orderBy(libraries.name, libraries.id)
     .limit(limit);
@@ -289,18 +295,58 @@ async function mapLimited<T, R>(
   return results;
 }
 
-function linkedComponents(db: Db, library: LinkedLibrary): Promise<LibraryComponent[]> {
-  const ref: LibraryRef = {
-    kind: "linked",
-    id: library.id,
-    name: library.name,
-    version: library.version?.number ?? null,
-  };
+async function linkedComponents(
+  db: Db,
+  projectId: string,
+  library: LinkedLibrary,
+): Promise<LibraryComponent[]> {
   const { version } = library;
-  if (!version) return Promise.resolve([]);
-  return versionComponents(db, version).then((components) =>
-    components.map((component) => ({ library: ref, component, versionId: version.id })),
+  if (!version) return [];
+  const entry = (
+    component: Component,
+    source: NonNullable<LinkedLibrary["version"]>,
+  ): LibraryComponent => ({
+    library: { kind: "linked", id: library.id, name: library.name, version: source.number },
+    component,
+    versionId: source.id,
+  });
+  const base = await versionComponents(db, version);
+  const effective = new Map<string, LibraryComponent>(
+    base.map((component) => [component.id, entry(component, version)]),
   );
+  const pins = await db
+    .select({
+      componentId: projectLibraryComponentPins.componentId,
+      id: libraryVersions.id,
+      number: libraryVersions.number,
+      checkpointId: libraryVersions.docCheckpointId,
+    })
+    .from(projectLibraryComponentPins)
+    .innerJoin(libraryVersions, eq(libraryVersions.id, projectLibraryComponentPins.versionId))
+    .where(
+      and(
+        eq(projectLibraryComponentPins.projectId, projectId),
+        eq(projectLibraryComponentPins.libraryId, library.id),
+        eq(libraryVersions.libraryId, library.id),
+      ),
+    )
+    .orderBy(libraryVersions.id, projectLibraryComponentPins.componentId);
+
+  // Index one publication at a time, even when many components pin the same version.
+  let indexed: string | undefined;
+  let components = new Map<string, Component>();
+  for (const pin of pins) {
+    if (pin.id === version.id) continue;
+    if (pin.id !== indexed) {
+      const published = await versionComponents(db, pin);
+      components = new Map(published.map((component) => [component.id, component]));
+      indexed = pin.id;
+    }
+    const component = components.get(pin.componentId);
+    if (component) effective.set(pin.componentId, entry(component, pin));
+    else effective.delete(pin.componentId);
+  }
+  return [...effective.values()];
 }
 
 /**
@@ -323,13 +369,33 @@ export async function libraryComponents(
         }))
       : [];
   if (library === "project") return own;
-  const linked = (await linkedLibraries(db, projectId, workspaceId)).filter(
-    (candidate) => library === undefined || candidate.id === library,
-  );
+  const ids = library === undefined ? undefined : new Set([library]);
+  return [...own, ...(await linkedLibraryComponents(db, projectId, workspaceId, ids))];
+}
+
+/** Only decode publications needed by the caller, including pins on older versions. */
+export async function linkedLibraryComponents(
+  db: Db,
+  projectId: string,
+  workspaceId: string,
+  ids?: ReadonlySet<string>,
+): Promise<LibraryComponent[]> {
+  if (ids?.size === 0) return [];
+  // Explicit ids are fetched in bounded batches so none is dropped by the per-query limit.
+  const batches = ids
+    ? chunk([...ids], MAX_LINKED_LIBRARIES).map((batch) => new Set(batch))
+    : [undefined];
+  const linked = (
+    await Promise.all(
+      batches.map((batch) =>
+        linkedLibraries(db, projectId, workspaceId, MAX_LINKED_LIBRARIES, batch),
+      ),
+    )
+  ).flat();
   const fromLinks = await mapLimited(linked, DECODE_CONCURRENCY, (candidate) =>
-    linkedComponents(db, candidate),
+    linkedComponents(db, projectId, candidate),
   );
-  return [...own, ...fromLinks.flat()];
+  return fromLinks.flat();
 }
 
 export type LibraryAccess = {
@@ -378,4 +444,10 @@ export async function readableLibrary(
     projectId: library.projectId,
     version: await publishedVersion(db, library.id, null),
   };
+}
+
+function chunk<T>(items: readonly T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
 }

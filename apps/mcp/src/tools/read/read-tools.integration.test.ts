@@ -9,7 +9,7 @@ import {
   projects,
 } from "@virta/schema/db";
 import { and, eq } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   libraryTemplate,
   SNAPSHOT_SECRETS,
@@ -25,6 +25,7 @@ type Structured = Record<string, unknown> & { nextCursor?: string | null };
 describe("MCP read tools", () => {
   let harness: ReadHarness;
   let client: Client;
+  const request = vi.fn<typeof fetch>();
 
   const call = async (name: string, args: Record<string, unknown>) => {
     const result = await client.callTool({ name, arguments: args });
@@ -55,7 +56,7 @@ describe("MCP read tools", () => {
   };
 
   beforeAll(async () => {
-    harness = await startReadHarness(3);
+    harness = await startReadHarness(3, request);
     client = await harness.connect();
   }, 120_000);
 
@@ -105,6 +106,7 @@ describe("MCP read tools", () => {
       "tokens.update",
       "version.create",
       "version.list",
+      "wireframe.read",
     ]);
     const writes: Record<string, { destructiveHint: boolean; idempotentHint: boolean }> = {
       "comment.create": { destructiveHint: false, idempotentHint: false },
@@ -617,6 +619,73 @@ describe("MCP read tools", () => {
     const actions = (result.structuredContent as { actions: Record<string, unknown>[] }).actions;
     expect(Object.keys(actions[9] ?? {})).toEqual(["t"]);
     expect(Object.keys(actions[6] ?? {}).sort()).toEqual(["area", "key", "t"]);
+  });
+
+  it("wireframe.read validates the section before rendering and returns JSON with its board PNG", async () => {
+    const { project: projectId, emptyBoard: boardId, library } = harness.seeded;
+    const editor = await harness.connect(TOKENS.editor);
+    const create = async (role: "default" | "wireframe") => {
+      const result = await editor.callTool({
+        name: "node.create",
+        arguments: {
+          projectId,
+          boardId,
+          node: {
+            type: "section",
+            role,
+            name: "Store",
+            x: 20,
+            y: 10,
+            w: 640,
+            h: 480,
+            rotation: 0,
+            locked: false,
+            fill: "#fff",
+            ...(role === "wireframe" && {
+              wireframe: {
+                target: { breakpointId: "desktop" },
+                pageKind: "screen",
+                brief: "Storefront",
+                libraries: [library],
+                proposals: [],
+              },
+            }),
+          },
+        },
+      });
+      expect(result.isError).not.toBe(true);
+      return (result.structuredContent as { nodeId: string }).nodeId;
+    };
+    const plain = await create("default");
+    const sectionId = await create("wireframe");
+    const reader = await harness.connect(TOKENS.reader);
+    const read = (id: string) =>
+      reader.callTool({ name: "wireframe.read", arguments: { projectId, sectionId: id } });
+    request.mockClear();
+    expect(await read(plain)).toMatchObject({
+      isError: true,
+      structuredContent: { code: "validation" },
+    });
+    expect(request).not.toHaveBeenCalled();
+    const png =
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=";
+    request.mockResolvedValueOnce(Response.json({ png }));
+    const result = await read(sectionId);
+    expect(result.structuredContent).toMatchObject({
+      section: { id: sectionId, name: "Store" },
+      brief: "Storefront",
+      screens: [{ key: "main", sketches: [{ breakpointId: "desktop" }] }],
+      components: [{ tag: "site-button" }, { tag: "acme-card" }],
+    });
+    expect(result.content).toEqual([
+      { type: "text", text: JSON.stringify(result.structuredContent) },
+      { type: "image", mimeType: "image/png", data: png },
+    ]);
+    expect(JSON.parse(request.mock.calls[0]?.[1]?.body as string)).toEqual({
+      kind: "board.render",
+      boardId,
+      nodeId: sectionId,
+    });
   });
 
   it("needs the read scope", async () => {

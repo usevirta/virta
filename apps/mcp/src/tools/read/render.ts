@@ -3,9 +3,9 @@ import { boardTarget, pageTarget, renderResult, RENDER_TIMEOUT_MS } from "@virta
 import { agentApi, type AgentApi } from "../../lib/agent-api";
 import { defineTool, type ToolRegistry } from "../registry";
 import { jsonResult, ProjectIdInput } from "./common";
+import type { AgentSession } from "../../session/agent-session";
 
 export function registerRenderTools(registry: ToolRegistry, deps: AgentApi) {
-  const api = agentApi(deps, "agent-actions");
   for (const [name, target, description] of [
     [
       "page.render",
@@ -33,28 +33,38 @@ export function registerRenderTools(registry: ToolRegistry, deps: AgentApi) {
         input: target.safeExtend({ projectId: ProjectIdInput }),
         handler: async ({ projectId, ...args }, ctx) => {
           const agent = await ctx.session(projectId);
-          const timeout = AbortSignal.timeout(RENDER_TIMEOUT_MS + 2000);
-          try {
-            const result = await api.post(
-              agent,
-              AbortSignal.any([ctx.signal, timeout]),
-              "render",
-              { kind: name, ...args },
-              renderResult,
-            );
-            if ("png" in result && name !== "page.dom")
-              return {
-                content: [{ type: "image" as const, mimeType: "image/png", data: result.png }],
-              };
-            if ("nodes" in result && name === "page.dom") return jsonResult(result);
-            throw new ConflictError("Unexpected render response");
-          } catch (error) {
-            if (timeout.aborted)
-              throw new ConflictError("Render timed out", { reason: "render_timeout" });
-            throw error;
-          }
+          return renderContent(deps, agent, ctx.signal, name, args);
         },
       }),
     );
+  }
+}
+
+export async function renderContent(
+  deps: AgentApi,
+  agent: AgentSession,
+  signal: AbortSignal,
+  name: "board.render" | "page.render" | "page.dom",
+  args: Record<string, unknown>,
+) {
+  const api = agentApi(deps, "agent-actions");
+  const timeout = AbortSignal.timeout(RENDER_TIMEOUT_MS + 2000);
+  try {
+    const result = await api.post(
+      agent,
+      AbortSignal.any([signal, timeout]),
+      "render",
+      { kind: name, ...args },
+      renderResult,
+    );
+    if ("png" in result && name !== "page.dom")
+      return {
+        content: [{ type: "image" as const, mimeType: "image/png", data: result.png }],
+      };
+    if ("nodes" in result && name === "page.dom") return jsonResult(result);
+    throw new ConflictError("Unexpected render response");
+  } catch (error) {
+    if (timeout.aborted) throw new ConflictError("Render timed out", { reason: "render_timeout" });
+    throw error;
   }
 }

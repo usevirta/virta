@@ -21,3 +21,4 @@ export * from "./visual-editor-ops";
 export * from "./import-ops";
 export * from "../ydoc/wireframe-ops";
 export * from "../wireframe/templates";
+export * from "../wireframe/read-model";
