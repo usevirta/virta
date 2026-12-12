@@ -180,12 +180,29 @@ export async function readSnapshot(tx: Pick<Db, "select">, projectId: string, ve
     .select({ docId: docCheckpoints.docId, state: docCheckpoints.state })
     .from(projectVersions)
     .innerJoin(docCheckpoints, eq(docCheckpoints.id, projectVersions.checkpointId))
+    .innerJoin(
+      docs,
+      and(eq(docs.id, docCheckpoints.docId), eq(docs.ownerId, projectId), eq(docs.kind, "project")),
+    )
     .where(and(eq(projectVersions.id, versionId), eq(projectVersions.projectId, projectId)));
   if (!root) throw new NotFoundError("Project version not found");
   const sources = await tx
     .select({ docId: projectVersionSources.docId, state: docCheckpoints.state })
     .from(projectVersionSources)
     .innerJoin(docCheckpoints, eq(docCheckpoints.id, projectVersionSources.checkpointId))
-    .where(eq(projectVersionSources.versionId, versionId));
+    .innerJoin(
+      docs,
+      and(
+        eq(docs.id, docCheckpoints.docId),
+        eq(docs.ownerId, projectId),
+        eq(docs.parentDocId, root.docId),
+      ),
+    )
+    .where(
+      and(
+        eq(projectVersionSources.versionId, versionId),
+        eq(projectVersionSources.docId, docCheckpoints.docId),
+      ),
+    );
   return { root, sources: new Map(sources.map((row) => [row.docId, row.state])) };
 }

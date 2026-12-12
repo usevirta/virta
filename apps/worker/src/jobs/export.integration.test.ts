@@ -1,0 +1,165 @@
+import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
+import { addPage, createProjectDoc, createPageSourceDoc, projectDoc, Page } from "@virta/schema";
+import {
+  exportJobs,
+  createDb,
+  migrateDb,
+  type Db,
+  users,
+  workspaces,
+  projects,
+  docs,
+  docCheckpoints,
+  projectVersions,
+  projectVersionSources,
+} from "@virta/schema/db";
+import { ProjectVersions } from "@virta/schema/db/project-versions";
+import postgres from "postgres";
+import { afterAll, beforeAll, expect, it } from "vitest";
+import * as Y from "yjs";
+import { composeExportJob } from "./export";
+
+const root = resolve(import.meta.dirname, "../../../..");
+process.loadEnvFile(resolve(root, existsSync(resolve(root, ".env")) ? ".env" : ".env.example"));
+const url = new URL(process.env["DATABASE_URL"]!);
+const admin = postgres(url.toString(), { max: 1 });
+const name = "virta_test_" + randomUUID().replaceAll("-", "");
+let db: Db;
+
+beforeAll(async () => {
+  await admin.unsafe(`CREATE DATABASE "${name}"`);
+  url.pathname = "/" + name;
+  db = createDb(url.toString());
+  await migrateDb(db);
+});
+afterAll(async () => {
+  await db.$client.end();
+  await admin.unsafe(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
+  await admin.end();
+});
+
+async function capturedJob() {
+  const user = randomUUID(),
+    workspace = randomUUID(),
+    projectId = randomUUID();
+  await db.insert(users).values({ id: user, email: user + "@example.com", name: "Editor" });
+  await db.insert(workspaces).values({ id: workspace, name: "Studio", slug: workspace });
+  await db.insert(projects).values({
+    id: projectId,
+    workspaceId: workspace,
+    createdBy: user,
+    slug: projectId,
+    name: "Project",
+  });
+  const rootId = randomUUID(),
+    sourceId = randomUUID();
+  await db.insert(docs).values([
+    { id: rootId, kind: "project", ownerId: projectId },
+    { id: sourceId, kind: "page", parentDocId: rootId, ownerId: projectId },
+  ]);
+  const doc = createProjectDoc(
+    {
+      libraryPrefix: "shop",
+      settings: {
+        breakpoints: [{ id: "desktop", name: "Desktop", width: 1280 }],
+        defaultBreakpointId: "desktop",
+        visualEditor: { writeTailwind: false },
+      },
+    },
+    "system",
+  );
+  addPage(
+    projectDoc(doc),
+    Page.parse({
+      id: "000000000001",
+      name: "Sale",
+      kind: "screen",
+      sourceDocId: sourceId,
+      meta: { tags: [] },
+      attachments: [],
+      datasets: {},
+      deterministic: false,
+    }),
+    "system",
+  );
+  const source = createPageSourceDoc({ html: "<p>Captured</p>" }, "system");
+  const rootCp = randomUUID(),
+    sourceCp = randomUUID(),
+    versionId = randomUUID(),
+    jobId = randomUUID();
+  await db.insert(docCheckpoints).values([
+    { id: rootCp, docId: rootId, state: Y.encodeStateAsUpdate(doc), uptoUpdateId: 0n },
+    { id: sourceCp, docId: sourceId, state: Y.encodeStateAsUpdate(source), uptoUpdateId: 0n },
+  ]);
+  await db
+    .insert(projectVersions)
+    .values({ id: versionId, projectId, kind: "named", name: "Release", checkpointId: rootCp });
+  await db
+    .insert(projectVersionSources)
+    .values({ versionId, docId: sourceId, checkpointId: sourceCp });
+  await db
+    .insert(exportJobs)
+    .values({ id: jobId, projectId, versionId, profile: "static", target: "download" });
+  source.getText("html").insert(0, "Later");
+  await db
+    .insert(docCheckpoints)
+    .values({ docId: sourceId, state: Y.encodeStateAsUpdate(source), uptoUpdateId: 1n });
+  doc.destroy();
+  source.destroy();
+  return { projectId, jobId, versionId, rootId, sourceId, workspace, user };
+}
+
+it("composes only the job's captured project and source checkpoints", async () => {
+  const { projectId, jobId } = await capturedJob();
+  const { tree: files } = await composeExportJob(db, projectId, jobId);
+  expect(files.get("pages/sale.html")).toContain("<body><p>Captured</p></body>");
+  await expect(composeExportJob(db, randomUUID(), jobId)).rejects.toMatchObject({
+    code: "not_found",
+  });
+  const missing = randomUUID();
+  await db
+    .insert(exportJobs)
+    .values({ id: missing, projectId, profile: "static", target: "download" });
+  await expect(composeExportJob(db, projectId, missing)).rejects.toMatchObject({
+    code: "conflict",
+  });
+});
+
+it("ignores foreign, non-child and mismatched source checkpoints", async () => {
+  const { projectId, versionId, rootId, sourceId, workspace, user } = await capturedJob();
+  const other = randomUUID();
+  await db.insert(projects).values({
+    id: other,
+    workspaceId: workspace,
+    createdBy: user,
+    slug: other,
+    name: "Other",
+  });
+  const foreign = randomUUID(),
+    detached = randomUUID(),
+    sibling = randomUUID();
+  await db.insert(docs).values([
+    { id: foreign, kind: "page", ownerId: other, parentDocId: rootId },
+    { id: detached, kind: "page", ownerId: projectId },
+    { id: sibling, kind: "page", ownerId: projectId, parentDocId: rootId },
+  ]);
+  for (const docId of [foreign, detached, sibling]) {
+    const checkpointId = randomUUID();
+    await db.insert(docCheckpoints).values({
+      id: checkpointId,
+      docId,
+      state: new Uint8Array([0, 0]),
+      uptoUpdateId: 0n,
+    });
+    await db.insert(projectVersionSources).values({
+      versionId,
+      docId: docId === sibling ? randomUUID() : docId,
+      checkpointId,
+    });
+  }
+  const versions = new ProjectVersions(db, async () => {});
+  const snapshot = await versions.loadProjectVersion(projectId, versionId);
+  expect([...snapshot.sources.keys()]).toEqual([sourceId]);
+});

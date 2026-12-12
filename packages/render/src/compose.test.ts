@@ -319,6 +319,33 @@ describe("composeFrameDocument", () => {
     expect(sheets).toEqual(["reset", "page", "managed"]);
   });
 
+  it("links packaged styles in order and registers components before page scripts", () => {
+    const stylesheets = ["../tokens/main.css", "../styles/a&b.css"];
+    const componentsUrl = "../components/index.js";
+    const doc = parse(
+      composeFrameDocument({
+        mode: "export",
+        source: full.source,
+        stylesheets,
+        componentsUrl,
+      }),
+    );
+    const head = elements(doc, "head")[0]!;
+    expect(elements(head, "link").map((link) => [attr(link, "rel"), attr(link, "href")])).toEqual(
+      stylesheets.map((url) => ["stylesheet", url]),
+    );
+    const scripts = elements(doc, "script");
+    expect(scripts).toHaveLength(2);
+    expect(attr(scripts[0]!, "type")).toBe("module");
+    expect(attr(scripts[0]!, "src")).toBe(componentsUrl);
+    expect(text(scripts[1]!)).toContain("console.info");
+  });
+
+  it("preserves data-vid on export with keepVids", () => {
+    const html = composeFrameDocument({ mode: "export", source: minimal.source, keepVids: true });
+    expect(html).toContain(minimal.source.html);
+  });
+
   it("exports without runtime, CSP, vids or data-virta attributes", () => {
     const html = composeFrameDocument({ mode: "export", source: full.source });
     expect(html).not.toMatch(/data-vid|data-virta-|Content-Security-Policy|\/runtime\//);

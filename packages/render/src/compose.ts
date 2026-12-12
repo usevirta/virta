@@ -99,9 +99,14 @@ export interface SnapshotEngineBundle {
   integrity: string;
 }
 
-/** Export (13): no CSP, no runtime, no `data-vid` and no `data-virta-*` attributes. */
+/** Export (13): no CSP, no runtime, by default no `data-vid` and no `data-virta-*` attributes. */
 export interface ComposeExportFrameInput extends ComposeFrameCommon {
   mode: "export";
+  keepVids?: boolean;
+  /** Packaged sheets, in cascade order between reset and external imports. */
+  stylesheets?: readonly string[];
+  /** Standalone registration module, after imports and before page scripts. */
+  componentsUrl?: string;
   /** "Resolve with dataset": placeholders stay intact in export unless this is set. */
   resolveDataset?: boolean;
 }
@@ -198,6 +203,11 @@ export function composeFrameDocument(input: ComposeFrameInput): string {
   head.push(...pageMetaElements(input.meta, resolveAsset));
 
   head.push(styleElement(RESET_CSS, sheetId(SHEET_IDS.reset)));
+  if (input.mode === "export") {
+    for (const href of input.stylesheets ?? []) {
+      head.push(`<link rel="stylesheet" href="${escapeHtmlAttribute(href)}">`);
+    }
+  }
   if (input.tokensCss !== undefined) {
     head.push(styleElement(css(input.tokensCss), sheetId(SHEET_IDS.tokens)));
   }
@@ -218,6 +228,9 @@ export function composeFrameDocument(input: ComposeFrameInput): string {
   );
   if (input.tailwindCss !== undefined) {
     head.push(styleElement(css(input.tailwindCss), sheetId(SHEET_IDS.tailwind)));
+  }
+  if (input.mode === "export" && input.componentsUrl) {
+    head.push(moduleScriptElement(input.componentsUrl));
   }
   if (input.components?.css !== undefined) {
     head.push(styleElement(css(input.components.css), sheetId(SHEET_IDS.components)));
@@ -244,7 +257,10 @@ export function composeFrameDocument(input: ComposeFrameInput): string {
 
   const dataset = input.mode === "editor" || input.resolveDataset === true ? input.dataset : null;
   const page = dataset ? renderTemplate(source.html, dataset) : source.html;
-  const html = rewriteHtml(page, { stripVids: !editor, resolveAsset });
+  const html = rewriteHtml(page, {
+    stripVids: input.mode === "export" && !input.keepVids,
+    resolveAsset,
+  });
   const snapshot =
     input.mode === "editor" && input.snapshot ? snapshotAttribute(input.snapshot) : "";
   const icons =
