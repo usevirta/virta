@@ -390,3 +390,8 @@
 .vd-typo + .vd-color {
   margin-top: 6px;
 }
+
+/* A `src` field with the asset picker after it. */
+.vd-prop--asset {
+  grid-template-columns: 72px 1fr auto;
+}

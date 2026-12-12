@@ -1,3 +1,4 @@
+import { can } from "@virta/schema";
 import { ensureBoard, readBoards, type BoardSummary } from "@virta/schema/ops";
 import { useContext, useEffect, useMemo, useState } from "react";
 import { useApi } from "../../app/api-context";
@@ -54,6 +55,7 @@ import { createLockRequestApi } from "../../locks/lock-requests-api";
 import { createPageLocks } from "../../locks/page-locks";
 import { LockRequestPrompts } from "../../locks/RequestControl";
 import { PageLocksContext } from "../../locks/usePageLock";
+import { createProjectAssets, ProjectAssetsContext } from "../../panels/left/assets/assets-store";
 import { BoardsList } from "../../panels/left/BoardsList";
 import { LeftPanelProvider } from "../../panels/left/LeftPanel";
 // Defines the Design tab: node properties, and the visual editor in frame edit mode.
@@ -84,6 +86,7 @@ import {
 import { TOKENS_PANEL, TOKENS_SHORTCUT } from "../tokens/tokens-panel";
 import { sameBoards } from "./boards";
 import { EditorContexts } from "./EditorContexts";
+import { useFileDropGuard } from "./file-drop-guard";
 import { FocusedPageLock } from "./FocusedPageLock";
 import { ReloadRequired } from "./ReloadRequired";
 import { SyncChip } from "./SyncChip";
@@ -176,6 +179,31 @@ export function EditorRoute({
   );
   // Signed asset URLs for the frames, per user and project like the thumbnails.
   const assetUrls = useProjectAssetUrls(api, thumbnailScope);
+  // The project's assets (Assets tab, drawer, picker), live while the editor is mounted.
+  const projectAssets = useMemo(
+    () =>
+      createProjectAssets({
+        client: api,
+        projectId: project.id,
+        canEdit: can(project.role, "editProject"),
+      }),
+    [api, project.id, project.role],
+  );
+  useEffect(() => {
+    projectAssets.start();
+    return () => {
+      projectAssets.stop();
+    };
+  }, [projectAssets]);
+  useFileDropGuard();
+  const projectEvents = doc.events;
+  useEffect(
+    () =>
+      projectEvents?.((event) => {
+        projectAssets.handleEvent(event);
+      }),
+    [projectEvents, projectAssets],
+  );
   useEffect(() => {
     locks.start();
     return () => {
@@ -354,196 +382,200 @@ export function EditorRoute({
     >
       <NotificationsContext value={notifications}>
         <PageLocksContext value={locksContext}>
-          <LeftPanelProvider value={leftPanel}>
-            {/* Signed asset URLs reach the frames and the component previews of the panels. */}
-            <AssetUrlStoreContext value={assetUrls}>
-              <AssetAliasEvents source={doc.events} />
-              {/* Frame modes reach the canvas and the panels (code selection sync). */}
-              <FrameModeScope modes={frameModes}>
-                <Shell
-                  aria-label={t("editor.region")}
-                  workspace={chrome?.workspace ?? null}
-                  menu={menu}
-                  {...(chrome?.onShare ? { onShare: chrome.onShare } : {})}
-                  projectName={project.name}
-                  boards={ready ? boards : []}
-                  boardId={currentBoard?.id ?? null}
-                  onBoardChange={setActiveBoard}
-                  tools={showBoard ? <Toolbar store={tools} /> : null}
-                  zoom={showBoard ? <ZoomPill camera={camera} /> : null}
-                  notifications={notifications ? <NotificationsBell /> : null}
-                  presence={ready ? <AvatarBar peers={peers} self={actor} follow={follow} /> : null}
-                  saveStatus={
-                    <>
-                      <SyncChip status={doc.status} />
-                      {doc.readOnly ? (
-                        <Badge>
-                          <Icon name="lock" size="sm" />
-                          {t("editor.readOnly")}
-                        </Badge>
-                      ) : null}
-                    </>
-                  }
-                  boardsList={ready ? <BoardsList /> : null}
-                >
-                  {doc.project && showBoard && !(empty && doc.readOnly) ? (
-                    <>
-                      {currentBoard ? (
-                        <EditShortcuts
-                          project={doc.project}
-                          boardId={currentBoard.id}
-                          selection={selection}
-                          readOnly={doc.readOnly}
-                          active={tool === "select"}
-                          deletes={deletes}
-                        />
-                      ) : null}
-                      <FrameDeleteDialog requests={deletes} />
-                      <Viewport
-                        camera={camera}
-                        handTool={tool === "hand"}
-                        bounds={bounds}
-                        overlay={
-                          currentBoard ? (
-                            <>
-                              <SelectionLayer
-                                project={doc.project}
-                                boardId={currentBoard.id}
-                                store={selection}
-                                readOnly={doc.readOnly}
-                                enabled={tool === "select"}
-                                onContextMenu={onFrameMenu}
-                                frameModes={frameModes}
-                                onEditText={(id) =>
-                                  doc.project !== null &&
-                                  editNodeText(doc.project, currentBoard.id, edits, id)
-                                }
-                              />
-                              <WhiteboardToolLayer
-                                project={doc.project}
-                                boardId={currentBoard.id}
-                                selection={selection}
-                                tools={tools}
-                                edits={edits}
-                                tool={WHITEBOARD_TOOLS.has(tool) && !doc.readOnly ? tool : null}
-                              />
-                              {doc.readOnly ? null : (
-                                <TextEditOverlay
+          <ProjectAssetsContext value={projectAssets}>
+            <LeftPanelProvider value={leftPanel}>
+              {/* Signed asset URLs reach the frames and the component previews of the panels. */}
+              <AssetUrlStoreContext value={assetUrls}>
+                <AssetAliasEvents source={doc.events} />
+                {/* Frame modes reach the canvas and the panels (code selection sync). */}
+                <FrameModeScope modes={frameModes}>
+                  <Shell
+                    aria-label={t("editor.region")}
+                    workspace={chrome?.workspace ?? null}
+                    menu={menu}
+                    {...(chrome?.onShare ? { onShare: chrome.onShare } : {})}
+                    projectName={project.name}
+                    boards={ready ? boards : []}
+                    boardId={currentBoard?.id ?? null}
+                    onBoardChange={setActiveBoard}
+                    tools={showBoard ? <Toolbar store={tools} /> : null}
+                    zoom={showBoard ? <ZoomPill camera={camera} /> : null}
+                    notifications={notifications ? <NotificationsBell /> : null}
+                    presence={
+                      ready ? <AvatarBar peers={peers} self={actor} follow={follow} /> : null
+                    }
+                    saveStatus={
+                      <>
+                        <SyncChip status={doc.status} />
+                        {doc.readOnly ? (
+                          <Badge>
+                            <Icon name="lock" size="sm" />
+                            {t("editor.readOnly")}
+                          </Badge>
+                        ) : null}
+                      </>
+                    }
+                    boardsList={ready ? <BoardsList /> : null}
+                  >
+                    {doc.project && showBoard && !(empty && doc.readOnly) ? (
+                      <>
+                        {currentBoard ? (
+                          <EditShortcuts
+                            project={doc.project}
+                            boardId={currentBoard.id}
+                            selection={selection}
+                            readOnly={doc.readOnly}
+                            active={tool === "select"}
+                            deletes={deletes}
+                          />
+                        ) : null}
+                        <FrameDeleteDialog requests={deletes} />
+                        <Viewport
+                          camera={camera}
+                          handTool={tool === "hand"}
+                          bounds={bounds}
+                          overlay={
+                            currentBoard ? (
+                              <>
+                                <SelectionLayer
                                   project={doc.project}
                                   boardId={currentBoard.id}
-                                  store={edits}
+                                  store={selection}
+                                  readOnly={doc.readOnly}
+                                  enabled={tool === "select"}
+                                  onContextMenu={onFrameMenu}
+                                  frameModes={frameModes}
+                                  onEditText={(id) =>
+                                    doc.project !== null &&
+                                    editNodeText(doc.project, currentBoard.id, edits, id)
+                                  }
                                 />
-                              )}
-                              <FlowArrows
-                                project={doc.project}
-                                boardId={currentBoard.id}
-                                selection={selection}
-                                store={prototype}
-                              />
-                              {pageOps ? (
-                                <>
-                                  <FrameDropLayer
+                                <WhiteboardToolLayer
+                                  project={doc.project}
+                                  boardId={currentBoard.id}
+                                  selection={selection}
+                                  tools={tools}
+                                  edits={edits}
+                                  tool={WHITEBOARD_TOOLS.has(tool) && !doc.readOnly ? tool : null}
+                                />
+                                {doc.readOnly ? null : (
+                                  <TextEditOverlay
                                     project={doc.project}
                                     boardId={currentBoard.id}
-                                    selection={selection}
-                                    pageOps={pageOps}
-                                    readOnly={doc.readOnly}
+                                    store={edits}
                                   />
-                                  <FrameToolLayer
-                                    project={doc.project}
-                                    boardId={currentBoard.id}
-                                    selection={selection}
-                                    tools={tools}
-                                    pageOps={pageOps}
-                                    active={tool === "frame" && !doc.readOnly}
-                                  />
-                                </>
-                              ) : null}
-                              <FocusedPageLock
-                                project={doc.project}
-                                boardId={currentBoard.id}
-                                selection={selection}
-                              />
-                              <FrameModeBar
-                                project={doc.project}
-                                boardId={currentBoard.id}
-                                selection={selection}
-                                modes={frameModes}
-                                enabled={tool === "select"}
-                              />
-                              <BoardPresence
-                                project={doc.project}
-                                boardId={currentBoard.id}
-                                camera={camera}
-                                peers={peers}
-                                publisher={presence}
-                                selection={presenceSelection}
-                              />
-                              <SpotlightBanner follow={follow} />
-                              <LockRequestPrompts projectId={project.id} />
-                            </>
-                          ) : null
-                        }
-                      >
-                        {currentBoard ? (
-                          <ThumbnailScopeContext value={thumbnailScope}>
-                            {/* Frames report element rects for the prototype arrows. */}
-                            <PrototypeContext value={prototype}>
-                              <NodeLayer project={doc.project} boardId={currentBoard.id} />
-                            </PrototypeContext>
-                          </ThumbnailScopeContext>
-                        ) : null}
-                      </Viewport>
-                    </>
-                  ) : (
-                    <div className="ed">
-                      {doc.denied ? (
-                        <EmptyState icon="lock" title={t("editor.denied.title")} role="alert">
-                          {t("editor.denied.body")}
-                        </EmptyState>
-                      ) : empty ? (
-                        <EmptyState icon="board" title={t("editor.noBoards.title")}>
-                          {t("editor.noBoards.body")}
-                        </EmptyState>
-                      ) : doc.failure === "unsupported" || doc.openable === false ? (
-                        // The version check waits for the first sync: before it the document is empty, not old.
-                        <ReloadRequired onLeave={onLeave} />
-                      ) : doc.failure === "failed" ? (
-                        <EmptyState
-                          icon="error"
-                          title={t("editor.failed.title")}
-                          role="alert"
-                          action={
-                            <Button variant="primary" onClick={retry}>
-                              {t("editor.retry")}
-                            </Button>
+                                )}
+                                <FlowArrows
+                                  project={doc.project}
+                                  boardId={currentBoard.id}
+                                  selection={selection}
+                                  store={prototype}
+                                />
+                                {pageOps ? (
+                                  <>
+                                    <FrameDropLayer
+                                      project={doc.project}
+                                      boardId={currentBoard.id}
+                                      selection={selection}
+                                      pageOps={pageOps}
+                                      readOnly={doc.readOnly}
+                                    />
+                                    <FrameToolLayer
+                                      project={doc.project}
+                                      boardId={currentBoard.id}
+                                      selection={selection}
+                                      tools={tools}
+                                      pageOps={pageOps}
+                                      active={tool === "frame" && !doc.readOnly}
+                                    />
+                                  </>
+                                ) : null}
+                                <FocusedPageLock
+                                  project={doc.project}
+                                  boardId={currentBoard.id}
+                                  selection={selection}
+                                />
+                                <FrameModeBar
+                                  project={doc.project}
+                                  boardId={currentBoard.id}
+                                  selection={selection}
+                                  modes={frameModes}
+                                  enabled={tool === "select"}
+                                />
+                                <BoardPresence
+                                  project={doc.project}
+                                  boardId={currentBoard.id}
+                                  camera={camera}
+                                  peers={peers}
+                                  publisher={presence}
+                                  selection={presenceSelection}
+                                />
+                                <SpotlightBanner follow={follow} />
+                                <LockRequestPrompts projectId={project.id} />
+                              </>
+                            ) : null
                           }
                         >
-                          {t("editor.failed.body")}
-                        </EmptyState>
-                      ) : waiting && timedOut ? (
-                        <EmptyState
-                          icon="cloudOff"
-                          title={t("editor.slow.title")}
-                          action={
-                            <Button variant="primary" onClick={retry}>
-                              {t("editor.retry")}
-                            </Button>
-                          }
-                        >
-                          {t("editor.slow.body")}
-                        </EmptyState>
-                      ) : (
-                        <p role="status" className="v-muted ed__loading">
-                          {t("editor.loading")}
-                        </p>
-                      )}
-                    </div>
-                  )}
-                </Shell>
-              </FrameModeScope>
-            </AssetUrlStoreContext>
-          </LeftPanelProvider>
+                          {currentBoard ? (
+                            <ThumbnailScopeContext value={thumbnailScope}>
+                              {/* Frames report element rects for the prototype arrows. */}
+                              <PrototypeContext value={prototype}>
+                                <NodeLayer project={doc.project} boardId={currentBoard.id} />
+                              </PrototypeContext>
+                            </ThumbnailScopeContext>
+                          ) : null}
+                        </Viewport>
+                      </>
+                    ) : (
+                      <div className="ed">
+                        {doc.denied ? (
+                          <EmptyState icon="lock" title={t("editor.denied.title")} role="alert">
+                            {t("editor.denied.body")}
+                          </EmptyState>
+                        ) : empty ? (
+                          <EmptyState icon="board" title={t("editor.noBoards.title")}>
+                            {t("editor.noBoards.body")}
+                          </EmptyState>
+                        ) : doc.failure === "unsupported" || doc.openable === false ? (
+                          // The version check waits for the first sync: before it the document is empty, not old.
+                          <ReloadRequired onLeave={onLeave} />
+                        ) : doc.failure === "failed" ? (
+                          <EmptyState
+                            icon="error"
+                            title={t("editor.failed.title")}
+                            role="alert"
+                            action={
+                              <Button variant="primary" onClick={retry}>
+                                {t("editor.retry")}
+                              </Button>
+                            }
+                          >
+                            {t("editor.failed.body")}
+                          </EmptyState>
+                        ) : waiting && timedOut ? (
+                          <EmptyState
+                            icon="cloudOff"
+                            title={t("editor.slow.title")}
+                            action={
+                              <Button variant="primary" onClick={retry}>
+                                {t("editor.retry")}
+                              </Button>
+                            }
+                          >
+                            {t("editor.slow.body")}
+                          </EmptyState>
+                        ) : (
+                          <p role="status" className="v-muted ed__loading">
+                            {t("editor.loading")}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </Shell>
+                </FrameModeScope>
+              </AssetUrlStoreContext>
+            </LeftPanelProvider>
+          </ProjectAssetsContext>
         </PageLocksContext>
       </NotificationsContext>
     </EditorContexts>

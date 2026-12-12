@@ -2,6 +2,7 @@ import { MANAGED_CLASS_PREFIX } from "@virta/render/managed-css";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { useT } from "../../../i18n/hooks";
 import { Badge, Button, Icon, Input, Prop, Section, Textarea, Tooltip } from "../../../ui";
+import { AssetPickerButton } from "../../left/assets/AssetPicker";
 import { defineDesignSection, type DesignSectionProps } from "./design-sections";
 import { useApply } from "./use-apply";
 import { useDraft } from "./use-draft";
@@ -174,7 +175,12 @@ export function ContentPanel({ element }: DesignSectionProps) {
       {fields.map((name) => {
         const id = `${baseId}-${name}`;
         return (
-          <Prop key={name} label={name} htmlFor={id} className="vd-prop">
+          <Prop
+            key={name}
+            label={name}
+            htmlFor={id}
+            className={name === "src" ? "vd-prop vd-prop--asset" : "vd-prop"}
+          >
             <AttributeInput
               id={id}
               label={name}
@@ -187,6 +193,14 @@ export function ContentPanel({ element }: DesignSectionProps) {
                 setAttribute(name, next === "" && !KEEP_EMPTY.has(name) ? null : next);
               }}
             />
+            {name === "src" ? (
+              <AssetPickerButton
+                disabled={disabled}
+                onPick={(reference) => {
+                  setAttribute(name, reference);
+                }}
+              />
+            ) : null}
           </Prop>
         );
       })}

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 import { jsonResponse } from "../../../test/fake-fetch";
+import { assetFixture, fakeProjectAssets } from "../../left/assets/assets-test-utils";
 import { contentFields } from "./ContentPanel";
 import { FRAME, GRANT, LOCK_PATH, renderDesignTab } from "./design-test-utils";
 
@@ -16,9 +17,12 @@ afterEach(() => {
   cleanup = null;
 });
 
-async function setup() {
-  const tab = await renderDesignTab({ [`POST ${LOCK_PATH}`]: jsonResponse(GRANT) });
-  cleanup = () => tab.locks.stop();
+async function setup(options: Parameters<typeof renderDesignTab>[1] = {}) {
+  const tab = await renderDesignTab({ [`POST ${LOCK_PATH}`]: jsonResponse(GRANT) }, options);
+  cleanup = () => {
+    tab.locks.stop();
+    options.assets?.stop();
+  };
   await tab.edit();
   tab.source().getText("html").insert(0, HTML);
   const html = () => tab.source().getText("html").toJSON();
@@ -31,6 +35,29 @@ async function setup() {
 }
 
 describe("ContentPanel", () => {
+  it("writes asset://<id> to src when an asset is picked", async () => {
+    const assetId = "c0c0c0c0-0000-4000-8000-000000000001";
+    const { store } = fakeProjectAssets({
+      assets: [assetFixture({ id: assetId, name: "overshirt-sand.png" })],
+      aliases: [{ alias: "product-overshirt", assetId }],
+    });
+    store.start();
+    const { screen, html, select } = await setup({ assets: store });
+    await select("im5g7h2k", "img");
+
+    await screen
+      .getByTestId("design-content")
+      .getByRole("button", { name: "Choose from assets" })
+      .click();
+    const dialog = screen.getByRole("dialog", { name: "Choose an asset" });
+    await dialog.getByRole("listitem").getByText("overshirt-sand.png").click();
+    await expect.element(dialog).not.toBeInTheDocument();
+    await expect
+      .element(screen.getByRole("textbox", { name: "src" }))
+      .toHaveValue(`asset://${assetId}`);
+    expect(html()).toContain(`src="asset://${assetId}"`);
+  });
+
   it("writes the edited text to html", async () => {
     const { screen, html, select } = await setup();
     await select("tl2y8c4r", "h1");

@@ -6,6 +6,8 @@ import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import {
   AssetsService,
   type AssetDto,
+  type AssetLimits,
+  type AssetStatusDto,
   type AssetOwner,
   type ConfirmInput,
   type UploadInput,
@@ -45,6 +47,9 @@ export const UploadRequestBody = z
 export const ConfirmBody = z
   .object({ uploadId: z.uuid(), width: Dimension, height: Dimension })
   .strict();
+export const StatusesBody = z
+  .object({ ids: z.array(z.uuid().toLowerCase()).min(1).max(100) })
+  .strict();
 export const ListAssetsQuery = z.object(Owner).strict().refine(exactlyOneOwner, ownerMessage);
 
 @Controller("assets")
@@ -69,6 +74,22 @@ export class AssetsController {
     @CurrentUser() userId: string,
   ): Promise<AssetDto> {
     return this.assets.confirm(body, userId);
+  }
+
+  /** Largest accepted upload per kind, from configuration. */
+  @Get("limits")
+  limits(): AssetLimits {
+    return this.assets.limits();
+  }
+
+  /** Status of assets the caller uploaded, rejected ones included (pending SVGs end up so). */
+  @Post("statuses")
+  @HttpCode(200)
+  statuses(
+    @Body(new ZodValidationPipe(StatusesBody)) body: { ids: string[] },
+    @CurrentUser() userId: string,
+  ): Promise<AssetStatusDto[]> {
+    return this.assets.statuses(body.ids, userId);
   }
 
   @Get()

@@ -13,6 +13,7 @@ import { PageLocksContext } from "../../../locks/usePageLock";
 import { fakeCollab, projectFixture } from "../../../test/fake-collab";
 import { fakeApi, jsonResponse, type FakeResponse } from "../../../test/fake-fetch";
 import { ThemeProvider, ToastProvider } from "../../../ui";
+import { ProjectAssetsContext, type ProjectAssets } from "../../left/assets/assets-store";
 import { LeftPanelContext } from "../../left/left-context";
 import { DesignTab } from "./DesignTab";
 import type { ReactNode } from "react";
@@ -39,11 +40,13 @@ export type DesignTabOptions = {
   kind?: "screen" | "email" | "fragment";
   /** Rendered next to the tab, inside the same providers (a drawer panel under test). */
   extra?: ReactNode;
+  /** The project's assets, for the asset picker. */
+  assets?: ProjectAssets;
 };
 
 export async function renderDesignTab(
   lockRoutes: Record<string, FakeResponse>,
-  { kind = "screen", extra = null }: DesignTabOptions = {},
+  { kind = "screen", extra = null, assets = undefined }: DesignTabOptions = {},
 ) {
   const { client } = fakeApi({
     [`GET /projects/${PROJECT}/locks`]: jsonResponse({ locks: [] }),
@@ -94,33 +97,35 @@ export async function renderDesignTab(
   const screen = await render(
     <ThemeProvider defaultTheme="light">
       <ToastProvider>
-        <SubdocPoolContext value={pool}>
-          <PageLocksContext value={{ locks, project }}>
-            <LeftPanelContext
-              value={{
-                project,
-                boards: [],
-                boardId,
-                onBoardChange: () => undefined,
-                selection,
-                readOnly: false,
-                pageOps: {
-                  projectId: PROJECT,
-                  role: "editor",
+        <ProjectAssetsContext value={assets ?? null}>
+          <SubdocPoolContext value={pool}>
+            <PageLocksContext value={{ locks, project }}>
+              <LeftPanelContext
+                value={{
                   project,
-                  api: pageSourcesApi(client),
-                },
-              }}
-            >
-              <FrameModeContext value={modes}>
-                <div style={{ width: 320 }}>
-                  <DesignTab />
-                </div>
-                {extra}
-              </FrameModeContext>
-            </LeftPanelContext>
-          </PageLocksContext>
-        </SubdocPoolContext>
+                  boards: [],
+                  boardId,
+                  onBoardChange: () => undefined,
+                  selection,
+                  readOnly: false,
+                  pageOps: {
+                    projectId: PROJECT,
+                    role: "editor",
+                    project,
+                    api: pageSourcesApi(client),
+                  },
+                }}
+              >
+                <FrameModeContext value={modes}>
+                  <div style={{ width: 320 }}>
+                    <DesignTab />
+                  </div>
+                  {extra}
+                </FrameModeContext>
+              </LeftPanelContext>
+            </PageLocksContext>
+          </SubdocPoolContext>
+        </ProjectAssetsContext>
       </ToastProvider>
     </ThemeProvider>,
   );

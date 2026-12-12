@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { can, resolveProjectRole } from "@virta/schema";
-import { assets, assetStatus, assetUploads, libraries, type Db } from "@virta/schema/db";
+import { assetKind, assets, assetStatus, assetUploads, libraries, type Db } from "@virta/schema/db";
 import {
   ConflictError,
   ForbiddenError,
@@ -14,7 +14,7 @@ import {
   type ObjectStorage,
   type PresignedPut,
 } from "@virta/schema/storage";
-import { and, desc, eq, ne } from "drizzle-orm";
+import { and, desc, eq, inArray, ne } from "drizzle-orm";
 import { CONFIG, type Config } from "../config/config";
 import { DB } from "../db/db.module";
 import { ProjectsService } from "../projects/projects.service";
@@ -63,6 +63,11 @@ export type AssetDto = {
 };
 
 export type AssetStatus = (typeof assetStatus.enumValues)[number];
+
+/** Largest accepted upload per kind, in bytes, so clients can refuse a file before sending it. */
+export type AssetLimits = { maxBytes: Record<AssetKind, number> };
+
+export type AssetStatusDto = { id: string; status: AssetStatus };
 
 type AssetRow = typeof assets.$inferSelect;
 type UploadRow = typeof assetUploads.$inferSelect;
@@ -238,6 +243,27 @@ export class AssetsService {
       this.logger.warn(`Dispatching jobs of asset ${row.id} deferred: ${String(error)}`);
     }
     return toDto(row);
+  }
+
+  limits(): AssetLimits {
+    return {
+      maxBytes: Object.fromEntries(
+        assetKind.enumValues.map((kind) => [kind, maxAssetBytes(this.config, kind)]),
+      ) as Record<AssetKind, number>,
+    };
+  }
+
+  /**
+   * Status of assets the caller uploaded, rejected ones included: the uploader follows a pending
+   * SVG until it is ready or rejected, and the list leaves rejected assets out. Ids of other
+   * users' assets, or unknown ones, are simply not in the answer.
+   */
+  async statuses(ids: readonly string[], userId: string): Promise<AssetStatusDto[]> {
+    if (ids.length === 0) return [];
+    return this.db
+      .select({ id: assets.id, status: assets.status })
+      .from(assets)
+      .where(and(inArray(assets.id, [...ids]), eq(assets.createdBy, userId)));
   }
 
   /**

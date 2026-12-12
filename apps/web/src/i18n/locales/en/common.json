@@ -411,11 +411,7 @@
     },
     "tabs": {
       "components": "Components",
-      "assets": "Assets",
-      "assetsEmpty": {
-        "title": "Assets",
-        "body": "Images, icons and fonts of this project are listed here."
-      }
+      "assets": "Assets"
     },
     "components": {
       "projectLibrary": "Project library",
@@ -1668,6 +1664,151 @@
         "remove": "Remove slot {{name}}",
         "invalidName": "Slot names use lowercase letters, digits, _ . or -, and start with a letter or _"
       }
+    }
+  },
+  "assets": {
+    "title": "Assets",
+    "manage": "Manage assets",
+    "upload": "Upload",
+    "search": "Search by name or alias",
+    "view": {
+      "label": "View",
+      "grid": "Grid",
+      "list": "List"
+    },
+    "filter": "Filter by kind",
+    "kinds": {
+      "all": "All",
+      "image": "Images",
+      "icon": "Icon sets",
+      "font": "Fonts",
+      "video": "Videos",
+      "file": "Files",
+      "code": "Scripts & styles"
+    },
+    "kind": {
+      "image": "Image",
+      "icon": "Icon",
+      "font": "Font",
+      "video": "Video",
+      "file": "File",
+      "script": "Script",
+      "style": "Style"
+    },
+    "drop": {
+      "title": "Drop files to upload",
+      "body": "Images, fonts, SVG icons, short videos, JSON, PDF, scripts and styles."
+    },
+    "footNote": "Files are uploaded straight to storage and stored once per workspace by content hash.",
+    "empty": {
+      "title": "No assets yet",
+      "body": "Drop files here or use Upload to add images, fonts and files."
+    },
+    "noMatch": {
+      "title": "No assets found",
+      "body": "Try another filter or search."
+    },
+    "loading": "Loading assets",
+    "loadFailed": "The assets could not be loaded.",
+    "retry": "Try again",
+    "processing": "Processing",
+    "copyRef": "Copy reference",
+    "copied": "Copied {{ref}}",
+    "copyFailed": "Could not copy to the clipboard",
+    "stage": {
+      "hashing": "Reading the file",
+      "requesting": "Requesting the upload",
+      "uploading": "Uploading to storage",
+      "confirming": "Confirming the upload",
+      "done": "Ready",
+      "error": "Failed",
+      "checking": "Checking the file"
+    },
+    "unsupported": "This type of file cannot be an asset.",
+    "dismiss": "Dismiss",
+    "dedup": {
+      "title": "Already in your workspace.",
+      "body": "{{name}} matches a file stored before, so nothing was uploaded and the stored file was reused.",
+      "open": "Open"
+    },
+    "sidebar": {
+      "images": "Images",
+      "icons": "Icon sets",
+      "fonts": "Fonts",
+      "other": "Other files",
+      "more_one": "+{{count}} more",
+      "more_other": "+{{count}} more"
+    },
+    "details": {
+      "back": "All assets",
+      "replace": "Replace",
+      "replaceTip": "Upload a new file and point the alias at it",
+      "replaceNeedsAlias": "Give the asset an alias first: pages using the alias follow the new file",
+      "replaced": "File replaced. Pages using asset://@{{alias}} now show it.",
+      "replaceFailed": "The new file was uploaded, but the alias could not be moved to it.",
+      "reference": "Reference",
+      "copy": "Copy",
+      "alias": "Alias",
+      "saveAlias": "Save alias",
+      "aliasNone": "No alias. Pages reference the asset by id.",
+      "aliasSet": "References resolve to asset://@{{alias}}. Replacing the file updates every page.",
+      "aliasInvalid": "Use 1 to 128 letters, digits, hyphens or underscores.",
+      "aliasTaken": "This alias already points to another asset.",
+      "aliasSaved": "Alias saved: asset://@{{alias}}",
+      "aliasRemoved": "Alias removed",
+      "variants": "Generated variants",
+      "variant": {
+        "thumbnail": "Thumbnail",
+        "large": "Large",
+        "webp": "WebP"
+      },
+      "variantSize": {
+        "thumbnail": "256 px",
+        "large": "1024 px",
+        "webp": "Original size"
+      },
+      "sanitization": "Sanitization",
+      "sanitizedBadge": "SVG sanitized",
+      "sanitized": {
+        "title": "SVG sanitized before saving.",
+        "body": "Scripts, event handlers and external references are never stored."
+      },
+      "sanitizing": {
+        "title": "The SVG is being sanitized.",
+        "body": "It can be used once scripts, event handlers and external references are removed."
+      },
+      "metadata": "Metadata",
+      "meta": {
+        "type": "Type",
+        "size": "Size",
+        "dimensions": "Dimensions",
+        "uploaded": "Uploaded",
+        "sha256": "sha256"
+      },
+      "dimensions": "{{width}} × {{height}}",
+      "aliasPlaceholder": "logo"
+    },
+    "picker": {
+      "title": "Choose an asset",
+      "open": "Choose from assets",
+      "hint": "Pick an image, or upload one."
+    },
+    "fontSample": "Aa",
+    "cancel": "Cancel upload",
+    "failure": {
+      "tooLarge": "This file is too large for its type.",
+      "tooLargeLimit": "Too large: files of this type can be up to {{size}}.",
+      "mime": "The content does not match the file type, or its type could not be recognised.",
+      "rejected": "Refused by the safety checks: this SVG could not be sanitized."
+    },
+    "limits": "Up to: {{list}}.",
+    "limit": {
+      "image": "images {{size}}",
+      "font": "fonts {{size}}",
+      "video": "videos {{size}}",
+      "file": "JSON and PDF {{size}}",
+      "script": "scripts {{size}}",
+      "style": "styles {{size}}"
     }
   }
 }

@@ -1,9 +1,8 @@
 // The core tabs are defined first: the layers tab below replaces the shell's placeholder.
 import "../../shell/panels/core-panels";
-import { useT } from "../../i18n/hooks";
 import { definePanel } from "../../shell/panels/registry";
-import { EmptyState, type IconName } from "../../ui";
 import { ComponentsPanel } from "./components/ComponentsPanel";
+import "./assets/AssetsPanel";
 import { LayersTree } from "./LayersTree";
 import { LeftPanelContext, type LeftPanelValue } from "./left-context";
 import { PagesList } from "./PagesList";
@@ -19,20 +18,6 @@ export function LeftPanelProvider({
   children: ReactNode;
 }) {
   return <LeftPanelContext value={value}>{children}</LeftPanelContext>;
-}
-
-type Copy = (t: ReturnType<typeof useT>) => { title: string; body: string };
-
-function placeholder(icon: IconName, copy: Copy) {
-  return function Placeholder() {
-    const t = useT("common");
-    const { title, body } = copy(t);
-    return (
-      <EmptyState icon={icon} title={title} className="shell-tab-empty">
-        {body}
-      </EmptyState>
-    );
-  };
 }
 
 definePanel({
@@ -60,18 +45,4 @@ definePanel({
   placement: "sidebar-tab",
   order: 30,
   component: ComponentsPanel,
-});
-
-// Filled by the assets manager (M4), which keeps this id.
-
-definePanel({
-  id: "sidebar.assets",
-  titleKey: "left.tabs.assets",
-  icon: "asset",
-  placement: "sidebar-tab",
-  order: 40,
-  component: placeholder("asset", (t) => ({
-    title: t("left.tabs.assetsEmpty.title"),
-    body: t("left.tabs.assetsEmpty.body"),
-  })),
 });

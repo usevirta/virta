@@ -416,11 +416,7 @@
     },
     "tabs": {
       "components": "Componenti",
-      "assets": "Asset",
-      "assetsEmpty": {
-        "title": "Asset",
-        "body": "Qui trovi immagini, icone e font del progetto."
-      }
+      "assets": "Asset"
     },
     "components": {
       "projectLibrary": "Libreria di progetto",
@@ -1702,6 +1698,152 @@
         "remove": "Rimuovi lo slot {{name}}",
         "invalidName": "I nomi degli slot usano lettere minuscole, cifre, _ . o -, e iniziano con una lettera o _"
       }
+    }
+  },
+  "assets": {
+    "title": "Asset",
+    "manage": "Gestisci asset",
+    "upload": "Carica",
+    "search": "Cerca per nome o alias",
+    "view": {
+      "label": "Vista",
+      "grid": "Griglia",
+      "list": "Elenco"
+    },
+    "filter": "Filtra per tipo",
+    "kinds": {
+      "all": "Tutti",
+      "image": "Immagini",
+      "icon": "Set di icone",
+      "font": "Font",
+      "video": "Video",
+      "file": "File",
+      "code": "Script e stili"
+    },
+    "kind": {
+      "image": "Immagine",
+      "icon": "Icona",
+      "font": "Font",
+      "video": "Video",
+      "file": "File",
+      "script": "Script",
+      "style": "Stile"
+    },
+    "drop": {
+      "title": "Trascina qui i file da caricare",
+      "body": "Immagini, font, icone SVG, brevi video, JSON, PDF, script e fogli di stile."
+    },
+    "footNote": "I file vanno direttamente nello storage e sono salvati una sola volta per workspace, in base al contenuto.",
+    "empty": {
+      "title": "Nessun asset",
+      "body": "Trascina qui dei file o usa Carica per aggiungere immagini, font e file."
+    },
+    "noMatch": {
+      "title": "Nessun asset trovato",
+      "body": "Prova un altro filtro o un'altra ricerca."
+    },
+    "loading": "Caricamento degli asset",
+    "loadFailed": "Non è stato possibile caricare gli asset.",
+    "retry": "Riprova",
+    "processing": "In elaborazione",
+    "copyRef": "Copia riferimento",
+    "copied": "Copiato {{ref}}",
+    "copyFailed": "Impossibile copiare negli appunti",
+    "stage": {
+      "hashing": "Lettura del file",
+      "requesting": "Richiesta di caricamento",
+      "uploading": "Caricamento nello storage",
+      "confirming": "Conferma del caricamento",
+      "done": "Pronto",
+      "error": "Non riuscito",
+      "checking": "Controllo del file"
+    },
+    "unsupported": "Questo tipo di file non può essere un asset.",
+    "dismiss": "Chiudi",
+    "dedup": {
+      "title": "Già presente nel workspace.",
+      "body": "{{name}} è identico a un file già salvato, quindi non è stato caricato nulla ed è stato riusato il file esistente.",
+      "open": "Apri"
+    },
+    "sidebar": {
+      "images": "Immagini",
+      "icons": "Set di icone",
+      "fonts": "Font",
+      "other": "Altri file",
+      "more_one": "+{{count}} altro",
+      "more_many": "+{{count}} altri",
+      "more_other": "+{{count}} altri"
+    },
+    "details": {
+      "back": "Tutti gli asset",
+      "replace": "Sostituisci",
+      "replaceTip": "Carica un nuovo file e punta l'alias su di esso",
+      "replaceNeedsAlias": "Assegna prima un alias: le pagine che usano l'alias seguono il nuovo file",
+      "replaced": "File sostituito. Le pagine che usano asset://@{{alias}} ora lo mostrano.",
+      "replaceFailed": "Il nuovo file è stato caricato, ma non è stato possibile spostare l'alias.",
+      "reference": "Riferimento",
+      "copy": "Copia",
+      "alias": "Alias",
+      "saveAlias": "Salva alias",
+      "aliasNone": "Nessun alias. Le pagine fanno riferimento all'asset tramite id.",
+      "aliasSet": "I riferimenti puntano ad asset://@{{alias}}. Sostituendo il file si aggiornano tutte le pagine.",
+      "aliasInvalid": "Usa da 1 a 128 lettere, cifre, trattini o trattini bassi.",
+      "aliasTaken": "Questo alias punta già a un altro asset.",
+      "aliasSaved": "Alias salvato: asset://@{{alias}}",
+      "aliasRemoved": "Alias rimosso",
+      "variants": "Varianti generate",
+      "variant": {
+        "thumbnail": "Miniatura",
+        "large": "Grande",
+        "webp": "WebP"
+      },
+      "variantSize": {
+        "thumbnail": "256 px",
+        "large": "1024 px",
+        "webp": "Dimensione originale"
+      },
+      "sanitization": "Pulizia",
+      "sanitizedBadge": "SVG ripulito",
+      "sanitized": {
+        "title": "SVG ripulito prima del salvataggio.",
+        "body": "Script, gestori di eventi e riferimenti esterni non vengono mai salvati."
+      },
+      "sanitizing": {
+        "title": "L'SVG è in fase di pulizia.",
+        "body": "Sarà utilizzabile dopo la rimozione di script, gestori di eventi e riferimenti esterni."
+      },
+      "metadata": "Metadati",
+      "meta": {
+        "type": "Tipo",
+        "size": "Dimensione",
+        "dimensions": "Misure",
+        "uploaded": "Caricato",
+        "sha256": "sha256"
+      },
+      "dimensions": "{{width}} × {{height}}",
+      "aliasPlaceholder": "logo"
+    },
+    "picker": {
+      "title": "Scegli un asset",
+      "open": "Scegli dagli asset",
+      "hint": "Scegli un'immagine o caricane una."
+    },
+    "fontSample": "Aa",
+    "cancel": "Annulla caricamento",
+    "failure": {
+      "tooLarge": "Questo file è troppo grande per il suo tipo.",
+      "tooLargeLimit": "Troppo grande: i file di questo tipo possono arrivare a {{size}}.",
+      "mime": "Il contenuto non corrisponde al tipo del file, oppure il tipo non è stato riconosciuto.",
+      "rejected": "Rifiutato dai controlli di sicurezza: questo SVG non può essere ripulito."
+    },
+    "limits": "Fino a: {{list}}.",
+    "limit": {
+      "image": "immagini {{size}}",
+      "font": "font {{size}}",
+      "video": "video {{size}}",
+      "file": "JSON e PDF {{size}}",
+      "script": "script {{size}}",
+      "style": "stili {{size}}"
     }
   }
 }

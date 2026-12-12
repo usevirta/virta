@@ -3,6 +3,7 @@ import { detachedValue, tokenLabel, varReference } from "../../../editor/visual/
 import { TokenPicker, useProjectTokens } from "../../../editor/visual/TokenPicker";
 import { useT } from "../../../i18n/hooks";
 import { Button, Checkbox, Grid, Icon, Section, Segmented, Select } from "../../../ui";
+import { AssetPickerButton } from "../../left/assets/AssetPicker";
 import {
   BORDER_STYLES,
   borderDecls,
@@ -325,6 +326,14 @@ export function AppearancePanel({ element }: DesignSectionProps) {
         onCommit={(next) => {
           write({ "background-image": fieldToImage(next) });
         }}
+        after={
+          <AssetPickerButton
+            disabled={disabled}
+            onPick={(reference) => {
+              write({ "background-image": fieldToImage(reference) });
+            }}
+          />
+        }
       />
 
       <div className="vd-radius">

@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { sourceUndo } from "../../../editor/code/source-undo";
 import { jsonResponse } from "../../../test/fake-fetch";
+import { assetFixture, fakeProjectAssets } from "../../left/assets/assets-test-utils";
 import { FRAME, GRANT, LOCK_PATH, renderDesignTab } from "./design-test-utils";
 import type { ElementInfo } from "@virta/runtime/protocol";
 import type { ProjectDocAccessor } from "@virta/schema";
@@ -67,9 +68,12 @@ function seedTokens(project: ProjectDocAccessor) {
   setScopes(project, collectionId, radius.id, ["radius"], "user");
 }
 
-async function setup() {
-  const tab = await renderDesignTab({ [`POST ${LOCK_PATH}`]: jsonResponse(GRANT) });
-  cleanup = () => tab.locks.stop();
+async function setup(options: Parameters<typeof renderDesignTab>[1] = {}) {
+  const tab = await renderDesignTab({ [`POST ${LOCK_PATH}`]: jsonResponse(GRANT) }, options);
+  cleanup = () => {
+    tab.locks.stop();
+    options.assets?.stop();
+  };
   seedTokens(tab.project);
   await tab.edit();
   tab.source().getText("html").insert(0, HTML);
@@ -177,6 +181,21 @@ describe("AppearancePanel", () => {
     const { css, commit } = await setup();
     await commit("Background image", "asset://hero");
     expect(css()).toContain('background-image: url("asset://hero");');
+  });
+
+  it("writes a picked asset as the background image", async () => {
+    const assetId = "c0c0c0c0-0000-4000-8000-000000000001";
+    const { store } = fakeProjectAssets({
+      assets: [assetFixture({ id: assetId, name: "hero.png" })],
+    });
+    store.start();
+    const { screen, css } = await setup({ assets: store });
+    await screen
+      .getByTestId("design-appearance")
+      .getByRole("button", { name: "Choose from assets" })
+      .click();
+    await page.getByRole("dialog").getByRole("listitem").getByText("hero.png").click();
+    await expect.poll(css).toContain(`background-image: url("asset://${assetId}");`);
   });
 
   it("writes the radius linked, bound or per corner", async () => {

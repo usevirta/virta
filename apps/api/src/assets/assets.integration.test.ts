@@ -413,6 +413,59 @@ describe("assets", () => {
     expect((await storage.head(storageKey))?.sha256).toBe(sha256(bytes));
   });
 
+  it("tells clients the size limit of each kind", async () => {
+    const { editor } = await setup();
+    expect((await call(undefined, "GET", "/assets/limits")).status).toBe(401);
+    const res = await call(editor.cookie, "GET", "/assets/limits");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      maxBytes: {
+        image: 4096,
+        font: 10 * 1024 * 1024,
+        icon: 1024 * 1024,
+        video: 100 * 1024 * 1024,
+        file: 20 * 1024 * 1024,
+        script: 5 * 1024 * 1024,
+        style: 5 * 1024 * 1024,
+      },
+    });
+  });
+
+  it("reports the status of the caller's own uploads, rejected ones included", async () => {
+    const { editor, viewer, projectId } = await setup();
+    const { asset: png } = await upload(editor.cookie, pngBytes(), { projectId });
+    const { asset: svg } = await upload(editor.cookie, svgBytes(), {
+      projectId,
+      name: "logo.svg",
+      mime: "image/svg+xml",
+    });
+    const statuses = (cookie: string, ids: unknown) =>
+      call(cookie, "POST", "/assets/statuses", { ids });
+    const read = async (cookie: string, ids: string[]) =>
+      ((await (await statuses(cookie, ids)).json()) as { id: string; status: string }[]).sort(
+        (a, b) => a.id.localeCompare(b.id),
+      );
+
+    expect(await read(editor.cookie, [png.id, svg.id.toUpperCase(), randomUUID()])).toEqual(
+      [
+        { id: png.id, status: "ready" },
+        { id: svg.id, status: "pending" },
+      ].sort((a, b) => a.id.localeCompare(b.id)),
+    );
+    await db.update(assets).set({ status: "rejected" }).where(eq(assets.id, svg.id));
+    expect(await read(editor.cookie, [svg.id])).toEqual([{ id: svg.id, status: "rejected" }]);
+    // The list leaves it out; someone else's upload is not reported, even to a project member.
+    const listed = (await (
+      await call(viewer.cookie, "GET", `/assets?projectId=${projectId}`)
+    ).json()) as Asset[];
+    expect(listed.map((a) => a.id)).toEqual([png.id]);
+    expect(await read(viewer.cookie, [png.id, svg.id])).toEqual([]);
+
+    expect(await errorCode(await statuses(editor.cookie, []))).toBe("validation");
+    expect(await errorCode(await statuses(editor.cookie, ["not-a-uuid"]))).toBe("validation");
+    expect((await call(undefined, "POST", "/assets/statuses", { ids: [png.id] })).status).toBe(401);
+  });
+
   it("rejects disallowed types and oversized files with validation", async () => {
     const { editor, projectId } = await setup();
     const bytes = pngBytes();
