@@ -1,6 +1,21 @@
+import { CollectionId, type ProjectDocAccessor, type TokenSet } from "@virta/schema";
 import { cssName, generateStylesCss, generateTokenCss, readTokenSet } from "@virta/tokens";
-import { capped, MAX_COLLECTIONS, MAX_MODES, MAX_STRUCTURE_ITEMS } from "./common";
-import type { ProjectDocAccessor, TokenSet } from "@virta/schema";
+import { z } from "zod";
+import { defineTool, type ToolRegistry } from "../registry";
+import {
+  capped,
+  CursorInput,
+  found,
+  jsonResult,
+  limitInput,
+  MAX_COLLECTIONS,
+  MAX_MODES,
+  MAX_STRUCTURE_ITEMS,
+  pageOf,
+  paging,
+  ProjectIdInput,
+  type Paging,
+} from "./common";
 
 /** The project's token set, normalized the way CSS generation reads it. */
 export function projectTokens(project: ProjectDocAccessor): TokenSet {
@@ -71,4 +86,60 @@ export function stylesOf(tokens: TokenSet) {
     grid: grid.items,
     truncated: { text: text.truncated, effect: effect.truncated, grid: grid.truncated },
   };
+}
+
+/**
+ * Variables, modes and styles (12 · Tools, `tokens.get`). Variables are paged (by collection,
+ * then id); the collections and the styles come with the first page.
+ */
+export function tokensPage(
+  project: ProjectDocAccessor,
+  page: Paging,
+  filters: { collectionId?: string | undefined },
+) {
+  const tokens = projectTokens(project);
+  const { collectionId } = filters;
+  if (collectionId !== undefined) {
+    found(tokens.collections[collectionId as CollectionId], "Collection");
+  }
+  const variables = variablesOf(tokens, collectionId);
+  const selected = pageOf(page, variables, (variable) => `${variable.collectionId}/${variable.id}`);
+  const collections = page.after === null ? collectionsOf(tokens) : null;
+  return {
+    ...(collections === null
+      ? {}
+      : {
+          collections: collections.items,
+          collectionsTruncated: collections.truncated,
+          styles: stylesOf(tokens),
+        }),
+    total: variables.length,
+    variables: selected.items,
+    nextCursor: selected.nextCursor,
+  };
+}
+
+export function registerTokenTools(registry: ToolRegistry): void {
+  registry.register(
+    defineTool({
+      name: "tokens.get",
+      title: "Get design tokens",
+      description:
+        "Token variables (with their CSS custom property, type and value per mode), collections with their modes, and text, effect and grid styles. Use var(--…) with the cssName in pages. Variables are paged: pass nextCursor back as cursor; collections and styles come with the first page.",
+      input: z.strictObject({
+        projectId: ProjectIdInput,
+        collectionId: CollectionId.describe("Only the variables of this collection").optional(),
+        cursor: CursorInput.optional(),
+        limit: limitInput(200, 1000),
+      }),
+      permission: "read",
+      annotations: { readOnlyHint: true },
+      handler: async ({ projectId, collectionId, cursor, limit }, { session }) => {
+        // The cursor is checked before anything is read.
+        const page = paging("tokens", [projectId, collectionId ?? null], { cursor, limit });
+        const project = await (await session(projectId)).project();
+        return jsonResult(tokensPage(project, page, { collectionId }));
+      },
+    }),
+  );
 }

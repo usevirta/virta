@@ -1,12 +1,19 @@
+import { BoardId, Node, NodeType, type NodeId, type ProjectDocAccessor } from "@virta/schema";
+import { boundsOf, readBoardNodes, type NodeBox, type Rect } from "@virta/schema/ops";
+import { z } from "zod";
+import { defineTool, type ToolRegistry } from "../registry";
 import {
-  Node,
-  type BoardId,
-  type NodeId,
-  type NodeType,
-  type ProjectDocAccessor,
-} from "@virta/schema";
-import { readBoardNodes, type NodeBox } from "@virta/schema/ops";
-import { clip, found, MAX_NODE_TEXT } from "./common";
+  clip,
+  CursorInput,
+  found,
+  jsonResult,
+  limitInput,
+  MAX_NODE_TEXT,
+  pageOf,
+  paging,
+  ProjectIdInput,
+  type Paging,
+} from "./common";
 
 /** A board node as agents read it: type, drawn position and size, and its content. */
 export type NodeSummary = Record<string, unknown> & {
@@ -15,6 +22,15 @@ export type NodeSummary = Record<string, unknown> & {
   /** Position in the board's stacking order (0 = bottom). */
   z: number;
 };
+
+export const Area = z
+  .strictObject({
+    x: z.number().finite(),
+    y: z.number().finite(),
+    w: z.number().finite().positive(),
+    h: z.number().finite().positive(),
+  })
+  .describe("Board area in board units; nodes whose drawn bounds intersect it are returned");
 
 /** The board's name, or `not_found`. */
 export function boardName(project: ProjectDocAccessor, boardId: string): string {
@@ -133,4 +149,71 @@ export function boardTop(project: ProjectDocAccessor, boardId: string, max: numb
     nodes: materialize(project, boardId, drawn.slice(0, max)),
     truncated: drawn.length > max,
   };
+}
+
+function intersects(box: NodeBox, area: Rect): boolean {
+  const rect = boundsOf(box);
+  return (
+    rect.x <= area.x + area.w &&
+    rect.x + rect.w >= area.x &&
+    rect.y <= area.y + area.h &&
+    rect.y + rect.h >= area.y
+  );
+}
+
+/**
+ * Nodes matching the filters, paged by node id; `total` counts every match. Filters run on the
+ * drawn boxes; only the nodes of the page are read in full.
+ */
+export function boardPage(
+  project: ProjectDocAccessor,
+  boardId: string,
+  page: Paging,
+  filters: { area?: Rect | undefined; types?: readonly NodeType[] | undefined },
+) {
+  const { area, types } = filters;
+  const matching = drawnNodes(project, boardId).filter(
+    ({ box }) =>
+      (types === undefined || types.includes(box.type)) &&
+      (area === undefined || intersects(box, area)),
+  );
+  const selected = pageOf(page, matching, (node) => node.id);
+  return {
+    board: { id: boardId, name: boardName(project, boardId) },
+    total: matching.length,
+    nodes: materialize(project, boardId, selected.items),
+    nextCursor: selected.nextCursor,
+  };
+}
+
+export function registerBoardTools(registry: ToolRegistry): void {
+  registry.register(
+    defineTool({
+      name: "board.get",
+      title: "Get board nodes",
+      description:
+        "Nodes of a board with type, drawn position and size, stacking position (z) and content. Filter by area (intersecting the node bounds) and by type; paged by node id: pass nextCursor back as cursor.",
+      input: z.strictObject({
+        projectId: ProjectIdInput,
+        boardId: BoardId.describe("Board id"),
+        area: Area.optional(),
+        types: z.array(NodeType).min(1).max(NodeType.options.length).optional(),
+        cursor: CursorInput.optional(),
+        limit: limitInput(100, 500),
+      }),
+      permission: "read",
+      annotations: { readOnlyHint: true },
+      handler: async ({ projectId, boardId, area, types, cursor, limit }, { session }) => {
+        const normalizedTypes = types === undefined ? null : [...new Set(types)].sort();
+        // The cursor is checked before anything is read.
+        const box = area === undefined ? null : [area.x, area.y, area.w, area.h];
+        const page = paging("board", [projectId, boardId, box, normalizedTypes], {
+          cursor,
+          limit,
+        });
+        const project = await (await session(projectId)).project();
+        return jsonResult(boardPage(project, boardId, page, { area, types }));
+      },
+    }),
+  );
 }

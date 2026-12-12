@@ -55,6 +55,7 @@ import { createServer, MCP_PATH } from "../server";
 import { AgentSessions } from "../session/agent-session";
 import { AgentCollabClient } from "../session/collab-client";
 import { CallRateLimiter } from "../session/rate-limit";
+import { registerReadTools } from "../tools/read";
 import { MAX_SOURCE_DOC_BYTES } from "../tools/read/sources";
 import { ToolRegistry, type McpActor } from "../tools/registry";
 import type { Server } from "node:http";
@@ -613,7 +614,10 @@ export async function startReadHarness(redisDb: number): Promise<ReadHarness> {
     },
   });
   const limiter = new CallRateLimiter(redis, () => undefined);
-  const registry = registerResources(new ToolRegistry({ sessions, limiter }), { db });
+  const registry = registerResources(
+    registerReadTools(new ToolRegistry({ sessions, limiter }), { db }),
+    { db },
+  );
   const server: Server = createServer({
     registry,
     authenticate: (req) => {

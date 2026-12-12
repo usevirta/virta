@@ -18,17 +18,21 @@ import { readBoards } from "@virta/schema/ops";
 import { and, asc, eq, gt, isNull, or } from "drizzle-orm";
 import * as Y from "yjs";
 import { z } from "zod";
+import { defineTool, type McpActor, type ToolRegistry } from "../registry";
 import {
   capped,
+  CursorInput,
   encodeCursor,
   found,
+  jsonResult,
+  limitInput,
   MAX_LINKED_LIBRARIES,
   MAX_STRUCTURE_ITEMS,
   paging,
+  ProjectIdInput,
 } from "./common";
 import { linkedLibraries } from "./libraries";
 import type { AgentSession } from "../../session/agent-session";
-import type { McpActor } from "../registry";
 
 export type ProjectSummary = {
   id: string;
@@ -267,4 +271,37 @@ function snapshotCounts(project: ProjectDocAccessor): Map<string, number> {
     if (typeof pageId === "string") counts.set(pageId, (counts.get(pageId) ?? 0) + 1);
   }
   return counts;
+}
+
+export function registerProjectTools(registry: ToolRegistry, deps: { db: Db }): void {
+  registry.register(
+    defineTool({
+      name: "project.list",
+      title: "List projects",
+      description:
+        "Projects of the workspace the credential belongs to, by name, with your role on each. Paged: pass nextCursor back as cursor.",
+      input: z.strictObject({
+        cursor: CursorInput.optional(),
+        limit: limitInput(50, 200),
+        includeArchived: z.boolean().default(false).describe("Also list archived projects"),
+      }),
+      permission: "read",
+      annotations: { readOnlyHint: true },
+      handler: async ({ cursor, limit, includeArchived }, { actor }) =>
+        jsonResult(await listProjects(deps.db, actor, { cursor, limit, includeArchived })),
+    }),
+  );
+  registry.register(
+    defineTool({
+      name: "project.get",
+      title: "Get a project",
+      description:
+        "Structure of a project: breakpoints, boards (with node, frame and flow counts), pages (with snapshot counts) and the libraries it uses.",
+      input: z.strictObject({ projectId: ProjectIdInput }),
+      permission: "read",
+      annotations: { readOnlyHint: true },
+      handler: async ({ projectId }, { session }) =>
+        jsonResult(await projectStructure(deps.db, await session(projectId))),
+    }),
+  );
 }

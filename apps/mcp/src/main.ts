@@ -10,6 +10,7 @@ import { registerResources } from "./resources";
 import { createServer } from "./server";
 import { AgentSessions } from "./session/agent-session";
 import { CallRateLimiter } from "./session/rate-limit";
+import { registerReadTools } from "./tools/read";
 import { configureCursorKey } from "./tools/read/common";
 import { ToolRegistry } from "./tools/registry";
 import type { IncomingMessage } from "node:http";
@@ -60,6 +61,7 @@ function bootstrap() {
   });
   // Every instance shares this secret, so a cursor issued by one is accepted by the others.
   if (config.COLLAB_AGENT_TOKEN) configureCursorKey(config.COLLAB_AGENT_TOKEN);
+  registerReadTools(registry, { db });
   registerResources(registry, { db });
   const server = createServer({
     registry,

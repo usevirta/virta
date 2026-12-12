@@ -1,0 +1,482 @@
+import { randomUUID } from "node:crypto";
+import { projectMembersOverride, projects } from "@virta/schema/db";
+import { and, eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  libraryTemplate,
+  SNAPSHOT_SECRETS,
+  startReadHarness,
+  TOKENS,
+  type ReadHarness,
+} from "../../testing/read-harness";
+import { versionCache } from "./libraries";
+import type { Client } from "@modelcontextprotocol/client";
+
+type Structured = Record<string, unknown> & { nextCursor?: string | null };
+
+describe("MCP read tools", () => {
+  let harness: ReadHarness;
+  let client: Client;
+
+  const call = async (name: string, args: Record<string, unknown>) => {
+    const result = await client.callTool({ name, arguments: args });
+    return { isError: result.isError === true, data: result.structuredContent as Structured };
+  };
+  const ok = async (name: string, args: Record<string, unknown>) => {
+    const { isError, data } = await call(name, args);
+    expect(isError, JSON.stringify(data)).toBe(false);
+    return data;
+  };
+  const failure = async (name: string, args: Record<string, unknown>) => {
+    const { isError, data } = await call(name, args);
+    expect(isError).toBe(true);
+    return data;
+  };
+  /** Follows nextCursor to the end; returns every page's items under `key`. */
+  const all = async (name: string, args: Record<string, unknown>, key: string) => {
+    const items: unknown[] = [];
+    let cursor: string | null | undefined;
+    let pages = 0;
+    do {
+      const page = await ok(name, cursor ? { ...args, cursor } : args);
+      items.push(...(page[key] as unknown[]));
+      cursor = page.nextCursor;
+      pages += 1;
+    } while (cursor);
+    return { items, pages };
+  };
+
+  beforeAll(async () => {
+    harness = await startReadHarness(3);
+    client = await harness.connect();
+  }, 120_000);
+
+  afterAll(async () => {
+    await harness.close();
+  });
+
+  it("lists the read tools with strict input schemas", async () => {
+    const { tools } = await client.listTools();
+    expect(tools.map((tool) => tool.name).sort()).toEqual([
+      "board.get",
+      "component.get",
+      "component.list",
+      "flow.list",
+      "project.get",
+      "project.list",
+      "snapshot.get",
+      "snapshot.list",
+      "tokens.get",
+    ]);
+    for (const tool of tools) {
+      expect(tool.inputSchema, tool.name).toMatchObject({ additionalProperties: false });
+      expect(tool.annotations, tool.name).toMatchObject({ readOnlyHint: true });
+    }
+    const unknown = await failure("project.get", { projectId: harness.seeded.project, extra: 1 });
+    expect(unknown).toMatchObject({ code: "validation" });
+  });
+
+  it("project.list pages through the workspace's projects, archived ones on request", async () => {
+    const { db, seeded } = harness;
+    await db.insert(projects).values([
+      { workspaceId: seeded.workspace, name: "Atlas", slug: "atlas", createdBy: seeded.user },
+      {
+        workspaceId: seeded.workspace,
+        name: "Old",
+        slug: "old",
+        createdBy: seeded.user,
+        archivedAt: new Date(),
+      },
+    ]);
+    const { items, pages } = await all("project.list", { limit: 1 }, "projects");
+    expect(pages).toBe(2);
+    expect(items).toEqual([
+      expect.objectContaining({ name: "Atlas", role: "editor", archived: false }),
+      expect.objectContaining({ id: seeded.project, name: "Site", slug: "site" }),
+    ]);
+    const archived = await ok("project.list", { includeArchived: true });
+    expect((archived["projects"] as { name: string }[]).map((project) => project.name)).toEqual([
+      "Atlas",
+      "Old",
+      "Site",
+    ]);
+    expect(JSON.stringify(archived)).not.toContain(seeded.otherProject);
+  });
+
+  it("project.get returns the structure, and refuses other workspaces' projects", async () => {
+    const { seeded } = harness;
+    const project = await ok("project.get", { projectId: seeded.project });
+    expect(project).toMatchObject({
+      id: seeded.project,
+      name: "Site",
+      role: "editor",
+      defaultBreakpointId: "desktop",
+      boards: [
+        { id: seeded.board, name: "Main", nodeCount: 4, frameCount: 2, flowCount: 1 },
+        { id: seeded.emptyBoard, name: "Scratch", nodeCount: 0 },
+      ],
+      pages: [
+        { id: seeded.page, name: "Home", snapshotCount: 2 },
+        { id: seeded.hugePage, name: "Huge", snapshotCount: 0 },
+      ],
+      libraries: [
+        { kind: "project", componentCount: 1 },
+        { kind: "linked", id: seeded.library, version: 1, pinned: true },
+      ],
+      truncated: { boards: false, pages: false, libraries: false },
+    });
+    expect(await failure("project.get", { projectId: seeded.otherProject })).toMatchObject({
+      code: "forbidden",
+    });
+    expect(await failure("project.get", { projectId: randomUUID() })).toMatchObject({
+      code: "not_found",
+    });
+    expect(await failure("project.get", { projectId: "nope" })).toMatchObject({
+      code: "validation",
+      issues: [expect.objectContaining({ path: ["projectId"] })],
+    });
+  });
+
+  it("project.get reports the role as it is now, on the same session", async () => {
+    const { db, seeded } = harness;
+    expect(await ok("project.get", { projectId: seeded.project })).toMatchObject({
+      role: "editor",
+    });
+    await db
+      .insert(projectMembersOverride)
+      .values({ projectId: seeded.project, userId: seeded.user, role: "viewer" });
+    try {
+      expect(await ok("project.get", { projectId: seeded.project })).toMatchObject({
+        role: "viewer",
+      });
+    } finally {
+      await db
+        .delete(projectMembersOverride)
+        .where(
+          and(
+            eq(projectMembersOverride.projectId, seeded.project),
+            eq(projectMembersOverride.userId, seeded.user),
+          ),
+        );
+    }
+    expect(await ok("project.get", { projectId: seeded.project })).toMatchObject({
+      role: "editor",
+    });
+  });
+
+  it("board.get returns every node with its content, paged by id without gaps or repeats", async () => {
+    const { seeded } = harness;
+    const args = { projectId: seeded.project, boardId: seeded.board };
+    const whole = await ok("board.get", args);
+    expect(whole).toMatchObject({ board: { id: seeded.board, name: "Main" }, total: 4 });
+    expect(whole["nextCursor"]).toBeNull();
+    const nodes = whole["nodes"] as Record<string, unknown>[];
+    expect(nodes.find((node) => node["id"] === seeded.text)).toMatchObject({
+      type: "text",
+      text: "Far away",
+      fontSize: 24,
+      x: 5000,
+      y: 5000,
+      z: 3,
+    });
+
+    const { items, pages } = await all("board.get", { ...args, limit: 1 }, "nodes");
+    expect(pages).toBe(4);
+    const ids = items.map((node) => (node as { id: string }).id);
+    expect(ids).toEqual(
+      [seeded.frames.left, seeded.frames.right, seeded.sticky, seeded.text].sort(),
+    );
+  });
+
+  it("board.get filters by area and by type", async () => {
+    const { seeded } = harness;
+    const args = { projectId: seeded.project, boardId: seeded.board };
+    const ids = (data: Structured) =>
+      (data["nodes"] as { id: string }[]).map((node) => node.id).sort();
+    const near = await ok("board.get", { ...args, area: { x: -10, y: -10, w: 1500, h: 1500 } });
+    expect(ids(near)).toEqual([seeded.frames.left, seeded.sticky].sort());
+    expect(near["total"]).toBe(2);
+    const frames = await ok("board.get", { ...args, types: ["frame"] });
+    expect(ids(frames)).toEqual([seeded.frames.left, seeded.frames.right].sort());
+    const both = await ok("board.get", {
+      ...args,
+      types: ["frame"],
+      area: { x: 1990, y: 0, w: 20, h: 10 },
+    });
+    expect(ids(both)).toEqual([seeded.frames.right]);
+    const nothing = await ok("board.get", { ...args, area: { x: 9000, y: 9000, w: 5, h: 5 } });
+    expect(nothing).toMatchObject({ total: 0, nodes: [], nextCursor: null });
+    const paged = await all(
+      "board.get",
+      { ...args, types: ["frame", "sticky"], limit: 2 },
+      "nodes",
+    );
+    expect(paged.pages).toBe(2);
+    expect(paged.items).toHaveLength(3);
+  });
+
+  it("board.get rejects foreign cursors, unknown boards and bad areas", async () => {
+    const { seeded } = harness;
+    const first = await ok("board.get", {
+      projectId: seeded.project,
+      boardId: seeded.board,
+      limit: 1,
+    });
+    const cursor = first["nextCursor"] as string;
+    expect(
+      await failure("board.get", {
+        projectId: seeded.project,
+        boardId: seeded.emptyBoard,
+        cursor,
+      }),
+    ).toMatchObject({
+      code: "validation",
+      issues: [expect.objectContaining({ path: ["cursor"] })],
+    });
+    // Bound to its filters too: the same board with another area or types is another list.
+    for (const filters of [{ types: ["frame"] }, { area: { x: 0, y: 0, w: 10, h: 10 } }]) {
+      expect(
+        await failure("board.get", {
+          projectId: seeded.project,
+          boardId: seeded.board,
+          ...filters,
+          cursor,
+        }),
+      ).toMatchObject({ code: "validation", issues: [{ path: ["cursor"] }] });
+    }
+    expect(
+      await failure("board.get", { projectId: seeded.project, boardId: "zzzzzzzzzzzz" }),
+    ).toMatchObject({ code: "not_found" });
+    expect(
+      await failure("board.get", {
+        projectId: seeded.project,
+        boardId: seeded.board,
+        area: { x: 0, y: 0, w: 0, h: 10 },
+      }),
+    ).toMatchObject({ code: "validation" });
+    expect(
+      await failure("board.get", { projectId: seeded.otherProject, boardId: seeded.board }),
+    ).toMatchObject({ code: "forbidden" });
+  });
+
+  it("flow.list returns the board's flows, optionally of one frame", async () => {
+    const { seeded } = harness;
+    const args = { projectId: seeded.project, boardId: seeded.board };
+    const flows = await ok("flow.list", args);
+    expect(flows).toMatchObject({
+      total: 1,
+      flows: [
+        {
+          id: seeded.flow,
+          from: { frameId: seeded.frames.left, vid: "abcd1234" },
+          to: { frameId: seeded.frames.right },
+          trigger: "click",
+        },
+      ],
+      startingPoints: [],
+      startingPointsTruncated: false,
+    });
+    expect(await ok("flow.list", { ...args, frameId: seeded.frames.right })).toMatchObject({
+      total: 1,
+    });
+    expect(await ok("flow.list", { ...args, frameId: seeded.text })).toMatchObject({ total: 0 });
+  });
+
+  it("tokens.get pages the variables; collections and styles come first", async () => {
+    const { seeded } = harness;
+    const first = await ok("tokens.get", { projectId: seeded.project, limit: 2 });
+    expect(first).toMatchObject({
+      total: 5,
+      collections: [{ id: seeded.collection, name: "Colors", variableCount: 5 }],
+      collectionsTruncated: false,
+      styles: { text: [], effect: [], grid: [] },
+    });
+    const { items, pages } = await all(
+      "tokens.get",
+      { projectId: seeded.project, limit: 2 },
+      "variables",
+    );
+    expect(pages).toBe(3);
+    expect(items.map((variable) => (variable as { id: string }).id).sort()).toEqual(
+      [...seeded.variables].sort(),
+    );
+    expect(items).toContainEqual(
+      expect.objectContaining({
+        name: "color/brand/primary",
+        type: "color",
+        cssName: "--color-brand-primary",
+        collectionId: seeded.collection,
+      }),
+    );
+    const second = await ok("tokens.get", {
+      projectId: seeded.project,
+      limit: 2,
+      cursor: first["nextCursor"],
+    });
+    expect(second).not.toHaveProperty("collections");
+    expect(
+      await failure("tokens.get", { projectId: seeded.project, collectionId: "zzzzzzzzzzzz" }),
+    ).toMatchObject({ code: "not_found" });
+  });
+
+  it("component.list covers the project's library and linked libraries at the pinned version", async () => {
+    const { seeded } = harness;
+    const list = await ok("component.list", { projectId: seeded.project });
+    expect(list).toMatchObject({
+      total: 2,
+      components: [
+        {
+          id: seeded.component,
+          tag: "site-button",
+          library: { kind: "project" },
+          props: ["label"],
+        },
+        {
+          id: seeded.libraryComponents.v1,
+          tag: "acme-card",
+          library: { kind: "linked", id: seeded.library, name: "Acme UI", version: 1 },
+        },
+      ],
+    });
+    expect(JSON.stringify(list)).not.toContain("acme-badge");
+    expect(
+      await ok("component.list", { projectId: seeded.project, library: "project" }),
+    ).toMatchObject({ total: 1 });
+    expect(
+      await ok("component.list", { projectId: seeded.project, library: seeded.library }),
+    ).toMatchObject({ total: 1, components: [{ tag: "acme-card" }] });
+    expect(
+      await ok("component.list", { projectId: seeded.project, query: "BUTTON" }),
+    ).toMatchObject({ total: 1, components: [{ tag: "site-button" }] });
+    const paged = await all(
+      "component.list",
+      { projectId: seeded.project, limit: 1 },
+      "components",
+    );
+    expect(paged.pages).toBe(2);
+    // A cursor of the unfiltered list is refused for a filtered one.
+    const first = await ok("component.list", { projectId: seeded.project, limit: 1 });
+    expect(
+      await failure("component.list", {
+        projectId: seeded.project,
+        library: seeded.library,
+        cursor: first["nextCursor"],
+      }),
+    ).toMatchObject({ code: "validation", issues: [{ path: ["cursor"] }] });
+  });
+
+  it("component.get loads only the requested library", async () => {
+    const { seeded } = harness;
+    versionCache.clear();
+    await ok("component.get", { projectId: seeded.project, componentId: seeded.component });
+    expect(versionCache.bytes).toBe(0);
+    await ok("component.get", {
+      projectId: seeded.project,
+      componentId: seeded.libraryComponents.v1,
+      library: seeded.library,
+    });
+    expect(versionCache.bytes).toBeGreaterThan(0);
+  });
+
+  it("component.get returns a component with its sources, a linked one's as published", async () => {
+    const { seeded } = harness;
+    expect(
+      await ok("component.get", { projectId: seeded.project, componentId: seeded.component }),
+    ).toMatchObject({
+      library: { kind: "project" },
+      component: { id: seeded.component, tag: "site-button", props: [{ name: "label" }] },
+      source: { template: seeded.componentTemplate, css: ".btn { padding: 4px; }", js: "" },
+    });
+    expect(
+      await ok("component.get", {
+        projectId: seeded.project,
+        componentId: seeded.libraryComponents.v1,
+        library: seeded.library,
+      }),
+    ).toMatchObject({
+      library: { kind: "linked", version: 1 },
+      component: { tag: "acme-card" },
+      // As published in version 1, the one the project reads.
+      source: { template: libraryTemplate(1), css: "", js: "" },
+    });
+    // Only in a version the project does not read.
+    expect(
+      await failure("component.get", {
+        projectId: seeded.project,
+        componentId: seeded.libraryComponents.v2,
+        library: seeded.library,
+      }),
+    ).toMatchObject({ code: "not_found" });
+  });
+
+  it("snapshot.list and snapshot.get read a page's snapshots and the frames showing them", async () => {
+    const { seeded } = harness;
+    const frames = [{ boardId: seeded.board, frameId: seeded.frames.right }];
+    expect(await ok("snapshot.list", { projectId: seeded.project, pageId: seeded.page })).toEqual({
+      pageId: seeded.page,
+      snapshots: [
+        { id: seeded.snapshot, name: "Menu open", actionCount: 0, frames },
+        { id: seeded.recordedSnapshot, name: "Signed in", actionCount: 10, frames: [] },
+      ],
+      truncated: false,
+    });
+    expect(
+      await ok("snapshot.get", { projectId: seeded.project, snapshotId: seeded.snapshot }),
+    ).toEqual({
+      id: seeded.snapshot,
+      pageId: seeded.page,
+      name: "Menu open",
+      actions: [],
+      actionCount: 0,
+      frames,
+      truncated: false,
+    });
+    expect(
+      await failure("snapshot.list", { projectId: seeded.project, pageId: "zzzzzzzzzzzz" }),
+    ).toMatchObject({ code: "not_found" });
+    expect(
+      await failure("snapshot.get", { projectId: seeded.project, snapshotId: "zzzzzzzzzzzz" }),
+    ).toMatchObject({ code: "not_found" });
+  });
+
+  it("snapshot.get describes recorded actions without the values they enter", async () => {
+    const { seeded } = harness;
+    const result = await client.callTool({
+      name: "snapshot.get",
+      arguments: { projectId: seeded.project, snapshotId: seeded.recordedSnapshot },
+    });
+    const wire = JSON.stringify(result);
+    for (const secret of Object.values(SNAPSHOT_SECRETS)) expect(wire).not.toContain(secret);
+    const target = (vid: string) => ({ vid });
+    expect(result.structuredContent).toMatchObject({
+      name: "Signed in",
+      actionCount: 10,
+      actions: [
+        { t: "click", target: target("abcd1234") },
+        {
+          t: "type",
+          target: target("abcd1234"),
+          textLength: SNAPSHOT_SECRETS.email.length,
+          replace: true,
+        },
+        { t: "press", keyRedacted: true },
+        { t: "press", key: "Enter" },
+        { t: "select", target: target("efgh5678"), valueCount: 1 },
+        { t: "setValue", target: target("efgh5678"), valueLength: SNAPSHOT_SECRETS.date.length },
+        { t: "setStorage", area: "local", key: "session" },
+        { t: "navigate", queryLength: SNAPSHOT_SECRETS.query.length },
+        { t: "eval", codeLength: SNAPSHOT_SECRETS.code.length },
+        { t: "futureAction" },
+      ],
+    });
+    const actions = (result.structuredContent as { actions: Record<string, unknown>[] }).actions;
+    expect(Object.keys(actions[9] ?? {})).toEqual(["t"]);
+    expect(Object.keys(actions[6] ?? {}).sort()).toEqual(["area", "key", "t"]);
+  });
+
+  it("needs the read scope", async () => {
+    const writer = await harness.connect(TOKENS.writer);
+    const result = await writer.callTool({ name: "project.list", arguments: {} });
+    expect(result).toMatchObject({ isError: true, structuredContent: { code: "forbidden" } });
+  });
+});
