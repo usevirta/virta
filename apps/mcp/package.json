@@ -8,6 +8,8 @@
     "./server": "./src/server.ts",
     "./library-reads": "./src/tools/read/library.ts",
     "./library-writes": "./src/tools/write/library.ts",
+    "./git": "./src/tools/write/git.ts",
+    "./export": "./src/tools/write/export.ts",
     "./comments": "./src/tools/write/comment.ts",
     "./workspace": "./src/tools/read/workspace.ts",
     "./testing/read-harness": "./src/testing/read-harness.ts",

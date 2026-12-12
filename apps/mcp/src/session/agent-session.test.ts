@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { findLiveAgentSession } from "@virta/schema/agent-sessions";
+import { ConflictError } from "@virta/schema/errors";
 import { expect, it, vi } from "vitest";
 import { AgentSession, AgentSessions } from "./agent-session";
 import type { AgentCollabClient } from "./collab-client";
@@ -113,6 +114,7 @@ it("keys draft locks by library and session and releases them on loss of access"
       insert: () => ({ values: vi.fn() }),
       update: () => ({ set: () => ({ where: vi.fn() }) }),
     } as unknown as Db;
+    const heartbeat = vi.fn().mockRejectedValue(new ConflictError("Lock expired"));
     const acquire = vi.fn().mockResolvedValue({ token: "lease" }),
       release = vi.fn().mockResolvedValue(true);
     const session = new AgentSession(
@@ -135,7 +137,7 @@ it("keys draft locks by library and session and releases them on loss of access"
       { close: vi.fn() } as unknown as AgentCollabClient,
       {
         db,
-        locks: { acquire, release } as unknown as LockRegistry,
+        locks: { acquire, release, heartbeat } as unknown as LockRegistry,
         assertAvailable: vi.fn().mockResolvedValue(undefined),
         idleMs: 60000,
         heartbeatMs: 100,
@@ -143,7 +145,9 @@ it("keys draft locks by library and session and releases them on loss of access"
         onEnded: vi.fn(),
       },
     );
-    await session.lock(source);
+    const grant = await session.lock(source);
+    await expect(session.assertLock(source, grant)).rejects.toMatchObject({ code: "conflict" });
+    expect(heartbeat).toHaveBeenCalledWith(libraryId, source, id, "lease");
     expect(acquire).toHaveBeenCalledWith(libraryId, source, {
       actorKind: "agent",
       actorId: id,

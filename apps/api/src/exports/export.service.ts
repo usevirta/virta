@@ -140,7 +140,18 @@ export class ExportService implements OnApplicationShutdown {
       return { id };
     }
     try {
-      await this.dispatch({ projectId, jobId: id, options });
+      await this.dispatch({
+        projectId,
+        jobId: id,
+        options:
+          actorKind === "agent" && target === "download"
+            ? {
+                staticLinks: profile === "static",
+                ...options,
+                firstDatasets: options.datasets === undefined,
+              }
+            : options,
+      });
     } catch (error) {
       this.logger.error({ message: "Export dispatch failed", id, error });
       await this.db

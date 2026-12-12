@@ -8,6 +8,7 @@ export const ExportOptions = z.strictObject({
   includeComments: z.boolean().optional(),
   keepVids: z.boolean().optional(),
   staticLinks: z.boolean().optional(),
+  firstDatasets: z.boolean().optional(),
   datasets: z.record(PageId, z.string().min(1)).optional(),
 });
 export type ExportOptions = z.input<typeof ExportOptions>;

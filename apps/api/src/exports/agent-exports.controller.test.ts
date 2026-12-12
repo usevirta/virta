@@ -121,3 +121,16 @@ it("binds dispatch to the session owner and keeps foreign Git results private", 
     details: { reason: "external_changes", proposePullRequest: true },
   });
 });
+
+it.each(["push", "gitStatus"] as const)(
+  "requires both grants and rejects guest editors for %s",
+  async (method) => {
+    const { authorize } = setup();
+    for (const scopes of [["git"], ["export"]]) {
+      live.mockResolvedValue({ ...actor, scopes });
+      await expect(authorize(method)).rejects.toMatchObject({ code: "forbidden" });
+    }
+    live.mockResolvedValue({ ...actor, projectRole: "guest-edit" });
+    await expect(authorize(method)).rejects.toMatchObject({ code: "forbidden" });
+  },
+);

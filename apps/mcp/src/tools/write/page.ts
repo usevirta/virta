@@ -47,11 +47,15 @@ async function sourceId(db: Db, agent: AgentSession, pageId: PageId) {
   return page.sourceDocId;
 }
 
-export async function whileLocked<T>(agent: AgentSession, id: string, run: () => Promise<T>) {
+export async function whileLocked<T>(
+  agent: AgentSession,
+  id: string,
+  run: (assertLock: () => Promise<void>) => Promise<T>,
+) {
   const held = agent.heldLocks().includes(id);
-  await agent.lock(id);
+  const grant = await agent.lock(id);
   try {
-    return await run();
+    return await run(() => agent.assertLock(id, grant));
   } finally {
     if (!held) {
       try {

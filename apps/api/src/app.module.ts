@@ -6,6 +6,7 @@ import { AgentAccessController } from "./agent-api/access.controller";
 import { AgentApiController } from "./agent-api/agent-api.controller";
 import { AgentProjectController } from "./agent-api/agent-project.controller";
 import { CollaborationController } from "./agent-api/collaboration.controller";
+import { AgentGitController } from "./agent-api/git.controller";
 import { HistoryController } from "./agent-api/history.controller";
 import { WorkshopService } from "./agent-api/workshop.service";
 import { AgentRenderService } from "./agent-render.service";
@@ -23,7 +24,7 @@ import { DbModule } from "./db/db.module";
 import { AgentExportsController } from "./exports/agent-exports.controller";
 import { ExportsModule } from "./exports/exports.module";
 import { FigmaImportController } from "./figma/figma-import.controller";
-import { ConnectionsController } from "./git/connections.controller";
+import { ConnectionsController, GitConnections } from "./git/connections.controller";
 import { HealthModule } from "./health/health.module";
 import { I18nModule } from "./i18n/i18n.module";
 import { GitImportsController } from "./imports/git-imports.controller";
@@ -80,12 +81,14 @@ import { WorkspacesModule } from "./workspaces/workspaces.module";
     HistoryController,
     CollaborationController,
     AgentExportsController,
+    AgentGitController,
     AgentProjectController,
     ConnectionsController,
   ],
   providers: [
     AgentRenderService,
     WorkshopService,
+    GitConnections,
     GitImportsService,
     { provide: APP_FILTER, useClass: DomainExceptionFilter },
   ],

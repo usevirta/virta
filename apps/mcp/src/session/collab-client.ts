@@ -163,7 +163,7 @@ export class AgentCollabClient {
   async transact(
     docId: string,
     change: (doc: Y.Doc) => void,
-    options: { grantWaitMs?: number } = {},
+    options: { grantWaitMs?: number; beforeChange?: () => Promise<void> } = {},
   ): Promise<void> {
     const attached = await this.provider(docId);
     const { provider } = attached;
@@ -178,6 +178,7 @@ export class AgentCollabClient {
     ) {
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
+    if (options.beforeChange) await options.beforeChange();
     // Read-only: refused before anything is applied, so the copy stays as the server has it.
     if (attached.readOnly) throw new WriteRefusedError(docId);
     provider.document.transact(() => {

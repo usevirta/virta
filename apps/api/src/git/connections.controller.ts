@@ -7,6 +7,7 @@ import {
   Headers,
   HttpCode,
   Inject,
+  Injectable,
   Param,
   Post,
   Put,
@@ -74,10 +75,9 @@ const scoped = (id: string) =>
 
 const stateKey = (user: string, state: string) => "git:state:" + user + ":" + hashToken(state);
 
-@Controller()
-export class ConnectionsController {
+@Injectable()
+export class GitConnections {
   constructor(
-    @Inject(GitImportsService) private readonly imports: GitImportsService,
     @Inject(DB) private readonly db: Db,
     @Inject(REDIS) private readonly redis: Redis,
     @Inject(CONFIG) private readonly config: Config,
@@ -85,21 +85,23 @@ export class ConnectionsController {
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(RateLimiter) private readonly limiter: RateLimiter,
   ) {}
-  private app() {
+  app() {
     const app = github(this.config);
     if (!app) throw new ConflictError("GitHub App is not configured");
     return app;
   }
-  private async check(id: string, user: string) {
+  async check(id: string, user: string, workspace?: string) {
     const project = await this.projectsService.get(id, user);
-    if (!can(project.role, "connectGitAndTokens")) throw new ForbiddenError();
+    if (
+      (workspace && project.workspaceId !== workspace) ||
+      !can(project.role, "connectGitAndTokens")
+    )
+      throw new ForbiddenError();
     await this.limiter.hit({ key: "git:" + user, limit: 40, windowSeconds: 60 });
     return project;
   }
-  @Get(route)
-  @Header("Cache-Control", "no-store")
-  async get(@Project() id: string, @CurrentUser() user: string) {
-    await this.check(id, user);
+  async get(id: string, user: string, workspace?: string) {
+    await this.check(id, user, workspace);
     const [row] = await this.db
       .select({
         repo: connections.repo,
@@ -112,84 +114,29 @@ export class ConnectionsController {
       .where(scoped(id));
     return { configured: !!github(this.config), connection: row ?? null };
   }
-  @Post(route + "/install")
-  @Header("Cache-Control", "no-store")
-  async start(@Project() id: string, @CurrentUser() user: string) {
-    await this.check(id, user);
-    const app = this.app(),
-      state = generateToken();
-    await this.redis.del(grantKey(id, user));
-    await this.redis.set(stateKey(user, state), id, "EX", this.config.OAUTH_STATE_TTL_SECONDS);
-    return { url: app.install(state) };
-  }
-  @Get("git/github/setup")
-  async setup(
-    @Query(new ZodValidationPipe(Setup)) query: z.infer<typeof Setup>,
-    @CurrentUser() user: string,
-    @Res() response: Response,
-  ) {
-    const id = await this.redis.getdel(stateKey(user, query.state));
-    if (!id || !z.uuid().safeParse(id).success) throw new ForbiddenError();
-    await this.check(id, user);
-    const state = generateToken(),
-      verifier = generateToken();
-    await this.redis.set(
-      stateKey(user, state),
-      JSON.stringify({ id, verifier, installation: query.installation_id }),
-      "EX",
-      this.config.OAUTH_STATE_TTL_SECONDS,
-    );
-    response.redirect(this.app().oauth(state, verifier));
-  }
-  @Get("git/github/callback")
-  @Header("Cache-Control", "no-store")
-  @Header("Referrer-Policy", "no-referrer")
-  @Header("Content-Type", "text/html")
-  async callback(
-    @Query(new ZodValidationPipe(Callback)) query: z.infer<typeof Callback>,
-    @CurrentUser() user: string,
-  ) {
-    const raw = await this.redis.getdel(stateKey(user, query.state));
-    if (!raw?.startsWith("{")) throw new ForbiddenError();
-    const { id, installation, verifier } = z
-      .object({ id: z.uuid(), installation: z.string(), verifier: State })
-      .parse(JSON.parse(raw));
-    await this.check(id, user);
-    const app = this.app(),
-      token = await app.authorize(query.code, verifier);
-    const key = grantKey(id, user);
-    await this.redis.set(
-      key,
-      seal(app.key, key, { installation, token }).toString("base64"),
-      "EX",
-      this.config.OAUTH_STATE_TTL_SECONDS,
-    );
-    return "<!doctype html><script>window.close()</script>";
-  }
   private async grant(id: string, user: string) {
     const grant = await readGrant(this.app(), this.redis, id, user);
     if (!grant) throw new ForbiddenError();
     return grant;
   }
-  @Get(route + "/repositories")
-  @Header("Cache-Control", "no-store")
-  async repositories(@Project() id: string, @CurrentUser() user: string) {
-    await this.check(id, user);
-    const grant = await this.grant(id, user);
+  async repositories(id: string, user: string, workspace?: string) {
+    await this.check(id, user, workspace);
+    const app = github(this.config);
+    if (!app && workspace) return [];
+    const grant = await readGrant(this.app(), this.redis, id, user);
+    if (!grant) {
+      if (workspace) return [];
+      throw new ForbiddenError();
+    }
     return (await this.app().repositories(grant.installation, grant.token)).map((repo) => ({
       repo: repo.full_name,
       branch: repo.default_branch,
     }));
   }
-  @Put(route)
-  async save(
-    @Project() id: string,
-    @CurrentUser() user: string,
-    @Body(new ZodValidationPipe(SaveSettings)) input: z.infer<typeof SaveSettings>,
-  ) {
+  async save(id: string, user: string, input: z.infer<typeof SaveSettings>, workspace?: string) {
     const { repo, branch, pathPrefix, exportProfile, autoSync } = input;
     const settings = { repo, branch, pathPrefix, exportProfile, autoSync };
-    const project = await this.check(id, user);
+    const project = await this.check(id, user, workspace);
     const app = this.app();
     const [existing] = await this.db
       .select({ id: connections.id, repo: connections.repo })
@@ -232,7 +179,7 @@ export class ConnectionsController {
         {
           workspaceId: project.workspaceId,
           actorId: user,
-          actorKind: "user",
+          actorKind: workspace ? "agent" : "user",
           target: id,
           action: "git.connect",
           meta: { operation: existing ? "update" : "create", ...settings },
@@ -243,10 +190,8 @@ export class ConnectionsController {
     await this.redis.del(grantKey(id, user));
     return settings;
   }
-  @Delete(route)
-  @HttpCode(204)
-  async disconnect(@Project() id: string, @CurrentUser() user: string) {
-    const project = await this.check(id, user);
+  async disconnect(id: string, user: string, workspace?: string) {
+    const project = await this.check(id, user, workspace);
     await this.db.transaction(async (tx) => {
       const rows = await tx.delete(connections).where(scoped(id)).returning({ id: connections.id });
       if (rows.length)
@@ -254,7 +199,7 @@ export class ConnectionsController {
           {
             workspaceId: project.workspaceId,
             actorId: user,
-            actorKind: "user",
+            actorKind: workspace ? "agent" : "user",
             target: id,
             action: "git.disconnect",
           },
@@ -262,6 +207,95 @@ export class ConnectionsController {
         );
     });
     await this.redis.del(grantKey(id, user));
+  }
+}
+
+@Controller()
+export class ConnectionsController {
+  constructor(
+    @Inject(GitImportsService) private readonly imports: GitImportsService,
+    @Inject(DB) private readonly db: Db,
+    @Inject(REDIS) private readonly redis: Redis,
+    @Inject(CONFIG) private readonly config: Config,
+    @Inject(GitConnections) private readonly settings: GitConnections,
+    @Inject(AuditService) private readonly audit: AuditService,
+  ) {}
+  @Get(route)
+  @Header("Cache-Control", "no-store")
+  get(@Project() id: string, @CurrentUser() user: string) {
+    return this.settings.get(id, user);
+  }
+  @Post(route + "/install")
+  @Header("Cache-Control", "no-store")
+  async start(@Project() id: string, @CurrentUser() user: string) {
+    await this.settings.check(id, user);
+    const app = this.settings.app(),
+      state = generateToken();
+    await this.redis.del(grantKey(id, user));
+    await this.redis.set(stateKey(user, state), id, "EX", this.config.OAUTH_STATE_TTL_SECONDS);
+    return { url: app.install(state) };
+  }
+  @Get("git/github/setup")
+  async setup(
+    @Query(new ZodValidationPipe(Setup)) query: z.infer<typeof Setup>,
+    @CurrentUser() user: string,
+    @Res() response: Response,
+  ) {
+    const id = await this.redis.getdel(stateKey(user, query.state));
+    if (!id || !z.uuid().safeParse(id).success) throw new ForbiddenError();
+    await this.settings.check(id, user);
+    const state = generateToken(),
+      verifier = generateToken();
+    await this.redis.set(
+      stateKey(user, state),
+      JSON.stringify({ id, verifier, installation: query.installation_id }),
+      "EX",
+      this.config.OAUTH_STATE_TTL_SECONDS,
+    );
+    response.redirect(this.settings.app().oauth(state, verifier));
+  }
+  @Get("git/github/callback")
+  @Header("Cache-Control", "no-store")
+  @Header("Referrer-Policy", "no-referrer")
+  @Header("Content-Type", "text/html")
+  async callback(
+    @Query(new ZodValidationPipe(Callback)) query: z.infer<typeof Callback>,
+    @CurrentUser() user: string,
+  ) {
+    const raw = await this.redis.getdel(stateKey(user, query.state));
+    if (!raw?.startsWith("{")) throw new ForbiddenError();
+    const { id, installation, verifier } = z
+      .object({ id: z.uuid(), installation: z.string(), verifier: State })
+      .parse(JSON.parse(raw));
+    await this.settings.check(id, user);
+    const app = this.settings.app(),
+      token = await app.authorize(query.code, verifier);
+    const key = grantKey(id, user);
+    await this.redis.set(
+      key,
+      seal(app.key, key, { installation, token }).toString("base64"),
+      "EX",
+      this.config.OAUTH_STATE_TTL_SECONDS,
+    );
+    return "<!doctype html><script>window.close()</script>";
+  }
+  @Get(route + "/repositories")
+  @Header("Cache-Control", "no-store")
+  repositories(@Project() id: string, @CurrentUser() user: string) {
+    return this.settings.repositories(id, user);
+  }
+  @Put(route)
+  save(
+    @Project() id: string,
+    @CurrentUser() user: string,
+    @Body(new ZodValidationPipe(SaveSettings)) input: z.infer<typeof SaveSettings>,
+  ) {
+    return this.settings.save(id, user, input);
+  }
+  @Delete(route)
+  @HttpCode(204)
+  disconnect(@Project() id: string, @CurrentUser() user: string) {
+    return this.settings.disconnect(id, user);
   }
   @Public()
   @Post("git/github/webhook")
@@ -334,13 +368,9 @@ export class ConnectionsController {
         )
         .where(scope);
       if (!match) return;
-      const lastSyncedSha = await this.app().folderCommit(
-        String(installation.id),
-        repo,
-        pr.merge_commit_sha,
-        match.path,
-        match.last,
-      );
+      const lastSyncedSha = await this.settings
+        .app()
+        .folderCommit(String(installation.id), repo, pr.merge_commit_sha, match.path, match.last);
       if (!lastSyncedSha) return;
       await this.db
         .update(connections)

@@ -51,7 +51,7 @@ export function ComponentBlock({
   );
   if (!inspector || resolved.missing) return badge;
   const set = (name: string, value: string | null) =>
-    !readOnly && setBlockAttribute(node, name, value);
+    !readOnly && setBlockAttribute(node, resolved.component, name, value);
   const select = (name: string, options: string[], optional = false) => (
     <Prop key={name} label={name}>
       <Select

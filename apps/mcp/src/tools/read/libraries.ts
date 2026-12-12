@@ -471,3 +471,30 @@ function chunk<T>(items: readonly T[], size: number): T[][] {
   for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
   return out;
 }
+
+export async function wireframeComponents(
+  db: Db,
+  projectId: string,
+  workspaceId: string,
+  ids: Set<string>,
+) {
+  // Local blocks may refer to either the project or its library row.
+  ids.delete(projectId);
+
+  const [own] = ids.size
+    ? await db
+        .select({ id: libraries.id })
+        .from(libraries)
+        .where(and(eq(libraries.projectId, projectId), eq(libraries.workspaceId, workspaceId)))
+        .limit(1)
+    : [];
+  if (own) ids.delete(own.id);
+  const available = await linkedLibraryComponents(db, projectId, workspaceId, ids);
+  return {
+    projectId,
+    ...(own && { projectLibraryId: own.id }),
+    linked: available.flatMap(({ library, component }) =>
+      library.kind === "linked" ? [{ ...component, libraryId: library.id }] : [],
+    ),
+  };
+}

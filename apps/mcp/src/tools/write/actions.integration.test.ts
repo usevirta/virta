@@ -55,7 +55,18 @@ describe("session-bound comment and version actions", () => {
     }
     const result = await client.callTool({
       name: "git.push",
-      arguments: { projectId, versionId, openPullRequest: true },
+      arguments: {
+        projectId,
+        versionId,
+        expected: {
+          repo: "org/site",
+          branch: "main",
+          pathPrefix: "dist",
+          exportProfile: "static",
+          autoSync: false,
+        },
+        openPullRequest: true,
+      },
     });
     expect(result.structuredContent).toMatchObject({
       jobId: push,

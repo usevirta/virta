@@ -29,12 +29,17 @@ export async function changeProject<T>(
   db: Db,
   agent: AgentSession,
   edit: (root: ProjectDocAccessor, role: ProjectRole) => T,
+  beforeChange?: () => Promise<void>,
 ): Promise<T> {
   const live = await assertWrite(db, agent);
   let result!: T;
-  await agent.transact(agent.rootDocId, (doc) => {
-    result = edit(projectDoc(doc), live.projectRole);
-  });
+  await agent.transact(
+    agent.rootDocId,
+    (doc) => {
+      result = edit(projectDoc(doc), live.projectRole);
+    },
+    { beforeChange },
+  );
   return result;
 }
 

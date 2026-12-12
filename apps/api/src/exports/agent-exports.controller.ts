@@ -38,10 +38,15 @@ export class AgentExportsController {
     return this.service.enqueue(projectId, userId, input, "agent");
   }
   @Post("git.push")
-  @AgentScope("git")
+  @AgentScope(["git", "export"])
   async push(
     @CurrentAgentSession() { projectId, userId }: LiveAgentSession,
-    @Body(new ZodValidationPipe(SyncRequest)) input: z.infer<typeof SyncRequest>,
+    @Body(
+      new ZodValidationPipe(
+        SyncRequest.refine(({ expected }) => !!expected, { path: ["expected"] }),
+      ),
+    )
+    input: z.infer<typeof SyncRequest>,
   ) {
     return enqueueSync(this.db, this.service, projectId, userId, input, "agent");
   }
@@ -53,7 +58,7 @@ export class AgentExportsController {
     @Body(new ZodValidationPipe(poll)) input: z.infer<typeof poll>,
   ) {
     await this.limitStatus(userId);
-    const { status, url, versionId } = await downloadStatus(
+    const { status, url, versionId, log } = await downloadStatus(
       this.db,
       this.service,
       this.storage,
@@ -61,7 +66,7 @@ export class AgentExportsController {
       input.jobId,
       userId,
     );
-    return { status, url, versionId };
+    return { status, url, versionId, log };
   }
 
   private limitStatus(userId: string) {
@@ -73,7 +78,7 @@ export class AgentExportsController {
   }
 
   @Post("git.status")
-  @AgentScope("git")
+  @AgentScope(["git", "export"])
   @Header("Cache-Control", "private, no-store")
   async gitStatus(
     @CurrentAgentSession() { projectId, userId }: LiveAgentSession,

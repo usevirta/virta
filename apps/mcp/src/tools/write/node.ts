@@ -166,7 +166,11 @@ function checkedNode(
   return node;
 }
 
-async function checkExternalRefs(db: Db, agent: AgentSession, node: Record<string, unknown>) {
+export async function checkExternalRefs(
+  db: Db,
+  agent: AgentSession,
+  node: Record<string, unknown>,
+) {
   checkSize(node);
   if ("component" in node) {
     const ref = ShapeNode.shape.component.unwrap().strict().safeParse(node.component);
@@ -186,7 +190,7 @@ async function checkExternalRefs(db: Db, agent: AgentSession, node: Record<strin
       await agent.project(),
       agent.projectId,
       agent.workspaceId,
-      own ? "project" : ref.data.libraryId,
+      own || ref.data.libraryId === agent.projectId ? "project" : ref.data.libraryId,
     );
     found(
       candidates.find((candidate) => candidate.component.id === ref.data.componentId),

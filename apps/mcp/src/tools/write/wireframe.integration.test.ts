@@ -6,7 +6,13 @@ import { startReadHarness, TOKENS, type ReadHarness } from "../../testing/read-h
 
 let harness: ReadHarness;
 beforeAll(async () => {
-  harness = await startReadHarness(5);
+  harness = await startReadHarness(5, () =>
+    Promise.resolve(
+      Response.json({
+        png: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=",
+      }),
+    ),
+  );
 }, 120_000);
 afterAll(async () => {
   await harness.close();
@@ -118,4 +124,74 @@ it("generates linked screens, replaces in place and requires force after detachm
     pages: first.pages,
   });
   await expect.poll(() => root.pages.get(id)?.origin?.detached).toBe(false);
+});
+
+it("compares generated alternatives and rechecks edits before discarding pages", async () => {
+  const client = await harness.connect(TOKENS.wireframe);
+  const projectId = harness.seeded.project,
+    boardId = harness.seeded.emptyBoard;
+  const call = async (name: string, args: Record<string, unknown>) =>
+    (await client.callTool({ name, arguments: { projectId, ...args } })).structuredContent;
+  const { sectionId } = z.object({ sectionId: NodeId }).parse(
+    await call("wireframe.edit", {
+      op: "template",
+      payload: { boardId, template: "login", x: 5000, y: 0 },
+    }),
+  );
+  expect(
+    await call("wireframe.update", { boardId, sectionId, metadata: { brief: "Sign in" } }),
+  ).toMatchObject({ wireframe: { brief: "Sign in" } });
+  const read = () => call("wireframe.read", { boardId, sectionId });
+  const { screens } = z
+    .object({ screens: z.array(z.object({ key: z.string() })) })
+    .parse(await read());
+  const generate = async () =>
+    z.object({ proposalId: z.string(), pages: z.array(z.object({ pageId: PageId })) }).parse(
+      await call("wireframe.generate", {
+        sectionId,
+        mode: "side-by-side",
+        pages: screens.map(({ key }) => ({ screenKey: key, html: "<p>Preview</p>", css: "" })),
+      }),
+    );
+  const a = await generate(),
+    b = await generate();
+  expect(await read()).toMatchObject({
+    comparisons: [
+      { proposalId: a.proposalId, status: "active" },
+      { proposalId: b.proposalId, status: "active" },
+    ],
+  });
+  const adopt = { sectionId, proposalId: b.proposalId, action: "adopt" };
+  const review = z.object({ code: z.literal("conflict"), reviewId: z.string() });
+  const archive = review.parse(await call("wireframe.adopt", adopt));
+  expect(
+    await call("wireframe.adopt", { ...adopt, confirm: true, reviewId: archive.reviewId }),
+  ).toMatchObject({ status: "adopted" });
+  expect(await read()).toMatchObject({
+    proposals: [{ status: "archived" }, { status: "adopted" }],
+  });
+  const c = await generate(),
+    d = await generate();
+  const discard = (reviewId?: string) =>
+    call("wireframe.adopt", {
+      sectionId,
+      proposalId: c.proposalId,
+      action: "discard",
+      ...(reviewId && { confirm: true, reviewId }),
+    });
+  const before = review.parse(await discard());
+  const pageId = d.pages[0]!.pageId;
+  expect(
+    await call("page.update", { pageId, mode: "replace", sources: { css: "p{margin:0}" } }),
+  ).toMatchObject({ pageId });
+  const changed = review.parse(await discard(before.reviewId));
+  expect(changed.reviewId).not.toBe(before.reviewId);
+  expect(await discard(changed.reviewId)).toMatchObject({
+    status: "adopted",
+    proposalId: c.proposalId,
+  });
+  expect(await read()).toMatchObject({
+    proposals: [{ status: "archived" }, { status: "archived" }, { status: "adopted" }],
+  });
+  expect(await call("page.get", { pageId })).toMatchObject({ code: "not_found" });
 });

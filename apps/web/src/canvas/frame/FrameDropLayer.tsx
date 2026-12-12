@@ -91,10 +91,16 @@ export function FrameDropLayer({ project, boardId, selection, pageOps, readOnly 
           ref,
         );
         if (resolved.missing) return;
-        const id = createComponentBlock(project, boardId, toBoard(event), {
-          ...ref,
-          attrs: Object.fromEntries(instanceAttributes(resolved.component)),
-        });
+        const id = createComponentBlock(
+          project,
+          boardId,
+          toBoard(event),
+          {
+            ...ref,
+            attrs: Object.fromEntries(instanceAttributes(resolved.component)),
+          },
+          resolved.component,
+        );
         if (id) {
           event.preventDefault();
           selection.set([id]);

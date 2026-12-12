@@ -1,3 +1,4 @@
+import { GitRepo as Repo } from "@virta/schema";
 import { ConflictError, ForbiddenError } from "@virta/schema/errors";
 import { installationClient, type Permissions } from "@virta/schema/github-app";
 import { z } from "zod";
@@ -6,41 +7,17 @@ import { apiUrl, type Config } from "../config/config";
 import { unseal } from "./crypto";
 import type { Redis } from "ioredis";
 
-export const Repo = z
-  .string()
-  .max(250)
-  .regex(/^[\w-]+\/[\w.-]+$/)
-  .refine((name) => !name.endsWith("/..") && !name.endsWith("/."));
+export {
+  GitRepo as Repo,
+  GitSettings as Settings,
+  SaveGitSettings as SaveSettings,
+} from "@virta/schema";
 const Repository = z.object({
   id: z.number().int().positive(),
   full_name: Repo,
   default_branch: z.string(),
   permissions: z.object({ push: z.boolean(), pull: z.boolean().optional() }).optional(),
 });
-export const Settings = z.object({
-  repo: Repo,
-  branch: z
-    .string()
-    .min(1)
-    .max(255)
-    .regex(/^[\w][\w./-]*$/)
-    .refine(
-      (value) =>
-        !value.includes("..") &&
-        !value.endsWith(".") &&
-        value.split("/").every((part) => part && !part.startsWith(".") && !part.endsWith(".lock")),
-    ),
-  pathPrefix: z
-    .string()
-    .max(512)
-    .transform((value) => value.replace(/\/$/, ""))
-    .refine((value) => !value || value.split("/").every((part) => /^[\w-][\w.-]*$/.test(part))),
-  autoSync: z.boolean().default(false),
-  exportProfile: z.enum(["static", "vite", "agent"]),
-});
-export const SaveSettings = Settings.extend({ confirmRoot: z.boolean().optional() }).refine(
-  (value) => value.pathPrefix !== "" || value.confirmRoot === true,
-);
 type GitConfig = Pick<
   Config,
   | "API_URL"

@@ -25,6 +25,36 @@ export const CreateLink = z.strictObject({
   days: z.union([z.literal(1), z.literal(7), z.literal(30)]).optional(),
 });
 
+export const GitRepo = z
+  .string()
+  .max(250)
+  .regex(/^[\w-]+\/[\w.-]+$/)
+  .refine((name) => !name.endsWith("/..") && !name.endsWith("/."));
+export const GitSettings = z.object({
+  repo: GitRepo,
+  branch: z
+    .string()
+    .min(1)
+    .max(255)
+    .regex(/^[\w][\w./-]*$/)
+    .refine(
+      (value) =>
+        !value.includes("..") &&
+        !value.endsWith(".") &&
+        value.split("/").every((part) => part && !part.startsWith(".") && !part.endsWith(".lock")),
+    ),
+  pathPrefix: z
+    .string()
+    .max(512)
+    .overwrite((value) => value.replace(/\/$/, ""))
+    .refine((value) => !value || value.split("/").every((part) => /^[\w-][\w.-]*$/.test(part))),
+  autoSync: z.boolean().default(false),
+  exportProfile: z.enum(["static", "vite", "agent"]),
+});
+export const SaveGitSettings = GitSettings.extend({ confirmRoot: z.boolean().optional() }).refine(
+  (value) => value.pathPrefix !== "" || value.confirmRoot === true,
+);
+
 const project = z.strictObject({ projectId: z.uuid() });
 const locale = z.enum(SUPPORTED_LOCALES);
 const preferences = z.strictObject({
@@ -43,6 +73,16 @@ const assetId = z.uuid().toLowerCase();
 const alias = z.string().regex(ASSET_ALIAS_PATTERN);
 const usageList = z.array(z.object({ kind: z.string(), via: z.array(z.string()) }).passthrough());
 export const agentInputs = {
+  "git.get": project,
+  "git.connect": project.extend({
+    repo: GitRepo,
+    branch: GitSettings.shape.branch,
+    path: GitSettings.shape.pathPrefix,
+    profile: GitSettings.shape.exportProfile,
+    autoSync: GitSettings.shape.autoSync,
+    confirmRoot: z.boolean().optional(),
+  }),
+  "git.disconnect": project.extend({ confirm: z.literal(true) }),
   ...libraryInputs,
   ...accessInputs,
   ...historyInputs,
@@ -94,6 +134,13 @@ export const agentInputs = {
   }),
 };
 export const agentOutputs = {
+  "git.get": z.object({
+    configured: z.boolean(),
+    connection: GitSettings.nullable(),
+    repositories: z.array(z.object({ repo: GitRepo, branch: z.string() })),
+  }),
+  "git.connect": GitSettings,
+  "git.disconnect": z.object({ disconnected: z.literal(true) }),
   ...libraryOutputs,
   ...accessOutputs,
   ...historyOutputs,

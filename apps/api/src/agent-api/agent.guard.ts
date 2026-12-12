@@ -27,7 +27,7 @@ import type { Db } from "@virta/schema/db";
 import type { Request } from "express";
 import type { Redis } from "ioredis";
 
-export const AgentScope = Reflector.createDecorator<McpScope>();
+export const AgentScope = Reflector.createDecorator<McpScope | [McpScope, ...McpScope[]]>();
 export const SensitiveAgentAction = Reflector.createDecorator<boolean>();
 type AgentRequest = Request & { agent?: McpCredential };
 export const CurrentAgent = createParamDecorator((_data: unknown, ctx: ExecutionContext) => {
@@ -64,12 +64,13 @@ export class AgentGuard implements CanActivate {
     const role = resolveProjectRole(credential.role, null, null);
     if (!role || !required) throw new ForbiddenError();
     const scopes = effectiveScopes(credential.scopes, role);
-    if (!scopes.includes(required)) throw new ForbiddenError();
+    const grants = typeof required === "string" ? [required] : required;
+    if (!grants.every((grant) => scopes.includes(grant))) throw new ForbiddenError();
     // Direct API requests and forwarded calls share this budget independently of the MCP transport.
     const kind =
-      requiresOptIn(required) || this.reflector.get(SensitiveAgentAction, ctx.getHandler())
+      grants.some(requiresOptIn) || this.reflector.get(SensitiveAgentAction, ctx.getHandler())
         ? "sensitive"
-        : required === "read"
+        : grants.every((scope) => scope === "read")
           ? "read"
           : "write";
     await this.limiter.hit({
@@ -101,7 +102,11 @@ export class AgentSessionGuard implements CanActivate {
     const required = this.reflector.get(AgentScope, ctx.getHandler());
     const id = z.uuid().safeParse(req.params.sessionId);
     if (!required || !id.success) throw new ForbiddenError();
-    req.agentSession = await agentActor(this.db, id.data, req.headers.authorization, required);
+    const [first, ...rest] = typeof required === "string" ? ([required] as const) : required;
+    const live = await agentActor(this.db, id.data, req.headers.authorization, first);
+    const scopes = effectiveScopes(live.scopes, live.projectRole);
+    if (!rest.every((scope) => scopes.includes(scope))) throw new ForbiddenError();
+    req.agentSession = live;
     return true;
   }
 }

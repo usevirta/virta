@@ -27,18 +27,21 @@ type Route = {
   guarded: boolean;
   agentGuarded: boolean;
   sessionGuarded: boolean;
-  agentScope: string | undefined;
+  agentScope: string | string[] | undefined;
 };
 
 const SESSION_ROUTES = {
   "POST /agent-actions/:sessionId/snapshot.replay": "write",
   "POST /agent-actions/:sessionId/export.run": "export",
   "POST /agent-actions/:sessionId/export.status": "export",
-  "POST /agent-actions/:sessionId/git.push": "git",
-  "POST /agent-actions/:sessionId/git.status": "git",
+  "POST /agent-actions/:sessionId/git.push": ["git", "export"],
+  "POST /agent-actions/:sessionId/git.status": ["git", "export"],
 };
 
 const AGENT_ROUTES = {
+  "POST /agent-api/git.get": "git",
+  "POST /agent-api/git.connect": "git",
+  "POST /agent-api/git.disconnect": "git",
   "POST /agent-api/component.instances": "read",
   "POST /agent-api/component.count": "write",
   "POST /agent-api/asset.usages": "read",

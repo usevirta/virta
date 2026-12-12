@@ -137,7 +137,7 @@ export const exportRequest = z.strictObject({
 export const exportJobPayload = z.strictObject({
   projectId: z.uuid(),
   jobId: z.uuid(),
-  options: exportOptions,
+  options: exportOptions.extend({ firstDatasets: z.boolean().optional() }),
 });
 export type ExportJobPayload = z.infer<typeof exportJobPayload>;
 

@@ -225,7 +225,7 @@ export class AgentSession {
   async transact(
     docId: string,
     change: (doc: Y.Doc) => void,
-    options: { objectId?: string } = {},
+    options: { objectId?: string; beforeChange?: () => Promise<void> } = {},
   ): Promise<void> {
     if (this.closing) throw new SessionEndedError();
     try {
@@ -233,7 +233,9 @@ export class AgentSession {
       const grantWaitMs =
         options.objectId !== undefined && this.held.has(options.objectId) ? LOCK_GRANT_WAIT_MS : 0;
       await this.usingDocument(docId, () =>
-        this.withWriter(() => this.collab.transact(docId, change, { grantWaitMs })),
+        this.withWriter(() =>
+          this.collab.transact(docId, change, { grantWaitMs, beforeChange: options.beforeChange }),
+        ),
       );
     } catch (error) {
       if (!(error instanceof WriteRefusedError)) throw error;
@@ -283,6 +285,13 @@ export class AgentSession {
     this.heartbeatTimer ??= setInterval(() => void this.renewLocks(), this.deps.heartbeatMs);
     this.heartbeatTimer.unref();
     return grant;
+  }
+
+  async assertLock(objectId: string, grant: LockGrant) {
+    await this.assertMayLock();
+    await this.deps.locks.heartbeat(this.ownerId, objectId, this.id, grant.token);
+    if (this.closing || this.held.get(objectId) !== grant)
+      throw new ConflictError("Lock expired or released");
   }
 
   /** True when the session may still hold locks: live, `lock` scope, edit permission. */

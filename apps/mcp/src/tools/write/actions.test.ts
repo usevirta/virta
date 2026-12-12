@@ -1,12 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { effectiveScopes } from "@virta/schema";
 import { expect, it, vi } from "vitest";
+import { createBearerAuthenticate } from "../../auth";
 import { ToolRegistry, type McpActor } from "../registry";
 import { registerCommentWrites } from "./comment";
 import { registerExport } from "./export";
 import { registerGit } from "./git";
 import { registerVersionWrites } from "./version";
 import type { AgentSessions } from "../../session/agent-session";
+import type { IncomingMessage } from "node:http";
 
 const actor: McpActor = {
   userId: randomUUID(),
@@ -135,7 +137,8 @@ it.each([
   "resumes %s only with its dedicated scope and rejects overrides",
   async (name, scope, other) => {
     const { registry, request, sessions } = setup();
-    const scoped: McpActor = { ...actor, scopes: ["read", scope] };
+    const grants = scope === "git" ? (["git", "export"] as const) : ([scope] as const);
+    const scoped: McpActor = { ...actor, scopes: ["read", ...grants] };
     const jobId = randomUUID(),
       url = "https://example.test/result";
     const denied = await registry.call(
@@ -160,7 +163,7 @@ it.each([
       jobId,
       ...(name === "git.push" ? { commitUrl: url } : { downloadUrl: url }),
     });
-    expect(sessions.forProject).toHaveBeenCalledExactlyOnceWith(scoped, projectId, null, [scope]);
+    expect(sessions.forProject).toHaveBeenCalledExactlyOnceWith(scoped, projectId, null, grants);
     expect(request).toHaveBeenCalledExactlyOnceWith(
       `https://api.test/agent-actions/session/${scope}.status`,
       expect.objectContaining({
@@ -184,7 +187,26 @@ it("propagates external commits without automatically opening a PR", async () =>
       { status: 409 },
     ),
   );
-  const result = await registry.call("git.push", { projectId, message: "Release" }, actor);
+  const expected = {
+    repo: "org/site",
+    branch: "main",
+    pathPrefix: "dist",
+    exportProfile: "static",
+    autoSync: false,
+  };
+  for (const input of [{ message: "Release" }, { versionId: randomUUID() }, { jobId, expected }]) {
+    expect(
+      (await registry.call("git.push", { projectId, ...input }, actor)).structuredContent,
+    ).toMatchObject({ code: "validation" });
+  }
+  expect(request).not.toHaveBeenCalled();
+  const result = await registry.call(
+    "git.push",
+    { projectId, expected, message: "Release" },
+    actor,
+  );
+  const body = request.mock.calls[0]?.[1]?.body;
+  expect(typeof body === "string" && JSON.parse(body)).toMatchObject({ expected });
   expect(result.structuredContent).toMatchObject({
     code: "conflict",
     jobId,
@@ -192,6 +214,26 @@ it("propagates external commits without automatically opening a PR", async () =>
     proposePullRequest: true,
   });
   expect(request).toHaveBeenCalledTimes(2);
+});
+
+it("aborts a stalled status request and preserves the export job ID", async () => {
+  vi.useFakeTimers();
+  try {
+    const { registry, request } = setup();
+    const jobId = randomUUID();
+    request
+      .mockResolvedValueOnce(Response.json({ id: jobId }))
+      .mockImplementationOnce(() => new Promise<Response>(() => {}));
+    const pending = registry.call("export.run", { projectId, profile: "vite" }, actor);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(request.mock.calls[1]?.[1]?.signal?.aborted).toBe(true);
+    expect(await pending).toMatchObject({
+      isError: true,
+      structuredContent: { code: "conflict", jobId },
+    });
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("returns the created job ID after a polling transport failure and resumes it", async () => {
@@ -208,4 +250,93 @@ it("returns the created job ID after a polling transport failure and resumes it"
   expect(
     request.mock.calls.map(([url]) => (typeof url === "string" ? url.split("/").pop() : url)),
   ).toEqual(["export.run", "export.status", "export.status"]);
+});
+
+it("polls once per export.get, refreshes the signed URL and reports failed steps", async () => {
+  const { registry, request } = setup();
+  const jobId = randomUUID();
+  const poll = async () =>
+    (await registry.call("export.get", { projectId, jobId }, actor)).structuredContent;
+  request.mockResolvedValueOnce(Response.json({ status: "running", log: "queued\ncompose" }));
+  expect(await poll()).toMatchObject({ progress: ["queued", "compose"] });
+  for (const signature of ["one", "two"]) {
+    const url = "https://store.test/archive.zip?signature=" + signature;
+    request.mockResolvedValueOnce(Response.json({ status: "succeeded", log: "ready", url }));
+    expect(await poll()).toMatchObject({ downloadUrl: url });
+  }
+  request.mockResolvedValueOnce(
+    Response.json({ status: "failed", log: "compose\ncompose_failed" }),
+  );
+  expect(await poll()).toMatchObject({ error: "compose_failed" });
+  expect(request.mock.calls.map(([url]) => url)).toEqual(
+    Array(4).fill("https://api.test/agent-actions/session/export.status"),
+  );
+});
+
+it("requires export on push and marks destructive and external actions", async () => {
+  const { registry, request } = setup();
+  const result = await registry.call(
+    "git.push",
+    { projectId, message: "Release" },
+    { ...actor, scopes: ["git"] },
+  );
+  expect(result.structuredContent).toMatchObject({ code: "forbidden" });
+  expect(request).not.toHaveBeenCalled();
+  const flags = Object.fromEntries(registry.list().map((t) => [t.name, t.annotations]));
+  expect(flags).toMatchObject({
+    "git.disconnect": { destructiveHint: true },
+    "git.push": { openWorldHint: true },
+    "git.get": { readOnlyHint: true },
+    "export.get": { readOnlyHint: true },
+  });
+});
+
+it("forwards the credential and allowlists Git settings and repository fields", async () => {
+  const { registry, request } = setup();
+  const auth = createBearerAuthenticate({
+    resource: "https://example.test/mcp",
+    clientKey: () => "test",
+    verifier: {
+      verify: () =>
+        Promise.resolve({ ...actor, role: "editor", kind: "api_token", scopes: ["git", "read"] }),
+    },
+  });
+  const caller = await auth({ headers: { authorization: "Bearer test-only" } } as IncomingMessage);
+  const connection = {
+    repo: "org/site",
+    branch: "main",
+    pathPrefix: "dist",
+    exportProfile: "static",
+    autoSync: true,
+  };
+  const repository = { repo: "org/site", branch: "main" };
+  request.mockResolvedValueOnce(
+    Response.json({
+      configured: true,
+      grant: "hidden",
+      connection: { ...connection, installationRef: "hidden" },
+      repositories: [{ ...repository, token: "hidden" }],
+    }),
+  );
+  const state = await registry.call("git.get", { projectId }, caller);
+  expect(state.structuredContent).toEqual({
+    configured: true,
+    connection,
+    repositories: [repository],
+  });
+  expect(request.mock.calls[0]?.[1]?.headers).toMatchObject({ authorization: "Bearer test-only" });
+  request.mockResolvedValueOnce(Response.json({ ...connection, credentialsEncrypted: "hidden" }));
+  expect(
+    (
+      await registry.call(
+        "git.connect",
+        { projectId, ...repository, profile: "static", path: "dist", autoSync: true },
+        caller,
+      )
+    ).structuredContent,
+  ).toEqual(connection);
+  expect(
+    (await registry.call("git.disconnect", { projectId }, caller)).structuredContent,
+  ).toMatchObject({ code: "validation" });
+  expect(request).toHaveBeenCalledTimes(2);
 });

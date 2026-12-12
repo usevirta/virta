@@ -7,7 +7,12 @@ import {
   pageSourceToJSON,
   projectDoc,
 } from "@virta/schema";
-import { hasTailwindImport, pinnedImports, readTailwindImportCss } from "@virta/schema/ops";
+import {
+  readPageDatasets,
+  hasTailwindImport,
+  pinnedImports,
+  readTailwindImportCss,
+} from "@virta/schema/ops";
 import { parse, serialize } from "parse5";
 import * as Y from "yjs";
 import { createAssetExport, type AssetCatalog, type PublicDestination } from "./assets";
@@ -77,6 +82,14 @@ export async function runExport(
     Y.applyUpdate(doc, input.root.state);
     migrateDoc(doc);
     const project = projectDoc(doc);
+    if (parsed.firstDatasets && !parsed.datasets) {
+      parsed.datasets = Object.fromEntries(
+        project.pages.ids().flatMap((id) => {
+          const first = readPageDatasets(project, id)[0];
+          return first ? [[id, first.name]] : [];
+        }),
+      );
+    }
     let tree: FileTree = new Map();
     const entries = exportPages(project);
     const imports = pinnedImports(project);

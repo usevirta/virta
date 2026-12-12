@@ -239,3 +239,11 @@ it("falls back to the listing for an email-only static export", async () => {
     ExportManifest.parse(JSON.parse(String(stale.tree.get("virta.json")))).warnings,
   ).toContainEqual({ kind: "stale-main-flow" });
 });
+
+it("uses the dialog's first sorted dataset unless selections are explicit", async () => {
+  const input = fixture();
+  const result = await runExport(input, { firstDatasets: true });
+  expect(result.tree.get("pages/cafe.html")).toContain('<p class="virta-abcdefgh"></p>');
+  const keep = await runExport(input, { firstDatasets: true, datasets: {} });
+  expect(keep.tree.get("pages/cafe.html")).toContain("{{#items}}");
+});

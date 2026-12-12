@@ -219,15 +219,41 @@ export function resolveBlockComponent(
   return component ? { component, missing: false as const } : { missing: true as const };
 }
 
+function validBlockAttribute(component: Component, name: string, value: string | null) {
+  if (!ComponentAttributeName.safeParse(name).success) return false;
+  const axis = component.variants?.find((item) => item.name === name);
+  if (axis) return value !== null && axis.values.includes(value);
+  const prop = component.props.find((item) => item.name === name);
+  if (!prop) return false;
+  if (value === null) return true;
+  if (prop.type === "boolean") return value === "";
+  if (prop.type === "enum" && prop.options) return prop.options.includes(value);
+  if (prop.type === "number")
+    return (
+      /^-?(?:[0-9]+|[0-9]*\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/.test(value) &&
+      Number.isFinite(Number(value))
+    );
+  return true;
+}
+
 export function createComponentBlock(
   project: ProjectDocAccessor,
   boardId: BoardId,
   at: { x: number; y: number },
   reference: BlockReference,
+  component: Component,
+  expectedSection?: NodeId,
 ) {
   const nodes = project.boards.at(boardId)?.record("nodes");
   const ref = ShapeNode.shape.component.safeParse(reference).data;
   if (!nodes || !ref || !Number.isFinite(at.x) || !Number.isFinite(at.y)) return;
+  if (
+    ref.componentId !== component.id ||
+    !Object.entries(ref.attrs ?? {}).every(([name, value]) =>
+      validBlockAttribute(component, name, value),
+    )
+  )
+    return;
   const section = readBoardNodes(project, boardId)
     .filter(({ box }) => box.type === "section")
     .map(({ id, box, locked }) => ({ id, area: boundsOf(box), locked }))
@@ -236,7 +262,13 @@ export function createComponentBlock(
         at.x > area.x && at.y > area.y && at.x < area.x + area.w && at.y < area.y + area.h,
     )
     .sort((a, b) => a.area.w * a.area.h - b.area.w * b.area.h)[0];
-  if (!section || section.locked || nodes.at(section.id)?.y.get("role") !== "wireframe") return;
+  if (
+    !section ||
+    (expectedSection && section.id !== expectedSection) ||
+    section.locked ||
+    nodes.at(section.id)?.y.get("role") !== "wireframe"
+  )
+    return;
   let id: NodeId | undefined;
   transact(project.doc, "user", () => {
     const shape = createShape(project, boardId, {
@@ -253,13 +285,19 @@ export function createComponentBlock(
   return id;
 }
 
-export function setBlockAttribute(node: Y.Map<unknown>, name: string, value: string | null) {
+export function setBlockAttribute(
+  node: Y.Map<unknown>,
+  component: Component,
+  name: string,
+  value: string | null,
+) {
   const ref = ShapeNode.shape.component.safeParse(node.get("component")).data;
   if (
     !node.doc ||
     !ref ||
     !wireframeSection(node) ||
-    !ComponentAttributeName.safeParse(name).success
+    ref.componentId !== component.id ||
+    !validBlockAttribute(component, name, value)
   )
     return false;
   const attrs = { ...ref.attrs };

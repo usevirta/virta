@@ -16,7 +16,7 @@ import { DB } from "../db/db.module";
 import { GitImportsService } from "../imports/git-imports.service";
 import { ProjectsService } from "../projects/projects.service";
 import { REDIS } from "../redis/redis.module";
-import { ConnectionsController } from "./connections.controller";
+import { ConnectionsController, GitConnections } from "./connections.controller";
 import { seal, unseal, verified } from "./crypto";
 import { github, SaveSettings, Settings } from "./github-app";
 
@@ -174,6 +174,7 @@ it("claims signed deliveries once and rejects missing or malformed ids", async (
   const module = await Test.createTestingModule({
     controllers: [ConnectionsController],
     providers: [
+      GitConnections,
       { provide: CONFIG, useValue: options },
       { provide: REDIS, useValue: { set, del } },
       { provide: GitImportsService, useValue: { push } },
@@ -262,6 +263,7 @@ it("keeps the newer merge baseline when an older PR is delivered last", async ()
   const module = await Test.createTestingModule({
     controllers: [ConnectionsController],
     providers: [
+      GitConnections,
       {
         provide: CONFIG,
         useValue: {
