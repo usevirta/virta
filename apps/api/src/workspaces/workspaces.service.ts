@@ -1,11 +1,11 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { type WorkspaceRole } from "@virta/schema";
+import { readImportAllowlist, type ImportOriginRule, type WorkspaceRole } from "@virta/schema";
 import { workspaceMembers, workspaces, type Db } from "@virta/schema/db";
-import { ConflictError } from "@virta/schema/errors";
+import { ConflictError, ForbiddenError } from "@virta/schema/errors";
 import { asc, eq } from "drizzle-orm";
 import { AuditService } from "../audit/audit.service";
 import { DB } from "../db/db.module";
-import { lockWorkspaceAsAdmin, type Tx } from "./access";
+import { lockWorkspaceAsAdmin, memberRole, type Tx } from "./access";
 import { slugify, withRandomSuffix } from "./slug";
 
 export type WorkspaceDto = {
@@ -16,6 +16,9 @@ export type WorkspaceDto = {
   role: WorkspaceRole;
   createdAt: string;
 };
+
+/** The import origin allowlist of a workspace (14 · Security), managed by its admins. */
+export type ImportOriginsDto = { origins: ImportOriginRule[] };
 
 const MAX_SLUG_ATTEMPTS = 8;
 
@@ -100,6 +103,59 @@ export class WorkspacesService {
         );
       }
       return toDto(updated, current.role);
+    });
+  }
+
+  async importOrigins(workspaceId: string, userId: string): Promise<ImportOriginsDto> {
+    const role = await memberRole(this.db, workspaceId, userId);
+    if (role === null) throw new ForbiddenError("Not a member of this workspace");
+    const [row] = await this.db
+      .select({ settings: workspaces.settings })
+      .from(workspaces)
+      .where(eq(workspaces.id, workspaceId));
+    return { origins: readImportAllowlist(row?.settings) };
+  }
+
+  /**
+   * Replaces the allowlist (admins only), sorted by origin so the frames' CSP is the same for
+   * the same list. Other settings stay as they are.
+   */
+  async setImportOrigins(
+    workspaceId: string,
+    userId: string,
+    origins: readonly ImportOriginRule[],
+  ): Promise<ImportOriginsDto> {
+    const next = [...origins]
+      .map(({ origin, allowConnect }) => ({ origin, allowConnect }))
+      .sort((a, b) => (a.origin < b.origin ? -1 : a.origin > b.origin ? 1 : 0));
+    return this.db.transaction(async (tx) => {
+      await lockWorkspaceAsAdmin(tx, workspaceId, userId);
+      const [row] = await tx
+        .select({ settings: workspaces.settings })
+        .from(workspaces)
+        .where(eq(workspaces.id, workspaceId));
+      const settings: unknown = row?.settings;
+      const current = readImportAllowlist(settings);
+      const kept =
+        settings && typeof settings === "object" && !Array.isArray(settings) ? settings : {};
+      await tx
+        .update(workspaces)
+        .set({ settings: { ...kept, importOrigins: next } })
+        .where(eq(workspaces.id, workspaceId));
+      if (JSON.stringify(current) !== JSON.stringify(next)) {
+        await this.audit.record(
+          {
+            workspaceId,
+            actorId: userId,
+            actorKind: "user",
+            action: "workspace.update",
+            target: workspaceId,
+            meta: { from: { importOrigins: current }, to: { importOrigins: next } },
+          },
+          tx,
+        );
+      }
+      return { origins: next };
     });
   }
 

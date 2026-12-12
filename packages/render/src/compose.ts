@@ -2,6 +2,7 @@ import { rewriteComponentAssets, rewriteCssAssets } from "./assets";
 import { componentScriptElement } from "./components";
 import { buildFrameCsp, normalizeImportOrigin, normalizeRenderOrigin } from "./csp";
 import { rewriteHtml } from "./html";
+import { grantedImportOrigins, importElements } from "./imports";
 import {
   classicScriptElement,
   cspMetaElement,
@@ -18,6 +19,7 @@ import {
 import { renderTemplate, type TemplateData } from "./template";
 import type { AssetResolver } from "./assets";
 import type { FrameComponentDefinition } from "./components";
+import type { FrameImport, ImportOriginRule } from "./imports";
 import type { FrameSnapshot } from "./parts";
 import type { Page, PageSource } from "@virta/schema";
 
@@ -43,6 +45,12 @@ interface ComposeFrameCommon {
   htmlAttributes?: Readonly<Record<string, string>>;
   tokensCss?: string;
   libraries?: readonly FrameLibrary[];
+  /**
+   * External CSS and ESM imports (07 · External libraries), loaded after the libraries from the
+   * URL `resolveAsset` gives their asset, with the integrity of their pinned SHA-256. The origins
+   * they declare join the CSP in the editor only where `importAllowlist` grants them.
+   */
+  imports?: readonly FrameImport[];
   tailwindCss?: string;
   components?: FrameComponents;
   /**
@@ -69,6 +77,11 @@ export interface ComposeEditorFrameInput extends ComposeFrameCommon {
   runtimeVersion: string;
   /** Domains declared by the project imports; invalid entries are ignored. */
   importOrigins?: readonly string[];
+  /**
+   * The workspace's import origin allowlist (from the server, managed by its admins): an origin an
+   * external import declares reaches the CSP only when listed here (`grantedImportOrigins`).
+   */
+  importAllowlist?: readonly ImportOriginRule[];
   /** The snapshot the runtime replays (`SNAPSHOT_ATTRIBUTE` on `<html>`); none for no replay. */
   snapshot?: FrameSnapshot;
   /**
@@ -131,6 +144,7 @@ function isAllowedModuleUrl(url: string, origins: ReadonlySet<string>): boolean 
  *
  * Order: doctype; `<html>` with mode attributes; `<head>` with charset, viewport, CSP, the
  * runtime from the render origin, title and meta tags, then the sheets reset, tokens, libraries,
+ * external imports (links and module scripts, `imports.ts`),
  * Tailwind, component definitions (the engine and the components the page uses, see
  * `components.ts` for how they relate to datasets and snapshots), page `css` and `managedCss`;
  * `<body>` with the page `html` and the page `js` as a module.
@@ -170,8 +184,9 @@ export function composeFrameDocument(input: ComposeFrameInput): string {
     const importOrigins = (input.importOrigins ?? [])
       .map(normalizeImportOrigin)
       .filter((origin): origin is string => origin !== null);
+    const importGrants = grantedImportOrigins(input.imports ?? [], input.importAllowlist ?? []);
     allowedModuleOrigins = new Set([renderOrigin, ...importOrigins]);
-    head.push(cspMetaElement(buildFrameCsp({ renderOrigin, importOrigins })));
+    head.push(cspMetaElement(buildFrameCsp({ renderOrigin, importOrigins, importGrants })));
     if (input.snapshot && input.snapshotEngine) {
       head.push(snapshotEngineScript(renderOrigin, input.snapshotEngine));
     }
@@ -192,6 +207,12 @@ export function composeFrameDocument(input: ComposeFrameInput): string {
       head.push(moduleScriptElement(url));
     }
   }
+  head.push(
+    ...importElements(input.imports ?? [], {
+      ...(resolveAsset ? { resolveAsset } : {}),
+      allowedOrigins: allowedModuleOrigins,
+    }),
+  );
   if (input.tailwindCss !== undefined) {
     head.push(styleElement(css(input.tailwindCss), sheetId(SHEET_IDS.tailwind)));
   }

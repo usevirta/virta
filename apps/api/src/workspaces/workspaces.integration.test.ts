@@ -292,6 +292,60 @@ describe("workspaces and members", () => {
     });
   });
 
+  describe("import origins", () => {
+    it("lets members read the allowlist and only admins write it", async () => {
+      const owner = await signIn();
+      const editor = await signIn();
+      const viewer = await signIn();
+      const stranger = await signIn();
+      const ws = await createWorkspace(owner.cookie, "Imports");
+      await addMember(owner.cookie, ws.id, editor.email, "editor");
+      await addMember(owner.cookie, ws.id, viewer.email, "viewer");
+      const path = `/workspaces/${ws.id}/import-origins`;
+
+      for (const who of [owner, editor, viewer]) {
+        const res = await call(who.cookie, "GET", path);
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({ origins: [] });
+      }
+      const origins = [
+        { origin: "https://fonts.example.com", allowConnect: false },
+        { origin: "https://api.example.com", allowConnect: true },
+      ];
+      // An editor cannot widen what every frame of the workspace may reach.
+      for (const who of [editor, viewer, stranger]) {
+        const denied = await call(who.cookie, "PUT", path, { origins });
+        expect(denied.status).toBe(403);
+        expect(await errorCode(denied)).toBe("forbidden");
+      }
+      expect((await call(stranger.cookie, "GET", path)).status).toBe(403);
+      for (const bad of [
+        [{ origin: "https://a.com; script-src *", allowConnect: false }],
+        [{ origin: "http://plain.example.com", allowConnect: false }],
+        [{ origin: "https://*.example.com", allowConnect: false }],
+        [origins[0], origins[0]],
+      ]) {
+        const res = await call(owner.cookie, "PUT", path, { origins: bad });
+        expect(res.status).toBe(400);
+        expect(await errorCode(res)).toBe("validation");
+      }
+
+      const saved = await call(owner.cookie, "PUT", path, { origins });
+      expect(saved.status).toBe(200);
+      const sorted = [origins[1], origins[0]];
+      expect(await saved.json()).toEqual({ origins: sorted });
+      expect(await (await call(editor.cookie, "GET", path)).json()).toEqual({ origins: sorted });
+      const [row] = await auditRows(ws.id, "workspace.update");
+      expect(row).toMatchObject({ actorId: owner.id, target: ws.id });
+      expect(row?.meta).toEqual({ from: { importOrigins: [] }, to: { importOrigins: sorted } });
+      // The workspace itself is unchanged.
+      const [listed] = (await (
+        await call(owner.cookie, "GET", "/workspaces")
+      ).json()) as Workspace[];
+      expect(listed).toMatchObject({ id: ws.id, name: "Imports", slug: ws.slug });
+    });
+  });
+
   describe("members", () => {
     it("lists members for any member and forbids non-members", async () => {
       const owner = await signIn();

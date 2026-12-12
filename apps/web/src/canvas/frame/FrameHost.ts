@@ -15,6 +15,7 @@ import {
   type VidRect,
 } from "@virta/runtime/protocol";
 import type { FrameComponentDefinition } from "@virta/render/components";
+import type { FrameImport, ImportOriginRule } from "@virta/render/imports";
 import type { Page, PageSource } from "@virta/schema";
 
 /**
@@ -94,6 +95,16 @@ export type FrameDocumentInput = {
    * set by the runtime without a reload when they change.
    */
   htmlAttributes?: Readonly<Record<string, string>>;
+  /**
+   * The project's pinned CSS and ESM imports (`useFrameImports`), loaded in the frame only, from
+   * the URLs `resolveAsset` gives their assets; a change reloads the document.
+   */
+  imports?: readonly FrameImport[];
+  /**
+   * The workspace allowlist rules of the origins the imports declare: only they widen the frame's
+   * CSP (styles, fonts, images, media; connect when allowed); a change reloads the document.
+   */
+  importAllowlist?: readonly ImportOriginRule[];
 };
 
 /** How the replay of the loaded document's snapshot ended, as the runtime reported it. */
@@ -286,7 +297,16 @@ const attributesOf = ({ htmlAttributes }: FrameDocumentInput): string =>
   );
 
 /** What a reload is needed for: everything except the hot-swappable sheets. */
-const documentKey = ({ source, meta, dataset, snapshot, components, assets }: FrameDocumentInput) =>
+const documentKey = ({
+  source,
+  meta,
+  dataset,
+  snapshot,
+  components,
+  assets,
+  imports,
+  importAllowlist,
+}: FrameDocumentInput) =>
   JSON.stringify([
     source.html,
     source.js,
@@ -295,6 +315,8 @@ const documentKey = ({ source, meta, dataset, snapshot, components, assets }: Fr
     snapshot ?? null,
     ...(components?.length ? [components] : []),
     ...(assets ? [["assets", assets]] : []),
+    ...(imports?.length ? [["imports", imports]] : []),
+    ...(importAllowlist?.length ? [["importAllowlist", importAllowlist]] : []),
   ]);
 
 const randomFrameId = () => crypto.randomUUID();

@@ -16,6 +16,9 @@ export {
 } from "./components";
 export type { ComponentScriptInput, FrameComponentDefinition } from "./components";
 export { buildFrameCsp, normalizeImportOrigin, normalizeRenderOrigin } from "./csp";
+export type { ImportOriginGrant } from "./csp";
+export { grantedImportOrigins, importElements, sha256Integrity } from "./imports";
+export type { FrameImport, ImportOriginRule } from "./imports";
 export {
   librarySheetId,
   RESET_CSS,

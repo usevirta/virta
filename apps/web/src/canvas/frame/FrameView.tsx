@@ -3,6 +3,7 @@ import { usedComponentDefinitions, type FrameComponentDefinition } from "@virta/
 import { renderTemplate } from "@virta/render/template";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePageSource } from "../../collab/usePageSource";
+import { importReferences, useFrameImports } from "../../features/imports/useFrameImports";
 import { cx } from "../../ui";
 import {
   createFrameHost,
@@ -120,6 +121,8 @@ export function FrameView({
   const { source, openable } = usePageSource(sourceDocId);
   // Null while the sources of the components the page uses sync: the document waits for them.
   const components = useComponentDefs(project ?? null, source);
+  // The project's CSS and ESM imports, loaded by the frame only.
+  const { imports, importAllowlist } = useFrameImports(project ?? null);
   // Bumped whenever a signed asset URL is answered, refreshed or invalidated.
   const { store: assetUrls, version: assetsVersion } = useAssetResolver();
   // This frame, as a user of the project's asset URLs.
@@ -218,6 +221,8 @@ export function FrameView({
         components,
         ...(tokensCss === undefined ? {} : { tokensCss }),
         ...(htmlAttributes ? { htmlAttributes } : {}),
+        ...(imports.length > 0 ? { imports } : {}),
+        ...(importAllowlist.length > 0 ? { importAllowlist } : {}),
       };
       if (assetUrls) {
         const html = dataset ? renderTemplate(json.html, dataset) : json.html;
@@ -228,6 +233,7 @@ export function FrameView({
         const document = byKey([
           ...collectAssetRefs({ html, meta }),
           ...referencesOfComponents(usedComponentDefinitions(components, [json.html, json.js])),
+          ...importReferences(imports),
         ]);
         const documentRefs = [...document.values()];
         const sheetRefs = collectAssetRefs({ css: [json.css, json.managedCss] });
@@ -256,6 +262,8 @@ export function FrameView({
     components,
     tokensCss,
     htmlAttributes,
+    imports,
+    importAllowlist,
     sourceDocId,
     assetUrls,
     assetsVersion,

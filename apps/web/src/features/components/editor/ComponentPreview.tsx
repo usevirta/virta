@@ -20,6 +20,7 @@ import { useComponentDefs } from "../../../canvas/frame/useComponentDefs";
 import { useFrameTokenAttributes, useTokenSheet } from "../../../canvas/frame/useTokenSheet";
 import { useT } from "../../../i18n/hooks";
 import { Badge, Checkbox, cx, Input, Section, Select, useTheme } from "../../../ui";
+import { importReferences, useFrameImports } from "../../imports/useFrameImports";
 import {
   defaultPropValue,
   EMPTY_PLAYGROUND,
@@ -75,6 +76,8 @@ export function PreviewFrame({
   // The project's tokens in the board preview modes, swapped in like a frame's (08).
   const tokensCss = useTokenSheet(project).css;
   const htmlAttributes = useFrameTokenAttributes(project, undefined);
+  // External imports: their tags render in previews as in pages.
+  const { imports, importAllowlist } = useFrameImports(project);
 
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [host, setHost] = useState<FrameHost | null>(null);
@@ -113,12 +116,17 @@ export function PreviewFrame({
       components,
       tokensCss,
       htmlAttributes,
+      ...(imports.length > 0 ? { imports } : {}),
+      ...(importAllowlist.length > 0 ? { importAllowlist } : {}),
     };
     if (assetUrls) {
-      const references = collectAssetRefs({
-        html,
-        components: usedComponentDefinitions(components, [html]),
-      });
+      const references = [
+        ...collectAssetRefs({
+          html,
+          components: usedComponentDefinitions(components, [html]),
+        }),
+        ...importReferences(imports),
+      ];
       assetUrls.use(assetConsumer, references);
       if (references.length > 0) {
         if (!assetUrls.settled(references)) return;
@@ -135,6 +143,8 @@ export function PreviewFrame({
     css,
     tokensCss,
     htmlAttributes,
+    imports,
+    importAllowlist,
     assetUrls,
     assetsVersion,
     assetConsumer,

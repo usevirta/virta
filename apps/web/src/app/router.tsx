@@ -6,6 +6,7 @@ import { ProjectPage } from "../features/projects/ProjectPage";
 import { MembersModal } from "../features/workspaces/MembersModal";
 import { RootRedirect } from "../features/workspaces/RootRedirect";
 import { WorkspaceHomePage } from "../features/workspaces/WorkspaceHomePage";
+import { WorkspaceSettingsModal } from "../features/workspaces/WorkspaceSettingsModal";
 import { WorkspacesProvider } from "../features/workspaces/WorkspacesProvider";
 import { AppLayout } from "./layout/AppLayout";
 
@@ -13,6 +14,7 @@ export const LOGIN_PATH = "/login";
 const OAUTH_CONSENT_PATH = "/oauth/consent";
 const WORKSPACE_ROUTE = "w/:slug";
 const MEMBERS_ROUTE = "members";
+const SETTINGS_ROUTE = "settings";
 const PROJECT_ROUTE = "p/:projectId";
 
 /** Renders its children for a signed-in user and sends everyone else to the login screen. */
@@ -51,6 +53,7 @@ export function AppRoutes() {
           <Route index element={<RootRedirect />} />
           <Route path={WORKSPACE_ROUTE} element={<WorkspaceHomePage />}>
             <Route path={MEMBERS_ROUTE} element={<MembersModal />} />
+            <Route path={SETTINGS_ROUTE} element={<WorkspaceSettingsModal />} />
           </Route>
         </Route>
         {/* The editor is full screen: its shell replaces the app layout. */}

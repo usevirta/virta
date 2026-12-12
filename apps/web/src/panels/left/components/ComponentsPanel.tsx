@@ -7,6 +7,7 @@ import {
   type ComponentId,
   type ProjectDocAccessor,
 } from "@virta/schema";
+import { externalComponents } from "@virta/schema/ops";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { useApi } from "../../../app/api-context";
 import { useErrorMessage } from "../../../app/use-error-message";
@@ -20,12 +21,18 @@ import {
   type ComponentEditorParams,
 } from "../../../features/components/editor/ComponentEditor";
 import { PreviewFrame } from "../../../features/components/editor/ComponentPreview";
+import { IMPORTS_PANEL, type ImportsParams } from "../../../features/imports/imports-panel";
 import { LIBRARY_PAGE } from "../../../features/libraries/LibraryPage";
 import { useT } from "../../../i18n/hooks";
 import { openPanel } from "../../../shell/panels/registry";
 import { Badge, Button, cx, EmptyState, Icon, Search, Text, Tooltip, useToast } from "../../../ui";
 import { useLeftPanel } from "../left-context";
-import { groupComponents, newComponentTag, type PanelLibrary } from "./components-model";
+import {
+  externalLibraries,
+  groupComponents,
+  newComponentTag,
+  type PanelLibrary,
+} from "./components-model";
 import { createFrameSlots, useFrameSlot, type FrameSlots } from "./frame-slots";
 import { useInstanceCounts } from "./useInstanceCounts";
 import "./components-panel.css";
@@ -52,7 +59,8 @@ const openEditor = (componentId: ComponentId) => {
  * it where it is dropped; double-clicking or its edit button opens the master in the component
  * editor. A tag two components share (created at once by two people) renders neither: both are
  * marked and cannot be inserted until one is renamed. "New component" creates a master in the
- * project library and opens it.
+ * project library and opens it. The tags of ESM imports (M5-15) follow as external libraries:
+ * inserted like components, never opened in the editor nor dragged.
  */
 export function ComponentsPanel() {
   const t = useT("common");
@@ -83,13 +91,16 @@ function ComponentsList({ project, projectId, canEdit, libraryName }: ListProps)
   const [query, setQuery] = useState("");
   const [creating, setCreating] = useState(false);
   const components = useYValue(project.library.y, () => readComponents(project), sameJson) ?? [];
+  const externals = useYValue(project.imports.y, () => externalComponents(project), sameJson) ?? [];
+  const external = externalLibraries(externals);
   const libraries: PanelLibrary[] = [
     { id: "project", name: libraryName, scope: "project", components },
+    ...external,
   ];
   const groups = groupComponents(libraries, query);
   const conflicts = new Set<string>();
   const seen = new Set<string>();
-  for (const component of components) {
+  for (const component of [...components, ...external.flatMap((library) => library.components)]) {
     if (seen.has(component.tag)) conflicts.add(component.tag);
     seen.add(component.tag);
   }
@@ -205,13 +216,21 @@ function ComponentsList({ project, projectId, canEdit, libraryName }: ListProps)
         groups.map(({ library, categories }) => (
           <section key={library.id} className="cp-lib" aria-label={library.name}>
             <header className="sb-h">
-              <Tooltip content={t("libraryPage.open")}>
+              <Tooltip
+                content={
+                  library.scope === "external"
+                    ? t("left.components.manageImports")
+                    : t("libraryPage.open")
+                }
+              >
                 <Button
                   variant="ghost"
                   size="sm"
                   className="cp-lib__name"
                   onClick={() => {
-                    openPanel(LIBRARY_PAGE);
+                    if (library.scope === "external") {
+                      openPanel(IMPORTS_PANEL, { tab: "esm" } satisfies ImportsParams);
+                    } else openPanel(LIBRARY_PAGE);
                   }}
                 >
                   <Icon name="library" size="sm" />
@@ -241,6 +260,7 @@ function ComponentsList({ project, projectId, canEdit, libraryName }: ListProps)
                         component={component}
                         uses={counts?.[component.id] ?? null}
                         conflict={conflicts.has(component.tag)}
+                        external={library.scope === "external"}
                         insertable={target !== null}
                         slots={slots}
                         prepareInsert={() => prepareInsert(component)}
@@ -272,6 +292,8 @@ type CardProps = {
   uses: number | null;
   /** Another component has the same tag: neither renders, so it cannot be inserted. */
   conflict: boolean;
+  /** A tag of an ESM import: inserted by a click only, never opened in the editor. */
+  external: boolean;
   /** An element is selected in a frame in edit mode, with the lock: clicking inserts. */
   insertable: boolean;
   slots: FrameSlots;
@@ -287,6 +309,7 @@ function ComponentCard({
   component,
   uses,
   conflict,
+  external,
   insertable,
   slots,
   prepareInsert,
@@ -307,8 +330,8 @@ function ComponentCard({
   };
   useEffect(() => cancelClick, []);
   const click = (event: MouseEvent) => {
-    // Keyboard activation (Enter, Space) has no double-click: insert at once.
-    if (event.detail === 0) {
+    // Keyboard activation (Enter, Space) has no double-click, nor does an external tag: insert now.
+    if (event.detail === 0 || (external && event.detail === 1)) {
       prepareInsert()();
       return;
     }
@@ -345,7 +368,11 @@ function ComponentCard({
         </Badge>
       ) : (
         <Text variant="micro" className="cp-comp__uses">
-          {uses === null ? component.tag : t("left.components.uses", { count: uses })}
+          {external
+            ? t("left.components.externalElement")
+            : uses === null
+              ? component.tag
+              : t("left.components.uses", { count: uses })}
         </Text>
       )}
       {/* The whole card is the button; the thumbnail iframe stays out of it. */}
@@ -353,15 +380,20 @@ function ComponentCard({
         <button
           type="button"
           className="cp-comp__main"
-          draggable={!conflict}
+          draggable={!conflict && !external}
           aria-label={t("left.components.insert", { name: component.name })}
           aria-disabled={conflict || undefined}
           onClick={click}
           onDoubleClick={() => {
+            if (external) return;
             cancelClick();
             openEditor(component.id);
           }}
           onDragStart={(event) => {
+            if (external) {
+              event.preventDefault();
+              return;
+            }
             cancelClick();
             event.dataTransfer.effectAllowed = "copy";
             startComponentDrag(event.dataTransfer, { componentId: component.id, projectId });
@@ -372,19 +404,21 @@ function ComponentCard({
           }}
         />
       </Tooltip>
-      <Button
-        icon
-        variant="ghost"
-        size="sm"
-        className="cp-comp__edit"
-        aria-label={t("left.components.edit", { name: component.name })}
-        tip={t("left.components.edit", { name: component.name })}
-        onClick={() => {
-          openEditor(component.id);
-        }}
-      >
-        <Icon name="design" />
-      </Button>
+      {external ? null : (
+        <Button
+          icon
+          variant="ghost"
+          size="sm"
+          className="cp-comp__edit"
+          aria-label={t("left.components.edit", { name: component.name })}
+          tip={t("left.components.edit", { name: component.name })}
+          onClick={() => {
+            openEditor(component.id);
+          }}
+        >
+          <Icon name="design" />
+        </Button>
+      )}
     </li>
   );
 }

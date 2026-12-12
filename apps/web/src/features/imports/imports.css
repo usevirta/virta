@@ -1,0 +1,190 @@
+/* External imports dialog. Look from the mock (groups/components.css .cl-imp, .cl-card, .cl-bundle). */
+
+.v-modal__body:has(> .imp) {
+  padding: 0;
+  overflow: hidden;
+}
+
+.imp {
+  display: grid;
+  grid-template-columns: 190px 1fr;
+  height: 100%;
+  min-height: 0;
+  border-top: 1px solid var(--line);
+}
+
+.imp__nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 10px;
+  background: var(--chrome);
+  border-right: 1px solid var(--line);
+}
+
+.imp__body {
+  min-height: 0;
+  overflow: auto;
+  padding: 8px 22px 22px;
+}
+
+.imp__head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 6px 0 14px;
+}
+
+.imp__head p {
+  margin: 0;
+}
+
+.imp-card {
+  margin-bottom: 12px;
+  padding: 14px 16px;
+  border-radius: var(--r-lg);
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.imp-card--flush {
+  padding: 0;
+  overflow: hidden;
+}
+
+.imp-card__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.imp-table {
+  width: 100%;
+}
+
+.imp-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.imp-end {
+  width: 1%;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.imp-addrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.imp-spacer {
+  flex: 1;
+}
+
+.imp-problem {
+  color: var(--danger);
+}
+
+.imp-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.imp-bundle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.imp-bundle__ic {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  background: var(--sunken);
+  color: var(--muted);
+}
+
+.imp-bundle__name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.imp-bundle__acts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.imp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-top: 6px;
+}
+
+.imp-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.imp-tags-toggle {
+  margin: 8px 0 0 36px;
+}
+
+.imp-origins {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 10px 0 0 42px;
+}
+
+.imp-origins__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.imp-origins__list li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.imp-origins__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+  color: var(--accent);
+  font-size: var(--fs-sm);
+}
+
+.imp-add {
+  margin-top: 4px;
+}
+
+.imp-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.imp-grid__wide {
+  grid-column: 1 / -1;
+}

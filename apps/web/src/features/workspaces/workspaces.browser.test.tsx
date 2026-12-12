@@ -315,6 +315,71 @@ describe("members", () => {
   });
 });
 
+describe("workspace settings", () => {
+  const ORIGINS = `/workspaces/${WS}/import-origins`;
+  function settings(role: "admin" | "editor" | "viewer") {
+    return {
+      "GET /auth/me": jsonResponse(ADA),
+      "GET /workspaces": jsonResponse([workspace(role)]),
+      [`GET /workspaces/${WS}/projects`]: jsonResponse([]),
+    };
+  }
+
+  it("lets an admin allow import domains, with requests for some, and saves them", async () => {
+    let origins = [{ origin: "https://fonts.example.com", allowConnect: false }];
+    const { calls } = await renderApp("/w/acme", {
+      ...settings("admin"),
+      [`GET ${ORIGINS}`]: () => jsonResponse({ origins }),
+      [`PUT ${ORIGINS}`]: (call: FakeCall) => {
+        origins = (call.body as { origins: typeof origins }).origins;
+        return jsonResponse({ origins });
+      },
+    });
+    await page.getByRole("button", { name: "Settings" }).click();
+    const dialog = page.getByRole("dialog", { name: "Workspace settings" });
+    await expect.element(dialog.getByText("https://fonts.example.com")).toBeVisible();
+    const save = dialog.getByRole("button", { name: "Save" });
+    await expect.element(save).toBeDisabled();
+
+    const input = dialog.getByRole("textbox", { name: "Domain to allow" });
+    await userEvent.fill(input, "https://a.com; script-src *");
+    await dialog.getByRole("button", { name: "Allow" }).click();
+    await expect.element(dialog.getByText(/Use plain https domains/)).toBeVisible();
+    await userEvent.fill(input, "api.example.com");
+    await dialog.getByRole("button", { name: "Allow" }).click();
+    await dialog
+      .getByRole("switch", { name: "Allow requests to https://api.example.com" })
+      .click({ force: true });
+    await save.click();
+    await expect.element(page.getByText("Allowed domains saved")).toBeVisible();
+    expect(calls.find((call) => call.method === "PUT")?.body).toEqual({
+      origins: [
+        { origin: "https://fonts.example.com", allowConnect: false },
+        { origin: "https://api.example.com", allowConnect: true },
+      ],
+    });
+  });
+
+  it("offers the settings to admins only", async () => {
+    await renderApp("/w/acme", settings("editor"));
+    await expect.element(page.getByRole("button", { name: "Members" })).toBeVisible();
+    expect(page.getByRole("button", { name: "Settings" }).query()).toBeNull();
+  });
+
+  it("shows the allowed domains read-only to a non-admin", async () => {
+    await renderApp("/w/acme/settings", {
+      ...settings("editor"),
+      [`GET ${ORIGINS}`]: jsonResponse({
+        origins: [{ origin: "https://fonts.example.com", allowConnect: false }],
+      }),
+    });
+    const dialog = page.getByRole("dialog", { name: "Workspace settings" });
+    await expect.element(dialog.getByText(/Only workspace admins can change/)).toBeVisible();
+    await expect.element(dialog.getByRole("switch")).toBeDisabled();
+    expect(dialog.getByRole("button", { name: "Save" }).query()).toBeNull();
+  });
+});
+
 describe("project page", () => {
   beforeEach(async () => {
     // The editor shell is a desktop layout.

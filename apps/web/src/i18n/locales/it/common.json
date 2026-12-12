@@ -143,6 +143,30 @@
         "invalid": "Inserisci un indirizzo email valido.",
         "alreadyMember": "{{email}} fa già parte di questo workspace."
       }
+    },
+    "settings": {
+      "open": "Impostazioni",
+      "title": "Impostazioni del workspace",
+      "origins": {
+        "title": "Domini consentiti per gli import",
+        "body": "Gli import esterni dei progetti di questo workspace possono caricare stili, font, immagini e media solo da questi domini. Le richieste (fetch, WebSocket) richiedono un permesso a parte. Gli script arrivano sempre da Virta.",
+        "label": "Dominio da consentire",
+        "placeholder": "https://fonts.example.com",
+        "add": "Consenti",
+        "invalid": "Usa domini https semplici, come https://fonts.example.com: {{origins}}",
+        "tooMany": "Al massimo {{count}} domini.",
+        "empty": "Nessun dominio consentito: gli import caricano solo i propri file.",
+        "readOnly": "Solo gli admin del workspace possono cambiare i domini consentiti.",
+        "column": {
+          "origin": "Dominio",
+          "connect": "Richieste",
+          "actions": "Azioni"
+        },
+        "connectOf": "Consenti richieste a {{origin}}",
+        "remove": "Rimuovi {{origin}}",
+        "save": "Salva",
+        "saved": "Domini consentiti salvati"
+      }
     }
   },
   "projects": {
@@ -446,7 +470,9 @@
       "dropHere": "Inserisci in <{{tag}}>",
       "conflict": "Un altro componente usa <{{tag}}>, quindi nessuno dei due viene mostrato. Rinominane uno per inserirlo.",
       "conflictBadge": "Tag in conflitto",
-      "viewOnly": "Puoi vedere questo progetto ma non modificarlo."
+      "viewOnly": "Puoi vedere questo progetto ma non modificarlo.",
+      "manageImports": "Gestisci import esterni",
+      "externalElement": "Elemento esterno"
     }
   },
   "canvas": {
@@ -977,6 +1003,24 @@
       "managedComment": "/* CSS gestito */",
       "nowTailwind": "L’editor visuale ora scrive classi Tailwind",
       "nowManaged": "L’editor visuale scrive CSS gestito"
+    },
+    "imports": {
+      "title": "Import",
+      "heading": "Import esterni",
+      "body": "Codice esterno che ogni pagina del progetto può usare, caricato solo dentro le pagine.",
+      "manage": "Gestisci import…",
+      "empty": "Ancora nessun import esterno.",
+      "css": "CSS",
+      "esm": "ESM",
+      "tailwind": "Tailwind",
+      "git": "Git",
+      "registers_one": "registra {{count}} elemento",
+      "registers_many": "registra {{count}} elementi",
+      "registers_other": "registra {{count}} elementi",
+      "asset": "asset",
+      "unpinned": "non vincolato, non caricato",
+      "disabled": "non caricato",
+      "remove": "Rimuovi import"
     }
   },
   "tokensEditor": {
@@ -2101,6 +2145,68 @@
       "submit": "Pubblica",
       "done": "{{name}} v{{version}} pubblicata",
       "nothing": "La bozza non ha modifiche rispetto all'ultima versione."
+    }
+  },
+  "imports": {
+    "title": "Import esterni",
+    "sections": "Tipi di import",
+    "actions": "Azioni",
+    "added": "{{name}} aggiunto",
+    "removed": "{{name}} rimosso",
+    "remove": "Rimuovi {{name}}",
+    "css": {
+      "nav": "CSS",
+      "title": "Fogli di stile CSS",
+      "body": "File CSS salvati come asset e caricati in ogni pagina del progetto.",
+      "file": "File",
+      "alias": "Alias",
+      "size": "Dimensione",
+      "empty": "Ancora nessun foglio di stile.",
+      "hint": "Il file viene caricato come asset di stile e vincolato ai suoi byte esatti.",
+      "add": "Aggiungi asset CSS",
+      "wrongKind": "Questo file non è un foglio di stile."
+    },
+    "esm": {
+      "nav": "Bundle ESM",
+      "title": "Bundle ESM",
+      "body": "Bundle JavaScript che registrano custom element. I loro tag compaiono nel pannello componenti come esterni: puoi istanziarli e configurarli tramite attributi, non modificarli.",
+      "external": "Esterno",
+      "registers_one": "registra {{count}} elemento",
+      "registers_many": "registra {{count}} elementi",
+      "registers_other": "registra {{count}} elementi",
+      "hideTags": "Nascondi tag",
+      "enabled": "Carica {{name}} nelle pagine",
+      "addTitle": "Aggiungi un bundle ESM",
+      "name": "Nome del bundle",
+      "namePlaceholder": "Nome del bundle, es. Web Awesome",
+      "tags": "Tag registrati",
+      "tagsPlaceholder": "tag registrati, separati da virgola",
+      "origins": "Domini di rete",
+      "originsPlaceholder": "domini da cui il bundle carica, es. fonts.example.com (facoltativo)",
+      "hint": "Il file del bundle viene caricato come asset script e gira solo dentro le pagine.",
+      "invalidTags": "Non sono nomi di custom element: {{tags}}",
+      "invalidOrigins": "Non sono domini https: {{origins}}",
+      "add": "Aggiungi bundle",
+      "added_one": "{{name}} aggiunto con {{count}} componente esterno",
+      "added_many": "{{name}} aggiunto con {{count}} componenti esterni",
+      "added_other": "{{name}} aggiunto con {{count}} componenti esterni",
+      "wrongKind": "Questo file non è un bundle JavaScript.",
+      "allowed": "Consentito",
+      "allowedConnect": "Consentito, con richieste",
+      "notAllowed": "Non consentito dall'admin del workspace",
+      "manageAllowlist": "Gestisci domini consentiti",
+      "loaded": "Caricato",
+      "notLoaded": "Spento",
+      "showTags_one": "Mostra {{count}} tag",
+      "showTags_many": "Mostra {{count}} tag",
+      "showTags_other": "Mostra {{count}} tag"
+    },
+    "removeDialog": {
+      "title": "Rimuovere {{name}}?",
+      "body_one": "Le pagine che usano {{tags}} mantengono l'elemento, ma smette di essere visualizzato.",
+      "body_many": "Le pagine che usano {{tags}} mantengono gli elementi, ma smettono di essere visualizzati.",
+      "body_other": "Le pagine che usano {{tags}} mantengono gli elementi, ma smettono di essere visualizzati.",
+      "confirm": "Rimuovi import"
     }
   }
 }

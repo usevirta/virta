@@ -5,6 +5,7 @@ import { useLeftPanel } from "../panels/left/left-context";
 import { definePanel } from "../shell/panels/registry";
 import { Icon, Row, RowLabel } from "../ui";
 import { BreakpointsSettings } from "./BreakpointsSettings";
+import { ImportsSettings } from "./ImportsSettings";
 import { PROJECT_SETTINGS_PANEL } from "./settings-panel";
 import { VisualEditorSettings } from "./VisualEditorSettings";
 import "./settings.css";
@@ -13,7 +14,7 @@ import "./settings.css";
 function ProjectSettings() {
   const t = useT("common");
   const panel = useLeftPanel();
-  const [section, setSection] = useState<"breakpoints" | "editor">("breakpoints");
+  const [section, setSection] = useState<"breakpoints" | "imports" | "editor">("breakpoints");
   if (!panel) return null;
   const readOnly = panel.readOnly || !can(panel.pageOps.role, "editProject");
   return (
@@ -29,6 +30,17 @@ function ProjectSettings() {
           }}
         >
           <RowLabel>{t("settings.breakpoints.title")}</RowLabel>
+        </Row>
+        <Row
+          as="button"
+          active={section === "imports"}
+          aria-current={section === "imports" ? "true" : undefined}
+          icon="download"
+          onClick={() => {
+            setSection("imports");
+          }}
+        >
+          <RowLabel>{t("settings.imports.title")}</RowLabel>
         </Row>
         <Row
           as="button"
@@ -51,6 +63,8 @@ function ProjectSettings() {
         ) : null}
         {section === "breakpoints" ? (
           <BreakpointsSettings project={panel.project} readOnly={readOnly} />
+        ) : section === "imports" ? (
+          <ImportsSettings project={panel.project} readOnly={readOnly} />
         ) : (
           <VisualEditorSettings project={panel.project} readOnly={readOnly} />
         )}

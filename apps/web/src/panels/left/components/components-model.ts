@@ -1,4 +1,5 @@
-import type { Component } from "@virta/schema";
+import type { Component, ComponentId } from "@virta/schema";
+import type { ExternalComponent } from "@virta/schema/ops";
 
 /*
  * What the components panel lists (M5-06): the components of each library the project sees,
@@ -7,6 +8,31 @@ import type { Component } from "@virta/schema";
  */
 
 export type LibraryScope = "project" | "linked" | "external";
+
+/**
+ * The tags of the enabled ESM imports (M5-15) as libraries, one per bundle, in import order. Each
+ * tag stands in a component with no props or slots: it is inserted and configured by attributes,
+ * never edited, and its id is never a component id of the project.
+ */
+export function externalLibraries(externals: readonly ExternalComponent[]): PanelLibrary[] {
+  const libraries = new Map<string, PanelLibrary & { components: Component[] }>();
+  for (const { importId, tag, importName } of externals) {
+    let library = libraries.get(importId);
+    if (!library) {
+      library = { id: `ext:${importId}`, name: importName, scope: "external", components: [] };
+      libraries.set(importId, library);
+    }
+    library.components.push({
+      id: `ext:${importId}:${tag}` as ComponentId,
+      tag,
+      name: tag,
+      props: [],
+      slots: [],
+      encapsulation: "shadow",
+    });
+  }
+  return [...libraries.values()];
+}
 
 export type PanelLibrary = {
   id: string;

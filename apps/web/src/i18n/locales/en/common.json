@@ -141,6 +141,30 @@
         "invalid": "Enter a valid email address.",
         "alreadyMember": "{{email}} is already a member of this workspace."
       }
+    },
+    "settings": {
+      "open": "Settings",
+      "title": "Workspace settings",
+      "origins": {
+        "title": "Allowed import domains",
+        "body": "External imports in this workspace's projects can load styles, fonts, images and media only from these domains. Requests (fetch, WebSocket) need their own permission. Scripts always come from Virta.",
+        "label": "Domain to allow",
+        "placeholder": "https://fonts.example.com",
+        "add": "Allow",
+        "invalid": "Use plain https domains, like https://fonts.example.com: {{origins}}",
+        "tooMany": "At most {{count}} domains.",
+        "empty": "No domains allowed yet: imports load only their own files.",
+        "readOnly": "Only workspace admins can change the allowed domains.",
+        "column": {
+          "origin": "Domain",
+          "connect": "Requests",
+          "actions": "Actions"
+        },
+        "connectOf": "Allow requests to {{origin}}",
+        "remove": "Remove {{origin}}",
+        "save": "Save",
+        "saved": "Allowed domains saved"
+      }
     }
   },
   "projects": {
@@ -440,7 +464,9 @@
       "dropHere": "Insert into <{{tag}}>",
       "conflict": "Another component uses <{{tag}}>, so neither renders. Rename one to insert it.",
       "conflictBadge": "Tag conflict",
-      "viewOnly": "You can view this project but not edit it."
+      "viewOnly": "You can view this project but not edit it.",
+      "manageImports": "Manage external imports",
+      "externalElement": "External element"
     }
   },
   "canvas": {
@@ -957,6 +983,23 @@
       "managedComment": "/* managed CSS */",
       "nowTailwind": "The visual editor now writes Tailwind classes",
       "nowManaged": "The visual editor writes managed CSS"
+    },
+    "imports": {
+      "title": "Imports",
+      "heading": "External imports",
+      "body": "External code that every page in this project can use, loaded only inside the pages.",
+      "manage": "Manage imports…",
+      "empty": "No external imports yet.",
+      "css": "CSS",
+      "esm": "ESM",
+      "tailwind": "Tailwind",
+      "git": "Git",
+      "registers_one": "registers {{count}} element",
+      "registers_other": "registers {{count}} elements",
+      "asset": "asset",
+      "unpinned": "not pinned, not loaded",
+      "disabled": "not loaded",
+      "remove": "Remove import"
     }
   },
   "tokensEditor": {
@@ -2057,6 +2100,64 @@
       "submit": "Publish",
       "done": "{{name}} v{{version}} published",
       "nothing": "The draft has no changes since the latest version."
+    }
+  },
+  "imports": {
+    "title": "External imports",
+    "sections": "Import kinds",
+    "actions": "Actions",
+    "added": "{{name}} added",
+    "removed": "{{name}} removed",
+    "remove": "Remove {{name}}",
+    "css": {
+      "nav": "CSS",
+      "title": "CSS stylesheets",
+      "body": "Plain CSS files stored as assets and loaded in every page of the project.",
+      "file": "File",
+      "alias": "Alias",
+      "size": "Size",
+      "empty": "No stylesheets yet.",
+      "hint": "The file is uploaded as a style asset and pinned to its exact bytes.",
+      "add": "Add CSS asset",
+      "wrongKind": "That file is not a stylesheet."
+    },
+    "esm": {
+      "nav": "ESM bundles",
+      "title": "ESM bundles",
+      "body": "JavaScript bundles that register custom elements. Their tags appear in the components panel as external: you can instantiate and configure them through attributes, not edit them.",
+      "external": "External",
+      "registers_one": "registers {{count}} element",
+      "registers_other": "registers {{count}} elements",
+      "hideTags": "Hide tags",
+      "enabled": "Load {{name}} in pages",
+      "addTitle": "Add an ESM bundle",
+      "name": "Bundle name",
+      "namePlaceholder": "Bundle name, e.g. Web Awesome",
+      "tags": "Registered tags",
+      "tagsPlaceholder": "registered tags, comma separated",
+      "origins": "Network domains",
+      "originsPlaceholder": "domains the bundle loads from, e.g. fonts.example.com (optional)",
+      "hint": "The bundle file is uploaded as a script asset and runs only inside pages.",
+      "invalidTags": "Not custom element names: {{tags}}",
+      "invalidOrigins": "Not https domains: {{origins}}",
+      "add": "Add bundle",
+      "added_one": "{{name}} added with {{count}} external component",
+      "added_other": "{{name}} added with {{count}} external components",
+      "wrongKind": "That file is not a JavaScript bundle.",
+      "allowed": "Allowed",
+      "allowedConnect": "Allowed, with requests",
+      "notAllowed": "Not allowed by workspace admin",
+      "manageAllowlist": "Manage allowed domains",
+      "loaded": "Loaded",
+      "notLoaded": "Off",
+      "showTags_one": "Show {{count}} tag",
+      "showTags_other": "Show {{count}} tags"
+    },
+    "removeDialog": {
+      "title": "Remove {{name}}?",
+      "body_one": "Pages that use {{tags}} keep the element, but it stops rendering.",
+      "body_other": "Pages that use {{tags}} keep the elements, but they stop rendering.",
+      "confirm": "Remove import"
     }
   }
 }

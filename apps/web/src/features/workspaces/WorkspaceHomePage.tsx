@@ -23,7 +23,10 @@ import "../projects/projects.css";
 import "./workspaces.css";
 
 /** What the home page shares with its nested routes. */
-export type HomeOutletContext = { membersButton: RefObject<HTMLButtonElement | null> };
+export type HomeOutletContext = {
+  membersButton: RefObject<HTMLButtonElement | null>;
+  settingsButton: RefObject<HTMLButtonElement | null>;
+};
 
 type Filter = "active" | "archived";
 type Dialog =
@@ -75,6 +78,7 @@ function WorkspaceHome({ workspaceId }: { workspaceId: string }) {
   const [query, setQuery] = useState("");
   const [dialog, setDialog] = useState<Dialog>({ kind: "none" });
   const membersButton = useRef<HTMLButtonElement>(null);
+  const settingsButton = useRef<HTMLButtonElement>(null);
 
   const path = `/workspaces/${workspaceId}/projects?archived=${filter === "archived"}`;
   const { resource, reload } = useApiResource(path, ProjectListSchema);
@@ -127,6 +131,17 @@ function WorkspaceHome({ workspaceId }: { workspaceId: string }) {
           <Icon name="users" />
           {t("workspaces.members.open")}
         </Button>
+        {can(workspace.role, "manageMembers") ? (
+          <Button
+            ref={settingsButton}
+            onClick={() => {
+              void navigate(workspacePath(workspace.slug, "settings"));
+            }}
+          >
+            <Icon name="settings" />
+            {t("workspaces.settings.open")}
+          </Button>
+        ) : null}
         {canCreate ? (
           <Button
             variant="primary"
@@ -290,7 +305,7 @@ function WorkspaceHome({ workspaceId }: { workspaceId: string }) {
           }}
         />
       ) : null}
-      <Outlet context={{ membersButton } satisfies HomeOutletContext} />
+      <Outlet context={{ membersButton, settingsButton } satisfies HomeOutletContext} />
     </div>
   );
 }

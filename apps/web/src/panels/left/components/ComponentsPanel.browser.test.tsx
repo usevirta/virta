@@ -1,5 +1,6 @@
 import {
   addPage,
+  AssetId,
   BoardId,
   ComponentId,
   createComponent,
@@ -10,7 +11,7 @@ import {
   readComponents,
   type ProjectDocAccessor,
 } from "@virta/schema";
-import { createNode } from "@virta/schema/ops";
+import { addImport, createNode } from "@virta/schema/ops";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render } from "vitest-browser-react";
 import * as Y from "yjs";
@@ -21,6 +22,8 @@ import { createSubdocPool } from "../../../collab/subdoc-pool";
 import { ProjectDocIdContext, SubdocPoolContext } from "../../../collab/usePageSource";
 import { pageSourcesApi } from "../../../doc/page-sources-api";
 import { InstanceDropLayer } from "../../../editor/visual/InstanceDropLayer";
+// Defines the imports dialog an external library heading opens.
+import "../../../features/imports/ImportsPanel";
 import { createLockApi } from "../../../locks/lock-api";
 import { createPageLocks } from "../../../locks/page-locks";
 import { PageLocksContext } from "../../../locks/usePageLock";
@@ -117,6 +120,8 @@ type Options = {
   extra?: number;
   /** A peer created a component with the badge's tag at the same time. */
   conflict?: boolean;
+  /** An ESM import registering <ext-badge> (M5-15). */
+  external?: boolean;
 };
 
 /** Where the page elements render in the frame (document pixels), for the drop layer. */
@@ -125,7 +130,13 @@ const RECTS = {
   pa1b2c3d: [{ x: 10, y: 10, width: 200, height: 30 }],
 };
 
-async function setup({ role = "editor", routes = {}, extra = 0, conflict = false }: Options = {}) {
+async function setup({
+  role = "editor",
+  routes = {},
+  extra = 0,
+  conflict = false,
+  external = false,
+}: Options = {}) {
   const counts = vi.fn(() => jsonResponse({ [BUTTON]: 6, comp00000002: 2, comp00000003: 2 }));
   const { client, calls } = fakeApi({
     [`GET /projects/${PROJECT}/locks`]: jsonResponse({ locks: [] }),
@@ -203,6 +214,15 @@ async function setup({ role = "editor", routes = {}, extra = 0, conflict = false
     );
     expect(copy.ok).toBe(true);
     Y.applyUpdate(connection.doc, Y.encodeStateAsUpdate(peer));
+  }
+  if (external) {
+    addImport(project, {
+      kind: "esm",
+      assetId: AssetId.parse("6f9619ff-8b86-4011-b42d-00c04fc96501"),
+      name: "Kit",
+      sha256: "a".repeat(64),
+      registers: ["ext-badge"],
+    });
   }
   const opened: [string, unknown][] = [];
   setPanelController({
@@ -453,6 +473,29 @@ describe("ComponentsPanel", () => {
       .element(screen.getByText(/Another component uses <app-badge>/).first())
       .toBeVisible();
     expect(html()).toBe(HTML);
+  });
+
+  it("lists the tags of an ESM import as external: inserted on click, never opened in the editor", async () => {
+    const { screen, select, html, opened } = await setup({ external: true });
+    const library = screen.getByRole("region", { name: "Kit" });
+    await expect.element(library.getByText("External", { exact: true })).toBeVisible();
+    // The card names the tag once, with what it is below.
+    await expect.element(library.getByText("External element")).toBeVisible();
+    expect(library.getByText("ext-badge", { exact: true }).all()).toHaveLength(1);
+    const card = library.getByRole("button", { name: "Insert ext-badge" });
+    await expect.element(card).toHaveAttribute("draggable", "false");
+    expect(library.getByRole("button", { name: "Edit ext-badge" }).query()).toBeNull();
+    await select("pa1b2c3d", "p");
+    await expect.poll(() => html()).toBe(HTML);
+    await card.dblClick();
+    await expect
+      .poll(() => html(), { timeout: 3000 })
+      .toMatch(/<ext-badge data-vid="\w+"><\/ext-badge>/);
+    await new Promise((resolve) => setTimeout(resolve, DOUBLE_CLICK_MS + 200));
+    expect(opened).toEqual([]);
+    expect((html().match(/<ext-badge /g) ?? []).length).toBe(1);
+    await library.getByRole("button", { name: "Kit" }).click();
+    expect(opened).toEqual([["imports.manage", { tab: "esm" }]]);
   });
 
   it("keeps at most a few live thumbnails, with placeholders for the rest", async () => {

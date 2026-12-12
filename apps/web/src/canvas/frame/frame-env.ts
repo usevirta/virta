@@ -101,6 +101,8 @@ export function loadFrameEnv(): Promise<FrameEnv> {
           resolveAsset,
           tokensCss,
           htmlAttributes,
+          imports,
+          importAllowlist,
         }) => {
           if (snapshot && !current.snapshotEngine) refreshManifestSoon();
           return composeFrameDocument({
@@ -117,6 +119,8 @@ export function loadFrameEnv(): Promise<FrameEnv> {
             ...(resolveAsset ? { resolveAsset } : {}),
             ...(tokensCss === undefined ? {} : { tokensCss }),
             ...(htmlAttributes ? { htmlAttributes } : {}),
+            ...(imports?.length ? { imports } : {}),
+            ...(importAllowlist?.length ? { importAllowlist } : {}),
           });
         },
       });

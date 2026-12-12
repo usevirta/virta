@@ -39,6 +39,11 @@ export const workspaces = pgTable("workspaces", {
   name: text("name").notNull(),
   slug: text("slug").notNull().unique(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  /**
+   * Workspace settings managed by its admins, read through `WorkspaceSettings` (a missing or invalid
+   * value reads as its default): `importOrigins`, the import origin allowlist (`readImportAllowlist`).
+   */
+  settings: jsonb("settings").$type<unknown>().notNull().default({}),
 });
 
 export const workspaceMembers = pgTable(

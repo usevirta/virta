@@ -10,6 +10,7 @@
     "./components": "./src/components.ts",
     "./parts": "./src/parts.ts",
     "./csp": "./src/csp.ts",
+    "./imports": "./src/imports.ts",
     "./template": "./src/template.ts",
     "./email-lint": "./src/email-lint.ts",
     "./tailwind-classes": "./src/tailwind-classes/index.ts",

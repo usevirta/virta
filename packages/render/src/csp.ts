@@ -40,11 +40,24 @@ export function normalizeRenderOrigin(value: string): string {
   return origin;
 }
 
+/** An origin of an import the workspace allows; `connect` also lets page code fetch from it. */
+export interface ImportOriginGrant {
+  /** Normalized origin. */
+  origin: string;
+  connect: boolean;
+}
+
 export interface FrameCspInput {
   /** Normalized render origin. */
   renderOrigin: string;
   /** Normalized import origins; deduplicated and sorted here for a stable output. */
   importOrigins: readonly string[];
+  /**
+   * Origins of the project's external imports that the workspace allowlist grants (M5-15): they
+   * widen `style-src`, `img-src`, `font-src` and `media-src`, and `connect-src` only with
+   * `connect`, never `script-src` (the bundles themselves come from the render origin).
+   */
+  importGrants?: readonly ImportOriginGrant[];
 }
 
 /**
@@ -61,19 +74,29 @@ export interface FrameCspInput {
  *   emitted; the iframe `sandbox` attribute is set by the host. A `srcdoc` document also inherits
  *   the embedding app's policy, so both apply.
  */
-export function buildFrameCsp({ renderOrigin, importOrigins }: FrameCspInput): string {
-  const origins = [
-    renderOrigin,
-    ...[...new Set(importOrigins)].filter((o) => o !== renderOrigin).sort(),
-  ].join(" ");
+export function buildFrameCsp({
+  renderOrigin,
+  importOrigins,
+  importGrants = [],
+}: FrameCspInput): string {
+  const sources = (extra: readonly string[]) =>
+    [
+      renderOrigin,
+      ...[...new Set([...importOrigins, ...extra])].filter((o) => o !== renderOrigin).sort(),
+    ].join(" ");
+  const origins = sources([]);
+  const assets = sources(importGrants.map((grant) => grant.origin));
+  const connect = sources(
+    importGrants.filter((grant) => grant.connect).map((grant) => grant.origin),
+  );
   return [
     "default-src 'none'",
     `script-src ${origins} 'unsafe-inline'`,
-    `style-src ${origins} 'unsafe-inline'`,
-    `img-src ${origins} data: blob:`,
-    `font-src ${origins} data:`,
-    `media-src ${origins} data: blob:`,
-    `connect-src ${origins}`,
+    `style-src ${assets} 'unsafe-inline'`,
+    `img-src ${assets} data: blob:`,
+    `font-src ${assets} data:`,
+    `media-src ${assets} data: blob:`,
+    `connect-src ${connect}`,
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'none'",
