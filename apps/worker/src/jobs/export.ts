@@ -1,10 +1,17 @@
-import { runExport, type ExportOptions, type ExportResources } from "@virta/export";
-import { exportJobs, type Db } from "@virta/schema/db";
+import { ExportManifest, runExport, type ExportOptions, type ExportResources } from "@virta/export";
+import { exportJobs, projects, type Db } from "@virta/schema/db";
 import { ProjectVersions } from "@virta/schema/db/project-versions";
 import { ConflictError, NotFoundError } from "@virta/schema/errors";
-import { and, eq } from "drizzle-orm";
-
+import { PublishedLibraries } from "@virta/schema/library-content";
+import { exportKey, type ExportJobPayload } from "@virta/schema/queues";
+import { publishedTokenSet } from "@virta/tokens";
+import { and, eq, inArray } from "drizzle-orm";
 import { compileTailwind } from "../lib/tailwind-server";
+import { agentResources } from "./agent-export";
+import { exportCatalog } from "./export-assets";
+import { zipTree } from "./export-zip";
+import type { SigningKey } from "@virta/schema/signing";
+import type { ObjectStorage } from "@virta/schema/storage";
 
 const MAX_EXPORT_BYTES = 64 * 1024 * 1024;
 
@@ -33,4 +40,102 @@ export async function composeExportJob(
     options,
     compileTailwind,
   );
+}
+
+type DownloadConfig = {
+  origin: string;
+  signingKey: () => SigningKey;
+  publicBase?: string | undefined;
+};
+
+export async function runDownload(
+  db: Db,
+  storage: Pick<ObjectStorage, "get" | "put">,
+  { projectId, jobId, options }: ExportJobPayload,
+  config: DownloadConfig,
+) {
+  // BullMQ may redeliver an interrupted job. Terminal results are immutable.
+  const active = and(
+    eq(exportJobs.id, jobId),
+    eq(exportJobs.projectId, projectId),
+    eq(exportJobs.target, "download"),
+    inArray(exportJobs.status, ["queued", "running"]),
+  );
+  const [job] = await db
+    .update(exportJobs)
+    .set({ status: "running", log: "queued\ncompose" })
+    .where(active)
+    .returning();
+  if (!job) return;
+  let stage = "compose";
+  const logs = ["queued", stage];
+  const advance = async (next: string) => {
+    stage = next;
+    logs.push(next);
+    await db
+      .update(exportJobs)
+      .set({ log: logs.join("\n") })
+      .where(active);
+  };
+  try {
+    const [owner] = await db
+      .select({ workspaceId: projects.workspaceId, projectId: projects.id })
+      .from(projects)
+      .where(eq(projects.id, projectId));
+    if (!owner) throw new NotFoundError();
+    const { workspaceId } = owner;
+    const linked = await new PublishedLibraries(db).linked(projectId);
+    const { assetMode, ...settings } = options;
+    const resources: ExportResources = {
+      catalog: await exportCatalog(db, storage, projectId, workspaceId),
+      libraryTokens: linked.map((library) => publishedTokenSet(library.tokens)),
+      libraryComponents: linked.flatMap((library) => library.components),
+    };
+    if (assetMode === "public") {
+      if (!config.publicBase) throw new ConflictError("Public assets unavailable");
+      const prefix = workspaceId + "/" + projectId + "/";
+      resources.destination = {
+        baseUrl: config.publicBase.replace(/\/?$/, "/") + prefix,
+        put: (path, bytes, mime) => storage.put("public/" + prefix + path, bytes, mime),
+      };
+    }
+    if (job.profile === "agent") {
+      Object.assign(
+        resources,
+        await agentResources(
+          db,
+          config.origin,
+          config.signingKey(),
+          owner,
+          settings.includeComments === true,
+        ),
+      );
+    }
+    const { tree } = await composeExportJob(
+      db,
+      projectId,
+      jobId,
+      { ...settings, profile: job.profile },
+      resources,
+    );
+    const manifest = ExportManifest.parse(JSON.parse(String(tree.get("virta.json"))));
+    if (manifest.warnings?.length) logs.push("warnings");
+    await advance("zip");
+    const bytes = await zipTree(tree);
+    await advance("upload");
+    const resultRef = exportKey(workspaceId, projectId, jobId);
+    await storage.put(resultRef, bytes, "application/zip");
+    await db
+      .update(exportJobs)
+      .set({ status: "succeeded", resultRef, log: [...logs, "ready"].join("\n") })
+      .where(active);
+  } catch (error) {
+    // Persist only stable, translatable diagnostics. SDK errors may contain private URLs.
+    logs.push(stage + "_failed");
+    await db
+      .update(exportJobs)
+      .set({ status: "failed", log: logs.join("\n") })
+      .where(active);
+    throw error;
+  }
 }

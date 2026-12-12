@@ -27,6 +27,7 @@
     "bullmq": "^6.3.11",
     "css-tree": "^3.2.1",
     "drizzle-orm": "^0.45.3",
+    "fflate": "0.8.3",
     "ioredis": "^6.0.0",
     "playwright": "1.63.0",
     "saxes": "^6.0.0",

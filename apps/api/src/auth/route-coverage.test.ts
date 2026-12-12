@@ -178,6 +178,13 @@ describe("route authentication coverage", () => {
 
   it("finds the routes of every controller", () => {
     expect(routes.length).toBeGreaterThan(PUBLIC_ROUTES.length);
+    for (const [method, path] of [
+      ["POST", "/projects/:id/exports"],
+      ["GET", "/projects/:id/exports/options"],
+      ["GET", "/projects/:id/exports/:jobId"],
+    ]) {
+      expect(routes).toContainEqual({ method, path, isPublic: false, guarded: true });
+    }
     expect(routes).toContainEqual({
       method: "POST",
       path: "/projects/:id/pages/:sourceDocId/duplicate",

@@ -10,9 +10,9 @@ import {
 } from "@virta/components/sanitize";
 import { ConflictError } from "@virta/schema";
 import { parse, parseFragment, serialize, type DefaultTreeAdapterTypes } from "parse5";
+import { assetBytes, type AssetCatalog } from "./assets";
 import { inlineStyles } from "./email-css";
 import { MAX_WARNINGS, type ExportWarning } from "./manifest";
-import type { AssetCatalog } from "./assets";
 import type { FileTree } from "./file-tree";
 import type { FrameImport } from "@virta/render";
 
@@ -50,7 +50,7 @@ function keepAttribute({ name, value }: Element["attrs"][number]) {
   }
 }
 
-export function exportEmails(
+export async function exportEmails(
   tree: FileTree,
   pages: { path: string; slug: string }[],
   definitions: ComponentDefinition[],
@@ -66,11 +66,12 @@ export function exportEmails(
   for (const item of imports) {
     const asset = catalog?.assets.get(item.assetId);
     if (!asset) continue;
-    const hash = createHash("sha256").update(asset.bytes);
+    const bytes = await assetBytes(asset);
+    const hash = createHash("sha256").update(bytes);
     const digest = hash.digest();
     if (digest.toString("hex") !== item.sha256)
       throw new ConflictError("Mismatched email stylesheet");
-    pinned.set("sha256-" + digest.toString("base64"), new TextDecoder().decode(asset.bytes));
+    pinned.set("sha256-" + digest.toString("base64"), new TextDecoder().decode(bytes));
   }
   for (const { path, slug } of pages) {
     const doc = parse(String(tree.get(path)));

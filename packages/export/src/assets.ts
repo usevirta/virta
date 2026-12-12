@@ -13,8 +13,20 @@ export interface ExportAsset {
   bytes: Uint8Array;
 }
 
+/** Metadata is enough to allocate paths. Load only the files used by the final tree. */
+type CatalogAsset =
+  | ExportAsset
+  | {
+      name: string;
+      mime: string;
+      sha256: string;
+      load: () => Promise<Uint8Array>;
+    };
+export function assetBytes(asset: CatalogAsset) {
+  return "load" in asset ? asset.load() : asset.bytes;
+}
 export interface AssetCatalog {
-  assets: ReadonlyMap<string, ExportAsset>;
+  assets: ReadonlyMap<string, CatalogAsset>;
   aliases?: ReadonlyMap<string, string>;
 }
 
@@ -58,7 +70,7 @@ export function createAssetExport(
 ) {
   const base = destination && publicBase(destination.baseUrl);
   const paths = new Map<string, string>();
-  const files = new Map<string, ExportAsset>();
+  const files = new Map<string, CatalogAsset>();
   const next = new Map<string, number>();
   function resolveAsset(ref: AssetReference, from: string) {
     const id = ref.kind === "alias" ? catalog.aliases?.get(ref.alias) : ref.id;
@@ -68,7 +80,10 @@ export function createAssetExport(
     if (!path) {
       const ext = extension(asset.mime);
       if (base) {
-        path = `assets/${createHash("sha256").update(asset.bytes).digest("hex")}.${ext}`;
+        const hash =
+          "load" in asset ? asset.sha256 : createHash("sha256").update(asset.bytes).digest("hex");
+        if (!/^[a-f0-9]{64}$/.test(hash)) throw new ConflictError("Invalid asset digest");
+        path = `assets/${hash}.${ext}`;
       } else {
         const stem = slugBase(asset.name.replace(/\.[^.]+$/, ""), "asset");
         const key = `assets/${stem}.${ext}`;
@@ -84,8 +99,9 @@ export function createAssetExport(
   }
   async function finish(tree: FileTree) {
     for (const [path, asset] of files) {
-      if (destination) await destination.put(path, asset.bytes, asset.mime);
-      else tree.set(publicDir ? "public/" + path : path, asset.bytes);
+      const bytes = await assetBytes(asset);
+      if (destination) await destination.put(path, bytes, asset.mime);
+      else tree.set(publicDir ? "public/" + path : path, bytes);
     }
   }
   return { resolveAsset, finish };

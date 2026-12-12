@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { NodeId } from "../doc/ids";
+import { BoardId, PageId, StartId, NodeId } from "../doc/ids";
 import type { RenderJob } from "./render";
 export * from "./render";
 
@@ -9,9 +9,11 @@ export * from "./render";
  * the apps).
  */
 export const QUEUE_NAMES = {
+  export: "export",
   render: "render",
   gitImportBuild: "git-import-build",
   frameThumbnail: "frame-thumbnail",
+  sweepExports: "sweep-exports",
   sweepThumbnails: "sweep-thumbnails",
   compactDoc: "compact-doc",
   thinVersions: "thin-versions",
@@ -35,8 +37,10 @@ export type AssetJobPayload = z.infer<typeof assetJobPayloadSchema>;
 
 /** Payload type per queue. */
 export type QueuePayloads = {
+  [QUEUE_NAMES.export]: ExportJobPayload;
   [QUEUE_NAMES.render]: RenderJob;
   [QUEUE_NAMES.gitImportBuild]: GitBuildPayload;
+  [QUEUE_NAMES.sweepExports]: Record<string, never>;
   [QUEUE_NAMES.sweepThumbnails]: Record<string, never>;
   [QUEUE_NAMES.thinVersions]: Record<string, never>;
   [QUEUE_NAMES.frameThumbnail]: FrameThumbnailPayload;
@@ -110,3 +114,28 @@ export function thumbnailCoolingDown(
 
 export const gitBuildPayload = z.object({ id: z.uuid(), runId: z.uuid(), actorId: z.uuid() });
 export type GitBuildPayload = z.infer<typeof gitBuildPayload>;
+
+export const exportOptions = z.strictObject({
+  keepVids: z.boolean().optional(),
+  staticLinks: z.boolean().optional(),
+  includeComments: z.boolean().optional(),
+  datasets: z.record(PageId, z.string().min(1).max(256)).optional(),
+  mainFlow: z.strictObject({ boardId: BoardId, startId: StartId }).optional(),
+  assetMode: z.enum(["local", "public"]).default("local"),
+});
+export const exportRequest = z.strictObject({
+  profile: z.enum(["static", "vite", "agent"]),
+  target: z.literal("download"),
+  versionId: z.uuid().nullable().default(null),
+  options: exportOptions.prefault({}),
+});
+export const exportJobPayload = z.strictObject({
+  projectId: z.uuid(),
+  jobId: z.uuid(),
+  options: exportOptions,
+});
+export type ExportJobPayload = z.infer<typeof exportJobPayload>;
+
+export function exportKey(workspaceId: string, projectId: string, jobId: string) {
+  return `exports/${workspaceId}/${projectId}/${jobId}.zip`;
+}

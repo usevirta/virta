@@ -111,3 +111,21 @@ it("resolves used font faces and individual icons without embedding the editor r
   expect(tree.get("components/icons.js")).toContain("installIcons");
   doc.destroy();
 });
+
+it("loads deferred bytes only when a referenced file is emitted", async () => {
+  const load = vi.fn().mockResolvedValue(image.bytes);
+  const unused = vi.fn().mockResolvedValue(image.bytes);
+  const metadata = { name: image.name, mime: image.mime, sha256: "a".repeat(64) };
+  const stage = createAssetExport({
+    assets: new Map([
+      ["logo", { ...metadata, load }],
+      ["other", { ...metadata, load: unused }],
+    ]),
+  });
+  stage.resolveAsset({ kind: "id", id: "logo" }, "pages/example.html");
+  expect(load).not.toHaveBeenCalled();
+  const tree: FileTree = new Map();
+  await stage.finish(tree);
+  expect(tree.get("assets/cafe.png")).toEqual(image.bytes);
+  expect(unused).not.toHaveBeenCalled();
+});

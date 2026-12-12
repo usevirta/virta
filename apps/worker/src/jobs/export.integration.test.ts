@@ -23,10 +23,14 @@ import {
   projectVersionSources,
 } from "@virta/schema/db";
 import { ProjectVersions } from "@virta/schema/db/project-versions";
+import { ObjectStorage, storageEnvShape } from "@virta/schema/storage";
+import { eq } from "drizzle-orm";
+import { unzipSync } from "fflate";
 import postgres from "postgres";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import * as Y from "yjs";
-import { composeExportJob } from "./export";
+import { z } from "zod";
+import { composeExportJob, runDownload } from "./export";
 
 const root = resolve(import.meta.dirname, "../../../..");
 process.loadEnvFile(resolve(root, existsSync(resolve(root, ".env")) ? ".env" : ".env.example"));
@@ -190,4 +194,57 @@ it("compiles Tailwind using only the captured import and page classes", async ()
   const { tree } = await composeExportJob(db, projectId, jobId);
   expect(tree.get("styles/tailwind.css")).toContain(".bg-apple");
   expect(tree.get("styles/tailwind.css")).not.toContain(".p-5");
+});
+
+const config = {
+  origin: "http://localhost",
+  signingKey: () => {
+    throw new Error("Unexpected agent capture");
+  },
+};
+it("stores the captured ZIP in S3, accessible with a temporary signature", async () => {
+  const { jobId, projectId, versionId, workspace } = await capturedJob();
+  const storage = ObjectStorage.fromEnv(z.object(storageEnvShape).parse(process.env));
+  const key = `exports/${workspace}/${projectId}/${jobId}.zip`;
+  try {
+    await runDownload(db, storage, { jobId, projectId, options: { assetMode: "local" } }, config);
+    const [job] = await db.select().from(exportJobs).where(eq(exportJobs.id, jobId));
+    expect(job).toMatchObject({ status: "succeeded", resultRef: key, versionId });
+    const response = await fetch(await storage.presignGet(key, 60));
+    expect(response.ok).toBe(true);
+    const files = unzipSync(new Uint8Array(await response.arrayBuffer()));
+    expect(Object.keys(files)).toEqual(
+      expect.arrayContaining([
+        "index.html",
+        "pages/sale.html",
+        "tokens/tokens.css",
+        "flows.json",
+        "virta.json",
+      ]),
+    );
+    expect(new TextDecoder().decode(files["pages/sale.html"])).toContain("<p>Captured</p>");
+    expect(JSON.parse(new TextDecoder().decode(files["virta.json"]))).toMatchObject({
+      version: versionId,
+    });
+  } finally {
+    await storage.delete(key);
+    storage.close();
+  }
+});
+
+it("keeps a safe failure log and ignores terminal job redelivery", async () => {
+  const { projectId, jobId } = await capturedJob();
+  const storage = {
+    get: () => Promise.resolve(undefined),
+    put: () => Promise.reject(new Error("private diagnostic")),
+  };
+  const payload = { projectId, jobId, options: { assetMode: "local" as const } };
+  await expect(runDownload(db, storage, payload, config)).rejects.toThrow("private diagnostic");
+  await runDownload(db, storage, payload, config);
+  const [job] = await db.select().from(exportJobs).where(eq(exportJobs.id, jobId));
+  expect(job).toMatchObject({
+    status: "failed",
+    resultRef: null,
+    log: "queued\ncompose\nzip\nupload\nupload_failed",
+  });
 });

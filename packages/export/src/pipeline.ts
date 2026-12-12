@@ -137,7 +137,7 @@ export async function runExport(
     exportTokens(project, tree, resources, markup, components.styles, tailwind);
     const warnings: ExportWarning[] = [];
     if (isStatic) packageStatic(project, entries, tree, parsed.mainFlow, warnings);
-    exportEmails(
+    await exportEmails(
       tree,
       entries.filter(({ page }) => page.kind === "email"),
       components.definitions,

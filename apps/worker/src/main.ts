@@ -2,6 +2,7 @@ import { createDb } from "@virta/schema/db";
 import { PublishedLibraries } from "@virta/schema/library-content";
 import { sendMail } from "@virta/schema/mail";
 import {
+  exportJobPayload,
   frameThumbnailPayload,
   QUEUE_NAMES,
   renderJob,
@@ -16,6 +17,7 @@ import sharp from "sharp";
 import { ConfigError, loadConfig } from "./config";
 import { runCommentDigest, startCommentDigest } from "./jobs/comment-digest";
 import { createCompactionStore } from "./jobs/compact-doc";
+import { runDownload } from "./jobs/export";
 import { frameThumbnail } from "./jobs/frame-thumbnail";
 import { buildGitImport } from "./jobs/git-import-build";
 import {
@@ -25,6 +27,7 @@ import {
 } from "./jobs/image-variants";
 import { renderProject } from "./jobs/render-png";
 import { sanitizeSvgAsset } from "./jobs/sanitize-svg";
+import { startExportSweep } from "./jobs/sweep-exports";
 import { startThumbnailSweep } from "./jobs/sweep-thumbnails";
 import { startVersionThinning } from "./jobs/thin-versions";
 import { createAssetWorker, createCompactDocWorker, stopWorker, writeLog } from "./queues";
@@ -144,9 +147,28 @@ async function bootstrap() {
   gitWorker.on("failed", (job) =>
     writeLog({ level: "warn", message: "Git import failed", jobId: job?.id }),
   );
+  const downloads = new Worker(
+    QUEUE_NAMES.export,
+    async (job) => {
+      await runDownload(db, storage, exportJobPayload.parse(job.data), {
+        origin: new URL(config.RENDER_ORIGIN_URL).origin,
+        signingKey: renderSigningKey,
+        publicBase: config.EXPORT_PUBLIC_BASE_URL,
+      });
+    },
+    { connection: redis, concurrency: 1 },
+  );
+  downloads.on("error", (error) =>
+    writeLog({ level: "error", message: "Export queue error", error: error.message }),
+  );
+  downloads.on("failed", (job, error) =>
+    writeLog({ level: "error", message: "Export failed", jobId: job?.id, error: error.message }),
+  );
   const workers = [
     gitWorker,
+    downloads,
     await startVersionThinning(db, redis),
+    await startExportSweep(db, storage, redis, config.EXPORT_RETENTION_DAYS),
     await startThumbnailSweep(db, storage, redis),
     await startCommentDigest(redis, () =>
       runCommentDigest(db, config.WEB_URL, (mail) => sendMail(config, mail)),

@@ -79,6 +79,7 @@ import { AuthContext } from "../auth/auth-context";
 import { CommentFrames, useCommentMode, type ThreadSummary } from "../comments/CommentMode";
 import { CommentPins } from "../comments/CommentPins";
 import { ThreadPopover } from "../comments/ThreadPopover";
+import { EXPORT_PANEL } from "../export/ExportDialog";
 import { GIT_PANEL } from "../git/GitConnection";
 import {
   ImportAllowlistContext,
@@ -191,6 +192,19 @@ export function EditorRoute({
     () => ({ projectId: project.id, editable, synced }),
     [project.id, editable, synced],
   );
+  const canExport = can(project.role, "export");
+  const openExport = useCallback(
+    () => openPanel(EXPORT_PANEL, { projectId: project.id }),
+    [project.id],
+  );
+  useShortcut({
+    id: EXPORT_PANEL,
+    combo: "mod+shift+e",
+    group: "panels",
+    labelKey: "exports.title",
+    when: () => canExport,
+    run: openExport,
+  });
   const openHistory = useCallback((save = false) => openPanel("versions.history", { save }), []);
   useShortcut({
     id: "versions.save",
@@ -494,6 +508,16 @@ export function EditorRoute({
               allowed: can(project.role, "connectGitAndTokens"),
             }),
         },
+        ...(canExport
+          ? [
+              {
+                label: t("exports.title"),
+                icon: "download" as const,
+                shortcut: formatShortcut("mod+shift+e"),
+                onSelect: openExport,
+              },
+            ]
+          : []),
         { label: t("versions.history"), icon: "history" as const, onSelect: () => openHistory() },
         {
           label: t("tokensEditor.title"),
@@ -513,7 +537,7 @@ export function EditorRoute({
         ...(chrome?.menu?.project ?? []),
       ],
     }),
-    [chrome?.menu, t, formatShortcut, openHistory, project.id, project.role],
+    [chrome?.menu, t, formatShortcut, openHistory, canExport, openExport, project.id, project.role],
   );
   // Viewers cannot create nodes: the tool goes back to select.
   useEffect(() => {

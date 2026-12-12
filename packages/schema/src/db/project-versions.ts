@@ -35,6 +35,7 @@ export class ProjectVersions {
     actor?: string,
     onCaptured?: (id: string, tx: Pick<Db, "insert" | "select">) => Promise<void>,
     lockDocuments = false,
+    onUnchanged?: (id: string, tx: Pick<Db, "insert" | "select">) => Promise<void>,
   ) {
     // A subdocument may be created while the holders flush. Retry if the cut includes a
     // document we have not flushed yet. Never hold a pool connection while awaiting holders.
@@ -95,8 +96,11 @@ export class ProjectVersions {
             if (
               prior.size === rows.length &&
               rows.every((row) => prior.get(row.id) === row.watermark)
-            )
+            ) {
+              // An export can pin the matching cut under the same capture lock.
+              await onUnchanged?.(previous.id, tx);
               return null;
+            }
           }
         }
         const checkpoint = async (row: Cut) => {

@@ -45,6 +45,8 @@ const EnvSchema = z.object({
   GITHUB_API_URL: z.url({ protocol: /^https?$/ }).optional(),
   ...smtpEnvShape,
   ...storageEnvShape,
+  EXPORT_RETENTION_DAYS: z.coerce.number().int().positive().default(7),
+  EXPORT_PUBLIC_BASE_URL: z.url({ protocol: /^https$/ }).optional(),
 });
 
 export type Config = z.infer<typeof EnvSchema>;

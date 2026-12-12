@@ -140,6 +140,7 @@ const EnvSchema = z.object({
     .min(1)
     .default(15 * 60),
   ...storageEnvShape,
+  EXPORT_PUBLIC_BASE_URL: z.url({ protocol: /^https$/ }).optional(),
   /**
    * Largest accepted upload per asset kind, in bytes. The spec sets no limits (09); these
    * defaults are deliberately conservative.

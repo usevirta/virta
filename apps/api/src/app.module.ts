@@ -13,6 +13,7 @@ import { RequestContextMiddleware } from "./common/request-context";
 import { ComponentsModule } from "./components/components.module";
 import { ConfigModule } from "./config/config.module";
 import { DbModule } from "./db/db.module";
+import { ExportsModule } from "./exports/exports.module";
 import { FigmaImportController } from "./figma/figma-import.controller";
 import { ConnectionsController } from "./git/connections.controller";
 import { HealthModule } from "./health/health.module";
@@ -52,6 +53,7 @@ import { WorkspacesModule } from "./workspaces/workspaces.module";
     ProjectsModule,
     PagesModule,
     VersionsModule,
+    ExportsModule,
     ThumbnailsModule,
     AssetsModule,
     CommentsModule,
