@@ -10,6 +10,7 @@ import {
   type NodeId,
   type ProjectDocAccessor,
 } from "../index";
+import { wireframeSection } from "../ydoc/wireframe-ops";
 import { detachConnectorEnds, shiftFreeEnds } from "./connector-ops";
 import { readZOrder, writeZKeys, zKeysFor } from "./z-order";
 
@@ -203,6 +204,19 @@ function removeNodesFromBoard(
     const nodes = board.record("nodes");
     const votes = board.object("voting")?.record("votes");
     if (nodes) detachConnectorEnds(nodes.y, gone);
+    for (const id of nodes?.ids() ?? []) {
+      const note = nodes?.at(id)?.y;
+      if (!note || removed.has(id) || note.get("type") !== "sticky") continue;
+      const target: unknown = note.get("annotates");
+      if (typeof target !== "string" || !gone.has(target)) continue;
+      const parent: unknown = note.get("parentId");
+      if (typeof parent === "string" && gone.has(parent)) {
+        const section = wireframeSection(note);
+        if (section && !removed.has(section)) note.set("parentId", section);
+        else note.delete("parentId");
+      }
+      note.delete("annotates");
+    }
     for (const id of removed) {
       nodes?.delete(id, origin);
       if (votes?.has(id)) votes.delete(id, origin);
@@ -339,6 +353,8 @@ export function duplicateNodes(
         : {}),
     };
     if (parentId !== undefined) copy.parentId = parentId;
+    if (copy.type === "sticky" && copy.annotates)
+      copy.annotates = copies.get(copy.annotates) ?? copy.annotates;
     created.push(copy);
   }
   if (created.length === 0) return [];
@@ -485,6 +501,17 @@ export function nodesDeletedBy(
     const parent = ParentId.safeParse(nodes?.at(id)?.get("parentId"));
     return parent.success && parent.data !== undefined ? (parent.data as NodeId) : undefined;
   };
+  // A note dropped inside its target survives a target deletion, unless the note or
+  // its entire section was explicitly removed.
+  const explicit = new Set(ids);
+  for (const id of removed) {
+    const note = nodes?.at(id)?.y;
+    if (!note || explicit.has(id) || note.get("type") !== "sticky") continue;
+    const target = ParentId.safeParse(note.get("annotates")).data;
+    const section = wireframeSection(note);
+    if (target && removed.has(target as NodeId) && section && !removed.has(section))
+      removed.delete(id);
+  }
   // Members of each group, indexed once.
   const membersOf = new Map<NodeId, NodeId[]>();
   for (const member of nodes?.ids() ?? []) {

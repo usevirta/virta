@@ -1,0 +1,38 @@
+.wb-annotation {
+  color: var(--warning);
+  fill: currentColor;
+}
+
+.wb-annotation[data-hot] {
+  color: var(--accent);
+}
+
+.wb-annotation path {
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  fill: none;
+}
+
+.wb-sticky__foot:has(.wb-annotation__name) > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wb-annotation__name {
+  margin-left: auto;
+  padding-left: var(--sp-1);
+  max-width: 75%;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-width: 0;
+  font: 600 var(--fs-sm)/1.5 var(--font-ui);
+  color: var(--sticky-ink);
+  white-space: nowrap;
+}
+
+.wb-annotation__name .ic {
+  flex: none;
+}

@@ -1,7 +1,9 @@
 import { readNodeText, stickyColorOf, type StickyColor } from "@virta/schema/ops";
 import { actorLabel } from "../../../collab/ui/peer-style";
 import { useYValue } from "../../../collab/useYValue";
+import { Annotation, useAnnotationTarget } from "../../../features/wireframe/AnnotateAction";
 import { useT } from "../../../i18n/hooks";
+import { Icon } from "../../../ui";
 import { useAuthor } from "../author";
 import { useNodeTextEdit } from "../text-edit";
 import type { NodeRendererProps } from "../../nodes/registry";
@@ -31,11 +33,13 @@ export const stickyFill = (color: StickyColor) => `var(--sticky-${color})`;
 export function Sticky({ id, box, node }: NodeRendererProps) {
   const t = useT("common");
   const view = useYValue(node, () => readSticky(node), sameSticky);
+  const target = useAnnotationTarget(node);
   const editing = useNodeTextEdit(id);
   const author = useAuthor(view?.author);
   if (!view) return null;
   return (
     <>
+      {target && <Annotation id={id} box={box} target={target} />}
       <rect
         className="wb-sticky__paper"
         width={box.w}
@@ -52,7 +56,15 @@ export function Sticky({ id, box, node }: NodeRendererProps) {
               <span className="wb-sticky__empty">{t("whiteboard.sticky.placeholder")}</span>
             )}
           </div>
-          <div className="wb-sticky__foot">{author ? <span>{actorLabel(author)}</span> : null}</div>
+          <div className="wb-sticky__foot">
+            {author && <span>{actorLabel(author)}</span>}
+            {target && (
+              <span className="wb-annotation__name">
+                <Icon name="link" size="sm" />
+                {target.label}
+              </span>
+            )}
+          </div>
         </div>
       </foreignObject>
     </>

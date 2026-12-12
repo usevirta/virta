@@ -2620,6 +2620,7 @@
     "mark": "Mark as wireframe"
   },
   "blocks": {
+    "annotation": { "attach": "Annotate", "detach": "Detach annotation", "block": "Block" },
     "layout": {
       "kind": "Layout",
       "row": "row",

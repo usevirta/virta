@@ -1,6 +1,7 @@
 import { markWireframe, setShapeSemantic } from "@virta/schema/ops";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useYValue } from "../../collab/useYValue";
+import { useAnnotateAction } from "../../features/wireframe/AnnotateAction";
 import { openBrief } from "../../features/wireframe/WireframePanel";
 import { useT } from "../../i18n/hooks";
 import { openBoardMenu } from "../../shell/context-menu";
@@ -253,6 +254,7 @@ export function SelectionLayer({
   frameModes = null,
   onEditText,
 }: Props) {
+  const annotate = useAnnotateAction(project, boardId, store, onEditText);
   const camera = useCameraStore();
   const cam = useCamera(camera);
   const { mode, store: shell } = useShell();
@@ -509,6 +511,7 @@ export function SelectionLayer({
     // Ctrl+click on macOS presses first: drop the press that has not become a drag.
     const current = gesture.current;
     if (current?.kind === "move" && !current.moved) finish(null);
+    const annotation = readOnly ? null : annotate(target, store.getSnapshot());
     if (!store.has(target)) store.set([target]);
     setHover(null);
     const point = { x: event.clientX, y: event.clientY };
@@ -529,9 +532,15 @@ export function SelectionLayer({
             icon: "wireframe",
             items: blockItems(t, node.get("semantic"), set, () => set(null)),
           },
+          ...(annotation ? [annotation] : []),
         ],
         point,
       );
+      event.preventDefault();
+      return;
+    }
+    if (annotation) {
+      openBoardMenu([annotation], point);
       event.preventDefault();
       return;
     }
