@@ -1,8 +1,10 @@
-import { sign } from "node:crypto";
-import { ConflictError, ForbiddenError } from "@virta/schema/errors";
+import { ForbiddenError } from "@virta/schema/errors";
+import { installationClient, type Permissions } from "@virta/schema/github-app";
 import { z } from "zod";
 import { codeChallenge } from "../auth/oauth/oauth-provider";
 import { apiUrl, type Config } from "../config/config";
+import { unseal } from "./crypto";
+import type { Redis } from "ioredis";
 
 export const Repo = z
   .string()
@@ -13,7 +15,7 @@ const Repository = z.object({
   id: z.number().int().positive(),
   full_name: Repo,
   default_branch: z.string(),
-  permissions: z.object({ push: z.boolean() }).optional(),
+  permissions: z.object({ push: z.boolean(), pull: z.boolean().optional() }).optional(),
 });
 export const Settings = z.object({
   repo: Repo,
@@ -60,36 +62,17 @@ export function github(config: GitConfig, fetchFn: typeof fetch = fetch) {
     GIT_ENCRYPTION_KEY: key,
   } = config;
   if (!id || !slug || !clientId || !secret || !pem || !webhook || !key) return null;
-  const web = (config.GITHUB_BASE_URL ?? "https://github.com").replace(/\/+$/, "");
-  const api = (
-    config.GITHUB_API_URL ??
-    (web === "https://github.com" ? "https://api.github.com" : web + "/api/v3")
-  ).replace(/\/+$/, "");
-  async function request<T>(url: string, schema: z.ZodType<T>, token?: string, body?: unknown) {
-    try {
-      const response = await fetchFn(url, {
-        method: body ? "POST" : "GET",
-        redirect: "error",
-        signal: AbortSignal.timeout(10000),
-        headers: {
-          Accept: "application/json",
-          "Content-Type": "application/json",
-          ...(token ? { Authorization: "Bearer " + token } : {}),
-        },
-        body: body ? JSON.stringify(body) : null,
-      });
-      if (!response.ok) throw new Error();
-      return schema.parse(await response.json());
-    } catch {
-      throw new ConflictError("GitHub request failed", { reason: "github_unavailable" });
-    }
-  }
+  const { web, api, request, issue } = installationClient(
+    { ...config, GITHUB_APP_ID: id, GITHUB_APP_PRIVATE_KEY: pem },
+    fetchFn,
+  );
   return {
     key: Buffer.from(key, "hex"),
     previousKey: config.GIT_ENCRYPTION_KEY_PREVIOUS
       ? Buffer.from(config.GIT_ENCRYPTION_KEY_PREVIOUS, "hex")
       : undefined,
     webhook,
+    web,
     install: (state: string) =>
       web + "/apps/" + slug + "/installations/new?state=" + encodeURIComponent(state),
     oauth(state: string, verifier: string) {
@@ -117,7 +100,11 @@ export function github(config: GitConfig, fetchFn: typeof fetch = fetch) {
       );
       return result.access_token;
     },
-    async repositories(installation: string, token: string) {
+    async repositories(
+      installation: string,
+      token: string,
+      permissions: Permissions = { contents: "write" },
+    ) {
       const repos: z.infer<typeof Repository>[] = [];
       for (let page = 1; page <= 100; page++) {
         const { repositories } = await request(
@@ -125,34 +112,42 @@ export function github(config: GitConfig, fetchFn: typeof fetch = fetch) {
           z.object({ repositories: z.array(Repository) }),
           token,
         );
-        repos.push(...repositories.filter((repo) => repo.permissions?.push));
+        repos.push(
+          ...repositories.filter(
+            (repo) =>
+              repo.permissions?.push || (permissions.contents === "read" && repo.permissions?.pull),
+          ),
+        );
         if (repositories.length < 100) break;
       }
       return repos;
     },
-    async issue(installation: string, repo: string, token: string) {
-      const chosen = (await this.repositories(installation, token)).find(
+    async issue(
+      installation: string,
+      repo: string,
+      token: string,
+      permissions: Permissions = { contents: "write" },
+    ) {
+      const chosen = (await this.repositories(installation, token, permissions)).find(
         (r) => r.full_name === repo,
       );
       if (!chosen) throw new ForbiddenError();
-      const now = Math.floor(Date.now() / 1000);
-      const encode = (data: unknown) => Buffer.from(JSON.stringify(data)).toString("base64url");
-      const unsigned =
-        encode({ alg: "RS256", typ: "JWT" }) +
-        "." +
-        encode({ iat: now - 60, exp: now + 540, iss: id });
-      const jwt =
-        unsigned +
-        "." +
-        sign("RSA-SHA256", Buffer.from(unsigned), pem.replaceAll("\\n", "\n")).toString(
-          "base64url",
-        );
-      return request(
-        api + "/app/installations/" + installation + "/access_tokens",
-        z.object({ token: z.string().min(1), expires_at: z.iso.datetime() }),
-        jwt,
-        { repository_ids: [chosen.id], permissions: { contents: "write" } },
-      );
+      return issue(installation, chosen.id, permissions);
     },
   };
+}
+const Grant = z.object({ installation: z.string(), token: z.string() });
+export const grantKey = (id: string, user: string) => "git:grant:" + id + ":" + user;
+
+export async function readGrant(
+  app: NonNullable<ReturnType<typeof github>>,
+  redis: Redis,
+  id: string,
+  user: string,
+) {
+  const key = grantKey(id, user);
+  const raw = await redis.get(key);
+  return raw
+    ? Grant.parse(unseal(app.key, key, Buffer.from(raw, "base64"), app.previousKey))
+    : null;
 }

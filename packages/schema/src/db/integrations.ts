@@ -1,4 +1,4 @@
-import { index, pgEnum, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, jsonb, pgEnum, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { users } from "./identity";
 import { projects } from "./projects";
 import { bytea } from "./types";
@@ -60,4 +60,33 @@ export const exportJobs = pgTable(
     index("export_jobs_project_id_created_at_idx").on(t.projectId, t.createdAt),
     index("export_jobs_version_id_idx").on(t.versionId),
   ],
+);
+
+// Frames, exports and asset references share the same pinned build outputs.
+export const gitImports = pgTable(
+  "git_imports",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => users.id),
+    source: jsonb("source").notNull(),
+    installationRef: text("installation_ref"),
+    disconnected: boolean("disconnected").notNull().default(false),
+    // The last successful source stays live while a ref or entry change builds.
+    publishedSource: jsonb("published_source"),
+    importId: text("import_id").notNull(),
+    esmId: text("esm_id").notNull(),
+    cssId: text("css_id").notNull(),
+    runId: uuid("run_id").notNull(),
+    status: exportJobStatus("status").notNull().default("queued"),
+    log: text("log").notNull().default(""),
+    commit: text("commit"),
+    esmAssetId: uuid("esm_asset_id"),
+    cssAssetId: uuid("css_asset_id"),
+  },
+  (t) => [index("git_imports_project_idx").on(t.projectId)],
 );

@@ -17,6 +17,7 @@ import { ConfigError, loadConfig } from "./config";
 import { runCommentDigest, startCommentDigest } from "./jobs/comment-digest";
 import { createCompactionStore } from "./jobs/compact-doc";
 import { frameThumbnail } from "./jobs/frame-thumbnail";
+import { buildGitImport } from "./jobs/git-import-build";
 import {
   effectiveImageLimits,
   generateImageVariants,
@@ -132,7 +133,19 @@ async function bootstrap() {
   thumbnailWorker?.on("failed", (job) =>
     writeLog({ level: "warn", message: "Thumbnail failed", jobId: job?.id }),
   );
+  const gitWorker = new Worker(
+    QUEUE_NAMES.gitImportBuild,
+    (job) => buildGitImport(db, storage, job.data, config),
+    { connection: redis, concurrency: 1 },
+  );
+  gitWorker.on("error", (error) =>
+    writeLog({ level: "warn", message: "Git queue error", error: error.message }),
+  );
+  gitWorker.on("failed", (job) =>
+    writeLog({ level: "warn", message: "Git import failed", jobId: job?.id }),
+  );
   const workers = [
+    gitWorker,
     await startVersionThinning(db, redis),
     await startThumbnailSweep(db, storage, redis),
     await startCommentDigest(redis, () =>

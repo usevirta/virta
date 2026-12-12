@@ -10,6 +10,7 @@ export * from "./render";
  */
 export const QUEUE_NAMES = {
   render: "render",
+  gitImportBuild: "git-import-build",
   frameThumbnail: "frame-thumbnail",
   sweepThumbnails: "sweep-thumbnails",
   compactDoc: "compact-doc",
@@ -35,6 +36,7 @@ export type AssetJobPayload = z.infer<typeof assetJobPayloadSchema>;
 /** Payload type per queue. */
 export type QueuePayloads = {
   [QUEUE_NAMES.render]: RenderJob;
+  [QUEUE_NAMES.gitImportBuild]: GitBuildPayload;
   [QUEUE_NAMES.sweepThumbnails]: Record<string, never>;
   [QUEUE_NAMES.thinVersions]: Record<string, never>;
   [QUEUE_NAMES.frameThumbnail]: FrameThumbnailPayload;
@@ -105,3 +107,6 @@ export function thumbnailCoolingDown(
       : Math.min(3_600_000, 30_000 * 2 ** (row.failureCount - 1));
   return now < row.failedAt.getTime() + delay;
 }
+
+export const gitBuildPayload = z.object({ id: z.uuid(), runId: z.uuid(), actorId: z.uuid() });
+export type GitBuildPayload = z.infer<typeof gitBuildPayload>;

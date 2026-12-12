@@ -143,7 +143,6 @@ function listHttpRoutes(app: INestApplication): string[] {
 
 describe("route authentication coverage", () => {
   let app: INestApplication;
-  let base: string;
   let routes: Route[];
 
   beforeAll(async () => {
@@ -169,8 +168,7 @@ describe("route authentication coverage", () => {
     // Same HTTP setup as main.ts, so the router stack is the one served in production.
     configureHttp(nest, moduleRef.get<Config>(CONFIG));
     app = nest;
-    await app.listen(0, "127.0.0.1");
-    base = await app.getUrl();
+    await app.init();
     routes = listRoutes(app);
   });
 
@@ -231,6 +229,8 @@ describe("route authentication coverage", () => {
   });
 
   it("refuses every other route without a session", async () => {
+    await app.listen(0, "127.0.0.1");
+    const base = await app.getUrl();
     const unguarded: string[] = [];
     for (const route of routes.filter((candidate) => !candidate.isPublic)) {
       const path = route.path.replace(/:[A-Za-z]+/g, ID);

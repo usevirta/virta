@@ -17,6 +17,8 @@ import { FigmaImportController } from "./figma/figma-import.controller";
 import { ConnectionsController } from "./git/connections.controller";
 import { HealthModule } from "./health/health.module";
 import { I18nModule } from "./i18n/i18n.module";
+import { GitImportsController } from "./imports/git-imports.controller";
+import { GitImportsService } from "./imports/git-imports.service";
 import { LibrariesModule } from "./libraries/libraries.module";
 import { LocksModule } from "./locks/locks.module";
 import { MailModule } from "./mail/mail.module";
@@ -58,8 +60,17 @@ import { WorkspacesModule } from "./workspaces/workspaces.module";
     LocksModule,
     NotificationsModule,
   ],
-  controllers: [FigmaImportController, AgentActionsController, ConnectionsController],
-  providers: [AgentRenderService, { provide: APP_FILTER, useClass: DomainExceptionFilter }],
+  controllers: [
+    GitImportsController,
+    FigmaImportController,
+    AgentActionsController,
+    ConnectionsController,
+  ],
+  providers: [
+    AgentRenderService,
+    GitImportsService,
+    { provide: APP_FILTER, useClass: DomainExceptionFilter },
+  ],
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {

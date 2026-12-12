@@ -37,6 +37,12 @@ const EnvSchema = z.object({
   /** Largest image rendered counting all its frames, in pixels. */
   IMAGE_MAX_TOTAL_PIXELS: z.coerce.number().int().min(1).default(100_000_000),
   WEB_URL: z.url({ protocol: /^https?$/ }),
+  GITHUB_APP_ID: z
+    .string()
+    .regex(/^[1-9]\d*$/)
+    .optional(),
+  GITHUB_APP_PRIVATE_KEY: z.string().trim().min(1).optional(),
+  GITHUB_API_URL: z.url({ protocol: /^https?$/ }).optional(),
   ...smtpEnvShape,
   ...storageEnvShape,
 });

@@ -15,7 +15,7 @@ import {
   ServiceUnavailableException,
 } from "@nestjs/common";
 import { can } from "@virta/schema";
-import { gitConnections as connections, projects, type Db } from "@virta/schema/db";
+import { gitConnections as connections, gitImports, projects, type Db } from "@virta/schema/db";
 import { ConflictError, ForbiddenError, ValidationError } from "@virta/schema/errors";
 import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
@@ -27,19 +27,24 @@ import { generateToken, hashToken } from "../auth/tokens";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import { CONFIG, type Config } from "../config/config";
 import { DB } from "../db/db.module";
+import { GitImportsService, sourceRepos } from "../imports/git-imports.service";
 import { ProjectsService } from "../projects/projects.service";
 import { REDIS } from "../redis/redis.module";
-import { seal, unseal, verified } from "./crypto";
-import { github, Settings } from "./github-app";
+import { seal, verified } from "./crypto";
+import { github, Settings, grantKey, readGrant, Repo } from "./github-app";
 import type { Response } from "express";
 import type { Redis } from "ioredis";
 
+const Push = z.object({
+  repository: z.object({ full_name: Repo }),
+  ref: z.string(),
+  deleted: z.boolean().optional(),
+});
 const route = "projects/:id/git";
 const Project = () => Param("id", new ZodValidationPipe(z.uuid()));
 const State = z.string().min(32).max(128);
 const Setup = z.object({ state: State, installation_id: z.string().regex(/^[1-9]\d{0,18}$/) });
 const Callback = z.object({ state: State, code: z.string().min(1).max(2048) });
-const Grant = z.object({ installation: z.string(), token: z.string() });
 const Delivery = z.object({
   action: z.string(),
   installation: z.object({ id: z.number().int().positive() }),
@@ -47,12 +52,13 @@ const Delivery = z.object({
 });
 const scoped = (id: string) =>
   and(eq(connections.projectId, id), eq(connections.provider, "github"));
-const grantKey = (id: string, user: string) => "git:grant:" + id + ":" + user;
+
 const stateKey = (user: string, state: string) => "git:state:" + user + ":" + hashToken(state);
 
 @Controller()
 export class ConnectionsController {
   constructor(
+    @Inject(GitImportsService) private readonly imports: GitImportsService,
     @Inject(DB) private readonly db: Db,
     @Inject(REDIS) private readonly redis: Redis,
     @Inject(CONFIG) private readonly config: Config,
@@ -141,11 +147,9 @@ export class ConnectionsController {
     return "<!doctype html><script>window.close()</script>";
   }
   private async grant(id: string, user: string) {
-    const key = grantKey(id, user),
-      raw = await this.redis.get(key);
-    if (!raw) throw new ForbiddenError();
-    const app = this.app();
-    return Grant.parse(unseal(app.key, key, Buffer.from(raw, "base64"), app.previousKey));
+    const grant = await readGrant(this.app(), this.redis, id, user);
+    if (!grant) throw new ForbiddenError();
+    return grant;
   }
   @Get(route + "/repositories")
   @Header("Cache-Control", "no-store")
@@ -259,12 +263,20 @@ export class ConnectionsController {
   }
 
   private async handle(raw: Buffer, event?: string) {
-    if (event !== "installation" && event !== "installation_repositories") return;
+    if (event !== "push" && event !== "installation" && event !== "installation_repositories")
+      return;
     let payload: unknown;
     try {
       payload = JSON.parse(raw.toString("utf8"));
     } catch {
       throw new ValidationError([]);
+    }
+    if (event === "push") {
+      const push = Push.safeParse(payload);
+      if (!push.success) throw new ValidationError([]);
+      if (!push.data.deleted)
+        await this.imports.push(push.data.repository.full_name, push.data.ref);
+      return;
     }
     const parsed = Delivery.safeParse(payload);
     if (!parsed.success) throw new ValidationError([]);
@@ -276,6 +288,15 @@ export class ConnectionsController {
     )
       return;
     await this.db.transaction(async (tx) => {
+      await tx
+        .update(gitImports)
+        .set({ disconnected: true, status: "failed", log: "GitHub installation disconnected" })
+        .where(
+          and(
+            eq(gitImports.installationRef, String(installation.id)),
+            event === "installation_repositories" ? sourceRepos(repos) : undefined,
+          ),
+        );
       const rows = await tx
         .delete(connections)
         .where(

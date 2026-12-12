@@ -13,6 +13,7 @@ import { RateLimiter } from "../auth/rate-limiter";
 import { toErrorResponse } from "../common/errors";
 import { CONFIG } from "../config/config";
 import { DB } from "../db/db.module";
+import { GitImportsService } from "../imports/git-imports.service";
 import { ProjectsService } from "../projects/projects.service";
 import { REDIS } from "../redis/redis.module";
 import { ConnectionsController } from "./connections.controller";
@@ -101,7 +102,7 @@ it.each([
   );
 });
 
-it("issues a token for the selected writable repository only", async () => {
+it("scopes tokens to one repository and requires push access only for writes", async () => {
   const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
   const requests: { url: string; init: RequestInit | undefined }[] = [];
   const app = github(
@@ -129,7 +130,7 @@ it("issues a token for the selected writable repository only", async () => {
                     id: 4,
                     full_name: "studio/private",
                     default_branch: "main",
-                    permissions: { push: false },
+                    permissions: { push: false, pull: true },
                   },
                 ],
               },
@@ -147,6 +148,10 @@ it("issues a token for the selected writable repository only", async () => {
   await expect(app.issue("42", "studio/site", "user")).resolves.toMatchObject({
     token: "installation",
   });
+  await app.issue("42", "studio/private", "user", { contents: "read" });
+  expect(requests[4]?.init?.body).toBe(
+    JSON.stringify({ repository_ids: [4], permissions: { contents: "read" } }),
+  );
   expect(requests[2]).toMatchObject({
     url: "https://github.test/app/installations/42/access_tokens",
     init: {
@@ -158,13 +163,16 @@ it("issues a token for the selected writable repository only", async () => {
 
 it("claims signed deliveries once and rejects missing or malformed ids", async () => {
   const set = vi.fn().mockResolvedValueOnce("OK").mockResolvedValue(null);
-  const transaction = vi.fn();
+  const transaction = vi.fn(),
+    push = vi.fn(),
+    del = vi.fn();
   const options = { ...config, GITHUB_APP_ID: "" };
   const module = await Test.createTestingModule({
     controllers: [ConnectionsController],
     providers: [
       { provide: CONFIG, useValue: options },
-      { provide: REDIS, useValue: { set } },
+      { provide: REDIS, useValue: { set, del } },
+      { provide: GitImportsService, useValue: { push } },
       { provide: DB, useValue: { transaction } },
       ...[ProjectsService, AuditService, RateLimiter].map((provide) => ({ provide, useValue: {} })),
     ],
@@ -187,5 +195,22 @@ it("claims signed deliveries once and rejects missing or malformed ids", async (
   expect(set).toHaveBeenCalledWith("git:delivery:" + delivery, "1", "EX", 86400, "NX");
   expect(set).toHaveBeenCalledTimes(2);
   expect(transaction).toHaveBeenCalledTimes(1);
+  const body = Buffer.from(
+    JSON.stringify({ ref: "refs/heads/main", repository: { full_name: "acme/ui" } }),
+  );
+  const sig =
+    "sha256=" + createHmac("sha256", config.GITHUB_APP_WEBHOOK_SECRET).update(body).digest("hex");
+  const deliver = (event: string) => controller.webhook(body, sig, event, delivery);
+  set.mockResolvedValueOnce("OK").mockResolvedValueOnce("OK").mockResolvedValueOnce("OK");
+  await deliver("ping");
+  await deliver("issues");
+  expect(push).not.toHaveBeenCalled();
+  await deliver("push");
+  await deliver("push");
+  expect(push).toHaveBeenCalledExactlyOnceWith("acme/ui", "refs/heads/main");
+  set.mockResolvedValueOnce("OK");
+  push.mockRejectedValueOnce(new Error("queue"));
+  await expect(deliver("push")).rejects.toThrow("queue");
+  expect(del).toHaveBeenCalledWith("git:delivery:" + delivery);
   await module.close();
 });
