@@ -176,6 +176,9 @@ importers:
       '@eslint/js':
         specifier: ^10.0.1
         version: 10.0.1(eslint@10.12.0(supports-color@10.2.2))
+      '@modelcontextprotocol/client':
+        specifier: ^2.5.0
+        version: 2.5.0
       '@playwright/test':
         specifier: ^1.63.0
         version: 1.63.0
@@ -209,6 +212,9 @@ importers:
       eslint-plugin-react-hooks:
         specifier: ^7.1.1
         version: 7.1.1(eslint@10.12.0(supports-color@10.2.2))(supports-color@10.2.2)
+      fflate:
+        specifier: 0.8.3
+        version: 0.8.3
       globals:
         specifier: ^17.13.0
         version: 17.13.0
@@ -242,6 +248,9 @@ importers:
       vitest:
         specifier: ^5.0.3
         version: 5.0.3(@opentelemetry/api@1.9.1)(@types/node@26.6.4)(@vitest/browser-playwright@5.0.3)(@vitest/ui@5.0.3)(vite@8.3.2(@types/node@26.6.4)(esbuild@0.28.2)(tsx@4.23.15))
+      yjs:
+        specifier: ^13.6.33
+        version: 13.6.33
 
   apps/api:
     dependencies:

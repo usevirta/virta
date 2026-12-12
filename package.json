@@ -29,6 +29,7 @@
   "devDependencies": {
     "@aws-sdk/client-s3": "^3.1146.0",
     "@eslint/js": "^10.0.1",
+    "@modelcontextprotocol/client": "^2.5.0",
     "@playwright/test": "^1.63.0",
     "@types/node": "^26.6.4",
     "@typescript/typescript6": "^6.0.2",
@@ -40,6 +41,7 @@
     "eslint-plugin-import-x": "^4.17.1",
     "eslint-plugin-react": "^7.37.5",
     "eslint-plugin-react-hooks": "^7.1.1",
+    "fflate": "0.8.3",
     "globals": "^17.13.0",
     "ioredis": "^6.0.0",
     "postgres": "^3.4.9",
@@ -50,6 +52,7 @@
     "turbo": "^2.11.7",
     "typescript": "^7.0.2",
     "typescript-eslint": "^8.71.0",
-    "vitest": "^5.0.3"
+    "vitest": "^5.0.3",
+    "yjs": "^13.6.33"
   }
 }
