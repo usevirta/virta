@@ -329,7 +329,7 @@ export const libraryFixture = {
 
 export const projectFixture = {
   meta: {
-    schemaVersion: 9,
+    schemaVersion: 10,
     settings: {
       breakpoints: [{ id: "desktop", name: "Desktop", width: 1280 }],
       defaultBreakpointId: "desktop",

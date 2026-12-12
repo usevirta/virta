@@ -132,13 +132,7 @@ export class LibrariesService {
       const [taken] = await tx
         .select({ id: libraries.id })
         .from(libraries)
-        .where(
-          and(
-            eq(libraries.workspaceId, workspaceId),
-            eq(libraries.scope, "workspace"),
-            eq(libraries.prefix, prefix),
-          ),
-        );
+        .where(and(eq(libraries.workspaceId, workspaceId), eq(libraries.prefix, prefix)));
       if (taken) throw new ConflictError("Another library of the workspace uses this prefix");
 
       const id = randomUUID();

@@ -2,6 +2,7 @@ import {
   docs,
   docUpdates,
   loadDocState,
+  lockDocUpdates,
   type Db,
   type DocKind,
   type StoredDoc as FullStoredDoc,
@@ -44,7 +45,7 @@ export function createDocStore(db: Db): DocStore {
       // Allocate update ids only after the previous writer commits. A checkpoint cut by
       // bigserial id must never skip a slower batch on a different collab instance.
       await db.transaction(async (tx) => {
-        await tx.select({ id: docs.id }).from(docs).where(eq(docs.id, docId)).for("no key update");
+        await lockDocUpdates(tx, docId);
         await tx
           .insert(docUpdates)
           .values(updates.map(({ update, actor }) => ({ docId, update, ...actor })));
@@ -53,7 +54,7 @@ export function createDocStore(db: Db): DocStore {
 
     async recordMigration(docId, migration, schemaVersion) {
       await db.transaction(async (tx) => {
-        await tx.select({ id: docs.id }).from(docs).where(eq(docs.id, docId)).for("no key update");
+        await lockDocUpdates(tx, docId);
         if (migration) {
           await tx
             .insert(docUpdates)

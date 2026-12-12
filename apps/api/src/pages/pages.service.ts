@@ -68,33 +68,34 @@ export class PagesService {
    * missing the latest edits would look complete to the user.
    */
   async duplicate(projectId: string, sourceDocId: string, userId: string): Promise<PageSourceDto> {
-    const rootDocId = await this.editableRoot(this.db, projectId, userId);
-    const [source] = await this.db
-      .select({ id: docs.id })
-      .from(docs)
-      .where(
-        and(
-          eq(docs.id, sourceDocId),
-          eq(docs.kind, "page"),
-          eq(docs.ownerId, projectId),
-          eq(docs.parentDocId, rootDocId),
-        ),
-      );
-    if (!source) throw new NotFoundError("Page source not found in this project");
-    try {
-      await this.docFlush.flush(source.id);
-    } catch (error) {
-      this.logger.warn(
-        `Duplicating page source ${source.id} refused, its live state is unavailable: ${error instanceof Error ? error.message : String(error)}`,
-      );
-      throw new ServiceUnavailableException("Live page state unavailable, retry");
-    }
-    const stored = await loadDocState(this.db, source.id);
-    if (!stored) throw new NotFoundError("Page source not found in this project");
-    const state = forkPageSourceState(stored);
-    return this.db.transaction(async (tx) => ({
-      sourceDocId: await insertPageDoc(tx, projectId, rootDocId, state),
-    }));
+    // Serialize the source read and insertion with whole-project instance replacement.
+    return this.db.transaction(async (tx) => {
+      const rootDocId = await this.editableRoot(tx, projectId, userId);
+      const [source] = await tx
+        .select({ id: docs.id })
+        .from(docs)
+        .where(
+          and(
+            eq(docs.id, sourceDocId),
+            eq(docs.kind, "page"),
+            eq(docs.ownerId, projectId),
+            eq(docs.parentDocId, rootDocId),
+          ),
+        );
+      if (!source) throw new NotFoundError("Page source not found in this project");
+      try {
+        await this.docFlush.flush(source.id);
+      } catch (error) {
+        this.logger.warn(
+          `Duplicating page source ${source.id} refused, its live state is unavailable: ${error instanceof Error ? error.message : String(error)}`,
+        );
+        throw new ServiceUnavailableException("Live page state unavailable, retry");
+      }
+      const stored = await loadDocState(tx, source.id);
+      if (!stored) throw new NotFoundError("Page source not found in this project");
+      const state = forkPageSourceState(stored);
+      return { sourceDocId: await insertPageDoc(tx, projectId, rootDocId, state) };
+    });
   }
 
   /** Root document id of a project the caller may edit; `forbidden` otherwise. */
@@ -103,7 +104,7 @@ export class PagesService {
     projectId: string,
     userId: string,
   ): Promise<string> {
-    const { role, rootDocId } = await this.projects.resolve(executor, projectId, userId);
+    const { role, rootDocId } = await this.projects.resolve(executor, projectId, userId, true);
     if (!can(role, "editProject")) throw new ForbiddenError("Edit rights on the project required");
     return rootDocId;
   }

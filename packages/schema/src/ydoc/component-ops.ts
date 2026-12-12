@@ -150,9 +150,10 @@ function checkTag(
   project: ProjectDocAccessor,
   tag: string,
   scope: TagScope,
-  except?: string,
+  except?: ComponentId,
 ): ComponentTagError | null {
-  const prefix = project.library.get("prefix");
+  const prefix =
+    (except && readComponent(project, except)?.copiedPrefix) ?? project.library.get("prefix");
   const taken = [...projectTags(project, except), ...(scope.otherTags ?? [])];
   return validateComponentTag(tag, typeof prefix === "string" ? prefix : "", taken);
 }

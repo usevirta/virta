@@ -26,6 +26,8 @@ export const MIGRATIONS: readonly Migration[] = [
     const library = doc.getMap("library");
     if (!library.has("fonts")) library.set("fonts", new Y.Map());
   },
+  // Version 10 admits copiedPrefix on a component. Existing masters inherit their library prefix.
+  () => undefined,
 ];
 
 /** Schema version of a freshly created or fully migrated document (02 §4). */

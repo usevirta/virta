@@ -2228,6 +2228,30 @@
       "hidePreview": "Hide preview",
       "pinnedLabel": "Pinned v{{version}}",
       "absent": "Not in this version"
+    },
+    "copy": {
+      "action": "Copy into project…",
+      "title": "Copy into project library",
+      "description": "Make an independent, editable copy in this project. Instances keep working; the copy no longer receives updates.",
+      "version": "From version",
+      "versionNumber": "v{{number}}",
+      "defaultName": "{{name}} (copy)",
+      "invalid": "Use lowercase letters, digits and hyphens, starting with a letter.",
+      "replace": "Replace global with copy",
+      "submit": "Create copy",
+      "done": "Library copied into this project.",
+      "includes": "What to copy",
+      "origin": "copied_from: {{id}}@v{{number}} (informational)",
+      "components_one": "{{count}} component (deep copy)",
+      "components_other": "{{count}} components (deep copy)",
+      "tokens_one": "{{count}} token",
+      "tokens_other": "{{count}} tokens",
+      "assets_one": "{{count}} asset (referenced)",
+      "assets_other": "{{count}} assets (referenced)",
+      "replaceHint_one": "Remap {{count}} instance to the copied components and unlink {{name}}.",
+      "replaceHint_other": "Remap {{count}} instances to the copied components and unlink {{name}}.",
+      "keepPrefix": "A different prefix avoids tag collisions.",
+      "replacePrefix": "Existing instances will use the new prefix."
     }
   },
   "imports": {

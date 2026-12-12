@@ -149,3 +149,20 @@ export const assetJobOutbox = pgTable(
       .where(sql`${t.dispatchedAt} is null`),
   ],
 );
+
+/** Workspace assets explicitly brought into a project by a version copy (including guest access). */
+export const projectAssetReferences = pgTable(
+  "project_asset_references",
+  {
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    assetId: uuid("asset_id")
+      .notNull()
+      .references(() => assets.id, { onDelete: "cascade" }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.projectId, t.assetId] }),
+    index("project_asset_references_asset_idx").on(t.assetId),
+  ],
+);

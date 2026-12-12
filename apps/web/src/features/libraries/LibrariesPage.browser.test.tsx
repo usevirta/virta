@@ -272,6 +272,75 @@ describe("libraries manager", () => {
     updates: 0,
     ...overrides,
   });
+  it.each([
+    ["classic", "light"],
+    ["classic", "dark"],
+    ["focus", "light"],
+    ["focus", "dark"],
+  ])("copies the selected publication in %s mode with the %s theme", async (mode, theme) => {
+    const floating = theme === "dark";
+    const initial = floating ? V2 : V1;
+    const { calls } = await renderApp(
+      `/p/${PID}`,
+      routes("editor", {
+        "GET /auth/me": jsonResponse({ ...ADA, uiPrefs: { mode, theme } }),
+        [`GET /workspaces/${WS}/libraries`]: jsonResponse([library({ latestVersion: 2 })]),
+        [`GET /libraries/${LIB}/versions`]: jsonResponse(VERSIONS),
+        [`GET /projects/${PID}/libraries`]: jsonResponse([
+          floating ? link({ pinned: null }) : link(),
+        ]),
+        [`GET /projects/${PID}/libraries/${LIB}/versions/${V1.id}/copy-preview`]: jsonResponse({
+          components: 2,
+          tokens: 4,
+          assets: 1,
+          instances: 3,
+        }),
+        [`GET /projects/${PID}/libraries/${LIB}/versions/${V2.id}/copy-preview`]: jsonResponse({
+          components: 5,
+          tokens: 8,
+          assets: 2,
+          instances: 3,
+        }),
+        [`POST /projects/${PID}/libraries/${LIB}/copy`]: jsonResponse({ id: PID }, { status: 201 }),
+      }),
+      fakeCollab(projectFixture(), { status: "synced" }),
+    );
+    const manager = await openLibraries();
+    await manager.getByRole("button", { name: "Copy into project…" }).click();
+    const dialog = page.getByRole("dialog", { name: "Copy into project library" });
+    const prefix = dialog.getByLabelText("Tag prefix");
+    await expect.element(prefix).toHaveValue("acme-copy");
+    expect(document.documentElement.dataset["mode"]).toBe(mode);
+    expect(document.documentElement.dataset["theme"]).toBe(theme);
+    const version = dialog.getByLabelText("From version");
+    await expect.element(version).toHaveValue(initial.id);
+    await expect
+      .element(dialog.getByText("Remap 3 instances to the copied components and unlink Acme UI."))
+      .toBeVisible();
+    await expect
+      .element(dialog.getByText(`copied_from: ${LIB}@v${initial.number} (informational)`))
+      .toBeVisible();
+    const modal = dialog.element();
+    const animations = [...modal.getAnimations(), ...(modal.parentElement?.getAnimations() ?? [])];
+    await Promise.all(animations.map((animation) => animation.finished));
+    await dialog.screenshot();
+    await version.selectOptions(V2.id);
+    await expect.element(dialog.getByLabelText("5 components (deep copy)")).toBeChecked();
+    await expect.element(dialog.getByLabelText("8 tokens")).toBeChecked();
+    await expect.element(dialog.getByLabelText("2 assets (referenced)")).toBeDisabled();
+    await prefix.fill("acme");
+    await expect.element(dialog.getByRole("button", { name: "Create copy" })).toBeDisabled();
+    await prefix.fill("checkout-copy");
+    await dialog.getByLabelText("Replace global with copy").click();
+    await dialog.getByRole("button", { name: "Create copy" }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(calls.find((call) => call.url.endsWith("/copy"))?.body).toEqual({
+      versionId: V2.id,
+      name: "Acme UI (copy)",
+      prefix: "checkout-copy",
+      replace: true,
+    });
+  });
   const CARD = "cardcardcard";
   const card = (template: string) => ({
     id: CARD,

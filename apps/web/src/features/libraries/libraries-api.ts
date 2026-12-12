@@ -125,6 +125,13 @@ export const LinkedLibrariesSchema = z.array(
 );
 export type LinkedLibraries = z.infer<typeof LinkedLibrariesSchema>;
 
+const count = z.number().int().nonnegative();
+export const CopyPreviewSchema = z.object({
+  components: count,
+  tokens: count,
+  assets: count,
+  instances: count,
+});
 const Usage = z.object({ instances: z.number().int().nonnegative() });
 
 /** The linked libraries of a project, and their content (`LinkedLibrariesSchema`) under `/content`. */
@@ -134,6 +141,12 @@ export const linksPath = (projectId: string) => `/projects/${projectId}/librarie
 export function linksApi(api: Pick<ApiClient, "json" | "send">, projectId: string) {
   const base = linksPath(projectId);
   return {
+    previewPath: (libraryId: string, versionId: string) =>
+      `${base}/${libraryId}/versions/${versionId}/copy-preview`,
+    copy: (
+      libraryId: string,
+      input: { name: string; versionId: string; prefix: string; replace: boolean },
+    ) => api.json("POST", `${base}/${libraryId}/copy`, z.object({ id: z.uuid() }), input),
     updatesPath: (libraryId: string) => `${base}/${libraryId}/updates`,
     /** Links at the latest version; rejects with `conflict` before the first publish. */
     link: (libraryId: string) => api.json("POST", base, LinkSchema, { libraryId }),

@@ -1,8 +1,10 @@
 import { Module } from "@nestjs/common";
+import { AssetsModule } from "../assets/assets.module";
 import { AuditModule } from "../audit/audit.module";
 import { CollabModule } from "../collab/collab.module";
 import { ComponentsModule } from "../components/components.module";
 import { ProjectsModule } from "../projects/projects.module";
+import { CopyService } from "./copy.service";
 import { LibrariesController, WorkspaceLibrariesController } from "./libraries.controller";
 import { LibrariesService } from "./libraries.service";
 import { LibraryContentService } from "./library-content";
@@ -12,7 +14,7 @@ import { LinksService } from "./links.service";
 import { PublishService } from "./publish.service";
 
 @Module({
-  imports: [AuditModule, CollabModule, ProjectsModule, ComponentsModule],
+  imports: [AssetsModule, AuditModule, CollabModule, ProjectsModule, ComponentsModule],
   controllers: [
     WorkspaceLibrariesController,
     LibrariesController,
@@ -20,6 +22,7 @@ import { PublishService } from "./publish.service";
     LinksController,
   ],
   providers: [
+    CopyService,
     LibrariesService,
     LibraryLocksService,
     PublishService,

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, lte, max } from "drizzle-orm";
+import { and, asc, desc, eq, gt, lte, max, sql } from "drizzle-orm";
 import * as Y from "yjs";
 import { type Db } from "./client";
 import { docCheckpoints, docs, docUpdates } from "./schema";
@@ -27,7 +27,7 @@ export type LoadDocStateOptions = {
  * `docs` row does not exist. Shared by the collab server (loading) and the worker (compaction).
  */
 export async function loadDocState(
-  db: Db,
+  db: Pick<Db, "select">,
   docId: string,
   options: LoadDocStateOptions = {},
 ): Promise<StoredDoc | null> {
@@ -67,6 +67,14 @@ export async function loadDocState(
   };
 }
 
+/**
+ * Serialize update allocation per document. Compaction uses the highest committed id as its cut,
+ * so a later id must never commit ahead of an earlier one from an in-flight copy or collab batch.
+ */
+export async function lockDocUpdates(tx: Pick<Db, "select">, docId: string): Promise<void> {
+  await tx.select({ id: docs.id }).from(docs).where(eq(docs.id, docId)).for("no key update");
+}
+
 /** Id of the newest update of a document, or null when it has none. */
 export async function latestUpdateId(db: Db, docId: string): Promise<bigint | null> {
   const [row] = await db
@@ -83,4 +91,30 @@ export function applyStoredDoc(
 ): void {
   const parts = stored.checkpoint ? [stored.checkpoint, ...stored.updates] : stored.updates;
   if (parts.length > 0) Y.applyUpdate(doc, Y.mergeUpdates(parts), "system");
+}
+
+/** Largest stored source document (checkpoint and later updates) a read opens. */
+export const MAX_SOURCE_DOC_BYTES = 8 * 1024 * 1024;
+
+/**
+ * The stored size of a document: its latest checkpoint and the updates after it. Bounds what a
+ * read opens, before the document is synced.
+ */
+export async function storedBytes(db: Pick<Db, "select">, docId: string): Promise<number> {
+  const [latest] = await db
+    .select({
+      upto: docCheckpoints.uptoUpdateId,
+      bytes: sql<number>`octet_length(${docCheckpoints.state})`.mapWith(Number),
+    })
+    .from(docCheckpoints)
+    .where(eq(docCheckpoints.docId, docId))
+    .orderBy(desc(docCheckpoints.uptoUpdateId), desc(docCheckpoints.createdAt))
+    .limit(1);
+  const [updates] = await db
+    .select({
+      bytes: sql<number>`coalesce(sum(octet_length(${docUpdates.update})), 0)`.mapWith(Number),
+    })
+    .from(docUpdates)
+    .where(and(eq(docUpdates.docId, docId), gt(docUpdates.id, latest?.upto ?? 0n)));
+  return (latest?.bytes ?? 0) + (updates?.bytes ?? 0);
 }

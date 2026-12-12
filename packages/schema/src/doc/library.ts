@@ -70,6 +70,12 @@ export const LibraryPrefix = z
   .string()
   .regex(/^[a-z][a-z0-9]*$/, "must be lowercase alphanumeric")
   .refine((prefix) => prefix !== RESERVED_TAG_PREFIX, "the virta prefix is reserved");
+export const CopyPrefix = z
+  .string()
+  .max(32)
+  .regex(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/)
+  .refine((prefix) => prefix !== "virta" && !prefix.startsWith("virta-"));
+export const MAX_INITIAL_SOURCE = 100_000;
 export type LibraryPrefix = z.infer<typeof LibraryPrefix>;
 
 /**
@@ -347,6 +353,7 @@ export function encodeStoredComponent(
 const ComponentFields = z.object({
   id: ComponentId,
   tag: ComponentTag,
+  copiedPrefix: CopyPrefix.optional(),
   name: z.string(),
   description: z.string().optional(),
   category: z.string().optional(),
@@ -402,7 +409,7 @@ export const LibraryContent = z
   })
   .superRefine((library, ctx) => {
     for (const [id, component] of Object.entries(library.components)) {
-      if (!component.tag.startsWith(`${library.prefix}-`)) {
+      if (!component.tag.startsWith(`${component.copiedPrefix ?? library.prefix}-`)) {
         ctx.addIssue({
           code: "custom",
           path: ["components", id, "tag"],

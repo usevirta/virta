@@ -113,6 +113,13 @@
       "when": 1797081250840,
       "tag": "0016_project_version_sources",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797084996660,
+      "tag": "0017_project_library_copy",
+      "breakpoints": true
     }
   ]
 }

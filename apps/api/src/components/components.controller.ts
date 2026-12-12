@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Req, Res } from "@nestjs/common";
-import { ComponentId } from "@virta/schema";
+import { MAX_INITIAL_SOURCE, ComponentId } from "@virta/schema";
 import { z } from "zod";
 import { CurrentUser } from "../auth/current-user";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
@@ -9,7 +9,6 @@ import type { Request, Response } from "express";
 export const ProjectIdParam = z.uuid();
 
 /** Longest template, css or js a new master can be created with (the body limit is 100 kB). */
-const MAX_INITIAL_SOURCE = 100_000;
 const InitialText = z.string().max(MAX_INITIAL_SOURCE);
 
 const CreateBody = z.object({

@@ -39,6 +39,7 @@ import {
 import { NameModal } from "../workspaces/NameModal";
 import { useWorkspaces } from "../workspaces/workspaces-context";
 import { ChangeRow } from "./ChangeRow";
+import { CopyLibraryDialog } from "./CopyLibraryDialog";
 import {
   LIBRARY_NAME_MAX,
   LIBRARY_PREFIX_MAX,
@@ -54,6 +55,7 @@ import {
 } from "./libraries-api";
 import { LIBRARY_COMPONENT_EDITOR } from "./LibraryComponentPage";
 import { LibraryUpdates, type LinkProject } from "./LibraryUpdates";
+import { notifyLinksChanged } from "./LinkedLibrariesLoader";
 import { PublishDialog } from "./PublishDialog";
 import "./libraries.css";
 
@@ -121,7 +123,9 @@ export function LibrariesPage({
     links.resource.status === "ready"
       ? (links.resource.data.find((link) => link.libraryId === libraryId) ?? null)
       : null;
-  const [dialog, setDialog] = useState<"create" | "rename" | "delete" | "publish" | null>(null);
+  const [dialog, setDialog] = useState<"create" | "rename" | "delete" | "publish" | "copy" | null>(
+    null,
+  );
   const list = resource.status === "ready" ? resource.data : [];
   const selected = list.find((library) => library.id === selectedId) ?? list[0] ?? null;
   const changes = useApiResource(
@@ -234,29 +238,45 @@ export function LibrariesPage({
                 </div>
               </div>
             </div>
-            {can(selected.role, "editGlobalLibrary") ? (
-              <div className="cl-pane__actions">
+            <div className="cl-pane__actions">
+              {linkProject?.canEdit && (
                 <Button
                   size="sm"
-                  onClick={() => {
-                    setDialog("rename");
-                  }}
+                  disabled={
+                    versions.resource.status !== "ready" ||
+                    !versions.resource.data.length ||
+                    links.resource.status !== "ready"
+                  }
+                  onClick={() => setDialog("copy")}
                 >
-                  <Icon name="type" />
-                  {t("libraries.rename.action")}
+                  <Icon name="copy" />
+                  {t("libraries.copy.action")}
                 </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => {
-                    setDialog("delete");
-                  }}
-                >
-                  <Icon name="trash" />
-                  {t("libraries.delete.action")}
-                </Button>
-              </div>
-            ) : null}
+              )}
+              {can(selected.role, "editGlobalLibrary") ? (
+                <>
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      setDialog("rename");
+                    }}
+                  >
+                    <Icon name="type" />
+                    {t("libraries.rename.action")}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => {
+                      setDialog("delete");
+                    }}
+                  >
+                    <Icon name="trash" />
+                    {t("libraries.delete.action")}
+                  </Button>
+                </>
+              ) : null}
+            </div>
           </header>
           <Tabs
             value={tab}
@@ -326,6 +346,23 @@ export function LibrariesPage({
             )}
           </div>
         </section>
+      )}
+      {dialog === "copy" && linkProject && selected && versions.resource.status === "ready" && (
+        <CopyLibraryDialog
+          library={selected}
+          versions={versions.resource.data}
+          projectId={linkProject.projectId}
+          link={linkOf(selected.id)}
+          prefixes={list.map((lib) => lib.prefix)}
+          onClose={() => setDialog(null)}
+          onCopied={() => {
+            setDialog(null);
+            links.reload();
+            reload();
+            notifyLinksChanged(linkProject.projectId);
+            toast({ message: t("libraries.copy.done"), icon: "check" });
+          }}
+        />
       )}
       {dialog === "create" ? (
         <CreateLibraryModal

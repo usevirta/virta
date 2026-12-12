@@ -5,10 +5,12 @@ import {
   renderableComponents,
   type Component,
   type ComponentSource,
+  type LibraryContent,
+  type TokenSet,
 } from "@virta/schema";
 import { docCheckpoints, libraryVersions, libraryVersionSources, type Db } from "@virta/schema/db";
-import { NotFoundError } from "@virta/schema/errors";
-import { eq, inArray } from "drizzle-orm";
+import { ConflictError, NotFoundError } from "@virta/schema/errors";
+import { eq, inArray, or, sql } from "drizzle-orm";
 import * as Y from "yjs";
 import { DB } from "../db/db.module";
 import { libraryState, type LibraryState } from "./library-diff";
@@ -21,7 +23,8 @@ export type VersionContent = {
   /** Components instances render with, by component id. */
   components: ReadonlyMap<string, VersionComponent>;
   /** The token set of the version, as stored (validated by the readers). */
-  tokens: unknown;
+  tokens: TokenSet;
+  iconSets: LibraryContent["iconSets"];
   /** The version's comparable state (`libraryState`), for update diffs. */
   state: LibraryState;
 };
@@ -64,20 +67,64 @@ export class LibraryContentService {
     return loading;
   }
 
-  private async load(versionId: string): Promise<VersionContent> {
-    const [version] = await this.db
+  /** Read just the root checkpoint when resolving the names of pinned instances. */
+  async tags(db: Pick<Db, "select">, versionId: string, remaining: number) {
+    const [row] = await db
+      .select({ state: docCheckpoints.state })
+      .from(libraryVersions)
+      .innerJoin(docCheckpoints, eq(docCheckpoints.id, libraryVersions.docCheckpointId))
+      .where(
+        sql`${libraryVersions.id} = ${versionId} and octet_length(${docCheckpoints.state}) <= ${remaining}`,
+      );
+    if (!row) throw new ConflictError("Pinned version exceeds the copy size limit");
+    const doc = new Y.Doc();
+    Y.applyUpdate(doc, row.state);
+    const tags = new Map<string, string>(
+      renderableComponents(projectDoc(doc)).map((c) => [c.id, c.tag]),
+    );
+    doc.destroy();
+    return { tags, bytes: row.state.length };
+  }
+
+  async load(
+    versionId: string,
+    db: Pick<Db, "select"> = this.db,
+    maxBytes?: number,
+  ): Promise<VersionContent> {
+    const [version] = await db
       .select({ checkpointId: libraryVersions.docCheckpointId })
       .from(libraryVersions)
       .where(eq(libraryVersions.id, versionId));
     if (!version) throw new NotFoundError("Library version not found");
-    const sources = await this.db
+    if (maxBytes !== undefined) {
+      const componentCheckpoints = db
+        .select({ id: libraryVersionSources.docCheckpointId })
+        .from(libraryVersionSources)
+        .where(eq(libraryVersionSources.versionId, versionId));
+      const [size] = await db
+        .select({
+          bytes: sql<number>`coalesce(sum(octet_length(${docCheckpoints.state})), 0)`.mapWith(
+            Number,
+          ),
+        })
+        .from(docCheckpoints)
+        .where(
+          or(
+            eq(docCheckpoints.id, version.checkpointId),
+            inArray(docCheckpoints.id, componentCheckpoints),
+          ),
+        );
+      if (!size || size.bytes > maxBytes)
+        throw new ConflictError("Version exceeds the copy size limit");
+    }
+    const sources = await db
       .select({
         componentId: libraryVersionSources.componentId,
         checkpointId: libraryVersionSources.docCheckpointId,
       })
       .from(libraryVersionSources)
       .where(eq(libraryVersionSources.versionId, versionId));
-    const checkpoints = await this.db
+    const checkpoints = await db
       .select({ id: docCheckpoints.id, state: docCheckpoints.state })
       .from(docCheckpoints)
       .where(
@@ -103,6 +150,8 @@ export class LibraryContentService {
     const project = projectDoc(root);
     const components = new Map<string, VersionComponent>();
     for (const component of renderableComponents(project)) {
+      if (maxBytes !== undefined && !contents.has(component.id))
+        throw new ConflictError("Published component source is missing");
       components.set(component.id, {
         component,
         source: contents.get(component.id) ?? EMPTY_SOURCE,
@@ -110,6 +159,7 @@ export class LibraryContentService {
     }
     const content = {
       components,
+      iconSets: project.library.get("iconSets"),
       tokens: project.tokens.toJSON(),
       state: libraryState(root, contents),
     };

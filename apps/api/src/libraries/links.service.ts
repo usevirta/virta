@@ -486,6 +486,27 @@ export class LinksService {
       .orderBy(asc(projectLibraryComponentPins.componentId));
   }
 
+  /** Effective tag by component id while the link and its per-component pins are locked. */
+  async tagsForReplacement(tx: Executor, projectId: string, libraryId: string, budget: number) {
+    const link = await this.lockLink(tx, projectId, libraryId);
+    const baseId = link.pinnedVersionId ?? (await this.latest(tx, libraryId))?.id;
+    if (!baseId) throw new ConflictError("No version linked");
+    const pins = await this.componentPins(tx, projectId, libraryId);
+    const versions = new Map<string, Map<string, string>>();
+    for (const id of new Set([baseId, ...pins.map((p) => p.versionId)])) {
+      const { tags, bytes } = await this.content.tags(tx, id, budget);
+      budget -= bytes;
+      versions.set(id, tags);
+    }
+    const result = new Map(versions.get(baseId));
+    for (const pin of pins) {
+      const tag = versions.get(pin.versionId)?.get(pin.componentId);
+      if (tag) result.set(pin.componentId, tag);
+      else result.delete(pin.componentId);
+    }
+    return result;
+  }
+
   /**
    * What the project reads of a linked library: each component at its own pin when it has one,
    * at the link's version otherwise, and the tokens at the link's version. Null when the library

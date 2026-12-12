@@ -196,7 +196,7 @@ function IdentitySection({ project, component, editable, projectId }: IdentityPr
   const toast = useToast();
   const edit = useComponentEdit();
   const projectDocId = useContext(ProjectDocIdContext) ?? "";
-  const prefix = project.library.get("prefix") ?? "";
+  const prefix = component.copiedPrefix ?? project.library.get("prefix") ?? "";
   const [tagError, setTagError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<{ tag: string; instances: number } | null>(null);
 

@@ -1,12 +1,11 @@
 import { componentSourceDoc, pageSourceDoc } from "@virta/schema";
-import { docCheckpoints, docs, docUpdates, type Db } from "@virta/schema/db";
+import { docs, storedBytes, MAX_SOURCE_DOC_BYTES, type Db } from "@virta/schema/db";
 import { ValidationError } from "@virta/schema/errors";
-import { and, desc, eq, gt, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { versionHash } from "../../lib/page-write";
 import { clip, MAX_SOURCE_CHARS } from "./common";
 
-/** Largest stored source document (checkpoint and later updates) a read opens. */
-export const MAX_SOURCE_DOC_BYTES = 8 * 1024 * 1024;
+export { MAX_SOURCE_DOC_BYTES } from "@virta/schema/db";
 import type { AgentSession } from "../../session/agent-session";
 
 /**
@@ -68,29 +67,6 @@ export async function assertSourceSize(
       "Source too large",
     );
   }
-}
-
-/**
- * The stored size of a document: its latest checkpoint and the updates after it. Bounds what a
- * read opens, before the document is synced.
- */
-async function storedBytes(db: Db, docId: string): Promise<number> {
-  const [latest] = await db
-    .select({
-      upto: docCheckpoints.uptoUpdateId,
-      bytes: sql<number>`octet_length(${docCheckpoints.state})`.mapWith(Number),
-    })
-    .from(docCheckpoints)
-    .where(eq(docCheckpoints.docId, docId))
-    .orderBy(desc(docCheckpoints.uptoUpdateId), desc(docCheckpoints.createdAt))
-    .limit(1);
-  const [updates] = await db
-    .select({
-      bytes: sql<number>`coalesce(sum(octet_length(${docUpdates.update})), 0)`.mapWith(Number),
-    })
-    .from(docUpdates)
-    .where(and(eq(docUpdates.docId, docId), gt(docUpdates.id, latest?.upto ?? 0n)));
-  return (latest?.bytes ?? 0) + (updates?.bytes ?? 0);
 }
 
 /** Source fields with the very long ones clipped, and the names of those. */

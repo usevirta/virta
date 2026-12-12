@@ -1,6 +1,13 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { can } from "@virta/schema";
-import { assetAliases, assets, libraries, projectLibraryLinks, type Db } from "@virta/schema/db";
+import {
+  projectAssetReferences,
+  assetAliases,
+  assets,
+  libraries,
+  projectLibraryLinks,
+  type Db,
+} from "@virta/schema/db";
 import { ForbiddenError } from "@virta/schema/errors";
 import { signAssetUrl } from "@virta/schema/signing";
 import { and, eq, inArray } from "drizzle-orm";
@@ -40,6 +47,7 @@ type Candidate = {
   libraryProjectId: string | null;
   /** This project links the asset's library (`project_library_links`). */
   linked: string | null;
+  copied: string | null;
   mime: string;
   status: "pending" | "ready" | "rejected";
 };
@@ -149,6 +157,7 @@ export class AssetUrlsService {
   ): Promise<boolean> {
     if (row.workspaceId !== project.workspaceId) return false;
     return (
+      row.copied !== null ||
       row.projectId === project.id ||
       row.libraryProjectId === project.id ||
       // A workspace library this project links; any other only through its own read check.
@@ -171,10 +180,18 @@ export class AssetUrlsService {
         libraryId: assets.libraryId,
         libraryProjectId: libraries.projectId,
         linked: projectLibraryLinks.libraryId,
+        copied: projectAssetReferences.assetId,
         mime: assets.mime,
         status: assets.status,
       })
       .from(assets)
+      .leftJoin(
+        projectAssetReferences,
+        and(
+          eq(projectAssetReferences.assetId, assets.id),
+          eq(projectAssetReferences.projectId, projectId),
+        ),
+      )
       .leftJoin(libraries, eq(libraries.id, assets.libraryId))
       .leftJoin(
         projectLibraryLinks,

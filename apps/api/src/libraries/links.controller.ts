@@ -1,8 +1,9 @@
 import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post, Put } from "@nestjs/common";
-import { ComponentId } from "@virta/schema";
+import { CopyPrefix, ComponentId } from "@virta/schema";
 import { z } from "zod";
 import { CurrentUser } from "../auth/current-user";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
+import { CopyService, type CopyOptions } from "./copy.service";
 import {
   LinksService,
   type LinkDto,
@@ -10,6 +11,12 @@ import {
   type LinkUpdatesDto,
 } from "./links.service";
 
+const CopyBody = z.object({
+  versionId: z.uuid(),
+  name: z.string().trim().min(1).max(120),
+  prefix: CopyPrefix,
+  replace: z.boolean(),
+});
 const IdParam = z.uuid();
 const LinkBody = z.object({ libraryId: z.uuid() });
 type LinkBody = z.infer<typeof LinkBody>;
@@ -19,7 +26,30 @@ type PinBody = z.infer<typeof PinBody>;
 /** Workspace libraries linked to a project (07 · Global library, M5-12). */
 @Controller("projects/:id/libraries")
 export class LinksController {
-  constructor(@Inject(LinksService) private readonly links: LinksService) {}
+  constructor(
+    @Inject(LinksService) private readonly links: LinksService,
+    @Inject(CopyService) private readonly copies: CopyService,
+  ) {}
+
+  @Get(":libraryId/versions/:versionId/copy-preview")
+  preview(
+    @Param("id", new ZodValidationPipe(IdParam)) projectId: string,
+    @Param("libraryId", new ZodValidationPipe(IdParam)) libraryId: string,
+    @Param("versionId", new ZodValidationPipe(IdParam)) versionId: string,
+    @CurrentUser() userId: string,
+  ) {
+    return this.copies.preview(projectId, libraryId, versionId, userId);
+  }
+
+  @Post(":libraryId/copy")
+  copy(
+    @Param("id", new ZodValidationPipe(IdParam)) projectId: string,
+    @Param("libraryId", new ZodValidationPipe(IdParam)) libraryId: string,
+    @CurrentUser() userId: string,
+    @Body(new ZodValidationPipe(CopyBody)) input: CopyOptions,
+  ) {
+    return this.copies.copy(projectId, libraryId, userId, input);
+  }
 
   @Get()
   list(

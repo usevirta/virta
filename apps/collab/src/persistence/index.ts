@@ -16,6 +16,8 @@ import type { ConnectionContext } from "../auth";
 import type { Connection, Document, Extension } from "@hocuspocus/server";
 import type { Db } from "@virta/schema/db";
 
+export const PERSISTED_COPY = Symbol("persisted library copy");
+
 export { Batcher, type RetryPolicy } from "./batcher";
 export {
   DocumentLoadError,
@@ -401,7 +403,7 @@ export function createPersistence(options: PersistenceOptions): Persistence {
     // transaction, so a connection learns its edit is unsaved before it gets the answer.
     afterLoadDocument({ document }) {
       document.on("update", (update: Uint8Array, origin: unknown) => {
-        record(document, update, origin);
+        if (origin !== PERSISTED_COPY) record(document, update, origin);
       });
       return Promise.resolve();
     },

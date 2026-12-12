@@ -9,7 +9,7 @@ import {
   Patch,
   Post,
 } from "@nestjs/common";
-import { ComponentId, LibraryPrefix } from "@virta/schema";
+import { MAX_INITIAL_SOURCE, ComponentId, LibraryPrefix } from "@virta/schema";
 import { z } from "zod";
 import { CurrentUser } from "../auth/current-user";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
@@ -25,7 +25,7 @@ const RenameBody = z.object({ name: Name });
 type RenameBody = z.infer<typeof RenameBody>;
 
 /** Longest template, css or js a new master can be created with (the body limit is 100 kB). */
-const InitialText = z.string().max(100_000);
+const InitialText = z.string().max(MAX_INITIAL_SOURCE);
 const ComponentBody = z.object({
   componentId: ComponentId,
   source: z.object({ template: InitialText, css: InitialText, js: InitialText }).optional(),

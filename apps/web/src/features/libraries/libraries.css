@@ -448,3 +448,46 @@
 .cl-uptodate span {
   color: var(--text);
 }
+
+.cl-copy-form {
+  display: grid;
+  gap: 8px;
+}
+
+.cl-copy-form__fields {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.cl-copy-form__fields .v-micro {
+  grid-column: 2;
+}
+
+.cl-copy-form__checks {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.cl-copy-form__origin {
+  padding: 6px 10px;
+  border-radius: var(--r-md);
+  background: var(--sunken);
+  overflow-wrap: anywhere;
+  font-size: var(--fs-code);
+}
+
+.cl-copy-form__replace {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--chrome);
+}
+
+.cl-copy-form__replace .v-micro {
+  margin-inline-start: 24px;
+}

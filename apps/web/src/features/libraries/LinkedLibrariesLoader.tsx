@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useApiResource } from "../../app/use-api-resource";
 import { linkedLibrariesStore } from "../../canvas/frame/linked-libraries";
 import { LinkedLibrariesSchema, linksPath } from "./libraries-api";
+import type { ProjectDocState } from "../../collab/useProjectDoc";
 import type { ProjectDocAccessor } from "@virta/schema";
 
 const listeners = new Map<string, Set<() => void>>();
@@ -18,13 +19,23 @@ export function notifyLinksChanged(projectId: string): void {
 export function LinkedLibrariesLoader({
   projectId,
   project,
+  events,
 }: {
   projectId: string;
   project: ProjectDocAccessor;
+  events?: ProjectDocState["events"];
 }) {
   const { resource, reload } = useApiResource(
     `${linksPath(projectId)}/content`,
     LinkedLibrariesSchema,
+  );
+
+  useEffect(
+    () =>
+      events?.((event) => {
+        if (event.type === "resync") reload();
+      }),
+    [events, reload],
   );
 
   useEffect(() => {

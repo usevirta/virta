@@ -438,7 +438,11 @@ export function EditorRoute({
                 <ImportAllowlistContext value={importAllowlist}>
                   <AssetAliasEvents source={doc.events} />
                   {doc.project ? (
-                    <LinkedLibrariesLoader projectId={project.id} project={doc.project} />
+                    <LinkedLibrariesLoader
+                      events={doc.events}
+                      projectId={project.id}
+                      project={doc.project}
+                    />
                   ) : null}
                   {/* Frame modes reach the canvas and the panels (code selection sync). */}
                   <FrameModeScope modes={frameModes}>

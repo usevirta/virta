@@ -15,6 +15,7 @@ import { AccessRevalidation } from "./access-revalidation";
 import { authDepsFrom, createAccessCheck } from "./auth";
 import { ConfigError, loadConfig } from "./config";
 import { DocHolders, startDocFlushResponder } from "./doc-flush";
+import { libraryCopySync } from "./library-copy-sync";
 import { LockEnforcement } from "./lock-enforcement";
 import {
   createCompactionQueue,
@@ -150,11 +151,18 @@ async function bootstrap() {
     onError: (error) =>
       writeLog({ level: "error", message: "Automatic version failed", error: String(error) }),
   });
+  const copySync = await libraryCopySync(db);
   const server = createCollabServer({
     config,
     db,
     redis,
-    extensions: [persistence, holders.extension, projectEvents.extension, automatic.extension],
+    extensions: [
+      copySync.extension,
+      persistence,
+      holders.extension,
+      projectEvents.extension,
+      automatic.extension,
+    ],
     locks,
     access,
     refuseOnArrival: (data) => persistence.refusal(data),
@@ -179,6 +187,7 @@ async function bootstrap() {
         await server.close();
         await automatic.stop();
         await flush.close();
+        copySync.stop();
         await holders.stop().catch(() => undefined);
         compaction.dispose();
         stopSweeper();

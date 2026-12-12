@@ -33,6 +33,7 @@ export const AUDIT_ACTIONS = [
   "library.rename",
   "library.delete",
   "library.publish",
+  "library.copy",
   "library.link",
   "library.unlink",
   "library.update",

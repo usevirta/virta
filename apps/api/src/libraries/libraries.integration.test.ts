@@ -6,15 +6,21 @@ import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { Test } from "@nestjs/testing";
 import {
+  DocId,
+  addPage,
   componentSourceDocId,
   createComponent,
   newId,
   projectDoc,
   readComponents,
   updateComponentMeta,
+  writeComponent,
 } from "@virta/schema";
 import {
   applyStoredDoc,
+  assets,
+  assetAliases,
+  projectAssetReferences,
   auditLog,
   createDb,
   docCheckpoints,
@@ -374,6 +380,262 @@ describe("libraries", () => {
     });
     return { ...context, library, componentId };
   };
+
+  it("copies the selected publication independently and replaces page and component instances atomically", async () => {
+    const { editor, viewer, project, library, componentId } = await libraryWithButton();
+    await editStored(library.docId, editor.id, (doc) => {
+      const root = projectDoc(doc),
+        [master] = readComponents(root);
+      if (!master) throw new Error("Missing draft master");
+      writeComponent(
+        root,
+        {
+          ...master,
+          props: [{ name: "label", type: "string", default: "Go" }],
+          variants: [{ name: "size", values: ["sm", "lg"] }],
+          slots: [{ name: "", default: "<acme-button></acme-button>" }],
+        },
+        "user",
+      );
+    });
+    const js = 'this.setAttribute("role","button");';
+    await editStored(componentSourceDocId(library.docId, componentId), editor.id, (doc) => {
+      doc.getText("css").insert(0, "acme-button { display: block; }");
+      doc.getText("js").insert(0, js);
+    });
+    const publish = () =>
+      call(editor.cookie, "POST", `/libraries/${library.id}/versions`, { changelog: "" });
+    const first = await publish();
+    expect(first.status).toBe(201);
+    const { id: versionId } = (await first.json()) as { id: string };
+    const path = `/projects/${project.id}/libraries`;
+    expect((await call(editor.cookie, "POST", path, { libraryId: library.id })).status).toBe(201);
+    const copy = (cookie: string, prefix: string) =>
+      call(cookie, "POST", `${path}/${library.id}/copy`, {
+        name: "Local UI",
+        prefix,
+        versionId,
+        replace: true,
+      });
+    expect((await copy(viewer.cookie, "acme-copy")).status).toBe(403);
+    expect((await copy(editor.cookie, "acme")).status).toBe(409);
+    const pageIds = [randomUUID(), randomUUID()].sort();
+    for (const id of pageIds) {
+      await db
+        .insert(docs)
+        .values({ id, kind: "page", ownerId: project.id, parentDocId: project.rootDocId });
+      await editStored(project.rootDocId, editor.id, (root) =>
+        addPage(
+          projectDoc(root),
+          {
+            id: newId<"PageId">(),
+            name: "Screen",
+            sourceDocId: DocId.parse(id),
+            meta: { tags: [] },
+            attachments: [],
+            datasets: {},
+            kind: "screen",
+            deterministic: true,
+          },
+          "user",
+        ),
+      );
+      await editStored(id, editor.id, (doc) =>
+        doc.getText("html").insert(0, '<acme-button data-vid="12345678">Go</acme-button>'),
+      );
+    }
+    await editStored(componentSourceDocId(library.docId, componentId), editor.id, (doc) =>
+      doc.getText("template").insert(0, "draft"),
+    );
+    const localId = newId<"ComponentId">();
+    const localSource = componentSourceDocId(project.rootDocId, localId);
+    await editStored(project.rootDocId, editor.id, (doc) => {
+      const root = projectDoc(doc);
+      createComponent(
+        root,
+        { id: localId, tag: root.library.get("prefix") + "-toolbar", name: "Toolbar" },
+        {},
+        "user",
+      );
+    });
+    const nested = '<acme-button data-vid="87654321">Save</acme-button>';
+    const created = await call(editor.cookie, "POST", `/projects/${project.id}/components`, {
+      componentId: localId,
+      source: { template: nested, css: "", js: "" },
+    });
+    expect(created.status).toBe(201);
+    const preview = await call(
+      editor.cookie,
+      "GET",
+      `${path}/${library.id}/versions/${versionId}/copy-preview`,
+    );
+    expect(await preview.json()).toEqual({ components: 1, tokens: 0, assets: 0, instances: 3 });
+    const read = async (id: string) => {
+      const state = await loadDocState(db, id);
+      if (!state) throw new Error("Missing copied document");
+      const doc = new Y.Doc();
+      applyStoredDoc(doc, state);
+      return doc;
+    };
+    for (const lockedId of [pageIds[1], localSource]) {
+      const lockPath = `/projects/${project.id}/locks/${lockedId}`;
+      const lock = await call(editor.cookie, "POST", lockPath);
+      expect(lock.status).toBe(200);
+      const { token } = (await lock.json()) as { token: string };
+      expect((await copy(editor.cookie, "acme-copy")).status).toBe(423);
+      expect(
+        await db.select().from(libraries).where(eq(libraries.projectId, project.id)),
+      ).toHaveLength(0);
+      expect((await read(localSource)).getText("template").toJSON()).toBe(nested);
+      expect(await (await call(editor.cookie, "GET", path)).json()).toHaveLength(1);
+      expect((await call(editor.cookie, "DELETE", lockPath, { token })).status).toBe(200);
+    }
+    const res = await copy(editor.cookie, "acme-copy");
+    expect(res.status).toBe(201);
+    expect((await publish()).status).toBe(201);
+    expect((await read(localSource)).getText("template").toJSON()).toBe(
+      '<acme-copy-button data-vid="87654321">Save</acme-copy-button>',
+    );
+    const master = readComponents(projectDoc(await read(project.rootDocId))).find(
+      (entry) => entry.id !== localId,
+    );
+    expect(master).toMatchObject({
+      name: "Button",
+      tag: "acme-copy-button",
+      props: [{ name: "label", type: "string", default: "Go" }],
+      variants: [{ name: "size", values: ["sm", "lg"] }],
+      slots: [{ name: "", default: "<acme-copy-button></acme-copy-button>" }],
+    });
+    expect(master?.id).not.toBe(componentId);
+    expect(
+      (await read(componentSourceDocId(project.rootDocId, master!.id)))
+        .getText("template")
+        .toJSON(),
+    ).toBe("<button>Go</button>");
+    const source = await read(componentSourceDocId(project.rootDocId, master!.id));
+    expect(source.getText("css").toJSON()).toBe("acme-copy-button { display: block; }");
+    expect(source.getText("js").toJSON()).toBe(js);
+    for (const id of pageIds)
+      expect((await read(id)).getText("html").toJSON()).toBe(
+        '<acme-copy-button data-vid="12345678">Go</acme-copy-button>',
+      );
+    expect(await (await call(editor.cookie, "GET", path)).json()).toEqual([]);
+    const [provenance] = await db
+      .select()
+      .from(libraries)
+      .where(eq(libraries.projectId, project.id));
+    expect(provenance).toMatchObject({
+      scope: "project",
+      copiedFromVersionId: versionId,
+      copiedFromLibraryId: library.id,
+    });
+    expect(
+      await db
+        .select()
+        .from(auditLog)
+        .where(and(eq(auditLog.target, project.id), eq(auditLog.action, "library.copy"))),
+    ).toHaveLength(1);
+  });
+
+  it("keeps the original link and shares only referenced assets with the project's guests", async () => {
+    const { workspaceId, owner, editor, project, library, componentId } = await libraryWithButton();
+    const [image] = await db
+      .insert(assets)
+      .values({
+        workspaceId,
+        libraryId: library.id,
+        kind: "image",
+        name: "logo.png",
+        mime: "image/png",
+        size: 9,
+        sha256: "a".repeat(64),
+        storageKey: "logo",
+        createdBy: editor.id,
+      })
+      .returning();
+    if (!image) throw new Error("Missing asset");
+    const id = image.id;
+    await db.insert(assetAliases).values({ projectId: project.id, alias: "logo", assetId: id });
+    await editStored(componentSourceDocId(library.docId, componentId), editor.id, (doc) => {
+      doc.getText("template").insert(0, `<img src="asset://${id}" srcset="asset://@logo 2x">`);
+    });
+    const first = await call(editor.cookie, "POST", `/libraries/${library.id}/versions`, {
+      changelog: "",
+    });
+    const { id: versionId } = (await first.json()) as { id: string };
+    const base = `/projects/${project.id}/libraries`;
+    expect((await call(editor.cookie, "POST", base, { libraryId: library.id })).status).toBe(201);
+    const preview = await call(
+      editor.cookie,
+      "GET",
+      `${base}/${library.id}/versions/${versionId}/copy-preview`,
+    );
+    expect(await preview.json()).toMatchObject({ components: 1, assets: 1, instances: 0 });
+    const guest = await signIn();
+    expect(
+      (
+        await call(owner.cookie, "POST", `/projects/${project.id}/guests`, {
+          email: guest.email,
+          permission: "edit",
+        })
+      ).status,
+    ).toBe(201);
+    const copy = (cookie: string) =>
+      call(cookie, "POST", `${base}/${library.id}/copy`, {
+        name: "Local UI",
+        prefix: "local",
+        versionId,
+        replace: false,
+      });
+    expect((await copy(guest.cookie)).status).toBe(403);
+    expect((await copy(editor.cookie)).status).toBe(201);
+    expect(await (await call(editor.cookie, "GET", base)).json()).toHaveLength(1);
+    expect((await copy(editor.cookie)).status).toBe(409);
+    expect(
+      (await createLibrary(editor.cookie, workspaceId, { name: "Collision", prefix: "local" }))
+        .status,
+    ).toBe(409);
+    expect(await db.select().from(assets).where(eq(assets.workspaceId, workspaceId))).toHaveLength(
+      1,
+    );
+    expect(
+      await db
+        .select()
+        .from(projectAssetReferences)
+        .where(eq(projectAssetReferences.projectId, project.id)),
+    ).toEqual([{ projectId: project.id, assetId: id }]);
+    expect((await call(editor.cookie, "DELETE", `${base}/${library.id}`)).status).toBe(204);
+    const signed = await call(guest.cookie, "POST", `/projects/${project.id}/asset-urls`, {
+      ids: [id],
+      aliases: ["logo"],
+    });
+    expect(await signed.json()).toMatchObject({
+      ids: { [id]: { assetId: id } },
+      aliases: { logo: { assetId: id } },
+    });
+  });
+
+  it("rolls back a copy exceeding the component source limit", async () => {
+    const { editor, project, library, componentId } = await libraryWithButton();
+    await editStored(componentSourceDocId(library.docId, componentId), editor.id, (doc) =>
+      doc.getText("css").insert(0, "x".repeat(100_001)),
+    );
+    const published = await call(editor.cookie, "POST", `/libraries/${library.id}/versions`, {
+      changelog: "",
+    });
+    const { id: versionId } = (await published.json()) as { id: string };
+    const copy = await call(
+      editor.cookie,
+      "POST",
+      `/projects/${project.id}/libraries/${library.id}/copy`,
+      { prefix: "local", name: "Local", replace: false, versionId },
+    );
+    expect(copy.status).toBe(409);
+    expect(await db.select().from(libraries).where(eq(libraries.projectId, project.id))).toEqual(
+      [],
+    );
+    expect(await db.select().from(docs).where(eq(docs.parentDocId, project.rootDocId))).toEqual([]);
+  });
 
   it("publishes the draft as the next version, checkpointed as it was at publish time", async () => {
     const { editor, viewer, library, componentId, workspaceId } = await libraryWithButton();
