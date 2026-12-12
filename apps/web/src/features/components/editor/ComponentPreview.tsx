@@ -47,6 +47,7 @@ type FrameProps = {
   css?: string;
   managedCss?: string;
   js?: string;
+  dataset?: FrameDocumentInput["dataset"];
   staticFallback?: boolean;
   /**
    * The component definitions to render with instead of the project's (a linked library's master
@@ -75,6 +76,7 @@ export function PreviewFrame({
   css,
   managedCss = "",
   js = "",
+  dataset,
   staticFallback = false,
   definitions,
 }: FrameProps) {
@@ -131,6 +133,7 @@ export function PreviewFrame({
   useEffect(() => {
     if (!host || components === null) return;
     const input: FrameDocumentInput = {
+      dataset,
       source: { html, css: css ?? previewCss(resolvedTheme), js, managedCss },
       components,
       iconRefs,
@@ -160,6 +163,7 @@ export function PreviewFrame({
     host.update(input, PREVIEW_DOCUMENT);
   }, [
     host,
+    dataset,
     html,
     components,
     resolvedTheme,

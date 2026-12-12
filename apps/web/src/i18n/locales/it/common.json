@@ -2770,6 +2770,26 @@
     "replace": "Sostituisci destinazione"
   },
   "wireframe": {
+    "paste": {
+      "title": "Incolla HTML…",
+      "screens": "Schermate",
+      "field": "{{language}} · {{screen}}",
+      "hint": "Usa var(--token), asset://@logo e data-wf=\"<ID blocco>\" sugli elementi da cui parte un collegamento.",
+      "alias": "Risorse non trovate: {{aliases}}",
+      "preview": "{{screen}} · {{name}} · {{width}} px",
+      "mode": "Risultato",
+      "side": "Affianca",
+      "replace": "Sostituisci",
+      "choose": "Proposta da sostituire",
+      "option": "Proposta {{label}} · {{status}}",
+      "cancel": "Annulla",
+      "add": "Aggiungi proposta",
+      "overwrite": "Sostituisci proposta",
+      "empty": "Inserisci il codice HTML per {{screen}}.",
+      "invalid": "Controlla le chiavi delle schermate e i breakpoint della sezione prima di incollare il codice HTML.",
+      "failed": "Impossibile salvare la proposta. Controlla le chiavi delle schermate, i blocchi delle pagine e la connessione, poi riprova.",
+      "detached": "Questa proposta contiene modifiche manuali. Affianca una nuova proposta per conservarle."
+    },
     "fromTemplate": "Nuovo wireframe da modello",
     "starters": {
       "login": "Accesso",

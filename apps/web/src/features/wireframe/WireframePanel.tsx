@@ -14,7 +14,7 @@ import {
   wireframeDatasetFits,
   updateWireframe,
 } from "@virta/schema/ops";
-import { useState } from "react";
+import { lazy, Suspense, useRef, useState } from "react";
 import { useLinkedLibraries } from "../../canvas/frame/linked-libraries";
 import { useTokenSheet } from "../../canvas/frame/useTokenSheet";
 import { useYValue } from "../../collab/useYValue";
@@ -23,6 +23,10 @@ import { useLeftPanel } from "../../panels/left/left-context";
 import { definePanel, openPanel } from "../../shell/panels/registry";
 import { Badge, Button, Checkbox, Icon, Prop, Segmented, Select, Textarea, Toggle } from "../../ui";
 import "./wireframe.css";
+
+const PasteHtmlDialog = lazy(() =>
+  import("./PasteHtmlDialog").then((m) => ({ default: m.PasteHtmlDialog })),
+);
 
 type Target = { boardId: BoardId; nodeId: NodeId };
 type Props = Target & { project: ProjectDocAccessor; readOnly: boolean };
@@ -166,6 +170,8 @@ export function WireframePanel({
 }: Props & { close?: () => void }) {
   const t = useT();
   const node = project.boards.at(boardId)?.record("nodes")?.at(nodeId)?.y ?? null;
+  const pasteButton = useRef<HTMLButtonElement>(null);
+  const [paste, setPaste] = useState(false);
   const enabled = useYValue(node, () => node?.get("role") === "wireframe");
   const meta = useYValue(
     node,
@@ -299,6 +305,33 @@ export function WireframePanel({
                 disabled={readOnly}
                 save={(dataset) => save({ dataset })}
               />
+              {!readOnly ? (
+                <>
+                  <Button
+                    size="sm"
+                    ref={pasteButton}
+                    active={paste}
+                    aria-expanded={paste}
+                    onClick={() => setPaste(!paste)}
+                  >
+                    <Icon name="code" size="sm" />
+                    {t("wireframe.paste.title")}
+                  </Button>
+                  {paste ? (
+                    <Suspense fallback={t("code.loading")}>
+                      <PasteHtmlDialog
+                        sectionId={nodeId}
+                        boardId={boardId}
+                        meta={meta}
+                        close={() => {
+                          setPaste(false);
+                          pasteButton.current?.focus();
+                        }}
+                      />
+                    </Suspense>
+                  ) : null}
+                </>
+              ) : null}
               <Proposals
                 project={project}
                 boardId={boardId}
