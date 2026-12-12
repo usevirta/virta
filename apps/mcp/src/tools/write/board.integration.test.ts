@@ -100,6 +100,31 @@ describe("board writes", () => {
       await call("frame.duplicateAs", { frameId: h.seeded.frames.left, as: "breakpoint" }),
     ).toMatchObject({ frameIds: expect.any(Array) as string[] });
   });
+  it("places a block of a project component that is referenced by the project id", async () => {
+    const block = {
+      type: "shape",
+      shape: "rect",
+      x: 0,
+      y: 0,
+      w: 80,
+      h: 40,
+      rotation: 0,
+      locked: false,
+      fill: "#ffffff",
+      stroke: "#000000",
+      strokeWidth: 1,
+      text: "",
+    };
+    const component = (componentId: string) => ({
+      node: { ...block, component: { libraryId: h.seeded.project, componentId } },
+    });
+    expect(await call("node.create", component(h.seeded.component))).toMatchObject({
+      nodeId: expect.any(String) as string,
+    });
+    expect(await call("node.create", component("missingcomp1"))).toMatchObject({
+      code: "not_found",
+    });
+  });
   it("enforces tool scopes, typed inputs and board boundaries", async () => {
     const nodeId = h.seeded.frames.left;
     for (const [name, args] of Object.entries({
