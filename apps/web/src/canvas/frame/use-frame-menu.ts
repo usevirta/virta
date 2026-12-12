@@ -1,9 +1,10 @@
-import { can, type BoardId, type NodeId, type ProjectDocAccessor } from "@virta/schema";
+import { can, transact, type BoardId, type NodeId, type ProjectDocAccessor } from "@virta/schema";
 import {
   MAX_NAME_LENGTH,
   deleteNodes,
   duplicateFrameAsBreakpoints,
   duplicateFramePage,
+  duplicateStateFrame,
   readFrameNode,
   readPageSnapshots,
   setFramesSnapshot,
@@ -11,6 +12,7 @@ import {
 import { type PageOpsContext } from "@virta/schema/ops";
 import { useCallback } from "react";
 import { useErrorMessage } from "../../app/use-error-message";
+import { beginRecordingDuplicate } from "../../doc/undo";
 import { useT } from "../../i18n/hooks";
 import { openBoardMenu, type BoardMenuEntry } from "../../shell/context-menu";
 import { useShortcutFormat } from "../../shortcuts/useShortcut";
@@ -20,6 +22,7 @@ import type { DeleteRequests } from "../../doc/node-ops";
 import type { SelectionStore } from "../selection/selection-store";
 
 type Props = {
+  recordFrame?: (id: NodeId, kind: "source" | "duplicate", discard?: () => void) => void;
   /** Null while the document is not open: there is no menu yet. */
   project: ProjectDocAccessor | null;
   boardId: BoardId | null;
@@ -43,6 +46,7 @@ export function useFrameMenu({
   pageOps,
   readOnly,
   deletes = null,
+  recordFrame,
 }: Props) {
   const t = useT("common");
   const toast = useToast();
@@ -136,6 +140,35 @@ export function useFrameMenu({
             })),
           ],
         },
+        ...(recordFrame
+          ? [
+              {
+                label: t("recorder.record"),
+                icon: "record" as const,
+                disabled: !editable,
+                onSelect: () => {
+                  recordFrame(target, "source");
+                },
+              },
+              {
+                label: t("recorder.duplicate"),
+                icon: "duplicate" as const,
+                disabled: !editable,
+                onSelect: () => {
+                  const frame = beginRecordingDuplicate(project, () =>
+                    duplicateStateFrame(project, boardId, target),
+                  );
+                  if (frame)
+                    recordFrame(frame.id, "duplicate", () => {
+                      transact(project.doc, "system", () =>
+                        deleteNodes(project, boardId, [frame.id]),
+                      );
+                      if (selection.getSnapshot().includes(frame.id)) selection.set([target]);
+                    });
+                },
+              },
+            ]
+          : []),
         { separator: true },
         {
           label: t("canvas.frameMenu.duplicateAsBreakpoint"),
@@ -164,6 +197,18 @@ export function useFrameMenu({
       openBoardMenu(entries, point);
       return true;
     },
-    [project, boardId, selection, pageOps, editable, toast, errorMessage, format, t, deletes],
+    [
+      project,
+      boardId,
+      selection,
+      pageOps,
+      editable,
+      toast,
+      errorMessage,
+      format,
+      t,
+      deletes,
+      recordFrame,
+    ],
   );
 }

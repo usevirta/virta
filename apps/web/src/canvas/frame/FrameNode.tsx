@@ -1,13 +1,24 @@
 import { SNAPSHOT_ENGINE_UNAVAILABLE } from "@virta/runtime/protocol";
-import { frameDataset, readPageDatasets, type PageDataset } from "@virta/schema/ops";
+import { BoardId, can } from "@virta/schema";
+import {
+  saveRecordedState,
+  frameDataset,
+  readPageDatasets,
+  type PageDataset,
+} from "@virta/schema/ops";
 import { useEffect, useMemo, useState } from "react";
 import { useYValue } from "../../collab/useYValue";
+import { saveRecordingDuplicate } from "../../doc/undo";
 import { ElementDrag } from "../../editor/visual/ElementDrag";
 import { INSPECTED_PROPERTIES } from "../../editor/visual/inspected";
 import { InstanceDropLayer } from "../../editor/visual/InstanceDropLayer";
+import { QuickStateMenu } from "../../features/snapshots/QuickStateMenu";
+import { RecorderPanel } from "../../features/snapshots/recorder/RecorderPanel";
+import { RepairPanel } from "../../features/snapshots/RepairPanel";
 import { useTailwindCss } from "../../features/tailwind/useTailwindCss";
 import { useT } from "../../i18n/hooks";
 import { useHoldsPageLock, usePageLockHolder } from "../../locks/usePageLock";
+import { useLeftPanel } from "../../panels/left/left-context";
 import { cx } from "../../ui";
 import { usePrototype } from "../prototype/prototype-store";
 import { AUTO_HEIGHT_WRITE_DELAY_MS, autoHeightToWrite, writeAutoHeight } from "./auto-height";
@@ -43,7 +54,12 @@ import {
 } from "./thumbnail-cache";
 import { useFrameTokenAttributes, useTokenSheet } from "./useTokenSheet";
 import { useFrameVirtualization } from "./virtualizer";
-import type { FrameDocumentInput, FrameHostState, InspectTarget } from "./FrameHost";
+import type {
+  FrameDocumentInput,
+  FrameHostState,
+  InspectTarget,
+  SelectedElement,
+} from "./FrameHost";
 import type { NodeRendererProps } from "../nodes/registry";
 import type { FrameSnapshot } from "@virta/render/parts";
 import "./frame.css";
@@ -102,7 +118,11 @@ export function FrameNode({ id, box, node, project }: NodeRendererProps) {
   const lockedBy = usePageLockHolder(sourceDocId);
   const holdsLock = useHoldsPageLock(sourceDocId);
   const [state, setState] = useState<FrameHostState>(INITIAL_STATE);
-  const { store: modes, mode, element, pick } = useFrameModeOf(id);
+  const panel = useLeftPanel();
+  const boardId = BoardId.safeParse(panel?.boardId).data;
+  const role = panel?.pageOps?.role;
+  const editable = !!panel && !panel.readOnly && !!role && can(role, "editProject");
+  const { store: modes, mode, element, pick, recorder } = useFrameModeOf(id);
   // The selected element's rendered state feeds the Design tab panels (editor/visual).
   const inspectVid = mode === "edit" ? (element?.vid ?? null) : null;
   const tokens = useInspectTokensWanted();
@@ -127,7 +147,7 @@ export function FrameNode({ id, box, node, project }: NodeRendererProps) {
   const renderable = page !== null && viewport !== null;
   // What the frame paints: an unclipped frame shows its iframe beyond the card. The node rotates
   // around the center of its box.
-  const { live, visible } = useFrameVirtualization(
+  const { live: virtualLive, visible } = useFrameVirtualization(
     id,
     {
       x: box.x,
@@ -139,6 +159,7 @@ export function FrameNode({ id, box, node, project }: NodeRendererProps) {
     },
     renderable,
   );
+  const live = virtualLive || (!!recorder && editable);
   const env = useFrameEnv(live && renderable);
   const running = live && renderable && env !== null && env !== "failed";
   // What the runtime reported, only while it runs: an unloaded frame leaves nothing behind.
@@ -190,6 +211,11 @@ export function FrameNode({ id, box, node, project }: NodeRendererProps) {
       () => readSnapshotReplay(project, snapshotId, pageId),
       sameSnapshotReplay,
     ) ?? null;
+  const [contextTarget, setContextTarget] = useState<{
+    element: SelectedElement;
+    snapshotId: typeof snapshotId;
+    pageId: typeof pageId;
+  } | null>(null);
   const deterministic = page?.deterministic ?? false;
   const replayActions = replay?.actions ?? null;
   const snapshot = useMemo<FrameSnapshot | undefined>(() => {
@@ -207,10 +233,11 @@ export function FrameNode({ id, box, node, project }: NodeRendererProps) {
   const engineFailed = snapshotResult?.failure?.reason === SNAPSHOT_ENGINE_UNAVAILABLE;
   useEffect(() => (engineFailed ? retrySnapshotEngine() : undefined), [engineFailed]);
   useEffect(() => {
-    if (!holdsLock || snapshotResult === null || snapshotId === null || replay === null) return;
+    if (recorder || !holdsLock || snapshotResult === null || snapshotId === null || replay === null)
+      return;
     const write = repairToWrite(snapshotResult, snapshotId, replay);
     if (write) writeSnapshotRepair(project, snapshotId, write.repair);
-  }, [holdsLock, snapshotResult, snapshotId, replay, project]);
+  }, [recorder, holdsLock, snapshotResult, snapshotId, replay, project]);
 
   // Loaded and kept in memory only while it is what the frame shows on screen.
   const thumbnail = useFrameThumbnail(visible && !live ? slot : null);
@@ -234,14 +261,71 @@ export function FrameNode({ id, box, node, project }: NodeRendererProps) {
     : t("canvas.frame.customViewport", { width });
   const icon = pageLabel?.kind === "email" ? "mail" : width < MOBILE_WIDTH ? "mobile" : "desktop";
 
+  const renderView = (
+    preview?: FrameSnapshot,
+    stopping = false,
+    receive?: (state: FrameHostState) => void,
+  ) =>
+    page && viewport && env && env !== "failed" ? (
+      <FrameView
+        env={env}
+        project={project}
+        sourceDocId={page.sourceDocId}
+        meta={page.meta}
+        dataset={dataset?.values ?? null}
+        snapshot={preview}
+        stopRequested={stopping}
+        tokensCss={tokenSheet.css}
+        tailwindCss={tailwindCss}
+        htmlAttributes={tokenAttributes}
+        width={viewport.width}
+        height={iframeHeight}
+        title={t("canvas.frame.title", { name: pageName })}
+        onState={(next) => {
+          setState(next);
+          receive?.(next);
+        }}
+        thumbnailSlot={recorder ? null : slot}
+        onThumbnail={storeThumbnail}
+        mode={mode}
+        pick={pick}
+        onElementSelected={(selected) => {
+          modes?.selectElement(id, selected);
+          setContextTarget(selected.menu ? { element: selected, snapshotId, pageId } : null);
+        }}
+        onEscape={() => modes?.exit()}
+        trackRects={prototype.state.active}
+        inspect={inspect}
+      />
+    ) : null;
   return (
-    <div className="nd-frame" style={auto ? { height: cardHeight } : undefined}>
+    <div
+      className={cx("nd-frame", recorder && "nd-frame--recording")}
+      style={auto ? { height: cardHeight } : undefined}
+    >
       <FrameLabel
         icon={icon}
         page={pageName}
         snapshot={snapshotName ?? t("canvas.frame.defaultState")}
         viewport={viewportLabel}
       >
+        {!recorder &&
+        snapshotId &&
+        replay &&
+        (replay.repair?.length || snapshotResult?.failure?.actionIndex != null) ? (
+          <RepairPanel
+            key={snapshotId}
+            project={project}
+            id={snapshotId}
+            editable={editable}
+            broken={
+              snapshotResult?.snapshot.seed === snapshotId &&
+              JSON.stringify(replay.actions) === JSON.stringify(snapshotResult.snapshot.actions)
+                ? snapshotResult.failure?.actionIndex
+                : null
+            }
+          />
+        ) : null}
         <FrameBadges
           lockedBy={lockedBy}
           errors={state.errors}
@@ -254,29 +338,42 @@ export function FrameNode({ id, box, node, project }: NodeRendererProps) {
       </FrameLabel>
       <div className={cx("nd-frame__body", !clip && "nd-frame__body--overflow")}>
         {live && page && viewport && env !== null && env !== "failed" ? (
-          <FrameView
-            env={env}
-            project={project}
-            sourceDocId={page.sourceDocId}
-            meta={page.meta}
-            dataset={dataset?.values ?? null}
-            snapshot={snapshot}
-            tokensCss={tokenSheet.css}
-            tailwindCss={tailwindCss}
-            htmlAttributes={tokenAttributes}
-            width={viewport.width}
-            height={iframeHeight}
-            title={t("canvas.frame.title", { name: pageName })}
-            onState={setState}
-            thumbnailSlot={slot}
-            onThumbnail={storeThumbnail}
-            mode={mode}
-            pick={pick}
-            onElementSelected={(selected) => modes?.selectElement(id, selected)}
-            onEscape={() => modes?.exit()}
-            trackRects={prototype.state.active}
-            inspect={inspect}
-          />
+          recorder && editable && boardId && pageId ? (
+            <RecorderPanel
+              key={pageId}
+              initial={snapshot}
+              deterministic={deterministic}
+              frameName={pageName}
+              baseName={snapshotName ?? t("snapshots.default")}
+              close={() => modes?.exit()}
+              save={(name, actions, savedId) => {
+                const persist = () =>
+                  saveRecordedState(
+                    project,
+                    boardId,
+                    id,
+                    pageId,
+                    name,
+                    actions,
+                    recorder === "duplicate",
+                    savedId,
+                  );
+                const saved =
+                  recorder === "duplicate"
+                    ? saveRecordingDuplicate(project, id, persist)
+                    : persist();
+                if (saved) {
+                  modes?.finishRecording();
+                  panel?.selection.set([saved]);
+                }
+                return saved !== null;
+              }}
+            >
+              {renderView}
+            </RecorderPanel>
+          ) : (
+            renderView(snapshot)
+          )
         ) : thumbnail && viewport ? (
           <img
             className="fr-thumb"
@@ -286,6 +383,23 @@ export function FrameNode({ id, box, node, project }: NodeRendererProps) {
             style={{ width: viewport.width, height: iframeHeight }}
           />
         ) : null}
+        {mode === "edit" &&
+          editable &&
+          boardId &&
+          pageId &&
+          element &&
+          contextTarget?.element === element &&
+          contextTarget.pageId === pageId &&
+          contextTarget.snapshotId === snapshotId && (
+            <QuickStateMenu
+              project={project}
+              boardId={boardId}
+              frameId={id}
+              pageId={pageId}
+              snapshotId={replay ? snapshotId : null}
+              element={element}
+            />
+          )}
         {props?.gridOverlay && viewport ? (
           <GridOverlay
             project={project}

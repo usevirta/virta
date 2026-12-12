@@ -54,18 +54,19 @@ function cleanName(name: string): string | null {
   return trimmed === "" ? null : trimmed;
 }
 
-export type NewSnapshot = { pageId: PageId; name: string; actions?: Action[] };
+export type NewSnapshot = { id?: SnapshotId; pageId: PageId; name: string; actions?: Action[] };
 
 /**
  * Adds a snapshot after the last one of its page, in one user transaction. Returns it, or null
  * when the page is gone or the name is empty.
  */
 export function createSnapshot(project: ProjectDocAccessor, input: NewSnapshot): Snapshot | null {
+  if (input.id && project.snapshots.has(input.id)) return null;
   const name = cleanName(input.name);
   if (name === null || !project.pages.has(input.pageId)) return null;
   const last = readPageSnapshots(project, input.pageId).at(-1)?.order ?? "";
   const snapshot = Snapshot.parse({
-    id: newId<"SnapshotId">(),
+    id: input.id ?? newId<"SnapshotId">(),
     pageId: input.pageId,
     name,
     actions: input.actions ?? [],

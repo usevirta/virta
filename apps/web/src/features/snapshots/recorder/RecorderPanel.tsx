@@ -1,0 +1,196 @@
+import { newId, type Action, type SnapshotId } from "@virta/schema";
+import { MAX_NAME_LENGTH } from "@virta/schema/ops";
+import { Fragment, useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "react";
+import { useT } from "../../../i18n/hooks";
+import { Badge, Button, Drawer, HStack, Icon, Input, Stack, Text } from "../../../ui";
+import { Timeline } from "./Timeline";
+import type { FrameHostState } from "../../../canvas/frame/FrameHost";
+import type { FrameSnapshot } from "@virta/render/parts";
+import "./recorder.css";
+
+type Props = {
+  initial: FrameSnapshot | undefined;
+  deterministic: boolean;
+  frameName: string;
+  baseName: string;
+  close: () => void;
+  save: (name: string, actions: Action[], snapshotId: SnapshotId) => boolean;
+  children: (
+    preview: FrameSnapshot,
+    stopping: boolean,
+    receive: (state: FrameHostState) => void,
+  ) => ReactNode;
+};
+
+export function RecorderPanel({
+  initial,
+  deterministic,
+  frameName,
+  baseName,
+  close,
+  save,
+  children,
+}: Props) {
+  const t = useT("common");
+  const [notice, setNotice] = useState<
+    "recorder.timeout" | "recorder.interrupted" | "recorder.saveFailed"
+  >();
+  const [seed] = useState(() => newId<"SnapshotId">());
+  const [base, setBase] = useState<Action[]>(() => [...(initial?.actions ?? [])]);
+  const [take, setTake] = useState(0);
+  const [capture, setCapture] = useState(true);
+  const [stopRequest, setStopRequest] = useState<{ saveAs?: string } | null>(null);
+  const stopping = stopRequest !== null;
+  const [stream, setStream] = useState<FrameHostState["recording"]>(null);
+  const [failure, setFailure] = useState<string>();
+  const [name, setName] = useState("");
+  const preview = useMemo(
+    () => ({ seed, deterministic, actions: base, record: capture }),
+    [seed, deterministic, base, capture],
+  );
+  const actions = useMemo(() => [...base, ...(stream?.actions ?? [])], [base, stream]);
+  const saveSnapshot = (name: string, actions: Action[]) => {
+    setNotice(save(name, actions, seed) ? undefined : "recorder.saveFailed");
+  };
+  const forcePause = useEffectEvent(() => {
+    setBase(actions);
+    setStream(null);
+    setCapture(false);
+    setStopRequest(null);
+    setNotice("recorder.timeout");
+  });
+  useEffect(() => {
+    if (!stopping) return;
+    const timeout = setTimeout(forcePause, 5000);
+    return () => clearTimeout(timeout);
+  }, [stopping]);
+  const receive = (state: FrameHostState) => {
+    setFailure(state.snapshot?.failure?.reason);
+    const recording = state.recording;
+    if (!capture) return;
+    if (recording?.active) {
+      setStream(recording);
+      return;
+    }
+    // A source reload can interrupt a recording. Keep the last published actions for review.
+    const stopped = recording ?? stream;
+    if (!stopped) return;
+    const final = [...base, ...stopped.actions];
+    setBase(final);
+    setStream(null);
+    setCapture(false);
+    setStopRequest(null);
+    if (stopRequest?.saveAs) {
+      if (recording) saveSnapshot(stopRequest.saveAs, final);
+      else setNotice("recorder.interrupted");
+    }
+  };
+  const status = capture
+    ? stream?.active
+      ? t("recorder.recording")
+      : t("recorder.preparing")
+    : t("recorder.paused");
+  return (
+    <>
+      <Fragment key={take}>{children(preview, stopping, receive)}</Fragment>
+      <Drawer
+        className="recorder-drawer"
+        open
+        size="sm"
+        title={t("recorder.record")}
+        onOpenChange={(open) => {
+          if (!open) close();
+        }}
+      >
+        <Stack className="recorder-body">
+          <HStack>
+            <Badge tone={capture ? "danger" : "accent"}>
+              <Icon name="record" />
+              {status}
+            </Badge>
+            <Text ellipsis>{frameName}</Text>
+          </HStack>
+          {failure && (
+            <Text role="alert">{t("canvas.frame.snapshotFailedTip", { reason: failure })}</Text>
+          )}
+          {stream?.truncated && <Text role="status">{t("recorder.limit")}</Text>}
+          {capture ? (
+            <Button
+              disabled={stopping || (!stream?.active && !failure)}
+              onClick={() => {
+                if (failure) setCapture(false);
+                else setStopRequest({});
+              }}
+            >
+              <Icon name="pause" />
+              {t("recorder.pause")}
+            </Button>
+          ) : (
+            <HStack>
+              <Button
+                variant="rec"
+                onClick={() => {
+                  setTake(take + 1);
+                  setNotice(undefined);
+                  setCapture(true);
+                }}
+              >
+                <Icon name="record" />
+                {t("recorder.resume")}
+              </Button>
+              <Button disabled={!actions.length} onClick={() => setTake(take + 1)}>
+                <Icon name="replay" />
+                {t("recorder.replay")}
+              </Button>
+            </HStack>
+          )}
+          <HStack className="recorder-base">
+            <Icon name="layers" size="sm" />
+            <Text>{t("recorder.startsFrom", { name: baseName })}</Text>
+          </HStack>
+          <Timeline actions={actions} onChange={capture ? undefined : setBase} />
+          <form
+            className="recorder-save"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!name.trim() || !actions.length || stopping) return;
+              if (!capture) saveSnapshot(name, actions);
+              else if (stream?.active) {
+                setStopRequest({ saveAs: name });
+              }
+            }}
+          >
+            <Stack>
+              {notice && (
+                <Text role="alert">
+                  {notice === "recorder.timeout"
+                    ? t("recorder.timeout")
+                    : notice === "recorder.interrupted"
+                      ? t("recorder.interrupted")
+                      : t("recorder.saveFailed")}
+                </Text>
+              )}
+              <label>
+                <Text variant="label">{t("snapshots.name")}</Text>
+                <Input
+                  maxLength={MAX_NAME_LENGTH}
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                />
+              </label>
+              <Button
+                variant="primary"
+                type="submit"
+                disabled={
+                  stopping || (capture && !stream?.active) || !name.trim() || !actions.length
+                }
+              >
+                {t("recorder.save")}
+              </Button>
+            </Stack>
+          </form>
+        </Stack>
+      </Drawer>
+    </>
+  );
+}

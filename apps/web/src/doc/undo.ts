@@ -1,4 +1,4 @@
-import { type DocOrigin, type ProjectDocAccessor } from "@virta/schema";
+import { type DocOrigin, type NodeId, type ProjectDocAccessor } from "@virta/schema";
 import * as Y from "yjs";
 
 /** Edits closer together than this merge into one undo step (typing, dragging, nudging). */
@@ -6,6 +6,39 @@ export const UNDO_CAPTURE_MS = 500;
 
 /** Only this client's own edits are undoable. Remote updates arrive with the provider as origin. */
 const TRACKED: DocOrigin = "user";
+
+const histories = new WeakMap<Y.Doc, Y.UndoManager>();
+const recordingFrame = Symbol("recordingFrame");
+
+/** Mark the duplicate's isolated undo step so its eventual save can rejoin it. */
+export function beginRecordingDuplicate<T extends { id: NodeId }>(
+  project: ProjectDocAccessor,
+  create: () => T | null,
+) {
+  const history = histories.get(project.doc);
+  history?.stopCapturing();
+  const copy = create();
+  if (copy) history?.undoStack.at(-1)?.meta.set(recordingFrame, copy.id);
+  history?.stopCapturing();
+  return copy;
+}
+
+export function saveRecordingDuplicate<T>(
+  project: ProjectDocAccessor,
+  id: NodeId,
+  save: () => T,
+): T {
+  const history = histories.get(project.doc);
+  if (!history) return save();
+  history.stopCapturing();
+  // Only resume this recording's own step. Intervening local edits retain their undo order.
+  if (history.undoStack.at(-1)?.meta.get(recordingFrame) === id) history.lastChange = Date.now();
+  try {
+    return save();
+  } finally {
+    history.stopCapturing();
+  }
+}
 
 export type BoardUndo = {
   undo: () => boolean;
@@ -30,6 +63,7 @@ export function createBoardUndo(project: ProjectDocAccessor): BoardUndo {
     [project.boards.y, project.pages.y, project.snapshots.y, project.meta.y],
     { trackedOrigins: new Set([TRACKED]), captureTimeout: UNDO_CAPTURE_MS },
   );
+  histories.set(project.doc, manager);
   return {
     undo: () => manager.undo() !== null,
     redo: () => manager.redo() !== null,
@@ -46,6 +80,7 @@ export function createBoardUndo(project: ProjectDocAccessor): BoardUndo {
       };
     },
     destroy: () => {
+      if (histories.get(project.doc) === manager) histories.delete(project.doc);
       manager.destroy();
     },
   };

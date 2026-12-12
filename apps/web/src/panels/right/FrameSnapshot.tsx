@@ -32,6 +32,7 @@ import {
   Section,
   Select,
 } from "../../ui";
+import { useLeftPanel } from "../left/left-context";
 import "./FrameSnapshot.css";
 
 type Props = {
@@ -81,6 +82,7 @@ function useFrameSnapshots(project: ProjectDocAccessor, boardId: BoardId, frameI
 export function FrameSnapshotProp({ project, boardId, frameId, readOnly = false }: Props) {
   const t = useT("common");
   const id = useId();
+  const panel = useLeftPanel();
   const { pageId, snapshots, shown } = useFrameSnapshots(project, boardId, frameId);
   if (pageId === null) return null;
   const create = () => {
@@ -120,6 +122,17 @@ export function FrameSnapshotProp({ project, boardId, frameId, readOnly = false 
             </option>
           ))}
         </Select>
+        {!readOnly && panel?.recordFrame && (
+          <Button
+            size="sm"
+            icon
+            aria-label={t("recorder.record")}
+            tip={t("recorder.record")}
+            onClick={() => panel.recordFrame?.(frameId)}
+          >
+            <Icon name="record" />
+          </Button>
+        )}
         {readOnly ? null : (
           <Button
             size="sm"

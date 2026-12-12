@@ -1,5 +1,5 @@
-import { can } from "@virta/schema";
-import { MAX_NAME_LENGTH } from "@virta/schema/ops";
+import { BoardId, can } from "@virta/schema";
+import { MAX_NAME_LENGTH, readBoardNodes } from "@virta/schema/ops";
 import {
   createPage,
   deletePage,
@@ -61,6 +61,17 @@ function Pages({ panel }: { panel: LeftPanelValue }) {
   const { project, pageOps } = panel;
   const editable = !panel.readOnly && can(pageOps.role, "editProject");
   const pages = useYValue(project.pages.y, () => readPages(project), samePages) ?? NO_PAGES;
+  const boardId = BoardId.safeParse(panel.boardId).data;
+  const frameByPage = useYValue(
+    boardId ? (project.boards.at(boardId)?.y ?? null) : null,
+    () =>
+      Object.fromEntries(
+        (boardId ? readBoardNodes(project, boardId) : []).flatMap((node) =>
+          node.box.type === "frame" && node.box.pageId ? [[node.box.pageId, node.id] as const] : [],
+        ),
+      ),
+    (a, b) => JSON.stringify(a) === JSON.stringify(b),
+  );
   const [query, setQuery] = useState("");
   const [renaming, setRenaming] = useState<PageId | null>(null);
   const [deleting, setDeleting] = useState<Deleting | null>(null);
@@ -165,7 +176,18 @@ function Pages({ panel }: { panel: LeftPanelValue }) {
       ) : (
         <List role="group" aria-label={t("left.pages.title")}>
           {shown.map((page) => {
+            const frameId = frameByPage?.[page.id];
             const entries: MenuEntry[] = [
+              ...(frameId && panel.recordFrame
+                ? [
+                    {
+                      label: t("recorder.record"),
+                      icon: "record",
+                      disabled: !editable,
+                      onSelect: () => panel.recordFrame?.(frameId),
+                    } satisfies MenuEntry,
+                  ]
+                : []),
               {
                 label: t("left.pages.rename"),
                 icon: "type",

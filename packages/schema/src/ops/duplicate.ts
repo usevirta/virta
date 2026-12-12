@@ -4,6 +4,8 @@ import {
   newId,
   NotFoundError,
   transact,
+  type Action,
+  type SnapshotId,
   type BoardId,
   type DocOrigin,
   type Breakpoint,
@@ -17,6 +19,7 @@ import { readFrameNode } from "./frame-ops";
 import { type Rect } from "./geometry";
 import { boundsOf } from "./geometry";
 import { duplicatePage, type PageOpsContext } from "./page-ops";
+import { createSnapshot, setFrameSnapshot } from "./snapshot-ops";
 
 /** Space left between a frame and the copies placed next to it, in board units. */
 export const FRAME_GAP = 160;
@@ -160,4 +163,39 @@ export function addCopiedPageFrame(
   );
   const copy = copyOf(source, { pageId: pageId, snapshotId: null, x: spot.x, y: spot.y }, false);
   return FrameNode.parse(addNode(project, boardId, copy, origin));
+}
+
+/** A sibling showing the same state and viewport, clear of the board's existing nodes. */
+export function duplicateStateFrame(project: ProjectDocAccessor, boardId: BoardId, id: NodeId) {
+  const source = readFrameNode(project, boardId, id);
+  if (!source) return null;
+  const spot = freeSpot(
+    { ...source, x: source.x + source.w + FRAME_GAP },
+    obstaclesOf(project, boardId),
+  );
+  return FrameNode.parse(
+    addNode(project, boardId, copyOf(source, { x: spot.x, y: spot.y }, true), "user"),
+  );
+}
+
+export function saveRecordedState(
+  project: ProjectDocAccessor,
+  boardId: BoardId,
+  id: NodeId,
+  pageId: Page["id"],
+  name: string,
+  actions: Action[],
+  alreadyDuplicated: boolean,
+  snapshotId?: SnapshotId,
+) {
+  const source = readFrameNode(project, boardId, id);
+  if (!source || source.pageId !== pageId) return null;
+  let result: NodeId | null = null;
+  transact(project.doc, "user", () => {
+    const snapshot = createSnapshot(project, { id: snapshotId, pageId, name, actions });
+    if (!snapshot) return;
+    const frame = alreadyDuplicated ? source : duplicateStateFrame(project, boardId, id);
+    if (frame && setFrameSnapshot(project, boardId, frame.id, snapshot.id)) result = frame.id;
+  });
+  return result as NodeId | null;
 }

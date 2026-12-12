@@ -53,6 +53,7 @@ function referencesOfComponents(
 type CaptureTarget = { slot: ThumbnailSlot; width: number; height: number; documentId: string };
 
 type Props = {
+  stopRequested?: boolean;
   env: FrameEnv;
   /** The project whose library components the page may use; none renders no components. */
   project?: ProjectDocAccessor;
@@ -104,6 +105,7 @@ type Props = {
  * slot or size asks again once the document settles.
  */
 export function FrameView({
+  stopRequested = false,
   env,
   project,
   sourceDocId,
@@ -173,6 +175,18 @@ export function FrameView({
       },
       onPrototypeEvent: (event) => prototypeEventRef.current?.(event),
       onElementSelected: (element) => {
+        if (element.menu) {
+          const rect = iframe.getBoundingClientRect();
+          const scale = rect.width / (iframe.offsetWidth || 1);
+          element = {
+            ...element,
+            menu: {
+              ...element.menu,
+              x: rect.left + element.menu.x * scale,
+              y: rect.top + element.menu.y * scale,
+            },
+          };
+        }
         onElementSelectedRef.current?.(element);
       },
       onEscape: () => {
@@ -202,6 +216,10 @@ export function FrameView({
         : null,
     );
   }, [host, prototypeFrameId, prototypeFlows]);
+  useEffect(() => {
+    if (stopRequested) host?.stopRecording();
+  }, [stopRequested, host]);
+
   const captureTarget = useMemo(
     () => (thumbnailSlot ? { slot: thumbnailSlot, width, height, documentId: sourceDocId } : null),
     [thumbnailSlot, width, height, sourceDocId],

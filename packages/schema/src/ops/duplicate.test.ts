@@ -10,7 +10,13 @@ import {
   type FrameNode,
   type ProjectDocAccessor,
 } from "../index";
-import { duplicateFrameAsBreakpoints, duplicateFramePage, FRAME_GAP } from "./duplicate";
+import {
+  duplicateStateFrame,
+  saveRecordedState,
+  duplicateFrameAsBreakpoints,
+  duplicateFramePage,
+  FRAME_GAP,
+} from "./duplicate";
 import { readFrameNode } from "./frame-ops";
 import { BOARD, DESKTOP, frame, group, MOBILE, projectWith, TABLET } from "./node-test-utils";
 import { testUndo, type TestUndo } from "./node-test-utils";
@@ -264,4 +270,26 @@ describe("duplicateFramePage", () => {
     );
     expect(project.pages.ids()).toHaveLength(1);
   });
+});
+
+it("saves the recorded actions on an adjacent frame and leaves the source on default", () => {
+  const project = withPage(projectWith([desktopFrame()]));
+  const actions = [{ t: "wait", ms: 200 }];
+  const id = saveRecordedState(project, BOARD, SOURCE, PAGE, "Checkout", actions, false);
+  expect(id).toBeTruthy();
+  const copy = readFrameNode(project, BOARD, id!);
+  expect(copy).toMatchObject({ pageId: PAGE, x: 1540 + FRAME_GAP, y: 50 });
+  expect(project.snapshots.get(copy!.snapshotId!)).toMatchObject({ actions, name: "Checkout" });
+  expect(readFrameNode(project, BOARD, SOURCE)?.snapshotId).toBeNull();
+});
+
+it("links an already duplicated frame without creating another sibling", () => {
+  const project = withPage(projectWith([desktopFrame()]));
+  const copy = duplicateStateFrame(project, BOARD, SOURCE)!;
+  const seed = SnapshotId.parse("snap00000001");
+  expect(
+    saveRecordedState(project, BOARD, copy.id, PAGE, "Checked", [{ t: "wait", ms: 1 }], true, seed),
+  ).toBe(copy.id);
+  expect(frames(project)).toHaveLength(2);
+  expect(readFrameNode(project, BOARD, copy.id)?.snapshotId).toBe(seed);
 });

@@ -1,0 +1,90 @@
+.nd-frame--recording .nd-frame__body {
+  outline: calc(2px * var(--inv, 1)) solid var(--rec);
+}
+
+.lk-banner[data-recorder] {
+  background: var(--rec);
+  color: var(--on-solid);
+  border-radius: var(--r-pill);
+}
+
+.lk-banner[data-recorder] .v-btn--ghost {
+  color: inherit;
+}
+
+.fm-banner__icon--record {
+  color: var(--rec);
+  background: var(--raised);
+}
+
+.recorder-drawer .v-drawer__body {
+  padding: 16px;
+}
+
+.recorder-body {
+  min-height: 100%;
+}
+
+.recorder-base {
+  border-radius: var(--r-md);
+  padding: 8px;
+  background: var(--sunken);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.recorder-steps {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.recorder-steps li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 4px;
+  border-radius: var(--r-md);
+}
+
+.recorder-steps li:focus-within,
+.recorder-steps li:hover {
+  background: var(--hover);
+}
+
+.recorder-steps li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: calc(var(--sp-1) + var(--sp-6) / 2 - var(--bw) / 2);
+  top: 50%;
+  height: 100%;
+  width: 1px;
+  background: var(--line);
+}
+
+.recorder-step-number {
+  z-index: 1;
+  width: var(--sp-6);
+  height: var(--sp-6);
+  padding: 0;
+  justify-content: center;
+  border: 1px solid var(--line-strong);
+  background: var(--raised);
+}
+
+.recorder-step-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.recorder-step-controls {
+  gap: 0;
+}
+
+.recorder-save {
+  margin-top: auto;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}

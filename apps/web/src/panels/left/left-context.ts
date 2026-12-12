@@ -2,7 +2,7 @@ import { createContext, useContext } from "react";
 import type { PrototypeStore } from "../../canvas/prototype/prototype-store";
 import type { SelectionStore } from "../../canvas/selection/selection-store";
 import type { DeleteRequests } from "../../doc/node-ops";
-import type { ProjectDocAccessor } from "@virta/schema";
+import type { NodeId, ProjectDocAccessor } from "@virta/schema";
 import type { PageOpsContext, BoardSummary } from "@virta/schema/ops";
 
 /** What the left panel needs from the editor: the document, the active board and the selection. */
@@ -14,6 +14,7 @@ export type LeftPanelValue = {
   onBoardChange: (id: string) => void;
   selection: SelectionStore;
   readOnly: boolean;
+  recordFrame?: (id: NodeId) => void;
   /** Page operations (create, rename, duplicate, delete) bound to the project, role and API. */
   pageOps: PageOpsContext;
   /** Prototype view state of the open board (selected flow, Present); absent outside an editor. */

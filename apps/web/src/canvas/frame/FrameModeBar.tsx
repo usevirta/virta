@@ -47,7 +47,7 @@ export function FrameModeBar({ project, boardId, selection, modes, enabled }: Pr
   const t = useT("common");
   const format = useShortcutFormat();
   useFrameModeSync(modes, selection);
-  const { frameId, mode } = useFrameModeState(modes);
+  const { frameId, mode, recorder } = useFrameModeState(modes);
   // Another tool taking the pointer ends the mode.
   useEffect(() => {
     if (!enabled) modes.exit();
@@ -145,7 +145,20 @@ export function FrameModeBar({ project, boardId, selection, modes, enabled }: Pr
   const name = { name: NAME_SLOT };
   const enterKey = format("enter");
   let content: ReactNode;
-  if (mode === "interact") {
+  if (recorder) {
+    content = (
+      <>
+        <span className="fm-banner__icon fm-banner__icon--record">
+          <Icon name="record" />
+        </span>
+        <b>{t("recorder.record")}</b>
+        {pageName}
+        <Button size="sm" variant="ghost" onClick={exit}>
+          {t("recorder.discard")}
+        </Button>
+      </>
+    );
+  } else if (mode === "interact") {
     content = (
       <>
         <span className="fm-banner__icon fm-banner__icon--interact">
@@ -199,7 +212,7 @@ export function FrameModeBar({ project, boardId, selection, modes, enabled }: Pr
   }
   return (
     <div className="lk-banner-wrap">
-      <div className="lk-banner" role="status" data-mode={mode}>
+      <div className="lk-banner" role="status" data-mode={mode} data-recorder={recorder}>
         {content}
       </div>
     </div>

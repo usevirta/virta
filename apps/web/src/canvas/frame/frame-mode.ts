@@ -21,6 +21,7 @@ export type { FrameMode };
  * else, deselecting or deleting it goes back to board mode.
  */
 export type FrameModeState = {
+  recorder?: "source" | "duplicate";
   frameId: NodeId | null;
   mode: FrameMode;
   /** The element selected in edit mode. */
@@ -42,6 +43,8 @@ export type FrameModeStore = {
   subscribe: (listener: () => void) => () => void;
   /** Activates `frameId` in `mode` (`board` exits). */
   enter: (frameId: NodeId, mode: FrameMode, pick?: { x: number; y: number }) => void;
+  record: (frameId: NodeId, kind: "source" | "duplicate", discard?: () => void) => void;
+  finishRecording: () => void;
   /** Back to board mode. */
   exit: () => void;
   /** Stores the element selected in the active frame; ignored outside edit mode. */
@@ -60,10 +63,14 @@ export const BOARD_MODE: FrameModeState = {
 
 export function createFrameModeStore(): FrameModeStore {
   let state = BOARD_MODE;
+  let discard: (() => void) | undefined;
   const listeners = new Set<() => void>();
-  const set = (next: FrameModeState) => {
+  const set = (next: FrameModeState, nextDiscard?: () => void) => {
     if (next === state) return;
+    const cleanup = discard;
+    discard = nextDiscard;
     state = next;
+    cleanup?.();
     for (const listener of [...listeners]) listener();
   };
   return {
@@ -89,6 +96,13 @@ export function createFrameModeStore(): FrameModeStore {
         inspected: same && mode === "edit" && state.mode === "edit" ? state.inspected : null,
         pick: mode === "edit" ? (pick ?? null) : null,
       });
+    },
+    record(frameId, recorder, onDiscard) {
+      set({ ...BOARD_MODE, frameId, mode: "interact", recorder }, onDiscard);
+    },
+    finishRecording() {
+      discard = undefined;
+      set(BOARD_MODE);
     },
     exit() {
       set(BOARD_MODE);
@@ -124,6 +138,7 @@ export function useFrameModeState(store: FrameModeStore | null): FrameModeState 
 
 /** The mode of one frame: its own when it is the active frame, `board` otherwise. */
 export function useFrameModeOf(frameId: NodeId): {
+  recorder?: FrameModeState["recorder"];
   store: FrameModeStore | null;
   mode: FrameMode;
   element: SelectedElement | null;
@@ -134,6 +149,7 @@ export function useFrameModeOf(frameId: NodeId): {
   const active = state.frameId === frameId;
   return {
     store,
+    recorder: active ? state.recorder : undefined,
     mode: active ? state.mode : "board",
     element: active ? state.element : null,
     pick: active ? state.pick : null,

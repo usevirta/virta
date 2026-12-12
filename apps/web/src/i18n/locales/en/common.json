@@ -685,7 +685,9 @@
       "zoomKeys": "{{modifier}} + wheel, pinch"
     },
     "actions": {
-      "versions": { "save": "Save version" },
+      "versions": {
+        "save": "Save version"
+      },
       "tool": {
         "select": "Move",
         "hand": "Hand",
@@ -2460,5 +2462,71 @@
     "saveError": "Could not save your change. Try again.",
     "mentionNotice": "Someone mentioned you in {{ref}}.",
     "replyNotice": "New reply in {{ref}}."
+  },
+  "recorder": {
+    "replay": "Replay",
+    "discard": "Discard recording",
+    "startsFrom": "Starts from {{name}}",
+    "record": "Record state",
+    "duplicate": "Duplicate as state",
+    "unknown": "Unknown action ({{kind}})",
+    "uncheck": "Uncheck",
+    "text": "Typed text",
+    "milliseconds": "Wait in milliseconds",
+    "up": "Move step up",
+    "down": "Move step down",
+    "remove": "Remove step",
+    "empty": "Interact with the frame to add steps.",
+    "target": "Target vid",
+    "addWait": "Insert wait",
+    "forceHover": "Force hover",
+    "recording": "Recording",
+    "preparing": "Preparing replay",
+    "paused": "Paused",
+    "limit": "Recording limit reached. Pause to review captured steps.",
+    "pause": "Pause recording",
+    "resume": "Resume recording",
+    "save": "Save as snapshot",
+    "action": {
+      "click": "Click",
+      "hover": "Hover",
+      "focus": "Focus",
+      "blur": "Remove focus",
+      "type": "Type",
+      "press": "Press key",
+      "check": "Check",
+      "select": "Select",
+      "setValue": "Set value",
+      "upload": "Upload",
+      "scroll": "Scroll",
+      "drag": "Drag",
+      "submit": "Submit form",
+      "navigate": "Navigate",
+      "wait": "Wait",
+      "setAttr": "Set attribute",
+      "setClass": "Change class",
+      "setStorage": "Set storage",
+      "eval": "Run script",
+      "forceState": "Force state"
+    }
+  },
+  "quickState": {
+    "value": "Value",
+    "apply": "Apply state",
+    "kind": {
+      "checked": "Set checked",
+      "open": "Set open",
+      "hover": "Set hover",
+      "focus": "Set focus",
+      "value": "Set value…"
+    }
+  },
+  "repair": {
+    "proposed": "Proposed vid",
+    "badge": "Needs repair",
+    "title": "Repair snapshot",
+    "all": "Accept all proposals",
+    "accept": "Accept",
+    "replace": "Replace target"
   }
 }

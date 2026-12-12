@@ -699,7 +699,9 @@
       "zoomKeys": "{{modifier}} + rotella, pinch"
     },
     "actions": {
-      "versions": { "save": "Salva versione" },
+      "versions": {
+        "save": "Salva versione"
+      },
       "tool": {
         "select": "Sposta",
         "hand": "Mano",
@@ -2524,5 +2526,71 @@
     "saveError": "Impossibile salvare la modifica. Riprova.",
     "mentionNotice": "Qualcuno ti ha menzionato in {{ref}}.",
     "replyNotice": "Nuova risposta in {{ref}}."
+  },
+  "recorder": {
+    "replay": "Riproduci",
+    "discard": "Scarta registrazione",
+    "startsFrom": "Stato iniziale: {{name}}",
+    "record": "Registra stato",
+    "duplicate": "Duplica come stato",
+    "unknown": "Azione sconosciuta ({{kind}})",
+    "uncheck": "Deseleziona",
+    "text": "Testo digitato",
+    "milliseconds": "Attesa in millisecondi",
+    "up": "Sposta il passaggio su",
+    "down": "Sposta il passaggio giù",
+    "remove": "Rimuovi passaggio",
+    "empty": "Interagisci con il frame per aggiungere passaggi.",
+    "target": "Vid di destinazione",
+    "addWait": "Inserisci attesa",
+    "forceHover": "Forza hover",
+    "recording": "Registrazione",
+    "preparing": "Preparazione riproduzione",
+    "paused": "In pausa",
+    "limit": "Limite di registrazione raggiunto. Metti in pausa per rivedere i passaggi.",
+    "pause": "Pausa registrazione",
+    "resume": "Riprendi registrazione",
+    "save": "Salva come snapshot",
+    "action": {
+      "click": "Fai clic",
+      "hover": "Passa sopra",
+      "focus": "Attiva focus",
+      "blur": "Rimuovi focus",
+      "type": "Digita",
+      "press": "Premi tasto",
+      "check": "Seleziona casella",
+      "select": "Seleziona",
+      "setValue": "Imposta valore",
+      "upload": "Carica",
+      "scroll": "Scorri",
+      "drag": "Trascina",
+      "submit": "Invia modulo",
+      "navigate": "Naviga",
+      "wait": "Attendi",
+      "setAttr": "Imposta attributo",
+      "setClass": "Modifica classe",
+      "setStorage": "Imposta archivio",
+      "eval": "Esegui script",
+      "forceState": "Forza stato"
+    }
+  },
+  "quickState": {
+    "value": "Valore",
+    "apply": "Applica stato",
+    "kind": {
+      "checked": "Imposta selezionato",
+      "open": "Imposta aperto",
+      "hover": "Imposta hover",
+      "focus": "Imposta focus",
+      "value": "Imposta valore…"
+    }
+  },
+  "repair": {
+    "proposed": "Vid proposto",
+    "badge": "Da riparare",
+    "title": "Ripara snapshot",
+    "all": "Accetta tutte le proposte",
+    "accept": "Accetta",
+    "replace": "Sostituisci destinazione"
   }
 }

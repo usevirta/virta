@@ -1,4 +1,4 @@
-import { can } from "@virta/schema";
+import { can, type BoardId, type NodeId } from "@virta/schema";
 import { ensureBoard, readBoards, type BoardSummary } from "@virta/schema/ops";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useApi } from "../../app/api-context";
@@ -104,7 +104,6 @@ import { ReloadRequired } from "./ReloadRequired";
 import { SyncChip } from "./SyncChip";
 import type { ShellProps } from "../../shell/shell-context";
 import type { Project } from "../projects/project-schemas";
-import type { BoardId, NodeId } from "@virta/schema";
 import "./editor.css";
 
 type Props = {
@@ -396,6 +395,14 @@ export function EditorRoute({
         : null,
     [doc.project, project.id, project.role, api],
   );
+  const recordFrame = useCallback(
+    (id: NodeId, kind: "source" | "duplicate" = "source", discard?: () => void) => {
+      selection.set([id]);
+      camera.zoomToSelection();
+      frameModes.record(id, kind, discard);
+    },
+    [selection, camera, frameModes],
+  );
   const leftPanel = useMemo(
     () =>
       doc.project && pageOps
@@ -408,13 +415,26 @@ export function EditorRoute({
             readOnly: doc.readOnly,
             pageOps,
             prototype,
+            recordFrame,
             deletes,
             reveal,
           }
         : null,
-    [doc.project, boards, activeId, selection, doc.readOnly, pageOps, prototype, deletes, reveal],
+    [
+      doc.project,
+      boards,
+      activeId,
+      selection,
+      doc.readOnly,
+      pageOps,
+      prototype,
+      recordFrame,
+      deletes,
+      reveal,
+    ],
   );
   const onFrameMenu = useFrameMenu({
+    recordFrame,
     project: doc.project,
     boardId: activeId ?? null,
     selection,

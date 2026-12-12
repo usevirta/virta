@@ -1,9 +1,27 @@
-import { NodeId, type ProjectDocAccessor, projectDoc } from "@virta/schema";
-import { deleteNodes, moveNode, readZOrder } from "@virta/schema/ops";
+import {
+  addPage,
+  DocId,
+  NodeId,
+  SnapshotId,
+  type ProjectDocAccessor,
+  projectDoc,
+} from "@virta/schema";
+import {
+  duplicateStateFrame,
+  saveRecordedState,
+  deleteNodes,
+  moveNode,
+  readZOrder,
+} from "@virta/schema/ops";
 import { BOARD, frame, projectWith } from "@virta/schema/ops/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 import * as Y from "yjs";
-import { createBoardUndo, type BoardUndo } from "./undo";
+import {
+  beginRecordingDuplicate,
+  saveRecordingDuplicate,
+  createBoardUndo,
+  type BoardUndo,
+} from "./undo";
 
 const id = (value: string) => NodeId.parse(value);
 const nodes = (project: ProjectDocAccessor) => project.boards.at(BOARD)?.record("nodes");
@@ -61,6 +79,52 @@ describe("board undo", () => {
     expect(undo.canUndo()).toBe(false);
     expect(undo.canRedo()).toBe(true);
   });
+
+  it.each([false, true])(
+    "rejoins a recording's creation only without intervening edits (%s)",
+    (intervening) => {
+      const { project, undo } = setup();
+      const copy = beginRecordingDuplicate(project, () =>
+        duplicateStateFrame(project, BOARD, id("frame0000001")),
+      )!;
+      addPage(
+        project,
+        {
+          id: copy.pageId,
+          name: "Cart",
+          sourceDocId: DocId.parse(crypto.randomUUID()),
+          meta: { tags: [] },
+          attachments: [],
+          datasets: {},
+          kind: "screen",
+          deterministic: true,
+        },
+        "system",
+      );
+      const seed = SnapshotId.parse("snap00000001");
+      if (intervening) moveNode(project, BOARD, id("frame0000002"), { x: 30, y: 40 });
+      saveRecordingDuplicate(project, copy.id, () =>
+        saveRecordedState(
+          project,
+          BOARD,
+          copy.id,
+          copy.pageId,
+          "Checkout",
+          [{ t: "wait", ms: 100 }],
+          true,
+          seed,
+        ),
+      );
+      undo.undo();
+      expect(nodes(project)?.has(copy.id)).toBe(intervening);
+      expect(project.snapshots.has(seed)).toBe(false);
+      if (intervening)
+        expect(nodes(project)?.get(id("frame0000002"))).toMatchObject({ x: 30, y: 40 });
+      undo.redo();
+      expect(nodes(project)?.get(copy.id)).toMatchObject({ snapshotId: seed });
+      expect(project.snapshots.get(seed)?.name).toBe("Checkout");
+    },
+  );
 
   it("does not track changes made with other origins", () => {
     const { project, undo } = setup();

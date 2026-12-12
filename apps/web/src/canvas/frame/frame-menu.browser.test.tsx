@@ -13,6 +13,7 @@ import { createCameraStore } from "../camera";
 import { createSelectionStore, type SelectionStore } from "../selection/selection-store";
 import { SelectionLayer } from "../selection/SelectionLayer";
 import { Viewport } from "../Viewport";
+import { createFrameModeStore, type FrameModeStore } from "./frame-mode";
 import { useFrameMenu } from "./use-frame-menu";
 
 const PAGE = PageId.parse("page00000001");
@@ -23,14 +24,23 @@ function Editor({
   project,
   selection,
   pageOps,
+  recording,
   readOnly,
 }: {
   project: ProjectDocAccessor;
   selection: SelectionStore;
   pageOps: PageOpsContext;
+  recording?: FrameModeStore;
   readOnly: boolean;
 }) {
-  const onContextMenu = useFrameMenu({ project, boardId: BOARD, selection, pageOps, readOnly });
+  const onContextMenu = useFrameMenu({
+    project,
+    boardId: BOARD,
+    selection,
+    pageOps,
+    readOnly,
+    recordFrame: recording?.record,
+  });
   return (
     <Shell
       aria-label="Project editor"
@@ -55,7 +65,9 @@ function Editor({
   );
 }
 
-async function setup(options: { mode?: "classic" | "focus"; readOnly?: boolean } = {}) {
+async function setup(
+  options: { mode?: "classic" | "focus"; readOnly?: boolean; recording?: FrameModeStore } = {},
+) {
   const project = projectWith(
     [
       frame("frame0000001", {
@@ -100,6 +112,7 @@ async function setup(options: { mode?: "classic" | "focus"; readOnly?: boolean }
             <Editor
               project={project}
               selection={selection}
+              recording={options.recording}
               pageOps={pageOps}
               readOnly={options.readOnly ?? false}
             />
@@ -177,6 +190,21 @@ describe("frame context menu", () => {
     expect(copy).toMatchObject({ x: 660, y: 100, w: 400 });
     expect(selection.getSnapshot()).toEqual([copy?.id]);
     expect(project.pages.get(fork as never)).toMatchObject({ name: "Home copy" });
+  });
+
+  it("removes the adjacent recording frame on discard", async () => {
+    const recording = createFrameModeStore();
+    const { project } = await setup({ recording });
+    rightClick({ x: 200, y: 200 });
+    await page.getByRole("menuitem", { name: "Duplicate as state" }).click();
+    expect(frames(project)).toHaveLength(3);
+    const copy = recording.getSnapshot().frameId;
+    expect(copy).toBeTruthy();
+    expect(readFrameNode(project, BOARD, copy!)).toMatchObject({ x: 660, y: 100 });
+    recording.exit();
+    expect(frames(project).map((f) => f.id)).toEqual(expect.arrayContaining([FIRST, SECOND]));
+    expect(readFrameNode(project, BOARD, copy!)).toBeNull();
+    expect(project.snapshots.ids()).toHaveLength(0);
   });
 
   it("deletes the frame", async () => {
