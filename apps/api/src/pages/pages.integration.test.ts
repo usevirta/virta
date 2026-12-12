@@ -153,6 +153,43 @@ describe("pages", () => {
     return { owner, editor, viewer, project };
   };
 
+  it("scopes named version creation, listing and management to the project and role", async () => {
+    const { project, editor, viewer } = await setup();
+    const path = "/projects/" + project.id + "/versions";
+    expect((await call(viewer.cookie, "POST", path, { name: "Review" })).status).toBe(403);
+    const created = await call(editor.cookie, "POST", path, {
+      name: "Review",
+      description: "First pass",
+    });
+    expect(created.status).toBe(201);
+    const { id } = (await created.json()) as { id: string };
+    const list = await call(viewer.cookie, "GET", path + "?kind=named&limit=1");
+    expect(await list.json()).toMatchObject({
+      items: [{ id, name: "Review", description: "First pass" }],
+    });
+    const latest = await call(editor.cookie, "POST", path, { name: "Second" });
+    const newest = (await latest.json()) as { id: string };
+    const firstPage = (await (await call(viewer.cookie, "GET", path + "?limit=1")).json()) as {
+      items: { id: string }[];
+      nextCursor: string;
+    };
+    expect(firstPage.items.map((v) => v.id)).toEqual([newest.id]);
+    const secondPage = await call(
+      viewer.cookie,
+      "GET",
+      path + "?limit=1&cursor=" + encodeURIComponent(firstPage.nextCursor),
+    );
+    expect(await secondPage.json()).toMatchObject({ items: [{ id }], nextCursor: null });
+    expect((await call(editor.cookie, "DELETE", path + "/" + newest.id)).status).toBe(204);
+    expect((await call(viewer.cookie, "PATCH", path + "/" + id, { name: "New" })).status).toBe(403);
+    expect((await call(editor.cookie, "PATCH", path + "/" + id, { name: "Approved" })).status).toBe(
+      204,
+    );
+    expect((await call(viewer.cookie, "DELETE", path + "/" + id)).status).toBe(403);
+    expect((await call(editor.cookie, "DELETE", path + "/" + id)).status).toBe(204);
+    expect(await (await call(viewer.cookie, "GET", path)).json()).toMatchObject({ items: [] });
+  });
+
   const createPage = async (cookie: string, projectId: string) => {
     const res = await call(cookie, "POST", `/projects/${projectId}/pages`);
     expect(res.status).toBe(201);

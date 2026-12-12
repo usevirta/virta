@@ -1,0 +1,14 @@
+import { Module } from "@nestjs/common";
+import { AuditModule } from "../audit/audit.module";
+import { AuthModule } from "../auth/auth.module";
+import { CollabModule } from "../collab/collab.module";
+import { ProjectsModule } from "../projects/projects.module";
+import { VersionsController } from "./versions.controller";
+import { VersionsService } from "./versions.service";
+@Module({
+  imports: [AuthModule, ProjectsModule, AuditModule, CollabModule],
+  controllers: [VersionsController],
+  providers: [VersionsService],
+  exports: [VersionsService],
+})
+export class VersionsModule {}

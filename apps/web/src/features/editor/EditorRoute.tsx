@@ -95,6 +95,7 @@ import {
   notificationsSocketUrl,
 } from "../notifications/useNotifications";
 import { TOKENS_PANEL, TOKENS_SHORTCUT } from "../tokens/tokens-panel";
+import "../versions/HistoryPanel";
 import { sameBoards } from "./boards";
 import { EditorContexts } from "./EditorContexts";
 import { useFileDropGuard } from "./file-drop-guard";
@@ -160,6 +161,24 @@ export function EditorRoute({
     run: () => {
       openPanel(TOKENS_PANEL);
     },
+  });
+  const openHistory = useCallback(
+    (save = false) =>
+      openPanel("versions.history", {
+        projectId: project.id,
+        editable: can(project.role, "editProject") && !doc.readOnly,
+        synced: doc.status === "synced",
+        save,
+      }),
+    [project.id, project.role, doc.readOnly, doc.status],
+  );
+  useShortcut({
+    id: "versions.save",
+    combo: "mod+shift+s",
+    group: "panels",
+    labelKey: "versions.save",
+    when: () => can(project.role, "editProject") && !doc.readOnly,
+    run: () => openHistory(true),
   });
   const auth = useContext(AuthContext);
   const user = auth?.state.status === "authenticated" ? auth.state.user : null;
@@ -397,6 +416,7 @@ export function EditorRoute({
     () => ({
       ...chrome?.menu,
       project: [
+        { label: t("versions.history"), icon: "history" as const, onSelect: () => openHistory() },
         {
           label: t("tokensEditor.title"),
           icon: "token" as const,
@@ -415,7 +435,7 @@ export function EditorRoute({
         ...(chrome?.menu?.project ?? []),
       ],
     }),
-    [chrome?.menu, t, formatShortcut],
+    [chrome?.menu, t, formatShortcut, openHistory],
   );
   // Viewers cannot create nodes: the tool goes back to select.
   useEffect(() => {

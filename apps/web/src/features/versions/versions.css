@@ -1,0 +1,31 @@
+.version-history {
+  padding: var(--sp-4);
+}
+.version-row {
+  position: relative;
+  align-items: flex-start;
+  padding: var(--sp-2);
+  gap: var(--sp-3);
+  border-radius: var(--r-md);
+  flex-wrap: wrap;
+}
+.version-row:hover,
+.version-row:focus-within {
+  background: var(--hover);
+}
+.version-summary {
+  flex: 1;
+  min-width: 8rem;
+  overflow-wrap: anywhere;
+  gap: var(--sp-1);
+}
+.version-marker {
+  color: var(--accent);
+}
+.version-live-dot {
+  color: var(--success);
+}
+.version-actions {
+  margin-inline-start: auto;
+  flex-wrap: wrap;
+}

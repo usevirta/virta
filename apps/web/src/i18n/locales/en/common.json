@@ -1,4 +1,20 @@
 {
+  "versions": {
+    "autosaving": "Autosaving",
+    "manage": "Manage {{name}}",
+    "history": "Version history",
+    "save": "Save version",
+    "rename": "Rename version",
+    "name": "Version name",
+    "description": "Description (optional)",
+    "current": "Current version",
+    "auto": "Automatic version",
+    "system": "System",
+    "unknown": "Former member",
+    "delete": "Delete version",
+    "empty": "No versions yet",
+    "more": "Load more"
+  },
   "app": {
     "name": "Virta"
   },
@@ -603,6 +619,7 @@
       "zoomKeys": "{{modifier}} + wheel, pinch"
     },
     "actions": {
+      "versions": { "save": "Save version" },
       "tool": {
         "select": "Move",
         "hand": "Hand",

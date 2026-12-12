@@ -1,4 +1,20 @@
 {
+  "versions": {
+    "autosaving": "Salvataggio automatico",
+    "manage": "Gestisci {{name}}",
+    "history": "Cronologia versioni",
+    "save": "Salva versione",
+    "rename": "Rinomina versione",
+    "name": "Nome della versione",
+    "description": "Descrizione (facoltativa)",
+    "current": "Versione corrente",
+    "auto": "Versione automatica",
+    "system": "Sistema",
+    "unknown": "Ex membro",
+    "delete": "Elimina versione",
+    "empty": "Nessuna versione",
+    "more": "Carica altre"
+  },
   "app": {
     "name": "Virta"
   },
@@ -613,6 +629,7 @@
       "zoomKeys": "{{modifier}} + rotella, pinch"
     },
     "actions": {
+      "versions": { "save": "Salva versione" },
       "tool": {
         "select": "Sposta",
         "hand": "Mano",
