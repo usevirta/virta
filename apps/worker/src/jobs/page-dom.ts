@@ -1,5 +1,10 @@
+import { Vid, KnownAction } from "@virta/schema";
 import { domResult, MAX_DOM_NODES } from "@virta/schema/queues";
+import { quickElement, uniqueSelector, MAX_RECORDED_SELECTOR_LENGTH } from "@virta/snapshot";
+import { quickStates, quickAction } from "@virta/snapshot/editing";
+import type { quickPreset } from "@virta/schema/queues";
 import type { Page } from "playwright";
+import type { z } from "zod";
 
 // This function runs inside the replayed srcdoc. Keep its dependencies local.
 export function collectDom(limit: number) {
@@ -59,4 +64,35 @@ export async function pageDom(page: Page) {
     if (typeof a?.role?.value === "string") item.role = a.role.value.slice(0, 64);
   }
   return result;
+}
+
+/** Inspect the same element as the frame context menu, after replaying the base state. */
+export async function presetFor(page: Page, preset: z.infer<typeof quickPreset>) {
+  const frame = page.mainFrame().childFrames()[0];
+  if (!frame) throw new Error("Missing frame");
+  const handle = await frame.evaluateHandle(
+    (selector) => document.querySelector(selector),
+    "vid" in preset.target ? `[data-vid="${preset.target.vid}"]` : preset.target.css,
+  );
+  const element = handle.asElement();
+  if (!element) return null;
+  const { tag, vid } = await element.evaluate((el) => ({
+    tag: el.localName,
+    vid: el.getAttribute("data-vid"),
+  }));
+  const menu = await element.evaluate(quickElement);
+  if (!quickStates(tag, menu.inputType, menu.toggle, menu.open).includes(preset.kind)) return null;
+  const selector = await element.evaluate(uniqueSelector);
+  const css = selector && selector.length <= MAX_RECORDED_SELECTOR_LENGTH ? selector : undefined;
+  const id = Vid.safeParse(vid).data;
+  if (!id && !css) return null;
+  return KnownAction.parse(
+    quickAction(
+      preset.kind,
+      id ? { vid: id, ...(css ? { fallback: { css } } : {}) } : { fallback: { css: css! } },
+      tag,
+      !!menu.implicitSummary,
+      preset.value ?? "",
+    ),
+  );
 }

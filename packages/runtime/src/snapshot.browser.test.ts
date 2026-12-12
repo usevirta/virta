@@ -112,6 +112,28 @@ describe("snapshot replay in the frame", () => {
     expect(await probed(frame)).toEqual({ checked: true, seen: null });
   });
 
+  it.each([
+    ['<input type="password" data-vid="aaaaaaaa">', { vid: "aaaaaaaa" }],
+    [
+      '<textarea id="code" autocomplete="section-login ONE-TIME-CODE"></textarea>',
+      { vid: "gone0000", fallback: { css: "#code" } },
+    ],
+  ] as const)("rejects recording into resolved secret fields %s", async (html, target) => {
+    const frame = mount(html + probe("document.querySelector('input,textarea').value"), {
+      seed: "snap0001",
+      deterministic: false,
+      rejectSecretFields: true,
+      actions: [{ t: "type", target, text: "123456", replace: true }],
+    });
+    await vi.waitFor(() => expect(outcomes(frame)).toHaveLength(1));
+    expect(outcomes(frame)[0]).toMatchObject({
+      type: "snapshotError",
+      actionIndex: 0,
+      reason: "Cannot record a secret field",
+    });
+    expect(await probed(frame)).toBe("");
+  });
+
   it("stops at a broken target and reports its index", async () => {
     const frame = mount(
       '<input type="checkbox" data-vid="aaaaaaaa"><input type="checkbox" data-vid="cccccccc">' +

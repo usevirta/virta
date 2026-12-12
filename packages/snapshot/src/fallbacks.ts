@@ -33,45 +33,35 @@ function findsIt(element: Element, fallback: TargetFallback): boolean {
   return resolveTarget(element.ownerDocument, { fallback })?.element === element;
 }
 
-function nthOfType(element: Element): number {
-  let index = 1;
-  for (
-    let sibling = element.previousElementSibling;
-    sibling;
-    sibling = sibling.previousElementSibling
-  ) {
-    if (sibling.localName === element.localName) index++;
-  }
-  return index;
-}
-
-/** The step of a selector path for one element: a unique id, else its tag and position. */
-function step(element: Element, unique: (selector: string) => boolean): string {
-  const id = element.id;
-  if (id) {
-    const byId = `#${CSS.escape(id)}`;
-    if (unique(byId)) return byId;
-  }
-  return `${CSS.escape(element.localName)}:nth-of-type(${nthOfType(element)})`;
-}
-
 /**
  * A CSS selector matching exactly `element` (and nothing else) in its document: the shortest
  * chain of ids and `tag:nth-of-type()` steps, from the element up, that is unique. Vids are not
  * used: the selector serves when the vid is gone. Null for an element outside the document.
  */
 export function uniqueSelector(element: Element): string | null {
+  // Playwright serializes this function into the frame. Named local helpers can
+  // introduce references to the transpiler's name-preservation runtime.
   const doc = element.ownerDocument;
   if (!element.isConnected || element.getRootNode() !== doc) return null;
-  const unique = (selector: string) => {
-    const found = doc.querySelectorAll(selector);
-    return found.length === 1 && found[0] === element;
-  };
   const steps: string[] = [];
   for (let current: Element | null = element; current; current = current.parentElement) {
-    steps.unshift(step(current, (selector) => doc.querySelectorAll(selector).length === 1));
+    const byId = current.id && `#${CSS.escape(current.id)}`;
+    if (byId && doc.querySelectorAll(byId).length === 1) {
+      steps.unshift(byId);
+    } else {
+      let index = 1;
+      for (
+        let sibling = current.previousElementSibling;
+        sibling;
+        sibling = sibling.previousElementSibling
+      ) {
+        if (sibling.localName === current.localName) index++;
+      }
+      steps.unshift(`${CSS.escape(current.localName)}:nth-of-type(${index})`);
+    }
     const selector = steps.join(" > ");
-    if (unique(selector)) return selector;
+    const found = doc.querySelectorAll(selector);
+    if (found.length === 1 && found[0] === element) return selector;
     if (current === doc.documentElement) break;
   }
   return null;

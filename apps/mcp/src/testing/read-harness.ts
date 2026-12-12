@@ -73,6 +73,7 @@ import { registerNodeWrites } from "../tools/write/node";
 import { registerPageTools } from "../tools/write/page";
 import { registerPageStructure } from "../tools/write/page-structure";
 import { registerProjectWrites } from "../tools/write/project";
+import { registerSnapshotWrites } from "../tools/write/snapshot";
 import { registerTokenWrites } from "../tools/write/tokens";
 import { registerVersionWrites } from "../tools/write/version";
 import { registerWireframeWrites } from "../tools/write/wireframe";
@@ -692,6 +693,7 @@ export async function startReadHarness(
     { db },
   );
   registerBoardWrites(registry, { db });
+  registerSnapshotWrites(registry, api);
   registerProjectWrites(registry, { db });
   registerNodeWrites(registry, { db });
   registerFrameWrites(registry, { db });

@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { quickAction, quickStates } from "./editing";
 import { fallbacksFor, targetFor, uniqueSelector } from "./fallbacks";
+import { quickElement } from "./quick-element";
 import { resolveTarget } from "./resolve";
 import type { TargetFallback } from "@virta/schema";
 
@@ -116,4 +118,25 @@ describe("targetFor", () => {
     expect(resolveTarget(document, target!)?.element).toBe(root.querySelector("#created"));
     expect(targetFor(root.querySelector("button")!)).toMatchObject({ vid: "00000000" });
   });
+});
+
+it("uses the frame menu's target and available presets for details and inputs", () => {
+  const box = mount('<details id="cart"><summary>Cart</summary></details><input type="password">');
+  const details = box.querySelector("details")!;
+  const password = box.querySelector("input")!;
+  const kinds = (element: Element) => {
+    const { inputType, toggle, open } = quickElement(element);
+    return quickStates(element.localName, inputType, toggle, open);
+  };
+  expect(kinds(password)).toEqual(["hover", "focus"]);
+  expect(kinds(details)).toContain("open");
+  const target = { fallback: { css: uniqueSelector(details)! } };
+  expect(
+    quickAction("open", target, details.localName, !!quickElement(details).implicitSummary, ""),
+  ).toEqual({
+    t: "click",
+    target: { fallback: { css: "#cart > summary:first-of-type" } },
+  });
+  details.open = true;
+  expect(kinds(details)).not.toContain("open");
 });

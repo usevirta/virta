@@ -28,6 +28,7 @@ import { registerNodeWrites } from "./tools/write/node";
 import { registerPageTools } from "./tools/write/page";
 import { registerPageStructure } from "./tools/write/page-structure";
 import { registerProjectWrites } from "./tools/write/project";
+import { registerSnapshotWrites } from "./tools/write/snapshot";
 import { registerTokenWrites } from "./tools/write/tokens";
 import { registerVersionWrites } from "./tools/write/version";
 import { registerWireframeWrites } from "./tools/write/wireframe";
@@ -79,6 +80,7 @@ function bootstrap() {
   const api = { db, apiUrl: config.MCP_INTERNAL_API_URL ?? config.API_URL };
   registerReadTools(registry, api);
   registerBoardWrites(registry, { db });
+  registerSnapshotWrites(registry, api);
   registerProjectWrites(registry, { db });
   registerNodeWrites(registry, { db });
   registerFrameWrites(registry, { db });

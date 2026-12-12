@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
+import { Action } from "@virta/schema";
 import { BOARD, frame, projectWith } from "@virta/schema/ops/test-utils";
 import { MAX_PNG_BYTES, renderJob } from "@virta/schema/queues";
 import { expect, it, vi } from "vitest";
 import { boardPng } from "./board-png";
 import { collectDom } from "./page-dom";
-import { checkedPng, renderProject } from "./render-png";
+import { checkedPng, inspectReplay, renderProject } from "./render-png";
 import type { Db } from "@virta/schema/db";
 
 const key = { kid: "test", secret: "x".repeat(32) };
@@ -81,4 +82,26 @@ it("reports truncation only when another identified element exists", () => {
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+it("returns only valid fallback proposals, including those before a failed step", () => {
+  const actions = [
+    Action.parse({ t: "click", target: { vid: "aaaaaaaa", fallback: { css: "#cart" } } }),
+    Action.parse({ t: "click", target: { vid: "bbbbbbbb" } }),
+  ];
+  const proposal = { actionIndex: 0, proposedVid: "cccccccc" };
+  const repairs = JSON.stringify([
+    proposal,
+    { ...proposal, actionIndex: 1 },
+    { ...proposal, proposedVid: "bad" },
+  ]);
+  expect(inspectReplay(actions, null, { repairs })).toEqual({
+    failedActionIndex: null,
+    repairs: [proposal],
+  });
+  expect(inspectReplay(actions, "missing", { repairs, actionIndex: "1" })).toEqual({
+    failedActionIndex: 1,
+    repairs: [proposal],
+  });
+  expect(() => inspectReplay(actions, null, {})).toThrow();
 });

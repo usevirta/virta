@@ -1,4 +1,4 @@
-import { uniqueSelector } from "@virta/snapshot";
+import { quickElement, uniqueSelector } from "@virta/snapshot";
 import {
   MAX_RECORDED_SELECTOR_LENGTH,
   FRAME_MODES,
@@ -94,20 +94,7 @@ export function createSelection(win: Window, post: (body: FrameMessageBody) => v
               ...(selector && selector.length <= MAX_RECORDED_SELECTOR_LENGTH ? { selector } : {}),
               x: menuEvent.clientX,
               y: menuEvent.clientY,
-              inputType: element instanceof HTMLInputElement ? element.type : "",
-              ...(element.localName === "details" && !element.querySelector(":scope > summary")
-                ? { implicitSummary: true }
-                : {}),
-              toggle:
-                element.hasAttribute("aria-expanded") ||
-                element.hasAttribute("aria-pressed") ||
-                element.getAttribute("role") === "switch",
-              open:
-                ((element.localName === "details" || element.localName === "summary") &&
-                  element.closest("details")?.open === true) ||
-                ["aria-expanded", "aria-pressed", "aria-checked"].some(
-                  (attr) => element.getAttribute(attr) === "true",
-                ),
+              ...quickElement(element),
             },
           }
         : {}),

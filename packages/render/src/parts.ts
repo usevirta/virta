@@ -120,13 +120,19 @@ export interface FrameSnapshot {
   actions: readonly Action[];
   /** Record the user's interactions once the replay is done (05 · Recorder). */
   record?: boolean;
+  /** Validate a proposed recording against the fields resolved during replay. */
+  rejectSecretFields?: boolean;
 }
 
 /** The ` data-virta-snapshot="…"` attribute for `<html>`. */
 export function snapshotAttribute(snapshot: FrameSnapshot): string {
   const { seed, deterministic, actions, record } = snapshot;
-  const json = JSON.stringify(
-    record ? { seed, deterministic, actions, record } : { seed, deterministic, actions },
-  );
+  const json = JSON.stringify({
+    seed,
+    deterministic,
+    actions,
+    record: record || undefined,
+    rejectSecretFields: snapshot.rejectSecretFields,
+  });
   return ` ${SNAPSHOT_ATTRIBUTE}="${escapeHtmlAttribute(json)}"`;
 }

@@ -31,6 +31,7 @@ type Route = {
 };
 
 const SESSION_ROUTES = {
+  "POST /agent-actions/:sessionId/snapshot.replay": "write",
   "POST /agent-actions/:sessionId/export.run": "export",
   "POST /agent-actions/:sessionId/export.status": "export",
   "POST /agent-actions/:sessionId/git.push": "git",

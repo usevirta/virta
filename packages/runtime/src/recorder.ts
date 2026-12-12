@@ -39,7 +39,7 @@
  * values and keys within `MAX_RECORDED_*`. The first interaction that does not fit truncates the
  * recording: nothing more is recorded and `onTruncated` is called.
  */
-import { targetFor } from "@virta/snapshot";
+import { isSecret, targetFor } from "@virta/snapshot";
 import {
   MAX_RECORDED_ACTIONS,
   MAX_RECORDED_KEY_LENGTH,
@@ -116,15 +116,6 @@ const isMultiline = (element: Element): boolean =>
   (element instanceof HTMLElement && element.isContentEditable);
 const isToggle = (element: Element): element is HTMLInputElement =>
   element instanceof HTMLInputElement && (element.type === "checkbox" || element.type === "radio");
-const SECRET_AUTOCOMPLETE = new Set(["current-password", "new-password", "one-time-code"]);
-/** A field whose value is a secret: never recorded. */
-const isSecret = (element: Element): boolean =>
-  (element instanceof HTMLInputElement && element.type === "password") ||
-  ((element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) &&
-    (element.getAttribute("autocomplete") ?? "")
-      .toLowerCase()
-      .split(/\s+/)
-      .some((token) => SECRET_AUTOCOMPLETE.has(token)));
 const isValueInput = (element: Element): element is HTMLInputElement =>
   element instanceof HTMLInputElement && VALUE_INPUT_TYPES.has(element.type);
 

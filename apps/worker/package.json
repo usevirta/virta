@@ -23,6 +23,7 @@
     "@virta/export": "workspace:*",
     "@virta/render": "workspace:*",
     "@virta/schema": "workspace:*",
+    "@virta/snapshot": "workspace:*",
     "@virta/tokens": "workspace:*",
     "bullmq": "^6.3.11",
     "css-tree": "^3.2.1",

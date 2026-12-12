@@ -1,25 +1,17 @@
 import {
-  transact,
   Vid,
-  type Action,
   type BoardId,
   type NodeId,
   type ProjectDocAccessor,
   type SnapshotId,
   type Target,
 } from "@virta/schema";
-import {
-  createSnapshot,
-  MAX_NAME_LENGTH,
-  readFrameNode,
-  setFrameSnapshot,
-  shownSnapshotId,
-} from "@virta/schema/ops";
+import { MAX_NAME_LENGTH, readFrameNode, shownSnapshotId } from "@virta/schema/ops";
 import { useCallback, useEffect, useState } from "react";
 import { useT } from "../../i18n/hooks";
 import { useShell } from "../../shell/shell-context";
 import { Button, Input, Modal, Stack } from "../../ui";
-import { quickStates, type Kind } from "./quick-states";
+import { quickAction, saveQuickState, quickStates, type Kind } from "./quick-states";
 import type { SelectedElement } from "../../canvas/frame/FrameHost";
 
 const icons = {
@@ -60,41 +52,8 @@ export function QuickStateMenu({ project, boardId, frameId, pageId, snapshotId, 
       const target: Target = vid
         ? { vid, ...(css ? { fallback: { css } } : {}) }
         : { fallback: { css: css! } };
-      let action: Action;
-      switch (kind) {
-        case "checked":
-          action = { t: "check", target, checked: true };
-          break;
-        case "open":
-          if (tag === "details" && menu?.implicitSummary) {
-            action = { t: "setAttr", target, name: "open", value: "" };
-            break;
-          }
-          action = {
-            t: "click",
-            target:
-              tag === "details"
-                ? { fallback: { css: `${css ?? `[data-vid="${vid}"]`} > summary:first-of-type` } }
-                : target,
-          };
-          break;
-        case "value":
-          action = { t: "setValue", target, value };
-          break;
-        default:
-          action = { t: "forceState", target, states: [kind] };
-      }
-      transact(project.doc, "user", () => {
-        if (snapshotId) {
-          const entry = project.snapshots.at(snapshotId);
-          const list = entry?.objects("actions");
-          if (list) list.push([action], "user");
-          else if (entry) entry.set("actions", [...entry.get("actions"), action], "user");
-        } else {
-          const snap = createSnapshot(project, { pageId: frame.pageId, name, actions: [action] });
-          if (snap) setFrameSnapshot(project, boardId, frameId, snap.id);
-        }
-      });
+      const action = quickAction(kind, target, tag, !!menu?.implicitSummary, value);
+      saveQuickState(project, boardId, frameId, frame.pageId, snapshotId, name, action);
       setPending(null);
     },
     [project, boardId, frameId, pageId, snapshotId, tag, vid, menu],

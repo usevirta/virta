@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { runExport } from "@virta/export";
-import { Action, addPage, createPageSourceDoc, DocId, SnapshotId } from "@virta/schema";
+import { Action, addPage, createPageSourceDoc, DocId, SnapshotId, Vid } from "@virta/schema";
 import {
   createDb,
   migrateDb,
@@ -245,9 +245,45 @@ describe.skipIf(!existsSync(executable))("Chromium frame thumbnails", () => {
           { rootDocId, frameId },
         );
       for (const { id } of [normal, good, broken]) await render(id);
-      const job = { projectId, requestId: randomUUID(), expiresAt: Date.now() + 30000 };
+
       const target = { pageId: good.pageId, snapshotId: good.snapshotId, viewport };
       const key = { kid: "test", secret: "x".repeat(32) };
+      const candidate = {
+        kind: "snapshot.replay" as const,
+        pageId: good.pageId,
+        snapshotId: good.snapshotId!,
+      };
+      expect(
+        await renderProject(db, origin, key, {
+          projectId,
+          expiresAt: Date.now() + 30000,
+          requestId: randomUUID(),
+          request: {
+            ...candidate,
+            actions: [],
+            preset: { kind: "checked", target: { vid: Vid.parse("aaaaaaaa") } },
+          },
+        }),
+      ).toMatchObject({
+        repairs: [],
+        failedActionIndex: null,
+        presetAction: { t: "check", checked: true, target: { vid: "aaaaaaaa" } },
+      });
+      expect(
+        await renderProject(db, origin, key, {
+          projectId,
+          expiresAt: Date.now() + 30000,
+          requestId: randomUUID(),
+          request: {
+            ...candidate,
+            actions: [
+              Action.parse({ t: "click", target: { vid: "gone0000", fallback: { css: "input" } } }),
+              Action.parse({ t: "click", target: { vid: "bbbbbbbb" } }),
+            ],
+          },
+        }),
+      ).toEqual({ repairs: [{ actionIndex: 0, proposedVid: "aaaaaaaa" }], failedActionIndex: 1 });
+      const job = { projectId, requestId: randomUUID(), expiresAt: Date.now() + 30000 };
       const dom = await renderProject(db, origin, key, {
         ...job,
         request: { ...target, kind: "page.dom" },

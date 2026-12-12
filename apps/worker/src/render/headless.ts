@@ -14,7 +14,7 @@ export function viewportDimension(value: number): number {
   return Math.max(1, Math.min(4096, Math.round(value)));
 }
 
-function launchBrowser() {
+function launchBrowser(timeout = 10_000) {
   return chromium.launch({
     env: {
       HOME: process.env["HOME"] ?? "/tmp",
@@ -23,7 +23,7 @@ function launchBrowser() {
     },
     chromiumSandbox: true,
     executablePath: process.env["CHROMIUM_EXECUTABLE_PATH"],
-    timeout: 10_000,
+    timeout,
     proxy: { server: "http://127.0.0.1:9", bypass: "<-loopback>" },
     args: [
       "--disable-dev-shm-usage",
@@ -60,27 +60,31 @@ export function captureFrame(input: CaptureInput, signal?: AbortSignal) {
 
 export async function withFrame<T>(
   input: CaptureInput,
-  read: (page: Page, error: string | null) => Promise<T>,
+  read: (
+    page: Page,
+    error: string | null,
+    state: { actionIndex?: string; repairs?: string },
+  ) => Promise<T>,
   staticBoard = false,
   timeoutMs = 25_000,
   signal?: AbortSignal,
 ) {
   signal?.throwIfAborted();
-  const browser = await launchBrowser();
+  if (timeoutMs <= 0) throw new Error("Render timed out");
+  const expiresAt = Date.now() + Math.min(25_000, timeoutMs);
+  const browser = await launchBrowser(Math.min(10_000, timeoutMs));
   const close = () => {
     void browser.close().catch(() => undefined);
   };
   signal?.addEventListener("abort", close, { once: true });
   let timedOut = false;
-  const deadline = setTimeout(
-    () => {
-      timedOut = true;
-      close();
-    },
-    Math.min(25_000, Math.max(0, timeoutMs)),
-  );
+  const deadline = setTimeout(() => {
+    timedOut = true;
+    close();
+  }, expiresAt - Date.now());
   try {
     signal?.throwIfAborted();
+    if (Date.now() >= expiresAt) throw new Error("Render timed out");
     const context = await browser.newContext({
       viewport: { width: viewportDimension(input.width), height: viewportDimension(input.height) },
       serviceWorkers: "block",
@@ -162,6 +166,8 @@ export async function withFrame<T>(
             height?: number;
             size?: { height?: number };
             reason?: string;
+            actionIndex?: number;
+            repairs?: unknown;
           };
           if (!message || message.channel !== "virta" || message.v !== 1) return;
           if (message.type === "ready" && message.frameId === null) {
@@ -172,6 +178,24 @@ export async function withFrame<T>(
             );
           }
           if (message.frameId !== "preview") return;
+          if (message.type === "snapshotReady" || message.type === "snapshotError") {
+            if (state.snapshot) return;
+            if (Array.isArray(message.repairs) && message.repairs.length <= 1000) {
+              state.repairs = JSON.stringify(
+                message.repairs.map((item: unknown) => {
+                  if (!item || typeof item !== "object") return null;
+                  const { actionIndex, proposedVid } = item as Record<string, unknown>;
+                  if (
+                    typeof actionIndex !== "number" ||
+                    typeof proposedVid !== "string" ||
+                    proposedVid.length > 64
+                  )
+                    return null;
+                  return { actionIndex, proposedVid };
+                }),
+              );
+            }
+          }
           if (message.type === "size" || message.type === "snapshotReady") {
             const height = message.type === "size" ? message.height : message.size?.height;
             if (typeof height === "number" && Number.isFinite(height))
@@ -180,6 +204,8 @@ export async function withFrame<T>(
           }
           if (message.type === "snapshotError") {
             state.snapshot = "error";
+            if (Number.isSafeInteger(message.actionIndex) && message.actionIndex! >= 0)
+              state.actionIndex = String(message.actionIndex);
             state.error =
               typeof message.reason === "string" ? message.reason.slice(0, 200) : "snapshot_error";
           }
@@ -223,7 +249,7 @@ export async function withFrame<T>(
         width: viewportDimension(input.width),
         height: viewportDimension(Number(result.height)),
       });
-    return await read(page, result.error ?? (result.snapshot ? null : "snapshot_timeout"));
+    return await read(page, result.error ?? (result.snapshot ? null : "snapshot_timeout"), result);
   } catch (error) {
     if (timedOut) throw new Error("Render timed out", { cause: error });
     throw error;

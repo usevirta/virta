@@ -1,5 +1,4 @@
 import {
-  transact,
   Vid,
   type Snapshot,
   type Action,
@@ -13,7 +12,7 @@ import { useT } from "../../i18n/hooks";
 import { Badge, Button, HStack, Icon, Input, Modal, Select, Spacer, Stack, Text } from "../../ui";
 import "./repair.css";
 import { ActionEditor } from "./recorder/ActionEditor";
-import { acceptRepairs, editBrokenStep, repairTargets, type Decision } from "./repair-actions";
+import { applyReview, repairOptions, type Decision } from "./repair-actions";
 
 type Props = {
   project: ProjectDocAccessor;
@@ -36,7 +35,7 @@ export function RepairPanel({ project, id, editable, broken }: Props) {
   );
 }
 
-function RepairReview({ project, id, editable, broken, snap }: Props & { snap: Snapshot }) {
+function RepairReview({ project, editable, broken, snap }: Props & { snap: Snapshot }) {
   const t = useT("common");
   const [open, setOpen] = useState(false);
   const [vid, setVid] = useState("");
@@ -55,22 +54,15 @@ function RepairReview({ project, id, editable, broken, snap }: Props & { snap: S
   const failed = broken != null ? snap.actions[broken] : undefined;
 
   const choicesFor = (action: Action, key: string, proposed?: string) => {
-    const targets = repairTargets(action);
-    const options = targets.flatMap((target, index) =>
-      !proposed || (target.vid && target.fallback && target.vid !== proposed)
-        ? [
-            {
-              index,
-              label:
-                target.vid ??
-                target.fallback?.name ??
-                target.fallback?.text ??
-                target.fallback?.css ??
-                target.fallback?.role,
-            },
-          ]
-        : [],
-    );
+    const options = repairOptions(action, proposed).map(({ index, target }) => ({
+      index,
+      label:
+        target.vid ??
+        target.fallback?.name ??
+        target.fallback?.text ??
+        target.fallback?.css ??
+        target.fallback?.role,
+    }));
     const selected =
       options.length === 1
         ? options[0]?.index
@@ -109,25 +101,19 @@ function RepairReview({ project, id, editable, broken, snap }: Props & { snap: S
   const healthy = !pending.length && (!failed || !!edit);
   const target = failed && choicesFor(failed, "broken");
   const save = () => {
-    const current = readSnapshot(project, id);
     if (
       !editable ||
       !healthy ||
-      JSON.stringify([current?.actions, current?.repair]) !==
-        JSON.stringify([snap.actions, snap.repair])
+      !applyReview(
+        project,
+        snap,
+        accepted,
+        edit && broken != null
+          ? { actionIndex: broken, ...(edit === "remove" ? {} : { replacement: edit }) }
+          : undefined,
+      )
     )
       return;
-    transact(project.doc, "user", () => {
-      acceptRepairs(project, id, snap.actions, accepted);
-      if (edit && broken != null)
-        editBrokenStep(
-          project,
-          id,
-          readSnapshot(project, id)!.actions,
-          broken,
-          edit === "remove" ? undefined : edit,
-        );
-    });
     close();
   };
   return (

@@ -1,6 +1,6 @@
 /**
  * Message types exchanged over `postMessage` between the host (the web app board) and the runtime
- * inside a frame. This module has no dependencies so the runtime bundle stays small: the runtime
+ * inside a frame. This module has no external runtime dependencies so the runtime bundle stays small: the runtime
  * validates host messages with the tiny guards below, while the host validates frame messages
  * with the zod schemas in `protocol.ts`, which are checked against these types at compile time.
  *
@@ -54,37 +54,7 @@ export const SNAPSHOT_ENGINE_UNAVAILABLE = "The snapshot engine did not load";
 export const MAX_SNAPSHOT_REASON_LENGTH = 2000;
 /** Repair proposals sent per replay; further ones are dropped. */
 export const MAX_SNAPSHOT_REPAIRS = 1000;
-/** Actions one recording may stream; the recorder stops sending further ones. */
-export const MAX_RECORDED_ACTIONS = 1000;
-/** Serialized size (UTF-8 bytes of the JSON) all actions of one recording may take together. */
-export const MAX_RECORDING_BYTES = 256 * 1024;
-
-/** UTF-8 length of a well-formed string (e.g. `JSON.stringify` output), without encoding it. */
-export function utf8Length(text: string): number {
-  let bytes = 0;
-  for (let i = 0; i < text.length; i++) {
-    const code = text.charCodeAt(i);
-    if (code < 0x80) bytes += 1;
-    else if (code < 0x800) bytes += 2;
-    else if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) {
-      // A surrogate pair: one code point of four bytes.
-      bytes += 4;
-      i++;
-    } else bytes += 3;
-  }
-  return bytes;
-}
-/** Longest text a recorded `type` or `setValue` carries, and longest selected value. */
-export const MAX_RECORDED_TEXT_LENGTH = 10_000;
-/** Most values a recorded `select` carries. */
-export const MAX_RECORDED_VALUES = 100;
-/** Longest key name of a recorded `press` (`AudioVolumeMute` and the like fit). */
-export const MAX_RECORDED_KEY_LENGTH = 32;
-/** Longest CSS selector fallback of a recorded target; a longer one is left out. */
-export const MAX_RECORDED_SELECTOR_LENGTH = 1000;
-/** Longest role, accessible name or text fallback of a recorded target. */
-export const MAX_RECORDED_FALLBACK_LENGTH = 200;
-
+export * from "@virta/snapshot/recording-limits";
 /**
  * The snapshot a frame document replays (05 · Execution), composed into the document by the host
  * (`SNAPSHOT_ATTRIBUTE`) rather than sent as a message: determinism has to be installed before the
@@ -104,6 +74,8 @@ export interface SnapshotConfig {
    * document, so the recording always starts from the replayed state.
    */
   record?: boolean;
+  /** Validate a proposed recording against the fields resolved during replay. */
+  rejectSecretFields?: boolean;
 }
 
 /** A target found through a fallback on an element with its own vid (`Snapshot.repair`). */

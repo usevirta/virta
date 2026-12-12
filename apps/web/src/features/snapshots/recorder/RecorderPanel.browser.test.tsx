@@ -1,3 +1,4 @@
+import { recordedTake } from "@virta/snapshot/editing";
 import { expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
@@ -52,7 +53,7 @@ it("waits for the stop acknowledgement and saves the flushed action with the pre
   const { publish, save, seed } = await setup();
   const scroll = { t: "scroll" as const, x: 0, y: 300 };
   publish({ active: false, truncated: false, actions: [click, scroll] });
-  expect(save).toHaveBeenCalledWith("Checkout", [click, scroll], seed);
+  expect(save).toHaveBeenCalledWith("Checkout", recordedTake.parse([click, scroll]), seed);
 });
 
 it("pauses after five seconds without an acknowledgement and lets the user review and save", async () => {

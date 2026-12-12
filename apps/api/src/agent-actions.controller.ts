@@ -1,7 +1,8 @@
-import { Body, Controller, Headers, Inject, Param, Post } from "@nestjs/common";
+import { Body, Controller, Headers, Inject, Param, Post, UseGuards } from "@nestjs/common";
 import { commentActions, workshopVote, workshopTimer } from "@virta/schema";
-import { renderRequest } from "@virta/schema/queues";
+import { renderRequest, replayRequest } from "@virta/schema/queues";
 import { z } from "zod";
+import { AgentScope, AgentSessionGuard, CurrentAgentSession } from "./agent-api/agent.guard";
 import { WorkshopService } from "./agent-api/workshop.service";
 import { AgentRenderService } from "./agent-render.service";
 import { agentActor } from "./auth/agent-actor";
@@ -12,6 +13,7 @@ import { ZodValidationPipe } from "./common/zod-validation.pipe";
 import { DB } from "./db/db.module";
 import { versionInput } from "./versions/versions.controller";
 import { VersionsService } from "./versions/versions.service";
+import type { LiveAgentSession } from "@virta/schema/agent-sessions";
 import type { Db } from "@virta/schema/db";
 
 const target = z.strictObject({ threadId: z.uuid() });
@@ -29,6 +31,15 @@ export class AgentActionsController {
     @Inject(CommentsService) private readonly comments: CommentsService,
     @Inject(VersionsService) private readonly versions: VersionsService,
   ) {}
+  @Post("snapshot.replay")
+  @UseGuards(AgentSessionGuard)
+  @AgentScope("write")
+  async replay(
+    @CurrentAgentSession() { projectId, userId }: LiveAgentSession,
+    @Body(new ZodValidationPipe(replayRequest)) input: z.infer<typeof replayRequest>,
+  ) {
+    return this.renders.render(projectId, userId, input);
+  }
   @Post("render")
   async render(
     @Param("sessionId", sessionId) id: string,

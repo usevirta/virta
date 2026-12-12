@@ -1,3 +1,4 @@
+export { isSecret } from "./secret-field";
 export const name = "@virta/snapshot";
 export { accessibleName, describeTarget, normalizeText, resolveTarget, roleOf } from "./resolve";
 export type { Resolution, ResolveVia } from "./resolve";
@@ -24,3 +25,5 @@ export {
 export type { PseudoState } from "./pseudo-rewrite";
 export { prepareSnapshot, runSnapshot } from "./run";
 export type { PreparedSnapshot, PrepareOptions, RunOptions, RunResult, Size } from "./run";
+export { quickElement } from "./quick-element";
+export * from "./recording-limits";

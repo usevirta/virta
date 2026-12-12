@@ -1,5 +1,6 @@
 import { newId, type Action, type SnapshotId } from "@virta/schema";
 import { MAX_NAME_LENGTH } from "@virta/schema/ops";
+import { recordedActions } from "@virta/snapshot/editing";
 import { Fragment, useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "react";
 import { useT } from "../../../i18n/hooks";
 import { Badge, Button, Drawer, HStack, Icon, Input, Stack, Text } from "../../../ui";
@@ -48,7 +49,7 @@ export function RecorderPanel({
     () => ({ seed, deterministic, actions: base, record: capture }),
     [seed, deterministic, base, capture],
   );
-  const actions = useMemo(() => [...base, ...(stream?.actions ?? [])], [base, stream]);
+  const actions = useMemo(() => recordedActions(base, stream?.actions), [base, stream]);
   const saveSnapshot = (name: string, actions: Action[]) => {
     setNotice(save(name, actions, seed) ? undefined : "recorder.saveFailed");
   };
@@ -75,7 +76,7 @@ export function RecorderPanel({
     // A source reload can interrupt a recording. Keep the last published actions for review.
     const stopped = recording ?? stream;
     if (!stopped) return;
-    const final = [...base, ...stopped.actions];
+    const final = recordedActions(base, stopped.actions);
     setBase(final);
     setStream(null);
     setCapture(false);

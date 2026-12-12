@@ -6,7 +6,6 @@ import {
   MAX_RECORDING_BYTES,
   readFrameMessage,
   RecordedAction,
-  utf8Length,
   type ElementInfo,
   type FrameErrorKind,
   type FrameMessage,
@@ -16,6 +15,7 @@ import {
   type SnapshotRepair,
   type VidRect,
 } from "@virta/runtime/protocol";
+import { recordingSize } from "@virta/snapshot/editing";
 import { classChanges } from "../../features/tailwind/class-changes";
 import type { FrameComponentDefinition } from "@virta/render/components";
 import type { FrameImport, ImportOriginRule } from "@virta/render/imports";
@@ -829,7 +829,7 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
     if (!recorded?.active || recorded.truncated || index > recorded.actions.length) return;
     const parsed = RecordedAction.safeParse(value);
     if (!parsed.success) return;
-    const size = utf8Length(JSON.stringify(parsed.data));
+    const size = recordingSize(parsed.data);
     const bytes = recorded.bytes - (recorded.sizes[index] ?? 0) + size;
     if (bytes > MAX_RECORDING_BYTES) {
       recorded.truncated = true;

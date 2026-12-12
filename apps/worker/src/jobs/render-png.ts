@@ -1,12 +1,19 @@
 import { Page, Snapshot, projectDoc, type FrameNode } from "@virta/schema";
 import { docs, projects, type Db } from "@virta/schema/db";
 import { PublishedLibraries } from "@virta/schema/library-content";
-import { MAX_PNG_BYTES, type RenderJob, type RenderResult } from "@virta/schema/queues";
+import { defaultFrameSize, readBreakpointSettings } from "@virta/schema/ops";
+import {
+  replayRepairsMessage,
+  MAX_PNG_BYTES,
+  type RenderJob,
+  type RenderResult,
+} from "@virta/schema/queues";
+import { replayRepairs } from "@virta/snapshot/editing";
 import { and, eq, isNull } from "drizzle-orm";
 import { withFrame } from "../render/headless";
 import { boardPng, RenderFailure } from "./board-png";
 import { captureInput, pageSourceRow, prepareFrame, readDoc } from "./frame-thumbnail";
-import { pageDom } from "./page-dom";
+import { pageDom, presetFor } from "./page-dom";
 import type { SigningKey } from "@virta/schema/signing";
 
 export function checkedPng(png: Buffer) {
@@ -41,6 +48,7 @@ export async function renderProject(
       const libraries = new PublishedLibraries(db);
       async function prepare(
         frame: Pick<FrameNode, "pageId" | "snapshotId" | "viewport" | "dataset" | "modes" | "h">,
+        candidate?: Snapshot["actions"],
       ) {
         checkTime();
         const page = Page.safeParse(project.pages.get(frame.pageId));
@@ -50,7 +58,7 @@ export async function renderProject(
           !(await pageSourceRow(db, owner.rootDocId, projectId, page.data.sourceDocId))
         )
           throw new RenderFailure("not_found");
-        if (frame.snapshotId) {
+        if (frame.snapshotId && !candidate) {
           const snapshot = Snapshot.safeParse(project.snapshots.get(frame.snapshotId));
           if (!snapshot.success || snapshot.data.pageId !== frame.pageId)
             throw new RenderFailure("not_found");
@@ -65,13 +73,22 @@ export async function renderProject(
           project,
           page.data,
           frame,
+          candidate,
         );
         checkTime();
-        return captureInput(input, viewport, assets);
+        // Recompose presets against the same source, libraries and signed resources.
+        return (actions?: Snapshot["actions"]) =>
+          captureInput(
+            actions && input.snapshot
+              ? { ...input, snapshot: { ...input.snapshot, actions } }
+              : input,
+            viewport,
+            assets,
+          );
       }
       const screenshot = async (frame: FrameNode) =>
         withFrame(
-          await prepare(frame),
+          (await prepare(frame))(),
           async (page, error) => {
             checkReplay(error);
             return checkedPng(await page.screenshot({ type: "png", timeout: 5000 }));
@@ -91,14 +108,50 @@ export async function renderProject(
           remaining(),
         );
       }
-      const input = await prepare({
+      if (request.kind === "snapshot.replay") {
+        const { pageId, snapshotId, actions, preset } = request;
+        const frame = {
+          ...(request.frame ?? defaultFrameSize(readBreakpointSettings(project))),
+          pageId,
+          snapshotId,
+        };
+        const compose = await prepare(frame, actions);
+        const base = compose();
+        const inspect =
+          (script: Snapshot["actions"]) =>
+          (_page: unknown, error: string | null, state: ReplayState) =>
+            Promise.resolve(inspectReplay(script, error, state));
+        checkTime();
+        if (!preset) return await withFrame(base, inspect(actions), false, remaining());
+        const result = await withFrame(
+          base,
+          async (page, error, state) => {
+            if (error !== null) return inspectReplay(actions, error, state);
+            const presetAction = await presetFor(page, preset);
+            return presetAction
+              ? { presetAction }
+              : { ...inspectReplay(actions, error, state), failedActionIndex: actions.length };
+          },
+          false,
+          remaining(),
+        );
+        if (!("presetAction" in result)) return result;
+        const script = [...actions, result.presetAction];
+        const candidate = compose(script);
+        checkTime();
+        return {
+          ...(await withFrame(candidate, inspect(script), false, remaining())),
+          presetAction: result.presetAction,
+        };
+      }
+      const compose = await prepare({
         ...request,
         snapshotId: request.snapshotId ?? null,
         h: request.viewport.height,
       });
       checkTime();
       return await withFrame(
-        input,
+        compose(),
         async (page, error) => {
           checkReplay(error);
           return request.kind === "page.dom"
@@ -127,4 +180,19 @@ export async function renderProject(
 function checkReplay(error: string | null) {
   if (error !== null)
     throw new RenderFailure(error === "snapshot_timeout" ? "timeout" : "snapshot");
+}
+
+type ReplayState = { actionIndex?: string; repairs?: string };
+export function inspectReplay(
+  actions: Snapshot["actions"],
+  error: string | null,
+  state: ReplayState,
+) {
+  if (error !== null && state.actionIndex === undefined) checkReplay(error);
+  if (!state.repairs) throw new RenderFailure("snapshot");
+  const proposals = replayRepairsMessage.parse(JSON.parse(state.repairs));
+  return {
+    failedActionIndex: error === null ? null : Number(state.actionIndex),
+    repairs: replayRepairs(actions, proposals),
+  };
 }

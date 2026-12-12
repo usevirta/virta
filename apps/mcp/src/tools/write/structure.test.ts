@@ -7,6 +7,7 @@ import {
   NodeId,
   PageId,
   SnapshotId,
+  Vid,
   type ProjectRole,
 } from "@virta/schema";
 import { findLiveAgentSession } from "@virta/schema/agent-sessions";
@@ -38,6 +39,7 @@ import { registerFlowWrites } from "./flow";
 import { registerNodeWrites } from "./node";
 import { registerPageStructure, removePage } from "./page-structure";
 import { registerProjectWrites } from "./project";
+import { registerSnapshotWrites } from "./snapshot";
 import type { AgentSessions } from "../../session/agent-session";
 
 vi.mock("@virta/schema/agent-sessions", () => ({ findLiveAgentSession: vi.fn() }));
@@ -118,6 +120,12 @@ function setup(html = "home") {
     lastUpdateId: 0n,
   });
   vi.mocked(loadDocState).mockImplementation(() => Promise.resolve(persisted()));
+  const replay = vi
+    .fn<typeof fetch>()
+    .mockImplementation(() =>
+      Promise.resolve(Response.json({ repairs: [], failedActionIndex: null })),
+    );
+  registerSnapshotWrites(registry, { db, apiUrl: "https://api.test", request: replay });
   registerBoardWrites(registry, { db });
   registerNodeWrites(registry, { db });
   registerFlowWrites(registry, { db });
@@ -140,6 +148,7 @@ function setup(html = "home") {
     (await registry.call(name, { projectId, ...args }, actor)).structuredContent;
   return {
     project,
+    replay,
     call,
     role,
     actor,
@@ -477,4 +486,181 @@ it("orders and removes starting points and protects the default breakpoint", asy
   expect(await call("breakpoint.update", { ...mobile, op: "remove" })).toMatchObject({
     code: "conflict",
   });
+});
+
+const recording = {
+  pageId,
+  frameId: first.id,
+  name: "Cart",
+  actions: [{ t: "click", target: { vid: "abcd1234" } }],
+};
+it("checks project access and scope before scheduling any snapshot replay", async () => {
+  const { role, call, replay, actor, project } = setup();
+  const before = encodeStateAsUpdate(project.doc);
+  for (const access of ["viewer", "guest-comment", "guest-view"] as const) {
+    role(access);
+    expect(await call("snapshot.create", recording)).toMatchObject({ code: "forbidden" });
+  }
+  role("guest-edit", false);
+  expect(await call("snapshot.create", recording)).toMatchObject({ code: "forbidden" });
+  role("guest-edit");
+  actor.scopes = ["read"];
+  expect(await call("snapshot.create", recording)).toMatchObject({ code: "forbidden" });
+  expect(replay).not.toHaveBeenCalled();
+  expect(encodeStateAsUpdate(project.doc)).toEqual(before);
+  actor.scopes = ["write"];
+  const saved = z
+    .object({ snapshotId: SnapshotId, frameId: NodeId })
+    .parse(await call("snapshot.create", recording));
+  expect(saved.frameId).not.toBe(first.id);
+  expect(replay).toHaveBeenCalledOnce();
+  expect(JSON.parse(z.string().parse(replay.mock.calls[0]?.[1]?.body))).toMatchObject({
+    snapshotId: saved.snapshotId,
+    actions: recording.actions,
+  });
+  expect(project.snapshots.get(saved.snapshotId)?.actions).toEqual(recording.actions);
+});
+
+it("rejects a failed replay and guards against stale and unsuccessful repairs", async () => {
+  const { project, call, replay } = setup();
+  const before = encodeStateAsUpdate(project.doc);
+  const fail = () => Promise.resolve(Response.json({ repairs: [], failedActionIndex: 0 }));
+  replay.mockImplementationOnce(fail);
+  expect(await call("snapshot.create", recording)).toMatchObject({
+    code: "conflict",
+    actionIndex: 0,
+  });
+  expect(encodeStateAsUpdate(project.doc)).toEqual(before);
+  const { snapshotId } = z
+    .object({ snapshotId: SnapshotId })
+    .parse(await call("snapshot.create", recording));
+  const fix = { snapshotId, fixes: [{ actionIndex: 0, vid: "abcd5678" }] };
+  const saved = encodeStateAsUpdate(project.doc);
+  replay.mockImplementationOnce(fail).mockImplementationOnce(fail);
+  expect(await call("snapshot.repair", fix)).toMatchObject({ code: "conflict", actionIndex: 0 });
+  expect(await call("snapshot.update", { snapshotId, delete: true })).toMatchObject({
+    code: "orphaned_refs",
+  });
+  expect(encodeStateAsUpdate(project.doc)).toEqual(saved);
+  replay.mockImplementationOnce(fail).mockImplementationOnce(() => {
+    project.snapshots.at(snapshotId)?.set("actions", [{ t: "wait", ms: 5 }], "user");
+    return Promise.resolve(Response.json({ repairs: [], failedActionIndex: null }));
+  });
+  expect(await call("snapshot.repair", fix)).toMatchObject({ code: "conflict" });
+  expect(project.snapshots.get(snapshotId)?.actions).toEqual([{ t: "wait", ms: 5 }]);
+});
+
+it("applies proposals without returning recorded values", async () => {
+  const { project, call } = setup();
+  const { snapshotId } = z.object({ snapshotId: SnapshotId }).parse(
+    await call("snapshot.create", {
+      ...recording,
+      actions: [
+        {
+          t: "type",
+          text: "secret",
+          replace: true,
+          target: { vid: "abcd1234", fallback: { css: "#cart" } },
+        },
+      ],
+    }),
+  );
+  const fixes = [{ actionIndex: 0, proposedVid: Vid.parse("abcd5678") }];
+  project.snapshots.at(snapshotId)?.set("repair", fixes, "user");
+  const result = await call("snapshot.repair", { snapshotId, fixes });
+  expect(result).toMatchObject({ actions: [{ target: { vid: "abcd5678" }, textLength: 6 }] });
+  expect(JSON.stringify(result)).not.toContain("secret");
+  expect(project.snapshots.get(snapshotId)?.repair).toBeUndefined();
+});
+
+it("applies quick presets in place and preserves the existing state on a second preset", async () => {
+  const { project, call, replay, nodes } = setup();
+  const target = { vid: "abcd1234" };
+  const input = { pageId, frameId: first.id, name: "Hover" };
+  for (const kind of ["hover", "focus"]) {
+    replay.mockResolvedValueOnce(
+      Response.json({
+        repairs: [],
+        failedActionIndex: null,
+        presetAction: { t: "forceState", states: [kind], target },
+      }),
+    );
+    const result = await call("snapshot.create", { ...input, preset: { kind, target } });
+    expect(result).toEqual({
+      snapshotId: nodes?.at(first.id)?.y.get("snapshotId"),
+      frameId: first.id,
+    });
+  }
+  const ids = [...project.snapshots.ids()];
+  expect(ids).toHaveLength(1);
+  expect(project.snapshots.get(ids[0]!)?.actions).toEqual(
+    ["hover", "focus"].map((kind) => ({ t: "forceState", states: [kind], target })),
+  );
+  expect(JSON.parse(z.string().parse(replay.mock.calls[1]?.[1]?.body))).toMatchObject({
+    snapshotId: ids[0],
+    actions: [{ states: ["hover"] }],
+  });
+});
+
+it("validates the whole selection before duplicating state frames", async () => {
+  const { call, project } = setup();
+  const before = encodeStateAsUpdate(project.doc);
+  expect(
+    await call("snapshot.show", {
+      boardId,
+      frameIds: [first.id, "frame0000099"],
+      snapshotId: null,
+      duplicate: true,
+    }),
+  ).toMatchObject({ code: "not_found" });
+  expect(encodeStateAsUpdate(project.doc)).toEqual(before);
+});
+
+it("requires a displayed frame when ambiguous and rechecks its settings before repair", async () => {
+  const { call, nodes, replay, project } = setup();
+  const { snapshotId, frameId } = z
+    .object({ snapshotId: SnapshotId, frameId: NodeId })
+    .parse(await call("snapshot.create", recording));
+  await call("snapshot.show", { boardId: BOARD, frameIds: [first.id], snapshotId });
+  const fix = { snapshotId, fixes: [{ actionIndex: 0, vid: "abcd5678" }] };
+  expect(await call("snapshot.repair", fix)).toMatchObject({ code: "validation" });
+  expect(await call("snapshot.repair", { ...fix, frameId: second.id })).toMatchObject({
+    code: "validation",
+  });
+  expect(replay).toHaveBeenCalledOnce();
+  nodes?.at(frameId)?.set("h", 455, "user");
+  replay
+    .mockImplementationOnce(() =>
+      Promise.resolve(Response.json({ failedActionIndex: 0, repairs: [] })),
+    )
+    .mockImplementationOnce((_url, init) => {
+      expect(JSON.parse(z.string().parse(init?.body))).toMatchObject({ frame: { h: 455 } });
+      nodes?.at(frameId)?.set("h", 500, "user");
+      return Promise.resolve(Response.json({ failedActionIndex: null, repairs: [] }));
+    });
+  expect(await call("snapshot.repair", { ...fix, frameId })).toMatchObject({ code: "conflict" });
+  expect(project.snapshots.get(snapshotId)?.actions).toEqual(recording.actions);
+});
+
+it("keeps the fresh fallback proposal when an accepted VID has gone stale", async () => {
+  const { call, project, replay } = setup();
+  const proposed = (proposedVid: string) =>
+    Promise.resolve(
+      Response.json({ failedActionIndex: null, repairs: [{ actionIndex: 0, proposedVid }] }),
+    );
+  replay
+    .mockImplementationOnce(() => proposed("abcd5678"))
+    .mockImplementationOnce(() => proposed("newv1234"));
+  const { snapshotId } = z.object({ snapshotId: SnapshotId }).parse(
+    await call("snapshot.create", {
+      ...recording,
+      actions: [{ t: "click", target: { vid: "abcd1234", fallback: { css: "#cart" } } }],
+    }),
+  );
+  const fixes = [{ actionIndex: 0, proposedVid: "abcd5678" }];
+  expect(project.snapshots.get(snapshotId)?.repair).toEqual(fixes);
+  expect(await call("snapshot.repair", { snapshotId, fixes })).toMatchObject({ snapshotId });
+  expect(project.snapshots.get(snapshotId)?.repair).toEqual([
+    { actionIndex: 0, proposedVid: "newv1234" },
+  ]);
 });

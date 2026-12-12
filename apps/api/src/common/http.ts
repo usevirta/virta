@@ -35,12 +35,22 @@ export function configureHttp(app: NestExpressApplication, config: Config): void
   app.enableCors(corsFor(config.WEB_URL));
   // Before the JSON parser (registered at init): the body limit applies while reading.
   app.use("/oauth/register", limitRegistrationBody(MAX_REGISTRATION_BYTES));
+  // A replay can include a 256 KiB take, the base actions and the displayed frame.
+  app.useBodyParser("json", {
+    type: (req) =>
+      req.method === "POST" &&
+      /^\/agent-actions\/[^/]+\/snapshot\.replay\/?$/i.test(req.url?.split("?")[0] ?? "") &&
+      /^application\/json(?:;|$)/i.test(req.headers["content-type"] ?? ""),
+    limit: "1mb",
+  });
   // Verify signed deliveries over the exact bytes before decoding any JSON.
   app.useBodyParser("raw", {
     type: (req) => req.url?.split("?")[0] === "/git/github/webhook",
     limit: "2mb",
     inflate: false,
   });
+  // Nest skips its default JSON parser when a jsonParser is already registered.
+  app.useBodyParser("json");
   // WebSocket gateways (notifications) share the HTTP server and port.
   app.useWebSocketAdapter(new WsAdapter(app));
 }

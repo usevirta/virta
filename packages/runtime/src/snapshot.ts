@@ -54,13 +54,20 @@ export function readSnapshotConfig(doc: Document): SnapshotConfig | null {
     return null;
   }
   if (typeof value !== "object" || value === null) return null;
-  const { seed, deterministic, actions, record } = value as Record<string, unknown>;
+  const { seed, deterministic, actions, record, rejectSecretFields } = value as Record<
+    string,
+    unknown
+  >;
   // The actions themselves are checked by the host; a malformed one fails where it runs.
   if (typeof seed !== "string" || typeof deterministic !== "boolean" || !Array.isArray(actions))
     return null;
-  return record === true
-    ? { seed, deterministic, actions, record }
-    : { seed, deterministic, actions };
+  return {
+    seed,
+    deterministic,
+    actions,
+    ...(record === true && { record }),
+    ...(rejectSecretFields === true && { rejectSecretFields }),
+  };
 }
 
 const reasonOf = (error: unknown) =>
@@ -134,7 +141,9 @@ async function replay(
       { id: config.seed, actions: config.actions } as ReplayedSnapshot,
       { deterministic: config.deterministic, seed: config.seed },
     );
-    const { size, repairs, failure } = await prepared.run();
+    const { size, repairs, failure } = await prepared.run({
+      rejectSecretFields: config.rejectSecretFields,
+    });
     const kept = repairs.slice(0, MAX_SNAPSHOT_REPAIRS);
     post(
       failure

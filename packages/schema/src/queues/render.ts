@@ -1,5 +1,8 @@
 import { z } from "zod";
-import { BoardId, NodeId, PageId, SnapshotId } from "../doc/ids";
+import { Action, KnownAction } from "../doc/actions";
+import { BoardId, NodeId, PageId, SnapshotId, Vid } from "../doc/ids";
+import { FrameNode } from "../doc/nodes";
+import { Snapshot } from "../doc/snapshot";
 
 export const RENDER_TIMEOUT_MS = 30_000;
 export const MAX_PNG_BYTES = 3 * 1024 * 1024;
@@ -29,9 +32,43 @@ export const renderRequest = z.discriminatedUnion("kind", [
   pageTarget.extend({ kind: z.enum(["page.render", "page.dom"]) }),
   boardTarget.safeExtend({ kind: z.literal("board.render") }),
 ]);
+export const quickPreset = z
+  .strictObject({
+    kind: z.enum(["hover", "focus", "open", "checked", "value"]),
+    target: z.union([z.strictObject({ vid: Vid }), z.strictObject({ css: z.string().min(1) })]),
+    value: z.string().optional(),
+  })
+  .refine(
+    (p) => (p.kind === "value") === (p.value !== undefined),
+    "Supply value only for the value preset",
+  );
+
+export const replayRequest = z.strictObject({
+  kind: z.literal("snapshot.replay"),
+  pageId: PageId,
+  snapshotId: SnapshotId,
+  actions: z.array(Action),
+  preset: quickPreset.optional(),
+  frame: FrameNode.pick({ viewport: true, h: true, dataset: true, modes: true })
+    .strict()
+    .optional(),
+});
+export const replayRepairsMessage = z
+  .array(
+    z.object({
+      actionIndex: z.int().nonnegative(),
+      proposedVid: z.string().min(1).max(64),
+    }),
+  )
+  .max(1000);
+export const replayResult = z.object({
+  repairs: Snapshot.shape.repair.unwrap().max(1000),
+  failedActionIndex: z.int().nonnegative().nullable(),
+  presetAction: KnownAction.optional(),
+});
 export const renderJob = z.strictObject({
   projectId: z.uuid(),
-  request: renderRequest,
+  request: z.union([renderRequest, replayRequest]),
   expiresAt: z.int().positive(),
   requestId: z.uuid(),
 });
@@ -54,6 +91,7 @@ export const domResult = z.object({
 });
 export const renderResult = z.union([
   domResult,
+  replayResult,
   z.object({
     png: z
       .string()

@@ -241,6 +241,7 @@ export async function prepareFrame(
   project: ReturnType<typeof projectDoc>,
   page: Page,
   frame: Pick<FrameNode, "pageId" | "snapshotId" | "viewport" | "dataset" | "modes" | "h">,
+  candidate?: Snapshot["actions"],
 ) {
   const sourceDoc = await readDoc(db, page.sourceDocId);
   let source;
@@ -261,7 +262,19 @@ export async function prepareFrame(
     [source.html, source.js],
     linked.flatMap((library) => library.components),
   );
-  return prepareCapture(db, origin, key, owner, project, page, frame, source, tokens, components);
+  return prepareCapture(
+    db,
+    origin,
+    key,
+    owner,
+    project,
+    page,
+    frame,
+    source,
+    tokens,
+    components,
+    candidate,
+  );
 }
 
 export async function prepareCapture(
@@ -275,16 +288,19 @@ export async function prepareCapture(
   source: ExportFrame["source"],
   tokens: ReturnType<typeof mergeTokenSets>,
   { componentDocIds, ...components }: Awaited<ReturnType<typeof thumbnailComponents>>,
+  candidate?: Snapshot["actions"],
 ) {
   const { snapshotId, pageId, viewport, modes, dataset } = frame;
   const replay = snapshotId && Snapshot.safeParse(project.snapshots.get(snapshotId));
   const deterministic = page.deterministic;
   const snapshot =
-    replay && replay.success && replay.data.pageId === pageId
-      ? { seed: snapshotId, deterministic, actions: replay.data.actions }
-      : deterministic
-        ? { seed: pageId, deterministic, actions: [] }
-        : undefined;
+    candidate && snapshotId
+      ? { seed: snapshotId, deterministic, actions: candidate, rejectSecretFields: true }
+      : replay && replay.success && replay.data.pageId === pageId
+        ? { seed: snapshotId, deterministic, actions: replay.data.actions }
+        : deterministic
+          ? { seed: pageId, deterministic, actions: [] }
+          : undefined;
   const response = await fetch(new URL("/runtime/manifest.json", origin), {
     redirect: "error",
     signal: AbortSignal.timeout(5000),

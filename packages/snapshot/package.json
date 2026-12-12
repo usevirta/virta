@@ -5,7 +5,9 @@
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./recording-limits": "./src/recording-limits.ts",
+    "./editing": "./src/editing.ts"
   },
   "scripts": {
     "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
@@ -15,7 +17,9 @@
     "test:browser": "vitest run --config vitest.browser.config.ts"
   },
   "dependencies": {
-    "@virta/schema": "workspace:*"
+    "@virta/schema": "workspace:*",
+    "yjs": "^13.6.33",
+    "zod": "^4.6.5"
   },
   "devDependencies": {
     "@vitest/browser-playwright": "^5.0.3",

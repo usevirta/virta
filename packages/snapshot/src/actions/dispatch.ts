@@ -1,4 +1,5 @@
 import { describeTarget, resolveTarget } from "../resolve";
+import { isSecret } from "../secret-field";
 import { check } from "./check";
 import { click } from "./click";
 import { drag } from "./drag";
@@ -25,6 +26,7 @@ import type { Action, KnownAction, Target } from "@virta/schema";
 
 /** What the host provides to the actions that reach outside the DOM. */
 export interface ActionContext extends WaitOptions, UploadOptions {
+  rejectSecretFields?: boolean;
   storage?: StorageAreas;
 }
 
@@ -85,9 +87,13 @@ export async function runAction(
     case "blur":
       blur(find(known.target));
       break;
-    case "type":
-      type(find(known.target), known);
+    case "type": {
+      const field = find(known.target);
+      if (context.rejectSecretFields && isSecret(field))
+        throw new Error("Cannot record a secret field");
+      type(field, known);
       break;
+    }
     case "press":
       press(doc, known, known.target && find(known.target));
       break;
