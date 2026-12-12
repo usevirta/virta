@@ -10,6 +10,7 @@ import { useCamera, useCameraStore } from "../camera-hooks";
 import { boardToScreen } from "../coords";
 import { readBoardNodes } from "../selection/board-nodes";
 import { layoutArrows, type FrameBox } from "./arrow-geometry";
+import { ConnectHandle } from "./ConnectHandle";
 import { usePrototypeState, type PrototypeStore } from "./prototype-store";
 import type { SelectionStore } from "../selection/selection-store";
 import type { BoardId, Flow, ProjectDocAccessor } from "@virta/schema";
@@ -24,6 +25,7 @@ const LABEL_MIN_ZOOM = 0.32;
 type Props = {
   project: ProjectDocAccessor;
   boardId: BoardId;
+  readOnly?: boolean;
   selection: SelectionStore;
   store: PrototypeStore;
 };
@@ -45,7 +47,7 @@ function readFrames(project: ProjectDocAccessor, boardId: BoardId): [string, Fra
  * labels, and the starting point flags on frames. Clicking an arrow or its label selects the flow;
  * a flag selects its frame. Arrows of an element the frame no longer has are dashed red.
  */
-export function FlowArrows({ project, boardId, selection, store }: Props) {
+export function FlowArrows({ project, boardId, selection, store, readOnly = true }: Props) {
   const t = useT("common");
   const panels = useShellState((state) => state.panels);
   const active = activeTab(panels, "inspector-tab")?.id === PROTOTYPE_TAB;
@@ -150,6 +152,16 @@ export function FlowArrows({ project, boardId, selection, store }: Props) {
           </button>
         );
       })}
+      {!readOnly && (
+        <ConnectHandle
+          project={project}
+          boardId={boardId}
+          frames={frames}
+          camera={camera}
+          store={store}
+          select={select}
+        />
+      )}
       {starts.map((start) => {
         const frame = frames.get(start.frameId);
         if (!frame) return null;

@@ -19,6 +19,8 @@ export const Flow = z.object({
     .optional(),
   to: FlowTarget,
   presentation: z.enum(["navigate", "overlay", "swap"]),
+  overlayPosition: z.enum(["center", "bottom", "right"]).optional(),
+  closeOnOutsideClick: z.boolean().optional(),
   animation: z.enum([
     "instant",
     "dissolve",

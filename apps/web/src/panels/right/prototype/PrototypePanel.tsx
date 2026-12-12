@@ -12,6 +12,8 @@ import { useT } from "../../../i18n/hooks";
 import { definePanel } from "../../../shell/panels/registry";
 import { Button, EmptyState, Icon, Prop, Section } from "../../../ui";
 import { useLeftPanel, type LeftPanelValue } from "../../left/left-context";
+import { FlowPanel } from "./FlowPanel";
+import { LinkWarnings } from "./LinkWarnings";
 import { FrameStartingPoint, StartingPointsList } from "./StartingPoints";
 import "./prototype-panel.css";
 
@@ -73,6 +75,14 @@ function Prototype({ panel, boardId, store }: Context) {
           readOnly={panel.readOnly}
         />
         <FrameLinks context={{ panel, boardId, store }} outgoing={outgoing} incoming={incoming} />
+        <LinkWarnings
+          key={only}
+          project={project}
+          boardId={boardId}
+          frameId={only}
+          outgoing={outgoing}
+          readOnly={panel.readOnly}
+        />
         <FramePresent project={project} boardId={boardId} frameId={only} onPresent={onPresent} />
       </>
     );
@@ -105,10 +115,6 @@ function useFlowNames(project: ProjectDocAccessor, boardId: BoardId) {
   };
 }
 
-/**
- * A selected flow (mock flow editor): where it goes, how it is triggered and animated, and removing
- * it. The fields become editable with the flow panel (M7-03).
- */
 function FlowSummary({ context, flow }: { context: Context; flow: Flow }) {
   const t = useT("common");
   const { panel, boardId, store } = context;
@@ -130,49 +136,7 @@ function FlowSummary({ context, flow }: { context: Context; flow: Flow }) {
           <span className="v-ellipsis">{names.target(flow)}</span>
         </div>
       </div>
-      <Section
-        title={
-          <span className="pp-title">
-            <Icon name="flow" size="sm" />
-            {t("prototype.flow.interaction")}
-          </span>
-        }
-        aria-label={t("prototype.flow.interaction")}
-      >
-        <Prop label={t("prototype.flow.trigger")}>
-          <span>{t(`prototype.trigger.${flow.trigger}`)}</span>
-        </Prop>
-        <Prop label={t("prototype.flow.action")}>
-          <span>
-            {"frameId" in flow.to
-              ? t(`prototype.presentation.${flow.presentation}`)
-              : t(`prototype.action.${flow.to.action}`)}
-          </span>
-        </Prop>
-        {"frameId" in flow.to ? (
-          <Prop label={t("prototype.flow.destination")}>
-            <span className="v-ellipsis">{names.target(flow)}</span>
-          </Prop>
-        ) : null}
-      </Section>
-      <Section
-        title={
-          <span className="pp-title">
-            <Icon name="spark" size="sm" />
-            {t("prototype.flow.animation")}
-          </span>
-        }
-        aria-label={t("prototype.flow.animation")}
-      >
-        <Prop label={t("prototype.flow.type")}>
-          <span>{t(`prototype.animation.${flow.animation}`)}</span>
-        </Prop>
-        <Prop label={t("prototype.flow.duration")}>
-          <span>
-            {t("prototype.flow.durationValue", { ms: flow.durationMs, easing: flow.easing })}
-          </span>
-        </Prop>
-      </Section>
+      <FlowPanel project={panel.project} boardId={boardId} flow={flow} readOnly={panel.readOnly} />
       <div className="pp-foot">
         <Button
           variant="ghost"

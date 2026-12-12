@@ -768,7 +768,7 @@ describe("schema migrations", () => {
         ["deterministic", true],
       ]),
     );
-    doc.getMap("meta").set("schemaVersion", CURRENT_SCHEMA_VERSION - 1);
+    doc.getMap("meta").set("schemaVersion", 6);
   }
   const pageOf = (doc: Y.Doc) => doc.getMap("pages").get("page00000001") as Y.Map<unknown>;
   const metaOf = (doc: Y.Doc) => projectDoc(doc).pages.get(PageId.parse("page00000001"))?.meta;
@@ -800,7 +800,7 @@ describe("schema migrations", () => {
     expect(projectDocToJSON(doc).pages).toBeDefined();
 
     const tags = page.get("metaTags");
-    doc.getMap("meta").set("schemaVersion", CURRENT_SCHEMA_VERSION - 1);
+    doc.getMap("meta").set("schemaVersion", 6);
     migrateDoc(doc);
     expect(page.get("metaTags")).toBe(tags);
     expect(metaOf(doc)?.tags).toHaveLength(2);

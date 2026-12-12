@@ -19,6 +19,8 @@ export const MIGRATIONS: readonly Migration[] = [
   migrateToV5,
   migrateToV6,
   migrateToV7,
+  // Version 8 adds optional overlay properties. Existing flows use center and outside dismissal.
+  () => undefined,
 ];
 
 /** Schema version of a freshly created or fully migrated document (02 §4). */

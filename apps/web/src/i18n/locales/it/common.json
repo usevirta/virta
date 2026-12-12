@@ -1111,7 +1111,20 @@
       "type": "Tipo",
       "duration": "Durata",
       "durationValue": "{{ms}} ms · {{easing}}",
-      "remove": "Rimuovi collegamento"
+      "remove": "Rimuovi collegamento",
+      "connect": "Collega a un frame",
+      "key": "Tasto",
+      "delay": "Ritardo (ms)",
+      "url": "URL",
+      "position": "Posizione overlay",
+      "center": "Centro",
+      "bottom": "In basso",
+      "right": "Laterale a destra",
+      "outside": "Chiudi con un clic fuori",
+      "easing": "Curva di velocità",
+      "frameOption": "{{page}} · {{frame}} ({{id}})",
+      "preview": "Anteprima dell’animazione",
+      "ms": "ms"
     },
     "links": {
       "title": "Collegamenti",
@@ -1123,12 +1136,21 @@
       "cardSource": "{{element}} · {{trigger}}",
       "incoming_one": "{{count}} collegamento in entrata",
       "incoming_other": "{{count}} collegamenti in entrata",
-      "incoming_many": "{{count}} collegamenti in entrata"
+      "incoming_many": "{{count}} collegamenti in entrata",
+      "unlinked": "Link della pagina senza flusso",
+      "convert": "Converti in flusso"
     },
     "device": {
       "title": "Dispositivo",
       "viewport": "Viewport",
       "present": "Presenta da qui"
+    },
+    "easing": {
+      "linear": "Lineare",
+      "spring": "A molla",
+      "ease-in": "Accelerazione",
+      "ease-out": "Decelerazione",
+      "ease-in-out": "Accelerazione e decelerazione"
     }
   },
   "whiteboard": {

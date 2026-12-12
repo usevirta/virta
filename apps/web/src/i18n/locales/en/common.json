@@ -1086,7 +1086,20 @@
       "type": "Type",
       "duration": "Duration",
       "durationValue": "{{ms}} ms · {{easing}}",
-      "remove": "Remove link"
+      "remove": "Remove link",
+      "connect": "Connect to frame",
+      "key": "Key",
+      "delay": "Delay (ms)",
+      "url": "URL",
+      "position": "Overlay position",
+      "center": "Center",
+      "bottom": "Bottom sheet",
+      "right": "Right drawer",
+      "outside": "Close when clicking outside",
+      "easing": "Easing",
+      "frameOption": "{{page}} · {{frame}} ({{id}})",
+      "preview": "Preview animation",
+      "ms": "ms"
     },
     "links": {
       "title": "Links",
@@ -1096,12 +1109,21 @@
       "frameEmpty": "Double-click the frame, select an element and add an interaction.",
       "cardSource": "{{element}} · {{trigger}}",
       "incoming_one": "{{count}} incoming link",
-      "incoming_other": "{{count}} incoming links"
+      "incoming_other": "{{count}} incoming links",
+      "unlinked": "Page links without a flow",
+      "convert": "Convert to flow"
     },
     "device": {
       "title": "Device",
       "viewport": "Viewport",
       "present": "Present from here"
+    },
+    "easing": {
+      "linear": "Linear",
+      "spring": "Spring",
+      "ease-in": "Ease in",
+      "ease-out": "Ease out",
+      "ease-in-out": "Ease in and out"
     }
   },
   "whiteboard": {

@@ -519,6 +519,7 @@ export function EditorRoute({
                                     />
                                   )}
                                   <FlowArrows
+                                    readOnly={doc.readOnly}
                                     project={doc.project}
                                     boardId={currentBoard.id}
                                     selection={selection}

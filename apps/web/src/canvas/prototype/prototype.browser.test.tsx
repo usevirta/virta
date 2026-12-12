@@ -20,6 +20,7 @@ import { Shell } from "../../shell/Shell";
 import { UiPrefsProvider } from "../../shell/UiPrefsProvider";
 import { ThemeProvider, ToastProvider } from "../../ui";
 import { createCameraStore } from "../camera";
+import { createFrameModeStore, FrameModeContext } from "../frame/frame-mode";
 import { FRAME, inlineRuntimeDocument, renderFrames, SOURCE } from "../frame/frame-test-utils";
 import { createSelectionStore } from "../selection/selection-store";
 import { SelectionLayer } from "../selection/SelectionLayer";
@@ -66,6 +67,7 @@ async function renderPrototype({ mode = "classic", theme = "light" }: Options = 
   const selection = createSelectionStore();
   const camera = createCameraStore({ x: 0, y: 0, zoom: 1 });
   const prototype = createPrototypeStore();
+  const modes = createFrameModeStore();
   const deletes = createDeleteRequests();
   const rendered = await renderFrames(
     [
@@ -103,12 +105,15 @@ async function renderPrototype({ mode = "classic", theme = "light" }: Options = 
                     overlay={
                       <>
                         <SelectionLayer project={project} boardId={BOARD} store={selection} />
-                        <FlowArrows
-                          project={project}
-                          boardId={BOARD}
-                          selection={selection}
-                          store={prototype}
-                        />
+                        <FrameModeContext value={modes}>
+                          <FlowArrows
+                            readOnly={false}
+                            project={project}
+                            boardId={BOARD}
+                            selection={selection}
+                            store={prototype}
+                          />
+                        </FrameModeContext>
                       </>
                     }
                   >
@@ -154,7 +159,7 @@ async function renderPrototype({ mode = "classic", theme = "light" }: Options = 
       text?.insert(0, html);
     });
   };
-  return { ...rendered, selection, camera, prototype, deletes, writePage };
+  return { ...rendered, modes, selection, camera, prototype, deletes, writePage };
 }
 
 type Board = Awaited<ReturnType<typeof renderPrototype>>;
@@ -243,11 +248,75 @@ describe("prototype arrows", () => {
     expect(board.selection.getSnapshot()).toEqual([]);
     const summary = page.getByTestId("flow-summary");
     await expect.element(summary.getByText("Pricing · Element a1b2c3d4")).toBeVisible();
-    await expect.element(summary.getByText("Navigate to")).toBeVisible();
+    await expect.element(summary.getByRole("combobox", { name: "Action" })).toBeVisible();
 
     await userEvent.click(page.getByRole("button", { name: "Remove link" }));
     expect(readFlows(board.project, BOARD)).toEqual([]);
     expect(board.prototype.getSnapshot().flowId).toBeNull();
+  });
+});
+
+describe("flow authoring", () => {
+  it("drops the selected element on another frame and edits its interaction", async () => {
+    const board = await renderPrototype();
+    board.selection.set([A]);
+    openPanel(PROTOTYPE_TAB);
+    await showPage(board, 0);
+    board.modes.enter(A, "edit");
+    board.modes.selectElement(A, {
+      vid: BUTTON,
+      tag: "button",
+      rect: { x: 24, y: 0, width: 140, height: 40 },
+    });
+    const handle = page.getByRole("button", { name: "Connect to frame" });
+    const target = document.querySelector<HTMLElement>(`[data-node-id="${B}"]`)!;
+    await userEvent.dragAndDrop(handle, target, { force: true });
+    expect(document.querySelector(".pf-dest")).toBeNull();
+    const flow = () => readFlows(board.project, BOARD)[0];
+    expect(flow()).toMatchObject({
+      from: { frameId: A, vid: BUTTON },
+      to: { frameId: B },
+      trigger: "click",
+      presentation: "navigate",
+      animation: "smart",
+      durationMs: 300,
+      easing: "ease-out",
+    });
+    const choose = (name: string, value: string) =>
+      page.getByRole("combobox", { name, exact: true }).selectOptions(value);
+    await choose("Trigger", "keydown");
+    await page.getByLabelText("Key", { exact: true }).fill("Escape");
+    expect(flow()?.triggerParams).toEqual({ key: "Escape" });
+    await choose("Trigger", "after-delay");
+    await page.getByLabelText("Delay (ms)").fill("640");
+    expect(flow()?.triggerParams).toEqual({ delayMs: 640 });
+    await choose("Action", "overlay");
+    await choose("Destination", C);
+    await choose("Overlay position", "right");
+    await page
+      .getByRole("checkbox", { name: "Close when clicking outside" })
+      .click({ force: true });
+    await choose("Type", "slide-up");
+    await page.getByLabelText("Duration", { exact: true }).fill("450");
+    await choose("Easing", "linear");
+    expect(flow()).toMatchObject({
+      to: { frameId: C },
+      presentation: "overlay",
+      overlayPosition: "right",
+      closeOnOutsideClick: false,
+      animation: "slide-up",
+      durationMs: 450,
+      easing: "linear",
+    });
+    await choose("Action", "back");
+    expect(flow()?.to).toEqual({ action: "back" });
+    expect(flow()?.overlayPosition).toBeUndefined();
+    expect(flow()?.closeOnOutsideClick).toBeUndefined();
+    await choose("Action", "close-overlay");
+    expect(flow()?.to).toEqual({ action: "close-overlay" });
+    await choose("Action", "url");
+    await page.getByLabelText("URL", { exact: true }).fill("https://example.com");
+    expect(flow()?.to).toEqual({ action: "url", url: "https://example.com" });
   });
 });
 
@@ -377,12 +446,48 @@ describe.runIf(SHOTS === "1")("prototype screenshots", () => {
 
     board.prototype.selectFlow(null);
     board.selection.set([A]);
+    board.write({ html: pageHtml(80) + '<a data-vid="link0001" href="payment.html">Payment</a>' });
+    await expect.element(page.getByRole("button", { name: "Convert to flow" })).toBeInTheDocument();
     await new Promise((resolve) => setTimeout(resolve, 300));
     await page.screenshot({ path: `${SHOTS_DIR}/frame-${mode}-${theme}.png` });
 
+    board.modes.enter(A, "edit");
+    board.modes.selectElement(A, {
+      vid: BUTTON,
+      tag: "button",
+      rect: { x: 24, y: 80, width: 140, height: 40 },
+    });
+    await expect.element(page.getByRole("button", { name: "Connect to frame" })).toBeVisible();
+    await page.screenshot({ path: `${SHOTS_DIR}/handle-${mode}-${theme}.png` });
+    board.modes.exit();
     board.deletes.request({ project: board.project, boardId: BOARD, ids: [B] });
     await new Promise((resolve) => setTimeout(resolve, 400));
     await page.screenshot({ path: `${SHOTS_DIR}/delete-${mode}-${theme}.png` });
     board.deletes.cancel();
   });
+});
+
+it("converts a selected frame's internal links by page match or explicit destination", async () => {
+  const board = await renderPrototype();
+  board.write({
+    html: '<a data-vid="link0001" href="payment.html">Pay</a><a data-vid="link0002" href="unknown">Finish</a>',
+  });
+  board.selection.set([A]);
+  openPanel(PROTOTYPE_TAB);
+  const convert = page.getByRole("button", { name: "Convert to flow" });
+  await convert.first().click();
+  expect(readFlows(board.project, BOARD)).toMatchObject([
+    {
+      from: { frameId: A, vid: "link0001" },
+      trigger: "click",
+      presentation: "navigate",
+      to: { frameId: B },
+    },
+  ]);
+  await convert.click();
+  await page.getByLabelText("Destination").selectOptions(C);
+  expect(readFlows(board.project, BOARD)).toContainEqual(
+    expect.objectContaining({ from: { frameId: A, vid: "link0002" }, to: { frameId: C } }),
+  );
+  await expect.element(convert).not.toBeInTheDocument();
 });
