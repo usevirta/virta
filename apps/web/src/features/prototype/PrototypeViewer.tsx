@@ -8,6 +8,7 @@ import { useYValue } from "../../collab/useYValue";
 import { useT } from "../../i18n/hooks";
 import { Button, Icon, useReducedMotion } from "../../ui";
 import { begin, externalUrl } from "./navigator";
+import { prototypePath } from "./prototype-link";
 import { Screen, type Device } from "./Screen";
 import { playback, playTransition, type Playback } from "./transitions";
 import { ViewerHints, ViewerMenu } from "./ViewerMenu";
@@ -21,6 +22,7 @@ function openExternal(url: string) {
 }
 
 type Props = {
+  projectId: string;
   project: ProjectDocAccessor;
   boardId: BoardId;
   frame?: string | null;
@@ -29,7 +31,7 @@ type Props = {
 };
 const same = <T,>(a: T, b: T) => JSON.stringify(a) === JSON.stringify(b);
 
-export function PrototypeViewer({ project, boardId, frame, start, close }: Props) {
+export function PrototypeViewer({ projectId, project, boardId, frame, start, close }: Props) {
   const t = useT("common");
   const env = useFrameEnv(true);
   const devices =
@@ -73,13 +75,15 @@ export function PrototypeViewer({ project, boardId, frame, start, close }: Props
   if (!env) return <p role="status">{t("auth.loading")}</p>;
   return (
     <Player
-      {...{ project, env, devices, flows, points, initial, close }}
+      {...{ projectId, boardId, project, env, devices, flows, points, initial, close }}
       startId={point?.id ?? ""}
     />
   );
 }
 
 function Player({
+  projectId,
+  boardId,
   project,
   env,
   devices,
@@ -90,6 +94,8 @@ function Player({
   startId,
 }: {
   project: ProjectDocAccessor;
+  projectId: string;
+  boardId: BoardId;
   env: FrameEnv;
   devices: Device[];
   flows: Flow[];
@@ -198,6 +204,11 @@ function Player({
     <main className="pv" data-theme-scope="dark" aria-label={t("viewer.title")}>
       {!presenting && (
         <ViewerMenu
+          sharePath={
+            devices.some((d) => d.id === state.start)
+              ? prototypePath(projectId, boardId, { frameId: state.start, startId: point?.id })
+              : null
+          }
           pinned={pinned}
           toggle={() => {
             show(null);

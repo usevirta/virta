@@ -1,6 +1,8 @@
-import { addPage } from "@virta/schema";
+import { addPage, NodeId } from "@virta/schema";
+import { createStartingPoint } from "@virta/schema/ops";
 import { BOARD, frame, projectWith } from "@virta/schema/ops/test-utils";
-import { expect, inject, it, vi } from "vitest";
+import { afterEach, expect, inject, it, vi } from "vitest";
+import { page } from "vitest/browser";
 import {
   FRAME,
   PAGE,
@@ -9,7 +11,7 @@ import {
   inlineRuntimeDocument,
 } from "../../canvas/frame/frame-test-utils";
 import { fakeCollab } from "../../test/fake-collab";
-import { jsonResponse } from "../../test/fake-fetch";
+import { errorResponse, jsonResponse } from "../../test/fake-fetch";
 import { renderApp } from "../../test/render-app";
 import type { FrameEnv } from "../../canvas/frame/frame-env";
 
@@ -20,52 +22,89 @@ vi.mock("../../canvas/frame/frame-env", () => {
 });
 runtime.code = inject("runtimeBundle");
 
-it("opens the viewer for a guest with view permission without writing the project", async () => {
-  const project = projectWith([frame(FRAME)]);
-  addPage(
-    project,
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+const user = {
+  id: "member",
+  email: "member@example.org",
+  name: "Member",
+  locale: "en",
+  avatarAssetId: null,
+};
+
+it.each(["viewer", "guest-view"])(
+  "opens a shared start for a %s and copies the newly selected start without writing",
+  async (role) => {
+    const other = NodeId.parse("frame0000002");
+    const project = projectWith([frame(FRAME), frame(other)]);
+    const first = createStartingPoint(project, BOARD, { frameId: FRAME, name: "Home" });
+    const second = createStartingPoint(project, BOARD, { frameId: other, name: "Checkout" });
+    const write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+    addPage(
+      project,
+      {
+        id: PAGE,
+        name: "Welcome",
+        sourceDocId: SOURCE,
+        meta: { tags: [] },
+        attachments: [],
+        datasets: {},
+        kind: "screen",
+        deterministic: false,
+      },
+      "system",
+    );
+    const collab = fakeCollab(project.doc, { status: "synced", readOnly: true });
+    const update = vi.fn();
+    project.doc.on("update", update);
+    const { calls } = await renderApp(
+      `/p/demo/proto/${BOARD}?frame=${other}&start=${second}&extra=discard`,
+      {
+        "GET /auth/me": jsonResponse(user),
+        "GET /projects/demo": jsonResponse({
+          id: "demo",
+          workspaceId: "workspace",
+          name: "Demo",
+          slug: "demo",
+          rootDocId: PROJECT_DOC,
+          role,
+          createdAt: "2026-10-02T10:00:00.000Z",
+          archivedAt: null,
+        }),
+        "GET /workspaces/workspace/import-origins": jsonResponse({ origins: [] }),
+        "GET /projects/demo/libraries/content": jsonResponse([]),
+      },
+      collab,
+    );
+    await expect.poll(() => collab.subdoc(SOURCE)).toBeDefined();
+    expect(document.querySelector(".pv-page iframe")?.getAttribute("title")).toBe("Welcome");
+    const starts = page.getByRole("combobox", { name: "Flows" });
+    await expect.element(starts).toHaveValue(second);
+    await starts.selectOptions("Home");
+    await page.getByRole("button", { name: "Share", exact: true }).click();
+    await expect
+      .poll(() => write.mock.calls[0]?.[0])
+      .toBe(`${location.origin}/p/demo/proto/${BOARD}?frame=${FRAME}&start=${first}`);
+    expect(calls.every((call) => call.method === "GET")).toBe(true);
+    expect(update).not.toHaveBeenCalled();
+  },
+);
+
+it("reports forbidden without opening collaboration for a non-member", async () => {
+  const collab = fakeCollab(projectWith([frame(FRAME)]).doc);
+  await renderApp(
+    `/p/demo/proto/${BOARD}?frame=${FRAME}`,
     {
-      id: PAGE,
-      name: "Welcome",
-      sourceDocId: SOURCE,
-      meta: { tags: [] },
-      attachments: [],
-      datasets: {},
-      kind: "screen",
-      deterministic: false,
-    },
-    "system",
-  );
-  const collab = fakeCollab(project.doc, { status: "synced", readOnly: true });
-  const update = vi.fn();
-  project.doc.on("update", update);
-  const { calls } = await renderApp(
-    `/p/demo/proto/${BOARD}`,
-    {
-      "GET /auth/me": jsonResponse({
-        id: "guest",
-        email: "guest@example.org",
-        name: "Guest",
-        locale: "en",
-        avatarAssetId: null,
-      }),
-      "GET /projects/demo": jsonResponse({
-        id: "demo",
-        workspaceId: "workspace",
-        name: "Demo",
-        slug: "demo",
-        rootDocId: PROJECT_DOC,
-        role: "guest-view",
-        createdAt: "2026-10-02T10:00:00.000Z",
-        archivedAt: null,
-      }),
-      "GET /workspaces/workspace/import-origins": jsonResponse({ origins: [] }),
-      "GET /projects/demo/libraries/content": jsonResponse([]),
+      "GET /auth/me": jsonResponse(user),
+      "GET /projects/demo": errorResponse(403, "forbidden"),
     },
     collab,
   );
-  await expect.poll(() => collab.subdoc(SOURCE)).toBeDefined();
-  expect(document.querySelector(".pv-page iframe")?.getAttribute("title")).toBe("Welcome");
-  expect(calls.every((call) => call.method === "GET")).toBe(true);
-  expect(update).not.toHaveBeenCalled();
+  await expect
+    .element(page.getByRole("alert"))
+    .toHaveTextContent("You don't have permission to do this.");
+  expect(collab.opened()).toBe(0);
+  expect(document.querySelector(".pv-page")).toBeNull();
 });

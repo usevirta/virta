@@ -1,13 +1,15 @@
 // The core tabs are defined first: the prototype tab below replaces the shell's placeholder.
 import "../../../shell/panels/core-panels";
 import { BoardId, FrameNode, type Flow, type NodeId, type ProjectDocAccessor } from "@virta/schema";
-import { deleteFlow, readFlows } from "@virta/schema/ops";
+import { deleteFlow, readFlows, readBoardNodes, readStartingPoints } from "@virta/schema/ops";
 import { useSyncExternalStore } from "react";
 import { readBreakpointName } from "../../../canvas/frame/frame-props";
 import { flowTargetFrame, frameTitle } from "../../../canvas/prototype/flow-labels";
 import { PROTOTYPE_TAB } from "../../../canvas/prototype/FlowArrows";
 import { usePrototypeState, type PrototypeStore } from "../../../canvas/prototype/prototype-store";
 import { useYValue } from "../../../collab/useYValue";
+import { prototypePath } from "../../../features/prototype/prototype-link";
+import { ShareButton } from "../../../features/prototype/ShareButton";
 import { useT } from "../../../i18n/hooks";
 import { definePanel } from "../../../shell/panels/registry";
 import { Button, EmptyState, Icon, Prop, Section } from "../../../ui";
@@ -96,7 +98,38 @@ function Prototype({ panel, boardId, store }: Context) {
         onPresent={onPresent}
       />
       <BoardLinks count={flows.length} />
+      <BoardShare panel={panel} boardId={boardId} />
     </>
+  );
+}
+
+function BoardShare({ panel, boardId }: Pick<Context, "panel" | "boardId">) {
+  const t = useT("common");
+  const { project, pageOps } = panel;
+  const path = useYValue(project.boards.at(boardId)?.y ?? null, () => {
+    const frames = new Set(
+      readBoardNodes(project, boardId)
+        .filter(({ box }) => box.type === "frame" && box.pageId)
+        .map(({ id }) => id),
+    );
+    const point = readStartingPoints(project, boardId).find((p) => frames.has(p.frameId));
+    const frameId = point?.frameId ?? frames.values().next().value;
+    return frameId
+      ? prototypePath(pageOps.projectId, boardId, { frameId, startId: point?.id })
+      : null;
+  });
+  return (
+    <Section
+      title={
+        <span className="pp-title">
+          <Icon name="share" size="sm" />
+          {t("viewer.shareTitle")}
+        </span>
+      }
+    >
+      <p className="v-micro">{t("viewer.shareAccess")}</p>
+      <ShareButton path={path ?? null} block />
+    </Section>
   );
 }
 

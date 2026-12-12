@@ -88,7 +88,7 @@ async function renderPrototype({ mode = "classic", theme = "light" }: Options = 
                   onBoardChange: () => undefined,
                   selection,
                   readOnly: false,
-                  pageOps: { role: "editor", project } as PageOpsContext,
+                  pageOps: { projectId: "demo", role: "editor", project } as PageOpsContext,
                   prototype,
                 }}
               >
@@ -321,6 +321,27 @@ describe("flow authoring", () => {
 });
 
 describe("starting points", () => {
+  it("copies the first named start from the board and reports clipboard denial", async () => {
+    const board = await renderPrototype();
+    const start = createStartingPoint(board.project, BOARD, { frameId: B, name: "Payment" });
+    openPanel(PROTOTYPE_TAB);
+    const copy = page.getByRole("button", { name: "Copy prototype link" });
+    const write = vi
+      .spyOn(navigator.clipboard, "writeText")
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("denied"));
+    try {
+      await copy.click();
+      expect(write).toHaveBeenCalledWith(
+        `${location.origin}/p/demo/proto/${BOARD}?frame=${B}&start=${start}`,
+      );
+      await copy.click();
+      await expect.element(page.getByText("Could not copy the prototype link")).toBeVisible();
+    } finally {
+      write.mockRestore();
+    }
+  });
+
   it("adds, names and describes a starting point from the selected frame, with a flag on it", async () => {
     const board = await renderPrototype();
     board.selection.set([A]);

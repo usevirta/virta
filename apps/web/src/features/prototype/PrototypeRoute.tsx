@@ -2,6 +2,7 @@ import { BoardId, can } from "@virta/schema";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { useApi } from "../../app/api-context";
 import { useApiResource } from "../../app/use-api-resource";
+import { useErrorMessage } from "../../app/use-error-message";
 import { AssetUrlStoreContext, useProjectAssetUrls } from "../../canvas/frame/useAssetResolver";
 import { ProjectDocIdContext, SubdocPoolContext } from "../../collab/usePageSource";
 import { useProjectDoc } from "../../collab/useProjectDoc";
@@ -18,6 +19,7 @@ import { PrototypeViewer } from "./PrototypeViewer";
 
 export function PrototypeRoute() {
   const { projectId, boardId } = useParams();
+  const errorMessage = useErrorMessage();
   const board = BoardId.safeParse(boardId);
   const t = useT("common");
   const { resource } = useApiResource(
@@ -25,6 +27,8 @@ export function PrototypeRoute() {
     ProjectSchema,
   );
   if (resource.status === "loading") return <p role="status">{t("auth.loading")}</p>;
+  if (resource.status === "error" && resource.error.code === "forbidden")
+    return <p role="alert">{errorMessage(resource.error)}</p>;
   if (
     !board.success ||
     resource.status !== "ready" ||
@@ -69,6 +73,7 @@ function Connected({ project, boardId }: { project: Project; boardId: BoardId })
           >
             <LinkedLibrariesLoader projectId={project.id} project={doc.project} />
             <PrototypeViewer
+              projectId={project.id}
               project={doc.project}
               boardId={boardId}
               frame={frame}

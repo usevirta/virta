@@ -1,5 +1,6 @@
 import { useT } from "../../i18n/hooks";
 import { Button, Icon, Kbd, Select } from "../../ui";
+import { ShareButton } from "./ShareButton";
 import type { StartingPoint } from "@virta/schema";
 
 export function ViewerMenu({
@@ -12,6 +13,7 @@ export function ViewerMenu({
   close,
   choose,
   present,
+  sharePath,
   pinned,
   toggle,
 }: {
@@ -23,6 +25,7 @@ export function ViewerMenu({
   restart: () => void;
   close: () => void;
   choose: (point: StartingPoint) => void;
+  sharePath: string | null;
   pinned: boolean;
   toggle: () => void;
   present: () => void;
@@ -74,6 +77,7 @@ export function ViewerMenu({
       <Button variant="ghost" aria-label={t("shell.present")} onClick={present}>
         <Icon name="present" />
       </Button>
+      <ShareButton path={sharePath} />
     </header>
   );
 }

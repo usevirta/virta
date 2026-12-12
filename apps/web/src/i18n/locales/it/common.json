@@ -1083,6 +1083,12 @@
     "title": "Variabili e stili"
   },
   "viewer": {
+    "share": "Condividi",
+    "shareTitle": "Condividi prototipo",
+    "shareAccess": "Solo chi ha accesso al progetto può aprire questo link.",
+    "copyLink": "Copia link al prototipo",
+    "copied": "Link al prototipo copiato",
+    "copyFailed": "Impossibile copiare il link al prototipo",
     "hotspots": "Aree interattive",
     "title": "Prototipo",
     "close": "Chiudi",

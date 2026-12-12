@@ -1061,6 +1061,12 @@
     "title": "Variables & styles"
   },
   "viewer": {
+    "share": "Share",
+    "shareTitle": "Share prototype",
+    "shareAccess": "Only people with project access can open this link.",
+    "copyLink": "Copy prototype link",
+    "copied": "Prototype link copied",
+    "copyFailed": "Could not copy the prototype link",
     "hotspots": "Hotspots",
     "title": "Prototype",
     "close": "Close",

@@ -11,6 +11,7 @@ import {
   renderFrames,
 } from "../../canvas/frame/frame-test-utils";
 import { usePageSource } from "../../collab/usePageSource";
+import { ToastProvider } from "../../ui";
 import { PrototypeViewer } from "./PrototypeViewer";
 import type { FrameEnv } from "../../canvas/frame/frame-env";
 
@@ -90,7 +91,15 @@ async function enter(
       return (
         <>
           {duplicate && <PreloadCopy />}
-          <PrototypeViewer project={project} boardId={BOARD} frame={FRAME} close={() => {}} />
+          <ToastProvider>
+            <PrototypeViewer
+              projectId="demo"
+              project={project}
+              boardId={BOARD}
+              frame={FRAME}
+              close={() => {}}
+            />
+          </ToastProvider>
         </>
       );
     },

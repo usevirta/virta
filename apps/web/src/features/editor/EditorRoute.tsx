@@ -94,6 +94,7 @@ import {
   NotificationsContext,
   notificationsSocketUrl,
 } from "../notifications/useNotifications";
+import { prototypePath } from "../prototype/prototype-link";
 import { TOKENS_PANEL, TOKENS_SHORTCUT } from "../tokens/tokens-panel";
 import { sameBoards } from "./boards";
 import { EditorContexts } from "./EditorContexts";
@@ -297,10 +298,8 @@ export function EditorRoute({
       createPrototypeStore(
         activeId
           ? (target) => {
-              const params = new URLSearchParams({ frame: target.frameId });
-              if (target.startId) params.set("start", target.startId);
               window.open(
-                `/p/${encodeURIComponent(project.id)}/proto/${activeId}?${params}`,
+                prototypePath(project.id, activeId, target),
                 "_blank",
                 "noopener,noreferrer",
               );
