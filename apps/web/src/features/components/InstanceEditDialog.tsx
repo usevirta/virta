@@ -10,6 +10,7 @@ import {
   forkTag,
   newId,
   readComponents,
+  refreshPartVids,
   replaceInstanceTag,
   unforkComponent,
   validateComponentTag,
@@ -247,7 +248,7 @@ function InstanceEditModal({ request }: { request: InstanceEditRequest }) {
     if (replaceInstanceTag(page?.get("html") ?? "", instance.hostVid, tag) === null) return fail();
     setBusy(true);
     try {
-      await componentsApi(api).create(projectId, id, preview?.source ?? sources);
+      await componentsApi(api).create(projectId, id, refreshPartVids(preview?.source ?? sources));
       // A new id for the next try: the source written for this one may hold an older copy.
       setId(newId<"ComponentId">());
       const forked = forkComponent(project, component.id, { id, tag }, {}, "user");

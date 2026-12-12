@@ -203,9 +203,13 @@ describe("InstanceEditDialog", () => {
     const created = calls.find(
       (call) => call.method === "POST" && call.url.endsWith("/components"),
     );
-    expect((created?.body as { source: { template: string } }).source.template).toBe(
-      TEMPLATE.replace(">Label<", ">Pay<"),
+    // The new component gets fresh part vids so its CSS cannot restyle the master's instances.
+    const template = (created?.body as { source: { template: string } }).source.template;
+    expect(template.replace(/data-vid="[^"]+"/g, 'data-vid=""')).toBe(
+      TEMPLATE.replace(">Label<", ">Pay<").replace(/data-vid="[^"]+"/g, 'data-vid=""'),
     );
+    const vids = (source: string) => [...source.matchAll(/data-vid="([^"]+)"/g)].map((m) => m[1]);
+    expect(vids(template).filter((vid) => vids(TEMPLATE).includes(vid))).toEqual([]);
     expect(
       readComponents(project)
         .map((component) => component.tag)

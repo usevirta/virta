@@ -6,6 +6,7 @@ import {
   forkComponent,
   forkName,
   forkTag,
+  refreshPartVids,
   replaceInstanceTag,
   unforkComponent,
 } from "./component-fork";
@@ -110,5 +111,30 @@ describe("component fork", () => {
     expect(applyEdits(nested, replaceInstanceTag(nested, "aaaaaaaa", "v-pane")!)).toBe(
       '<v-pane data-vid="aaaaaaaa"><v-box data-vid="bbbbbbbb"></v-box></v-pane >',
     );
+  });
+});
+
+describe("refreshPartVids", () => {
+  const source = {
+    template:
+      '<button data-vid="aaaaaaa1" class="btn virta-aaaaaaa1"><slot data-vid="bbbbbbb2"></slot></button>',
+    css: ".virta-aaaaaaa1{border-radius:12px}\n.btn{color:red}",
+    js: "",
+  };
+
+  it("gives the copy its own vids in the template and the rules that use them", () => {
+    const next = ["cccccccc", "dddddddd"];
+    const copy = refreshPartVids(source, () => next.shift()!);
+    expect(copy.template).toBe(
+      '<button data-vid="cccccccc" class="btn virta-cccccccc"><slot data-vid="dddddddd"></slot></button>',
+    );
+    expect(copy.css).toBe(".virta-cccccccc{border-radius:12px}\n.btn{color:red}");
+  });
+
+  it("never reuses a vid of the template", () => {
+    const next = ["aaaaaaa1", "eeeeeeee", "bbbbbbb2", "ffffffff"];
+    const copy = refreshPartVids(source, () => next.shift()!);
+    expect(copy.template).toContain('data-vid="eeeeeeee"');
+    expect(copy.template).toContain('data-vid="ffffffff"');
   });
 });

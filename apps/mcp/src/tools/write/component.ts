@@ -11,6 +11,7 @@ import {
   createComponent,
   forkComponent,
   forkTag,
+  refreshPartVids,
   newId,
   validateComponentTag,
   replaceInstanceTag,
@@ -271,7 +272,7 @@ export function registerComponentWrites(registry: ToolRegistry, { db }: { db: Db
               db,
               agent,
               { ...master, id: forkId, tag, name: master.name + " copy", previewSnapshotIds: [] },
-              next,
+              refreshPartVids(next),
               local ? componentId : undefined,
             );
             try {

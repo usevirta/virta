@@ -1,3 +1,5 @@
+import { newVid } from "../doc/ids";
+import { vidsInText } from "../vid/normalize";
 import { collectVidElements } from "../vid/parse";
 import { transact, type DocOrigin } from "./accessors";
 import {
@@ -10,7 +12,7 @@ import {
 } from "./component-ops";
 import type { ProjectDocAccessor } from "./project-doc";
 import type { ComponentId } from "../doc/ids";
-import type { Component } from "../doc/library";
+import type { Component, ComponentSource } from "../doc/library";
 import type { TextEdit } from "../vid/edits";
 
 /*
@@ -102,6 +104,28 @@ export function unforkComponent(
     components.delete(id);
   });
   return { ok: true };
+}
+
+/**
+ * The sources of a copy of a component with new vids on its template elements. Component css is
+ * shared by every frame (`.virta-<vid>` rules written by the visual editor), so a copy that kept
+ * the vids of its master would restyle the master's instances with its own rules. Every
+ * occurrence of a vid in the template, css and js (attribute, `virta-` class, selector) follows.
+ */
+export function refreshPartVids(
+  source: ComponentSource,
+  generateVid: () => string = newVid,
+): ComponentSource {
+  const taken = new Set(vidsInText(source.template));
+  const fresh = [...taken].map((old) => {
+    let vid = generateVid();
+    while (taken.has(vid)) vid = generateVid();
+    taken.add(vid);
+    return [old, vid] as const;
+  });
+  const rename = (text: string) =>
+    fresh.reduce((current, [old, vid]) => current.split(old).join(vid), text);
+  return { template: rename(source.template), css: rename(source.css), js: rename(source.js) };
 }
 
 const END_TAG = /<\/([A-Za-z][A-Za-z0-9-]*)[\t\n\f\r ]*>$/;
