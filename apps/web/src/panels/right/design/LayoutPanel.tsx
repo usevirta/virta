@@ -19,6 +19,7 @@ import {
   type LayoutDisplay,
   type LayoutState,
 } from "./layout-mapping";
+import { TokenField } from "./TokenField";
 import { useApply } from "./use-apply";
 import { ValueField } from "./ValueField";
 import type { SegmentedOption } from "../../../ui";
@@ -134,7 +135,9 @@ export function LayoutPanel({ element }: DesignSectionProps) {
                 write(directionDecls(direction));
               }}
             />
-            <ValueField
+            <TokenField
+              scope="gap"
+              bindLabel={t("design.token.bind", { name: t("design.layout.gap") })}
               pre={gapIcon}
               label={t("design.layout.gap")}
               value={state.gap}
@@ -144,7 +147,9 @@ export function LayoutPanel({ element }: DesignSectionProps) {
               }}
             />
             {state.wrap ? (
-              <ValueField
+              <TokenField
+                scope="gap"
+                bindLabel={t("design.token.bind", { name: t("design.layout.rowGap") })}
                 pre={gapIcon}
                 label={t("design.layout.rowGap")}
                 value={state.rowGap}
@@ -204,7 +209,9 @@ export function LayoutPanel({ element }: DesignSectionProps) {
               write(rowsDecls(next));
             }}
           />
-          <ValueField
+          <TokenField
+            scope="gap"
+            bindLabel={t("design.token.bind", { name: t("design.layout.gap") })}
             pre={gapIcon}
             label={t("design.layout.gap")}
             value={state.gap}
@@ -213,7 +220,9 @@ export function LayoutPanel({ element }: DesignSectionProps) {
               write(gapDecls(next));
             }}
           />
-          <ValueField
+          <TokenField
+            scope="gap"
+            bindLabel={t("design.token.bind", { name: t("design.layout.rowGap") })}
             pre={gapIcon}
             label={t("design.layout.rowGap")}
             value={state.rowGap}

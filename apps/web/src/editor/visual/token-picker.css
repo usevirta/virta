@@ -28,6 +28,11 @@
   margin-bottom: 6px;
 }
 
+.vt-pick--detach {
+  margin-bottom: 6px;
+  color: var(--muted);
+}
+
 .vt-picker__list {
   max-height: 300px;
   overflow-y: auto;

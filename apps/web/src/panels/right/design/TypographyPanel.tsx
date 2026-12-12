@@ -1,10 +1,12 @@
-import { tokenLabel, varReference } from "../../../editor/visual/token-binding";
+import { detachedValue, varReference } from "../../../editor/visual/token-binding";
 import { TokenPicker, useProjectTokens } from "../../../editor/visual/TokenPicker";
 import { useT } from "../../../i18n/hooks";
 import { Field, Grid, Icon, Section, Segmented, Select } from "../../../ui";
 import { ColorRow } from "./ColorRow";
 import { defineDesignSection, type DesignSectionProps } from "./design-sections";
 import { fieldToLength, lengthToField, plainDeclarations } from "./layout-mapping";
+import { StyleSelect } from "./StyleSelect";
+import { TokenField } from "./TokenField";
 import {
   FONT_WEIGHTS,
   TEXT_DECORATIONS,
@@ -16,14 +18,13 @@ import {
   type TextAlign,
 } from "./typography-mapping";
 import { useApply } from "./use-apply";
-import { ValueField } from "./ValueField";
 import type { SegmentedOption } from "../../../ui";
 
 /**
  * Typography (04 · Visual editor, mock `elementPanel` section Typography): font family, size,
  * weight, line height, letter spacing, color, alignment, transform and decoration, as loose
- * values (the text style selector comes with M3-08). Family, weight and color bind to project
- * variables; every field also takes a typed literal or `var(…)`.
+ * values or a project text style (its `.ts-<name>` class). Every value binds to project variables
+ * and also takes a typed literal or `var(…)`.
  */
 export function TypographyPanel({ element }: DesignSectionProps) {
   const t = useT("common");
@@ -48,7 +49,7 @@ export function TypographyPanel({ element }: DesignSectionProps) {
     const bound = varReference(declared[property]) !== null;
     return {
       bound,
-      value: bound ? tokenLabel(tokens, declared[property] ?? "") : toField(read(property)),
+      value: bound ? (declared[property] ?? "") : toField(read(property)),
       onCommit: (input: string) => {
         write(property, toValue(input));
       },
@@ -62,14 +63,12 @@ export function TypographyPanel({ element }: DesignSectionProps) {
   const weightField = text("font-weight", asIs, trimmed);
   const lineHeightField = text("line-height", lineHeightToField, fieldToLineHeight);
   const spacingField = text("letter-spacing", letterSpacingToField, fieldToLength);
-  const setFamily = setter("font-family");
   const setWeight = setter("font-weight");
   const setColor = setter("color");
   const setAlign = setter("text-align");
   const setTransform = setter("text-transform");
   const setDecoration = setter("text-decoration-line");
   const color = read("color");
-  const familyRef = declared["font-family"];
   const weightRef = declared["font-weight"];
   const colorRef = declared.color;
   const weight = read("font-weight");
@@ -137,38 +136,55 @@ export function TypographyPanel({ element }: DesignSectionProps) {
         </span>
       }
     >
-      <ValueField
-        className="vd-row"
-        pre={t("design.typography.familyShort")}
-        label={t("design.typography.family")}
-        {...familyField}
-        disabled={disabled}
-        after={
-          <TokenPicker
-            scope="font-family"
-            label={t("design.typography.bindFamily")}
-            current={familyRef}
-            disabled={disabled}
-            onPick={setFamily}
-          />
+      <StyleSelect
+        element={element}
+        prefix="ts-"
+        styles={tokens.textStyles}
+        label={t("design.typography.textStyle")}
+        none={t("design.typography.textStyleNone")}
+        option={(style) =>
+          typeof style.fontSize === "number" && typeof style.lineHeight === "number"
+            ? t("design.typography.textStyleOption", {
+                name: style.name,
+                size: style.fontSize,
+                lineHeight: style.lineHeight,
+              })
+            : style.name
         }
       />
+      <TokenField
+        className="vd-row"
+        scope="font-family"
+        length={false}
+        bindLabel={t("design.typography.bindFamily")}
+        pre={t("design.typography.familyShort")}
+        label={t("design.typography.family")}
+        value={familyField.value}
+        onCommit={familyField.onCommit}
+        disabled={disabled}
+      />
       <Grid columns={2} className="vd-typo">
-        <ValueField
+        <TokenField
+          scope="size"
+          bindLabel={t("design.token.bind", { name: t("design.typography.size") })}
           scrub
           min={1}
           pre={t("design.typography.sizeShort")}
           label={t("design.typography.size")}
-          {...sizeField}
+          value={sizeField.value}
+          onCommit={sizeField.onCommit}
           disabled={disabled}
         />
         {weightField.bound ? (
-          <ValueField
+          <TokenField
+            scope="font-weight"
+            length={false}
+            bindLabel={t("design.typography.bindWeight")}
             pre={t("design.typography.weightShort")}
             label={t("design.typography.weight")}
-            {...weightField}
+            value={weightField.value}
+            onCommit={weightField.onCommit}
             disabled={disabled}
-            after={weightPicker}
           />
         ) : (
           <Field pre={t("design.typography.weightShort")} post={weightPicker}>
@@ -189,17 +205,24 @@ export function TypographyPanel({ element }: DesignSectionProps) {
             </select>
           </Field>
         )}
-        <ValueField
+        <TokenField
+          scope="size"
+          bindLabel={t("design.token.bind", { name: t("design.typography.lineHeight") })}
+          length={false}
           pre={t("design.typography.lineHeightShort")}
           label={t("design.typography.lineHeight")}
-          {...lineHeightField}
+          value={lineHeightField.value}
+          onCommit={lineHeightField.onCommit}
           disabled={disabled}
         />
-        <ValueField
+        <TokenField
+          scope="size"
+          bindLabel={t("design.token.bind", { name: t("design.typography.letterSpacing") })}
           scrub
           pre={t("design.typography.letterSpacingShort")}
           label={t("design.typography.letterSpacing")}
-          {...spacingField}
+          value={spacingField.value}
+          onCommit={spacingField.onCommit}
           disabled={disabled}
         />
       </Grid>
@@ -218,6 +241,9 @@ export function TypographyPanel({ element }: DesignSectionProps) {
             current={colorRef}
             disabled={disabled}
             onPick={setColor}
+            onDetach={() => {
+              setColor(detachedValue(tokens, colorRef));
+            }}
           />
         }
       />

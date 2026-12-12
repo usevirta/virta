@@ -1348,11 +1348,17 @@
       "color": "Color",
       "shadowColor": "Pick shadow {{n}} color",
       "shadowValue": "Shadow",
-      "bindShadow": "Bind shadow {{n}} color to a variable"
+      "bindShadow": "Bind shadow {{n}} color to a variable",
+      "effectStyle": "Effect style",
+      "effectStyleNone": "No effect style",
+      "effectStyleOption": "Effect · {{name}}"
     },
     "token": {
       "search": "Search variables",
-      "none": "No matching variables"
+      "none": "No matching variables",
+      "bind": "Bind {{name}} to a variable",
+      "detach": "Detach {{name}}",
+      "boundTip": "{{label}}: {{name}}"
     },
     "typography": {
       "title": "Typography",
@@ -1385,7 +1391,10 @@
       "decorationNone": "No decoration",
       "underline": "Underline",
       "lineThrough": "Strikethrough",
-      "overline": "Overline"
+      "overline": "Overline",
+      "textStyle": "Text style",
+      "textStyleNone": "Text style…",
+      "textStyleOption": "{{name}} · {{size}}/{{lineHeight}}"
     }
   },
   "inspect": {

@@ -1,4 +1,10 @@
-import { createCollection, createVariable, setScopes, setValue } from "@virta/tokens";
+import {
+  createCollection,
+  createEffectStyle,
+  createVariable,
+  setScopes,
+  setValue,
+} from "@virta/tokens";
 import { afterEach, describe, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { sourceUndo } from "../../../editor/code/source-undo";
@@ -102,6 +108,69 @@ describe("AppearancePanel", () => {
     await page.getByRole("button", { name: /color\/brand/ }).click();
     expect(css()).toContain("background-color: var(--color-brand);");
     await expect.element(screen.getByRole("textbox", { name: "Fill" })).toHaveValue("color/brand");
+
+    // Detached, the fill keeps the variable's value as a literal.
+    await screen.getByRole("button", { name: "Bind fill to a variable" }).click();
+    await page.getByRole("button", { name: "Detach color/brand" }).click();
+    expect(css()).toContain("background-color: #8C78FF;");
+  });
+
+  it("binds a unitless number to a length through calc(), showing it in pixels", async () => {
+    const { screen, css, project } = await setup();
+    const { collectionId, modeId } = createCollection(
+      project,
+      { name: "Strokes", modeName: "Value" },
+      "user",
+    );
+    const stroke = createVariable(
+      project,
+      collectionId,
+      { name: "stroke/1", type: "number" },
+      "user",
+    );
+    setValue(project, collectionId, stroke.id, modeId, 2, "user");
+    setScopes(project, collectionId, stroke.id, ["stroke"], "user");
+
+    await screen.getByRole("button", { name: "Bind Border width to a variable" }).click();
+    const row = page.getByRole("button", { name: /stroke\/1/ });
+    await expect.element(row).toBeVisible();
+    expect(row.element().querySelector("code")?.textContent).toBe("2px");
+    await row.click();
+    // `border-width: var(--stroke-1)` with `--stroke-1: 2` would not be a length.
+    expect(css()).toContain("border-width: calc(var(--stroke-1) * 1px);");
+    await expect
+      .element(screen.getByRole("textbox", { name: "Border width", exact: true }))
+      .toHaveValue("stroke/1");
+
+    // A shadow length too; the shadow stays readable and its other lengths editable.
+    const blur = createVariable(project, collectionId, { name: "fx/blur", type: "number" }, "user");
+    setValue(project, collectionId, blur.id, modeId, 10, "user");
+    setScopes(project, collectionId, blur.id, ["effect"], "user");
+    await screen.getByRole("button", { name: "Bind Shadow 1 blur to a variable" }).click();
+    await page.getByRole("button", { name: /fx\/blur/ }).click();
+    expect(css()).toContain(
+      "box-shadow: 0px 2px calc(var(--fx-blur) * 1px) 0px rgba(0, 0, 0, 0.2);",
+    );
+    await expect
+      .element(screen.getByRole("textbox", { name: "Shadow 1 blur", exact: true }))
+      .toHaveValue("fx/blur");
+  });
+
+  it("applies an effect style as its class", async () => {
+    const { screen, project, source } = await setup();
+    createEffectStyle(
+      project,
+      {
+        name: "Card",
+        effects: [{ type: "drop-shadow", x: 0, y: 4, blur: 12, spread: 0, color: "#00000040" }],
+      },
+      "user",
+    );
+    const select = screen.getByRole("combobox", { name: "Effect style" });
+    await userEvent.selectOptions(select, "Effect · Card");
+    expect(source().getText("html").toJSON()).toContain('class="card fx-card"');
+    await userEvent.selectOptions(select, "No effect style");
+    expect(source().getText("html").toJSON()).toContain('class="card"');
   });
 
   it("writes the background image as a url()", async () => {

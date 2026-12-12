@@ -1,4 +1,10 @@
-import { createCollection, createVariable, setScopes, setValue } from "@virta/tokens";
+import {
+  createCollection,
+  createTextStyle,
+  createVariable,
+  setScopes,
+  setValue,
+} from "@virta/tokens";
 import { afterEach, describe, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { jsonResponse } from "../../../test/fake-fetch";
@@ -101,6 +107,68 @@ describe("TypographyPanel", () => {
     await page.getByRole("button", { name: /font\/body/ }).click();
     expect(css()).toContain("font-family: var(--font-body);");
     await expect.element(field("Font family")).toHaveValue("font/body");
+  });
+
+  it("applies a text style as its class and removes it", async () => {
+    const { screen, project, source } = await setup();
+    createTextStyle(
+      project,
+      {
+        name: "Heading",
+        fontFamily: "Georgia, serif",
+        fontWeight: 600,
+        fontSize: 32,
+        lineHeight: 40,
+        letterSpacing: 0,
+      },
+      "user",
+    );
+    const select = screen.getByRole("combobox", { name: "Text style" });
+    await expect.element(select).toHaveValue("");
+    await userEvent.selectOptions(select, "Heading · 32/40");
+    const html = () => source().getText("html").toJSON();
+    expect(html()).toContain('class="lead ts-heading"');
+    await expect.element(select).toHaveValue("ts-heading");
+    await userEvent.selectOptions(select, "Text style…");
+    expect(html()).toContain('class="lead"');
+  });
+
+  it("shows and removes the class of a deleted text style", async () => {
+    const { screen, source } = await setup();
+    const html = source().getText("html");
+    const at = html.toJSON().indexOf('class="lead"') + 'class="lead'.length;
+    html.insert(at, " ts-gone");
+    const select = screen.getByRole("combobox", { name: "Text style" });
+    await expect.element(select).toHaveValue("ts-gone");
+    await userEvent.selectOptions(select, "Text style…");
+    expect(html.toJSON()).toContain('class="lead"');
+  });
+
+  it("binds an unscoped number in pixels to font size and letter spacing, as is to line height", async () => {
+    const { screen, css, project } = await setup();
+    const { collectionId, modeId } = createCollection(
+      project,
+      { name: "Scale", modeName: "Value" },
+      "user",
+    );
+    const scale = createVariable(
+      project,
+      collectionId,
+      { name: "scale/2", type: "number" },
+      "user",
+    );
+    setValue(project, collectionId, scale.id, modeId, 18, "user");
+    const bind = async (field: string) => {
+      await screen.getByRole("button", { name: `Bind ${field} to a variable` }).click();
+      await page.getByRole("button", { name: /scale\/2/ }).click();
+    };
+    await bind("Font size");
+    expect(css()).toContain("font-size: calc(var(--scale-2) * 1px);");
+    await bind("Letter spacing");
+    expect(css()).toContain("letter-spacing: calc(var(--scale-2) * 1px);");
+    // A unitless line height is a multiplier of the font size: valid as it is.
+    await bind("Line height");
+    expect(css()).toContain("line-height: var(--scale-2);");
   });
 
   it("writes the font size as pixels", async () => {

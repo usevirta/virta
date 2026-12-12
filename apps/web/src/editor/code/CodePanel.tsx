@@ -11,6 +11,7 @@ import {
   useState,
 } from "react";
 import { FrameModeContext, useFrameModeState } from "../../canvas/frame/frame-mode";
+import { useTokenSheet } from "../../canvas/frame/useTokenSheet";
 import { usePageSource } from "../../collab/usePageSource";
 import { useYValue } from "../../collab/useYValue";
 import { AuthContext } from "../../features/auth/auth-context";
@@ -123,6 +124,7 @@ function CodeView({ page, expanded, initialTab }: ViewProps) {
   // Email pages: unsupported constructs as warning markers on the tab they are in.
   const left = useLeftPanel();
   const emailWarnings = useEmailWarnings(left?.project ?? null, page.kind, page.sourceDocId);
+  const { tokens } = useTokenSheet(left?.project ?? null);
   const ruleText = useEmailRuleText();
   const editorProblems = useMemo<EditorProblem[]>(
     () => [
@@ -282,6 +284,7 @@ function CodeView({ page, expanded, initialTab }: ViewProps) {
             <CodeEditor
               key={`${page.sourceDocId}:${tab.id}`}
               text={text}
+              tokens={tokens}
               language={tab.language}
               normalizeVids={tab.id === "html"}
               pageId={page.id}

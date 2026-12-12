@@ -1,11 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTheme } from "../../ui";
+import { setTokenCompletions } from "./completions/tokens";
 import { applyCodeTheme, monaco, MonacoBinding, setupMonaco } from "./monaco-setup";
 import { bindRemoteCursors, type Presence } from "./remote-cursors";
 import { bindSelectionSync, type SelectionSync, type VidTag } from "./selection-sync";
 import { sourceUndo } from "./source-undo";
 import { useVidNormalizer } from "./useVidNormalizer";
 import type { CodeTab } from "./tabs";
+import type { TokenSet } from "@virta/schema";
 import type { Awareness } from "y-protocols/awareness";
 import type * as Y from "yjs";
 
@@ -41,6 +43,8 @@ export type CodeEditorHandle = {
 export type CodeEditorProps = {
   /** The page source text shown and edited (one tab). */
   text: Y.Text;
+  /** The project's token set, suggested in CSS (`completions/tokens`). */
+  tokens?: TokenSet | null;
   language: CodeTab["language"];
   /** True unless this client may write the page source (holds the lock, connection writable). */
   readOnly: boolean;
@@ -84,6 +88,7 @@ function cssNumber(value: string, fallback: number): number {
  */
 export function CodeEditor({
   text,
+  tokens = null,
   language,
   readOnly,
   labels,
@@ -104,6 +109,9 @@ export function CodeEditor({
     pageId: pageId ?? null,
   });
   const [editor, setEditor] = useState<monaco.editor.IStandaloneCodeEditor | null>(null);
+  useEffect(() => {
+    setTokenCompletions(setupMonaco(), tokens);
+  }, [tokens]);
   const { resolvedTheme } = useTheme();
   const latest = useRef({
     onFocusChange,

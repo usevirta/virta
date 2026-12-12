@@ -1375,11 +1375,17 @@
       "color": "Colore",
       "shadowColor": "Scegli il colore dell'ombra {{n}}",
       "shadowValue": "Ombra",
-      "bindShadow": "Collega il colore dell'ombra {{n}} a una variabile"
+      "bindShadow": "Collega il colore dell'ombra {{n}} a una variabile",
+      "effectStyle": "Stile effetto",
+      "effectStyleNone": "Nessuno stile effetto",
+      "effectStyleOption": "Effetto · {{name}}"
     },
     "token": {
       "search": "Cerca variabili",
-      "none": "Nessuna variabile corrispondente"
+      "none": "Nessuna variabile corrispondente",
+      "bind": "Collega {{name}} a una variabile",
+      "detach": "Scollega {{name}}",
+      "boundTip": "{{label}}: {{name}}"
     },
     "typography": {
       "title": "Tipografia",
@@ -1412,7 +1418,10 @@
       "decorationNone": "Nessuna decorazione",
       "underline": "Sottolineato",
       "lineThrough": "Barrato",
-      "overline": "Sopralineato"
+      "overline": "Sopralineato",
+      "textStyle": "Stile di testo",
+      "textStyleNone": "Stile di testo…",
+      "textStyleOption": "{{name}} · {{size}}/{{lineHeight}}"
     }
   },
   "inspect": {

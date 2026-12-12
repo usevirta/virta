@@ -1,18 +1,7 @@
 import { locate, TEXT_ONLY_ELEMENTS, VOID_ELEMENTS } from "@virta/render/html-ops";
-import { breakpointMedia, MANAGED_CLASS_PREFIX, readDeclarations } from "@virta/render/managed-css";
-import {
-  breakpointVariant,
-  readTailwindDeclarations,
-  tailwindTheme,
-} from "@virta/render/tailwind-classes";
+import { MANAGED_CLASS_PREFIX, readDeclarations } from "@virta/render/managed-css";
 import { BoardId, can, type NodeId, type PageId } from "@virta/schema";
-import {
-  readBreakpointSettings,
-  readTailwindImportCss,
-  readVisualEditorSettings,
-  sameBreakpointSettings,
-  sameVisualEditorSettings,
-} from "@virta/schema/ops";
+import { readBreakpointSettings, sameBreakpointSettings } from "@virta/schema/ops";
 import {
   createContext,
   createElement,
@@ -32,6 +21,7 @@ import { usePageLock, type PageLockState } from "../../locks/usePageLock";
 import { useLeftPanel } from "../../panels/left/left-context";
 import { applyVisualEdit, type ApplyResult, type Placement, type VisualEdit } from "./apply";
 import { activeBreakpoint, type ActiveBreakpoint } from "./breakpoint";
+import { useTailwindState, withTailwindDeclarations } from "./tailwind-declarations";
 import type { LocatedElement } from "@virta/render/html-ops";
 import type { ElementInfo } from "@virta/runtime/protocol";
 
@@ -275,20 +265,7 @@ function useSelection(enabled: boolean): VisualSelection {
     useYValue(project?.pages.y ?? null, () =>
       project && pageId ? (readFramePage(project, pageId)?.sourceDocId ?? null) : null,
     ) ?? null;
-  const visualEditor = useYValue(
-    project?.meta.y ?? null,
-    () => (project ? readVisualEditorSettings(project) : null),
-    (a, b) => (a === null || b === null ? a === b : sameVisualEditorSettings(a, b)),
-  );
-  // A Tailwind import added or removed changes the mode too.
-  const tailwindImport = useYValue(project?.imports.y ?? null, () =>
-    project ? readVisualEditorSettings(project).tailwindImport : false,
-  );
-  const writeTailwind = (visualEditor?.writeTailwind ?? false) && tailwindImport === true;
-  const themeCss = useYValue(project?.imports.y ?? null, () =>
-    project ? readTailwindImportCss(project) : "",
-  );
-  const theme = useMemo(() => tailwindTheme(themeCss ?? ""), [themeCss]);
+  const { writeTailwind, theme } = useTailwindState(project ?? null);
   const settings = useYValue(
     project?.meta.y ?? null,
     () => (project ? readBreakpointSettings(project) : null),
@@ -336,15 +313,7 @@ function useSelection(enabled: boolean): VisualSelection {
     if (!writeTailwind || managedDeclarations === null || !settings || breakpointId === null) {
       return managedDeclarations;
     }
-    try {
-      const variant = breakpointVariant(breakpointMedia(breakpointId, settings));
-      const classes = readTailwindDeclarations(classAttr, variant, theme);
-      return Object.keys(classes).length === 0
-        ? managedDeclarations
-        : { ...managedDeclarations, ...classes };
-    } catch {
-      return managedDeclarations;
-    }
+    return withTailwindDeclarations(managedDeclarations, classAttr, breakpointId, settings, theme);
   }, [writeTailwind, managedDeclarations, settings, breakpointId, classAttr, theme]);
   const selectElement = useCallback(
     (target: { vid: string; tag: string } | null) => {

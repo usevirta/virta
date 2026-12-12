@@ -11,8 +11,8 @@ import {
   type BoxKind,
   type SpacingDecls,
 } from "./spacing-mapping";
+import { TokenField } from "./TokenField";
 import { useApply } from "./use-apply";
-import { ValueField } from "./ValueField";
 
 type BoxProps = DesignSectionProps & {
   kind: BoxKind;
@@ -56,8 +56,10 @@ function SpacingBox({ element, kind, write }: BoxProps) {
         </Button>
       </div>
       {linked ? (
-        <ValueField
+        <TokenField
           className="vd-box__all"
+          scope="spacing"
+          bindLabel={t("design.token.bind", { name })}
           scrub
           min={min}
           pre={<Icon name={kind} size="sm" />}
@@ -71,8 +73,12 @@ function SpacingBox({ element, kind, write }: BoxProps) {
       ) : (
         <Grid columns={4}>
           {SIDES.map((side, index) => (
-            <ValueField
+            <TokenField
               key={side}
+              scope="spacing"
+              bindLabel={t("design.token.bind", {
+                name: t("design.spacing.side", { box: name, side: sides[index]?.label }),
+              })}
               scrub
               min={min}
               pre={sides[index]?.short}

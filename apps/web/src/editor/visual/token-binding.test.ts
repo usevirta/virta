@@ -1,7 +1,15 @@
 import { createCollection, createVariable, readTokenSet, setScopes, setValue } from "@virta/tokens";
 import { describe, expect, it } from "vitest";
 import { tokenFixture } from "../../features/tokens/test-fixture";
-import { candidateVariables, tokenLabel, varReference } from "./token-binding";
+import {
+  bindValue,
+  candidateVariables,
+  detachedValue,
+  shownValue,
+  tokenLabel,
+  variableByCssName,
+  varReference,
+} from "./token-binding";
 
 function tokens() {
   const { project } = tokenFixture();
@@ -26,6 +34,14 @@ function tokens() {
   );
   setValue(project, collectionId, font.id, modeId, "Inter, sans-serif", "system");
   setScopes(project, collectionId, font.id, ["font-family"], "system");
+  const stroke = createVariable(
+    project,
+    collectionId,
+    { name: "stroke", type: "number" },
+    "system",
+  );
+  setValue(project, collectionId, stroke.id, modeId, 2, "system");
+  setScopes(project, collectionId, stroke.id, ["stroke"], "system");
   return readTokenSet(project).tokens;
 }
 
@@ -56,5 +72,50 @@ describe("token binding", () => {
     expect(tokenLabel(set, "var(--color-brand-500)")).toBe("color/brand/500");
     expect(tokenLabel(set, "var(--unknown)")).toBe("--unknown");
     expect(tokenLabel(set, "#fff")).toBe("#fff");
+  });
+
+  it("detaches a bound value to the variable's literal value", () => {
+    const set = tokens();
+    // A length field reads pixels; elsewhere a number keeps the unit it has in the CSS.
+    expect(detachedValue(set, "var(--radius-md)", true)).toBe("12px");
+    expect(detachedValue(set, "var(--radius-md)")).toBe("12px");
+    expect(detachedValue(set, "calc(var(--stroke) * 1px)", true)).toBe("2px");
+    expect(detachedValue(set, "var(--stroke)")).toBe("2");
+    expect(detachedValue(set, "var(--color-brand-500)")).toBe("#8C78FF");
+    expect(detachedValue(set, "var(--unknown)")).toBeNull();
+    expect(detachedValue(set, "12px", true)).toBeNull();
+  });
+
+  it("binds a unitless number to a length field through calc()", () => {
+    const set = tokens();
+    const variable = (property: string) => variableByCssName(set, property)!;
+    // Unitless (`--stroke: 2`): a length needs the conversion; elsewhere it is used as is.
+    expect(bindValue(set, variable("--stroke"), { length: true })).toBe(
+      "calc(var(--stroke) * 1px)",
+    );
+    expect(bindValue(set, variable("--stroke"))).toBe("var(--stroke)");
+    // In pixels already (radius scope): as is, or wrapped for a value list.
+    expect(bindValue(set, variable("--radius-md"), { length: true })).toBe("var(--radius-md)");
+    expect(bindValue(set, variable("--radius-md"), { length: true, calc: true })).toBe(
+      "calc(var(--radius-md))",
+    );
+    expect(bindValue(set, variable("--stroke"), { length: true, calc: true })).toBe(
+      "calc(var(--stroke) * 1px)",
+    );
+    // Both forms still read as bound.
+    expect(varReference("calc(var(--stroke) * 1px)")).toBe("--stroke");
+    expect(varReference("calc( var(--radius-md) )")).toBe("--radius-md");
+    expect(varReference("calc(var(--x) * 2px)")).toBeNull();
+    expect(tokenLabel(set, "calc(var(--stroke) * 1px)")).toBe("stroke");
+  });
+
+  it("shows numbers with their unit", () => {
+    const set = tokens();
+    const stroke = variableByCssName(set, "--stroke")!;
+    const radius = variableByCssName(set, "--radius-md")!;
+    expect(shownValue(set, stroke, 2)).toBe("2");
+    expect(shownValue(set, stroke, 2, true)).toBe("2px");
+    expect(shownValue(set, radius, 12)).toBe("12px");
+    expect(shownValue(set, radius, "x")).toBe("x");
   });
 });

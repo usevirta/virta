@@ -1,7 +1,7 @@
 import { readDeclarations } from "@virta/render/managed-css";
 import { BoardId, type NodeId } from "@virta/schema";
 import { readBreakpointSettings, sameBreakpointSettings } from "@virta/schema/ops";
-import { useCallback, useContext, useSyncExternalStore } from "react";
+import { useCallback, useContext, useMemo, useSyncExternalStore } from "react";
 import { FrameModeContext, useFrameModeState } from "../../../canvas/frame/frame-mode";
 import {
   readFramePage,
@@ -13,6 +13,11 @@ import { readNodeBox, sameBox } from "../../../canvas/nodes/node-box";
 import { usePageSource } from "../../../collab/usePageSource";
 import { useYValue } from "../../../collab/useYValue";
 import { activeBreakpoint } from "../../../editor/visual/breakpoint";
+import {
+  useTailwindState,
+  withTailwindDeclarations,
+} from "../../../editor/visual/tailwind-declarations";
+import { readSourceElement } from "../../../editor/visual/useSelectedElement";
 import { useLeftPanel } from "../../left/left-context";
 import {
   componentOrigin,
@@ -142,6 +147,25 @@ export function useInspection(): Inspection {
     sameRecord,
   );
   const html = source?.text("html") ?? null;
+  // A Tailwind project styles elements with utility classes too: Inspect reads them like the
+  // managed declarations (M2-12).
+  const tailwind = useTailwindState(project ?? null);
+  const classAttr =
+    useYValue(html, () =>
+      tailwind.imported && html && vid !== null
+        ? (readSourceElement(html.toJSON(), vid).written?.attributes.find(
+            (attr) => attr.name === "class",
+          )?.value ?? "")
+        : "",
+    ) ?? "";
+  const managed = declared === undefined ? EMPTY : declared;
+  const declarations = useMemo(
+    () =>
+      managed === null || classAttr === "" || !settings || breakpointId === null
+        ? managed
+        : withTailwindDeclarations(managed, classAttr, breakpointId, settings, tailwind.theme),
+    [managed, classAttr, settings, breakpointId, tailwind.theme],
+  );
   const elements =
     useYValue(html, () => (html ? pickableElements(html.toJSON()) : NO_ELEMENTS), sameElements) ??
     NO_ELEMENTS;
@@ -179,7 +203,7 @@ export function useInspection(): Inspection {
           tag: element.tag,
           computed: inspected?.info ?? null,
           missing: inspected !== null && inspected.info === null,
-          declarations: declared === undefined ? EMPTY : declared,
+          declarations,
           snippet,
           origin,
         }

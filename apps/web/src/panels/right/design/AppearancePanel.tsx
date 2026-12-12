@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { tokenLabel, varReference } from "../../../editor/visual/token-binding";
+import { detachedValue, tokenLabel, varReference } from "../../../editor/visual/token-binding";
 import { TokenPicker, useProjectTokens } from "../../../editor/visual/TokenPicker";
 import { useT } from "../../../i18n/hooks";
 import { Button, Checkbox, Grid, Icon, Section, Segmented, Select } from "../../../ui";
@@ -29,6 +29,8 @@ import {
 import { ColorRow } from "./ColorRow";
 import { defineDesignSection, type DesignSectionProps } from "./design-sections";
 import { fieldToLength, lengthToField, plainDeclarations } from "./layout-mapping";
+import { StyleSelect } from "./StyleSelect";
+import { TokenField } from "./TokenField";
 import { useApply } from "./use-apply";
 import { ValueField } from "./ValueField";
 import type { SegmentedOption } from "../../../ui";
@@ -163,8 +165,12 @@ function ShadowRow({ shadow, index, tokens, disabled, onChange, onRemove }: Shad
       </div>
       <Grid columns={4}>
         {lengths.map(({ key, short, label }) => (
-          <ValueField
+          <TokenField
             key={key}
+            scope="effect"
+            type="number"
+            calc
+            bindLabel={t("design.token.bind", { name: label })}
             scrub
             min={key === "blur" ? 0 : undefined}
             pre={short}
@@ -196,6 +202,12 @@ function ShadowRow({ shadow, index, tokens, disabled, onChange, onRemove }: Shad
             disabled={disabled}
             onPick={(color) => {
               onChange({ ...shadow, color });
+            }}
+            onDetach={() => {
+              onChange({
+                ...shadow,
+                color: detachedValue(tokens, shadow.color) ?? NEW_SHADOW.color,
+              });
             }}
           />
         }
@@ -295,6 +307,11 @@ export function AppearancePanel({ element }: DesignSectionProps) {
             onPick={(value) => {
               write({ "background-color": value });
             }}
+            onDetach={() => {
+              write({
+                "background-color": detachedValue(tokens, declared["background-color"]),
+              });
+            }}
           />
         }
       />
@@ -314,8 +331,12 @@ export function AppearancePanel({ element }: DesignSectionProps) {
         {corners ? (
           <Grid columns={4}>
             {CORNERS.map((corner, index) => (
-              <ValueField
+              <TokenField
                 key={corner}
+                scope="radius"
+                bindLabel={t("design.token.bind", {
+                  name: cornerFields[index]?.label ?? "",
+                })}
                 scrub
                 min={0}
                 pre={cornerFields[index]?.pre}
@@ -329,34 +350,24 @@ export function AppearancePanel({ element }: DesignSectionProps) {
             ))}
           </Grid>
         ) : (
-          <ValueField
+          <TokenField
+            scope="radius"
+            bindLabel={t("design.appearance.bindRadius")}
             scrub
             min={0}
             pre={<Icon name="radius" size="sm" />}
             label={t("design.appearance.radius")}
             value={
               radiusBound && radiusValue !== undefined
-                ? tokenLabel(tokens, radiusValue)
+                ? radiusValue
                 : radius.linked
                   ? (radius.corners[0] ?? "")
                   : ""
             }
-            bound={radiusBound}
             disabled={disabled}
             onCommit={(next) => {
               write(radiusDecls(next));
             }}
-            after={
-              <TokenPicker
-                scope="radius"
-                label={t("design.appearance.bindRadius")}
-                current={radiusValue}
-                disabled={disabled}
-                onPick={(value) => {
-                  write(radiusDecls(value));
-                }}
-              />
-            }
           />
         )}
         <Button
@@ -386,7 +397,10 @@ export function AppearancePanel({ element }: DesignSectionProps) {
         onValueChange={setSide}
       />
       <Grid columns={2} className="vd-grid">
-        <ValueField
+        <TokenField
+          scope="stroke"
+          type="number"
+          bindLabel={t("design.token.bind", { name: t("design.appearance.borderWidth") })}
           scrub
           min={0}
           pre={<Icon name="border" size="sm" />}
@@ -436,6 +450,9 @@ export function AppearancePanel({ element }: DesignSectionProps) {
             onPick={(value) => {
               write(borderDecls(side, "color", value));
             }}
+            onDetach={() => {
+              write(borderDecls(side, "color", detachedValue(tokens, declaredBorderColor)));
+            }}
           />
         }
       />
@@ -448,6 +465,14 @@ export function AppearancePanel({ element }: DesignSectionProps) {
         }}
       />
 
+      <StyleSelect
+        element={element}
+        prefix="fx-"
+        styles={tokens.effectStyles}
+        label={t("design.appearance.effectStyle")}
+        none={t("design.appearance.effectStyleNone")}
+        option={(style) => t("design.appearance.effectStyleOption", { name: style.name })}
+      />
       <div className="vd-box__head">
         <span className="vd-box__label">{t("design.appearance.shadows")}</span>
         {shadows ? (

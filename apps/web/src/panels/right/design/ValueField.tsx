@@ -7,6 +7,8 @@ export type ValueFieldProps = {
   pre: ReactNode;
   /** Accessible name and tooltip. */
   label: string;
+  /** Tooltip instead of the label (a bound value's full variable name). */
+  tip?: string;
   /** What the field shows while it is not being edited. */
   value: string;
   disabled: boolean;
@@ -36,6 +38,7 @@ const NUMBER = /^(-?\d*\.?\d+)([a-z%]*)$/i;
 export function ValueField({
   pre,
   label,
+  tip,
   value,
   disabled,
   onCommit,
@@ -94,7 +97,7 @@ export function ValueField({
       pre
     );
   return (
-    <Tooltip content={label}>
+    <Tooltip content={tip ?? label}>
       <Field
         className={className}
         pre={handle}

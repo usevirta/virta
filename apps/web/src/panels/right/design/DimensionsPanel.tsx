@@ -10,8 +10,8 @@ import {
   type SizeDim,
   type SizeMode,
 } from "./size-mapping";
+import { TokenField } from "./TokenField";
 import { useApply } from "./use-apply";
-import { ValueField } from "./ValueField";
 
 const MODES: readonly SizeMode[] = ["auto", "fixed", "hug", "fill"];
 
@@ -59,7 +59,9 @@ export function DimensionsPanel({ element }: DesignSectionProps) {
     const label = dim === "width" ? t("design.size.width") : t("design.size.height");
     return (
       <div className="vd-size" key={dim}>
-        <ValueField
+        <TokenField
+          scope="size"
+          bindLabel={t("design.token.bind", { name: label })}
           pre={dim === "width" ? t("design.size.widthShort") : t("design.size.heightShort")}
           label={label}
           value={value}
@@ -127,8 +129,10 @@ export function DimensionsPanel({ element }: DesignSectionProps) {
       {row("height")}
       <Grid columns={2} className="vd-limits">
         {limits.map(({ property, pre, label }) => (
-          <ValueField
+          <TokenField
             key={property}
+            scope="size"
+            bindLabel={t("design.token.bind", { name: label })}
             pre={pre}
             label={label}
             value={limitToField(declared[property] ?? computed[property])}

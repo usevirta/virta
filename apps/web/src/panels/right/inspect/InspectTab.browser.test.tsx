@@ -1,4 +1,4 @@
-import { addPage, BoardId, DocId, NodeId, PageId, projectDoc } from "@virta/schema";
+import { addPage, BoardId, DocId, ImportId, NodeId, PageId, projectDoc } from "@virta/schema";
 import { addBreakpoint, createNode } from "@virta/schema/ops";
 import { afterEach, describe, expect, it } from "vitest";
 import { render } from "vitest-browser-react";
@@ -139,7 +139,7 @@ async function setup(role: ProjectRole) {
   const source = collab.subdoc(SOURCE)!;
   source.getText("html").insert(0, HTML);
   source.getText("managedCss").insert(0, MANAGED);
-  return { screen, modes, calls, selection };
+  return { screen, modes, calls, selection, project, source };
 }
 
 describe("InspectTab", () => {
@@ -177,6 +177,25 @@ describe("InspectTab", () => {
 
     // Nothing asked for the lock.
     expect(calls.filter((call) => call.method === "POST" && call.url.startsWith(PATH))).toEqual([]);
+  });
+
+  it("reads the Tailwind utility classes of a Tailwind project like managed declarations", async () => {
+    const { screen, project, source } = await setup("viewer");
+    project.imports.set(
+      ImportId.parse("imp000000002"),
+      { kind: "tailwind", version: "4.1.0", css: '@import "tailwindcss";' },
+      "system",
+    );
+    const html = source.getText("html");
+    html.delete(0, html.length);
+    html.insert(
+      0,
+      HTML.replace('class="title virta-tl2y8c4r"', 'class="title mt-[13px] virta-tl2y8c4r"'),
+    );
+    await screen.getByRole("combobox", { name: "Element" }).selectOptions("h1.title · tl2y8c4r");
+    await expect
+      .element(screen.getByTestId("inspect-unbound"))
+      .toMatchTextContent(/2 values not bound to tokens\. Bind color, margin-top so/);
   });
 
   it("asks for a frame when no single frame is selected", async () => {

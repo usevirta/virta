@@ -1,3 +1,4 @@
+import { createCollection, createVariable, setScopes, setValue } from "@virta/tokens";
 import { afterEach, describe, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { jsonResponse } from "../../../test/fake-fetch";
@@ -55,6 +56,47 @@ describe("SpacingPanel", () => {
     await userEvent.fill(padding, "12");
     await userEvent.keyboard("{Enter}");
     expect(css()).toBe(MEDIA("    padding: 12px;\n"));
+  });
+
+  it("binds padding to a spacing variable, shows its name and detaches it", async () => {
+    const { screen, css, project } = await setup();
+    const { collectionId, modeId } = createCollection(
+      project,
+      { name: "Space", modeName: "Value" },
+      "user",
+    );
+    const md = createVariable(
+      project,
+      collectionId,
+      { name: "spacing/md", type: "number" },
+      "user",
+    );
+    setValue(project, collectionId, md.id, modeId, 16, "user");
+    setScopes(project, collectionId, md.id, ["spacing"], "user");
+    const radius = createVariable(
+      project,
+      collectionId,
+      { name: "radius/lg", type: "number" },
+      "user",
+    );
+    setScopes(project, collectionId, radius.id, ["radius"], "user");
+
+    await screen.getByRole("button", { name: "Padding, same on all sides" }).click();
+    await screen.getByRole("button", { name: "Bind Padding to a variable" }).click();
+    // Only variables scoped to spacing (or to everything) are offered.
+    await expect.element(page.getByRole("button", { name: /radius\/lg/ })).not.toBeInTheDocument();
+    await page.getByRole("button", { name: /spacing\/md/ }).click();
+    expect(css()).toBe(MEDIA("    padding: var(--spacing-md);\n"));
+    const padding = screen.getByRole("textbox", { name: "Padding", exact: true });
+    await expect.element(padding).toHaveValue("spacing/md");
+    // The field may cut the name: its tooltip has it whole.
+    await userEvent.hover(padding);
+    await expect.element(page.getByRole("tooltip")).toHaveTextContent("Padding: spacing/md");
+
+    await screen.getByRole("button", { name: "Bind Padding to a variable" }).click();
+    await page.getByRole("button", { name: "Detach spacing/md" }).click();
+    expect(css()).toBe(MEDIA("    padding: 16px;\n"));
+    await expect.element(padding).toHaveValue("16");
   });
 
   it("writes longhands in independent mode", async () => {
