@@ -7,6 +7,7 @@ import { z } from "zod";
  */
 export const QUEUE_NAMES = {
   compactDoc: "compact-doc",
+  thinVersions: "thin-versions",
   assetVariants: "asset-variants",
   assetSanitizeSvg: "asset-sanitize-svg",
 } as const;
@@ -27,6 +28,7 @@ export type AssetJobPayload = z.infer<typeof assetJobPayloadSchema>;
 
 /** Payload type per queue. */
 export type QueuePayloads = {
+  [QUEUE_NAMES.thinVersions]: Record<string, never>;
   [QUEUE_NAMES.compactDoc]: CompactDocPayload;
   [QUEUE_NAMES.assetVariants]: AssetJobPayload;
   [QUEUE_NAMES.assetSanitizeSvg]: AssetJobPayload;

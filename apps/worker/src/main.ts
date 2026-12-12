@@ -11,6 +11,7 @@ import {
   imageJobConcurrency,
 } from "./jobs/image-variants";
 import { sanitizeSvgAsset } from "./jobs/sanitize-svg";
+import { startVersionThinning } from "./jobs/thin-versions";
 import { createAssetWorker, createCompactDocWorker, stopWorker, writeLog } from "./queues";
 import { createServer } from "./server";
 
@@ -44,6 +45,7 @@ async function bootstrap() {
   // Decoded images stay out of libvips' operation cache: memory is released after each job.
   sharp.cache(false);
   const workers = [
+    await startVersionThinning(db, redis),
     createCompactDocWorker({
       connection: redis,
       store: createCompactionStore(db),
