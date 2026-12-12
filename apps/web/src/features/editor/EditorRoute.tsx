@@ -2,6 +2,7 @@ import { ensureBoard, readBoards, type BoardSummary } from "@virta/schema/ops";
 import { useContext, useEffect, useMemo, useState } from "react";
 import { useApi } from "../../app/api-context";
 import { createCameraStore } from "../../canvas/camera";
+import { AssetAliasEvents } from "../../canvas/frame/asset-alias-events";
 import { createFrameModeStore } from "../../canvas/frame/frame-mode";
 import { FrameDropLayer } from "../../canvas/frame/FrameDropLayer";
 import { FrameModeBar } from "../../canvas/frame/FrameModeBar";
@@ -356,6 +357,7 @@ export function EditorRoute({
           <LeftPanelProvider value={leftPanel}>
             {/* Signed asset URLs reach the frames and the component previews of the panels. */}
             <AssetUrlStoreContext value={assetUrls}>
+              <AssetAliasEvents source={doc.events} />
               {/* Frame modes reach the canvas and the panels (code selection sync). */}
               <FrameModeScope modes={frameModes}>
                 <Shell

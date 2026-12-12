@@ -451,15 +451,29 @@ export function useProjectAssetUrls(
   return store;
 }
 
+/** Matches the alias references with one of these names. */
+export function namedAliases(aliases: readonly string[]): (reference: AssetReference) => boolean {
+  const names = new Set(aliases);
+  return (reference) => reference.kind === "alias" && names.has(reference.alias);
+}
+
 /**
  * Makes the open frames of the project ask again for their aliases: for the handler of alias
- * changes (a repoint, a new or deleted alias), from this user or another.
+ * changes (a repoint, a new or deleted alias), from this user or another. Without names every
+ * alias is asked again.
  */
-export function useInvalidateAssetAliases(): () => void {
+export function useInvalidateAssetAliases(): (aliases?: readonly string[]) => void {
   const store = useContext(AssetUrlStoreContext);
-  return useCallback(() => {
-    store?.invalidate();
-  }, [store]);
+  return useCallback(
+    (aliases?: readonly string[]) => {
+      if (aliases === undefined) {
+        store?.invalidate();
+        return;
+      }
+      store?.invalidate(namedAliases(aliases));
+    },
+    [store],
+  );
 }
 
 /**

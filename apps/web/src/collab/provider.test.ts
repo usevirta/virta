@@ -135,6 +135,8 @@ const server = {
       5,
       ...varString(JSON.stringify({ type: "persistence", saved, accepting })),
     ]),
+  stateless: (address: string, payload: unknown) =>
+    Uint8Array.from([...varString(address), 5, ...varString(JSON.stringify(payload))]),
   syncStatus: (address: string, applied: boolean) =>
     Uint8Array.from([...varString(address), 8, applied ? 1 : 0]),
 };
@@ -219,6 +221,25 @@ describe("createCollabConnection", () => {
     const copy = new Y.Doc();
     applySent(socket, resumedAt, copy);
     expect(copy.getText("body").toJSON()).toBe("kept");
+    connection.destroy();
+  });
+
+  it("hands project events of the root document to its listeners, and a resync after re-authentication", async () => {
+    const { connection, socket } = await connected();
+    const received: unknown[] = [];
+    const stop = connection.onProjectEvent?.((event) => received.push(event));
+    const event = { type: "asset_aliases", aliases: ["logo"] };
+    socket.receive(server.stateless(address, { type: "project_event", event }));
+    socket.receive(server.stateless(address, { type: "project_event", event: { type: "x" } }));
+    socket.receive(server.authenticated(address));
+    expect(received).toEqual([event, { type: "resync" }]);
+    // Other stateless messages keep their meaning.
+    socket.receive(server.persistence(address, true, true));
+    expect(connection.getSnapshot().status).toBe("synced");
+
+    stop?.();
+    socket.receive(server.stateless(address, { type: "project_event", event }));
+    expect(received).toHaveLength(2);
     connection.destroy();
   });
 

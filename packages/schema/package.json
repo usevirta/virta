@@ -19,6 +19,7 @@
     "./ops": "./src/ops/index.ts",
     "./ops/test-utils": "./src/ops/node-test-utils.ts",
     "./presence": "./src/presence.ts",
+    "./project-events": "./src/project-events/index.ts",
     "./queues": "./src/queues/index.ts",
     "./session": "./src/session/index.ts",
     "./signing": "./src/signing/index.ts",

@@ -21,6 +21,7 @@ import {
   createPersistence,
   writeLog,
 } from "./persistence";
+import { ProjectEventRelay } from "./project-events";
 import { createCollabServer } from "./server";
 import { shutdown } from "./shutdown";
 
@@ -100,6 +101,9 @@ async function bootstrap() {
     maxFailures: config.COLLAB_ACCESS_RECHECK_MAX_FAILURES,
   });
   await access.start();
+  // Project events (alias changes, ...) for the editors on each project's root document.
+  const projectEvents = new ProjectEventRelay(subscriber);
+  await projectEvents.start();
 
   // Live document flushes for the API (@virta/schema/doc-flush). Holders come after persistence
   // so a document is released only once it has been flushed on unload.
@@ -131,7 +135,7 @@ async function bootstrap() {
     config,
     db,
     redis,
-    extensions: [persistence, holders.extension],
+    extensions: [persistence, holders.extension, projectEvents.extension],
     locks,
     access,
     refuseOnArrival: (data) => persistence.refusal(data),
@@ -159,9 +163,12 @@ async function bootstrap() {
         stopSweeper();
         await Promise.allSettled([
           compactionQueue.close(),
-          Promise.allSettled([locks.stop(), access.stop(), stopDocFlush()]).finally(() =>
-            subscriber.quit(),
-          ),
+          Promise.allSettled([
+            locks.stop(),
+            access.stop(),
+            projectEvents.stop(),
+            stopDocFlush(),
+          ]).finally(() => subscriber.quit()),
           redis.quit(),
           db.$client.end(),
         ]);

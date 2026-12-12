@@ -79,30 +79,7 @@ export class AssetUrlsService {
     const aliased = new Map(aliasRows.map((row) => [row.alias, row.assetId]));
     // Ids are case-insensitive: looked up in the lowercase form Postgres returns them in.
     const wanted = [...new Set([...input.ids.map((id) => id.toLowerCase()), ...aliased.values()])];
-    const rows: Candidate[] =
-      wanted.length === 0
-        ? []
-        : await this.db
-            .select({
-              id: assets.id,
-              workspaceId: assets.workspaceId,
-              projectId: assets.projectId,
-              libraryId: assets.libraryId,
-              libraryProjectId: libraries.projectId,
-              linked: projectLibraryLinks.libraryId,
-              mime: assets.mime,
-              status: assets.status,
-            })
-            .from(assets)
-            .leftJoin(libraries, eq(libraries.id, assets.libraryId))
-            .leftJoin(
-              projectLibraryLinks,
-              and(
-                eq(projectLibraryLinks.libraryId, assets.libraryId),
-                eq(projectLibraryLinks.projectId, project.id),
-              ),
-            )
-            .where(inArray(assets.id, wanted));
+    const rows = await this.candidates(project.id, wanted);
     const byId = new Map(rows.map((row) => [row.id, row]));
 
     const now = Date.now();
@@ -116,14 +93,7 @@ export class AssetUrlsService {
       // workspaces cannot be probed; an alias is the project's own name and can be missing.
       if (!row) return { status: viaAlias ? "not_found" : "forbidden" };
       if (row.workspaceId !== project.workspaceId) return { status: "forbidden" };
-      const usable =
-        viaAlias ||
-        row.projectId === project.id ||
-        row.libraryProjectId === project.id ||
-        // A workspace library this project links; any other only through its own read check.
-        (row.libraryId !== null && row.libraryProjectId === null && row.linked !== null) ||
-        (await this.assets.canView(row, userId));
-      if (!usable) return { status: "forbidden" };
+      if (!viaAlias && !(await this.usable(row, project, userId))) return { status: "forbidden" };
       if (row.status === "rejected") return { status: "not_found" };
       if (row.status === "pending") return { status: "pending", assetId: row.id };
       return {
@@ -152,6 +122,68 @@ export class AssetUrlsService {
     const named: [string, AssetUrlEntry][] = [];
     for (const alias of input.aliases) named.push([alias, await entry(aliased.get(alias), true)]);
     return { ids: Object.fromEntries(ids), aliases: Object.fromEntries(named) };
+  }
+
+  /**
+   * The asset a project may reference by id, or null: one of the project's workspace that is the
+   * project's own, from its library or a workspace library it links, or whose owner the caller can
+   * view. An alias of the project may only be pointed at such an asset, because signing trusts the
+   * alias (any viewer of the project resolves it). `executor` reads the asset: the transaction
+   * that writes the alias.
+   */
+  async usableAsset(
+    project: { id: string; workspaceId: string },
+    assetId: string,
+    userId: string,
+    executor: Pick<Db, "select"> = this.db,
+  ): Promise<Candidate | null> {
+    const [row] = await this.candidates(project.id, [assetId.toLowerCase()], executor);
+    if (!row || !(await this.usable(row, project, userId))) return null;
+    return row;
+  }
+
+  private async usable(
+    row: Candidate,
+    project: { id: string; workspaceId: string },
+    userId: string,
+  ): Promise<boolean> {
+    if (row.workspaceId !== project.workspaceId) return false;
+    return (
+      row.projectId === project.id ||
+      row.libraryProjectId === project.id ||
+      // A workspace library this project links; any other only through its own read check.
+      (row.libraryId !== null && row.libraryProjectId === null && row.linked !== null) ||
+      (await this.assets.canView(row, userId))
+    );
+  }
+
+  private async candidates(
+    projectId: string,
+    ids: string[],
+    executor: Pick<Db, "select"> = this.db,
+  ): Promise<Candidate[]> {
+    if (ids.length === 0) return [];
+    return executor
+      .select({
+        id: assets.id,
+        workspaceId: assets.workspaceId,
+        projectId: assets.projectId,
+        libraryId: assets.libraryId,
+        libraryProjectId: libraries.projectId,
+        linked: projectLibraryLinks.libraryId,
+        mime: assets.mime,
+        status: assets.status,
+      })
+      .from(assets)
+      .leftJoin(libraries, eq(libraries.id, assets.libraryId))
+      .leftJoin(
+        projectLibraryLinks,
+        and(
+          eq(projectLibraryLinks.libraryId, assets.libraryId),
+          eq(projectLibraryLinks.projectId, projectId),
+        ),
+      )
+      .where(inArray(assets.id, ids));
   }
 
   /** At least the configured lifetime from now, rounded up to the next whole hour. */

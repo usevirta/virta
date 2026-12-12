@@ -4,6 +4,7 @@ import {
   WebSocketStatus,
 } from "@hocuspocus/provider";
 import { canOpen, documentName } from "@virta/schema";
+import { parseCollabProjectEvent, type ProjectEvent } from "@virta/schema/project-events";
 import * as Y from "yjs";
 import { MAX_SYNC_FRAME_BYTES, splitSyncMessage } from "./sync-frames";
 import { isRejectedUpdate, parseAccessMessage, parsePersistenceMessage } from "./sync-status";
@@ -63,7 +64,19 @@ export type DocConnection = {
 export type CollabConnection = DocConnection & {
   /** Opens a subdocument (a `docs.id`) multiplexed over the root document's socket. */
   openSubdoc: (docId: string) => DocConnection;
+  /**
+   * Project events relayed by the collab server on the root document; absent on connections
+   * without them (tests).
+   */
+  onProjectEvent?: (listener: (event: ProjectClientEvent) => void) => () => void;
 };
+
+/**
+ * A project event (`@virta/schema/project-events`). Besides the server's `resync`, the provider
+ * emits one itself after the root document authenticated again: events sent while it was
+ * disconnected are lost, so whatever they could have changed must be read again.
+ */
+export type ProjectClientEvent = ProjectEvent;
 
 export type ConnectCollab = (rootDocId: string) => CollabConnection;
 
@@ -174,6 +187,7 @@ function openDocument(
   socket: FramedSocket,
   docId: string,
   checkOpenable: ((doc: Y.Doc) => boolean) | null,
+  onEvent?: (event: ProjectClientEvent) => void,
 ): DocConnection {
   const doc = new Y.Doc();
   const provider = new HocuspocusProvider({
@@ -193,6 +207,7 @@ function openDocument(
   let saved = false;
   let accepting = true;
   let snapshot = INITIAL_SNAPSHOT;
+  let authenticated = false;
 
   function refresh(): void {
     if (provider.synced) everSynced = true;
@@ -220,6 +235,8 @@ function openDocument(
     denied = failure === null;
   });
   provider.on("authenticated", () => {
+    if (authenticated) onEvent?.({ type: "resync" });
+    authenticated = true;
     denied = false;
     failure = null;
     // A (re)authentication announces the current scope; earlier access messages are outdated.
@@ -229,6 +246,13 @@ function openDocument(
     saved = false;
   });
   provider.on("stateless", ({ payload }: { payload: string }) => {
+    if (onEvent) {
+      const event = parseCollabProjectEvent(payload);
+      if (event !== null) {
+        onEvent(event);
+        return;
+      }
+    }
     const persistence = parsePersistenceMessage(payload);
     if (persistence !== null) {
       const resumed = !accepting && persistence.accepting;
@@ -295,7 +319,10 @@ export function createCollabConnection(
   options: { WebSocketPolyfill?: typeof WebSocket } = {},
 ): CollabConnection {
   const socket = new FramedSocket({ url, ...options });
-  const root = openDocument(socket, rootDocId, canOpen);
+  const eventListeners = new Set<(event: ProjectClientEvent) => void>();
+  const root = openDocument(socket, rootDocId, canOpen, (event) => {
+    for (const listener of [...eventListeners]) listener(event);
+  });
   const subdocs = new Set<DocConnection>();
   let destroyed = false;
 
@@ -304,6 +331,12 @@ export function createCollabConnection(
     awareness: root.awareness,
     getSnapshot: root.getSnapshot,
     subscribe: root.subscribe,
+    onProjectEvent: (listener) => {
+      eventListeners.add(listener);
+      return () => {
+        eventListeners.delete(listener);
+      };
+    },
     openSubdoc: (docId) => {
       if (destroyed) throw new Error("The collab connection is closed");
       const connection = openDocument(socket, docId, null);
@@ -319,6 +352,7 @@ export function createCollabConnection(
     destroy: () => {
       if (destroyed) return;
       destroyed = true;
+      eventListeners.clear();
       for (const connection of subdocs) connection.destroy();
       subdocs.clear();
       root.destroy();

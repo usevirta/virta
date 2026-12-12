@@ -3,6 +3,7 @@ import { createContext, useContext, useMemo, useSyncExternalStore } from "react"
 import {
   connectCollab,
   INITIAL_SNAPSHOT,
+  type CollabConnection,
   type CollabSnapshot,
   type ConnectCollab,
 } from "./provider";
@@ -24,6 +25,8 @@ export type ProjectDocState = CollabSnapshot & {
   subdocs: SubdocPool | null;
   /** Presence of the project's actors (collab/presence); null without a connection. */
   awareness: Awareness | null;
+  /** Project events relayed on the root document; null without a connection or without events. */
+  events: NonNullable<CollabConnection["onProjectEvent"]> | null;
 };
 
 const IDLE: ProjectDocState = {
@@ -31,6 +34,7 @@ const IDLE: ProjectDocState = {
   project: null,
   subdocs: null,
   awareness: null,
+  events: null,
 };
 
 type ProjectDocStore = {
@@ -82,6 +86,7 @@ function createProjectDocStore(
           project: live.project,
           subdocs: live.subdocs,
           awareness: live.connection.awareness ?? null,
+          events: live.connection.onProjectEvent ?? null,
         };
         source = snapshot;
       }
