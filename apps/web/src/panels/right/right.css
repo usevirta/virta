@@ -346,3 +346,20 @@
 .pgp-hint {
   margin: 2px 0 0;
 }
+
+/* Page attachments (page section neighbours, rows from the assets panel). */
+.pga-empty {
+  margin: 0 0 4px;
+}
+
+.pga-list {
+  margin: 0 -8px;
+}
+
+.pga-row {
+  margin: 0;
+}
+
+.pga-uploads {
+  margin-top: 6px;
+}

@@ -2312,5 +2312,13 @@
       "warning": "Plugin non incluso ignorato: {{plugin}}.",
       "error": "Compilazione fallita · {{detail}}"
     }
+  },
+  "attachments": {
+    "section": "Allegati",
+    "empty": "Nessun file allegato. Allega JSON o altri file che la pagina legge con riferimenti asset://.",
+    "add": "Allega file",
+    "missing": "Asset mancante",
+    "remove": "Rimuovi {{name}}",
+    "removeTip": "Rimuovi dalla pagina; l'asset resta nel progetto"
   }
 }

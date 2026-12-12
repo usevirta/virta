@@ -8,6 +8,7 @@ import {
   NotFoundError,
   Page,
   transact,
+  type AssetId,
   type BoardId,
   type DocId,
   type NodeId,
@@ -366,4 +367,57 @@ export function deletePage(context: PageOpsContext, pageId: PageId): PageDeletio
     project.pages.delete(pageId, "user");
   });
   return impact;
+}
+
+/**
+ * Edits the attachments of a page (04 · Page structure: files the page reads, such as JSON data)
+ * in one user transaction, on the list as it is inside it. `edit` reports whether it changed it.
+ * The list is created with the page (`addPage` lays it out as a Y.Array) and never here: two
+ * peers each creating a missing list would keep only one of them, losing the other's additions.
+ */
+function editPageAttachments(
+  context: PageOpsContext,
+  pageId: PageId,
+  edit: (attachments: Y.Array<unknown>) => boolean,
+): boolean {
+  assertCanEdit(context.role);
+  let changed = false;
+  transact(context.project.doc, "user", () => {
+    const page: unknown = context.project.pages.y.get(pageId);
+    if (!(page instanceof Y.Map)) return;
+    const attachments: unknown = page.get("attachments");
+    if (attachments instanceof Y.Array) changed = edit(attachments as Y.Array<unknown>);
+  });
+  return changed;
+}
+
+/** Attaches an asset to a page, last; false when the page is gone or already has it. */
+export function addPageAttachment(
+  context: PageOpsContext,
+  pageId: PageId,
+  assetId: AssetId,
+): boolean {
+  return editPageAttachments(context, pageId, (attachments) => {
+    if (attachments.toArray().includes(assetId)) return false;
+    attachments.push([assetId]);
+    return true;
+  });
+}
+
+/** Detaches an asset from a page (the asset stays); false when it was not attached. */
+export function removePageAttachment(
+  context: PageOpsContext,
+  pageId: PageId,
+  assetId: AssetId,
+): boolean {
+  return editPageAttachments(context, pageId, (attachments) => {
+    let removed = false;
+    // From the end, so the indexes still to visit stay valid; peers may have added it twice.
+    for (let index = attachments.length - 1; index >= 0; index--) {
+      if (attachments.get(index) !== assetId) continue;
+      attachments.delete(index, 1);
+      removed = true;
+    }
+    return removed;
+  });
 }

@@ -14,6 +14,7 @@ import { FrameProperties } from "../FrameProperties";
 import { FrameSnapshot } from "../FrameSnapshot";
 import { GroupProperties } from "../GroupProperties";
 import { OrphanWarnings } from "../OrphanWarnings";
+import { PageAttachments } from "../PageAttachments";
 import { FrameTemplateData } from "../PageDatasets";
 import { PageProperties } from "../PageProperties";
 import {
@@ -89,6 +90,13 @@ export function DesignTab() {
           readOnly={panel.readOnly}
         />
         <PageProperties
+          project={panel.project}
+          boardId={boardId.data}
+          frameId={only}
+          pageOps={panel.pageOps}
+          readOnly={panel.readOnly}
+        />
+        <PageAttachments
           project={panel.project}
           boardId={boardId.data}
           frameId={only}

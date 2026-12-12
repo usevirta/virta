@@ -2257,5 +2257,13 @@
       "warning": "Skipped unbundled plugin {{plugin}}.",
       "error": "Compilation failed · {{detail}}"
     }
+  },
+  "attachments": {
+    "section": "Attachments",
+    "empty": "No files attached. Attach JSON or other files the page reads through asset:// references.",
+    "add": "Attach file",
+    "missing": "Missing asset",
+    "remove": "Detach {{name}}",
+    "removeTip": "Detach from the page; the asset stays in the project"
   }
 }

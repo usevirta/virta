@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import {
+  AssetId,
   addBoard,
   addNode,
   BoardId,
@@ -25,11 +26,13 @@ import {
   type ProjectRole,
 } from "../index";
 import {
+  addPageAttachment,
   createPage,
   deletePage,
   duplicatePage,
   MAX_PAGE_META_TAGS,
   pageDeletionImpact,
+  removePageAttachment,
   renamePage,
   setPageDeterministic,
   setPageKind,
@@ -394,6 +397,59 @@ describe("page properties", () => {
   });
 });
 
+describe("page attachments", () => {
+  const JSON_ASSET = AssetId.parse("c0c0c0c0-0000-4000-8000-000000000001");
+  const PDF_ASSET = AssetId.parse("c0c0c0c0-0000-4000-8000-000000000002");
+
+  it("attaches assets once, in order, and detaches them, each one user transaction", async () => {
+    const { project, context } = setup();
+    const page = await createPage(context, { name: "Home" });
+    const origins: unknown[] = [];
+    project.doc.on("afterTransaction", (tx: Y.Transaction) => origins.push(transactionOrigin(tx)));
+
+    expect(addPageAttachment(context, page.id, JSON_ASSET)).toBe(true);
+    expect(addPageAttachment(context, page.id, PDF_ASSET)).toBe(true);
+    expect(addPageAttachment(context, page.id, JSON_ASSET)).toBe(false);
+    expect(project.pages.get(page.id)?.attachments).toEqual([JSON_ASSET, PDF_ASSET]);
+
+    expect(removePageAttachment(context, page.id, JSON_ASSET)).toBe(true);
+    expect(removePageAttachment(context, page.id, JSON_ASSET)).toBe(false);
+    expect(project.pages.get(page.id)?.attachments).toEqual([PDF_ASSET]);
+    expect(origins).toEqual(["user", "user", "user", "user", "user"]);
+  });
+
+  it("keeps attachments two peers add at once", async () => {
+    const { project, context } = setup();
+    const page = await createPage(context, { name: "Home" });
+    const peer = projectDoc(new Y.Doc());
+    Y.applyUpdate(peer.doc, Y.encodeStateAsUpdate(project.doc));
+    addPageAttachment(context, page.id, JSON_ASSET);
+    addPageAttachment({ ...context, project: peer }, page.id, PDF_ASSET);
+    Y.applyUpdate(project.doc, Y.encodeStateAsUpdate(peer.doc));
+    expect([...(project.pages.get(page.id)?.attachments ?? [])].sort()).toEqual([
+      JSON_ASSET,
+      PDF_ASSET,
+    ]);
+  });
+
+  it("creates the list with the page and never replaces it", async () => {
+    const { project, context } = setup();
+    const page = await createPage(context, { name: "Home" });
+    const list = project.pages.y.get(page.id);
+    expect(list instanceof Y.Map && list.get("attachments") instanceof Y.Array).toBe(true);
+    // A page entry a peer wrote without the list is left alone.
+    project.pages.at(page.id)?.y.delete("attachments");
+    expect(addPageAttachment(context, page.id, JSON_ASSET)).toBe(false);
+    expect((project.pages.y.get(page.id) as Y.Map<unknown>).has("attachments")).toBe(false);
+  });
+
+  it("does nothing on a missing page", () => {
+    const { context } = setup();
+    expect(addPageAttachment(context, MISSING, JSON_ASSET)).toBe(false);
+    expect(removePageAttachment(context, MISSING, JSON_ASSET)).toBe(false);
+  });
+});
+
 describe("deletePage", () => {
   it("removes the page, its frames with their flows, starting points and votes, and its snapshots", async () => {
     const { project, boardId, sources, context } = setup();
@@ -529,6 +585,9 @@ describe("permissions", () => {
       expect(() => removePageMetaTag(context, page.id, "m0")).toThrow(ForbiddenError);
       expect(() => movePageMetaTag(context, page.id, "m0", null)).toThrow(ForbiddenError);
       expect(() => setPageDeterministic(context, page.id, false)).toThrow(ForbiddenError);
+      const asset = AssetId.parse("c0c0c0c0-0000-4000-8000-000000000001");
+      expect(() => addPageAttachment(context, page.id, asset)).toThrow(ForbiddenError);
+      expect(() => removePageAttachment(context, page.id, asset)).toThrow(ForbiddenError);
       expect(() => deletePage(context, page.id)).toThrow(ForbiddenError);
       expect(api.create).not.toHaveBeenCalled();
       expect(project.pages.get(page.id)?.name).toBe("Home");

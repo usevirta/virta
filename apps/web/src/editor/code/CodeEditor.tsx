@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useProjectAssets } from "../../panels/left/assets/assets-store";
 import { useTheme } from "../../ui";
+import { setAssetCompletions } from "./completions/assets";
 import { setComponentCompletions, type ComponentCatalog } from "./completions/components";
 import { registerTailwind } from "./completions/tailwind";
 import { setTokenCompletions } from "./completions/tokens";
@@ -128,6 +130,10 @@ export function CodeEditor({
     const provider = registerTailwind(monaco, model, utilities);
     return () => provider.dispose();
   }, [editor, language, utilities]);
+  const projectAssets = useProjectAssets();
+  useEffect(() => {
+    setAssetCompletions(setupMonaco(), projectAssets ? () => projectAssets.getSnapshot() : null);
+  }, [projectAssets]);
   const { resolvedTheme } = useTheme();
   const latest = useRef({
     onFocusChange,
