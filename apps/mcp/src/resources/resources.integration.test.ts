@@ -77,6 +77,7 @@ describe("MCP resources", () => {
       "virta://libraries/{id}/components",
       "virta://projects/{id}",
       "virta://projects/{id}/boards/{boardId}",
+      "virta://projects/{id}/guide",
       "virta://projects/{id}/pages/{pageId}",
       "virta://projects/{id}/tokens",
     ]);
@@ -91,6 +92,27 @@ describe("MCP resources", () => {
     );
     expect(uris.join(" ")).not.toContain(seeded.otherProject);
     expect(uris.join(" ")).not.toContain(seeded.otherLibrary);
+  });
+
+  it("serves the editing guide with the project's tokens and pinned component contracts", async () => {
+    const uri = `virta://projects/${harness.seeded.project}/guide`;
+    const [content] = await read(uri);
+    expect(content).toMatchObject({ uri, mimeType: "text/plain" });
+    const guide = content && "text" in content && content.text;
+    expect(guide).not.toContain("--private-ink");
+    expect(guide).not.toContain("sec-private");
+    expect(guide).toMatchInlineSnapshot(`
+"Use project.list and project.get to find boards and pages. Inspect board.get, flow.list, snapshot.list and snapshot.get with read access. Read virta://projects/{id}/pages/{pageId} for the page name, kind, metadata, attachments and sources. HTML is body content, CSS and JS are authored sources, and managedCss holds visual editor rules.
+
+Create a version in Virta before large changes. page.create and page.update need write scope and project edit permission. Writing sources also needs lock scope. page.update takes a temporary lock. For a sequence, use page.lock, keep the same session active for renewal, then call page.unlock. A locked result identifies the holder. For a patch, pass the page's baseHash and a unified diff per changed source field. On conflict, read the page again.
+
+Preserve existing data-vid attributes. Leave new elements without vids so the server can assign them. Review orphaned_refs before retrying with force. Editing a generated page detaches it from its wireframe.
+
+Use var(--…) for tokenized values and report values the tokens do not cover. Inspect modes and styles with tokens.get. Prefer available components and inspect their contracts with component.list and component.get. Reference assets as asset://<id> or asset://@<alias>.
+
+Project catalog
+{"tokens":["--color-bg","--color-brand-accent","--color-brand-primary","--color-line","--color-text"],"components":[{"tag":"acme-card","props":[],"slots":[]},{"tag":"site-button","props":["label"],"slots":[]}],"truncated":false}"
+`);
   });
 
   it("counts one resources/list request as one read call", async () => {
@@ -174,6 +196,7 @@ describe("MCP resources", () => {
       kind: "screen",
       meta: { title: "Welcome", tags: [] },
       attachments: [],
+      baseHash: expect.stringMatching(/^[0-9a-f]{64}$/) as string,
       html: seeded.pageHtml,
       css: "h1 { color: var(--color-text); }",
       js: "",

@@ -10,7 +10,7 @@ import {
 import { defineResource, type ToolRegistry } from "../tools/registry";
 
 /** Most variables the JSON content carries; `tokens.get` pages through all of them. */
-const MAX_RESOURCE_VARIABLES = 2_000;
+export const MAX_RESOURCE_VARIABLES = 2_000;
 
 /**
  * `virta://projects/{id}/tokens`: the token set as JSON (collections, variables with their CSS
