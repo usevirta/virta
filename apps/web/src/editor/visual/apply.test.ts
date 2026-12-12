@@ -387,6 +387,17 @@ describe("applyVisualEdit", () => {
       );
     });
 
+    it("names a border width bound to a unitless variable as a length", () => {
+      const { source, target } = setup({ writeTailwind: true });
+      applyVisualEdit(target, {
+        type: "style",
+        decls: { "border-width": "calc(var(--stroke-1) * 1px)" },
+      });
+      expect(source.get("html")).toContain(
+        'class="title border-[length:calc(var(--stroke-1)_*_1px)]"',
+      );
+    });
+
     it("replaces the conflicting utility and keeps the other classes", () => {
       const { source, target } = setup({ writeTailwind: true });
       applyVisualEdit(target, { type: "style", decls: { padding: "8px" } });

@@ -81,6 +81,13 @@ describe("tailwind mapping", () => {
     roundTrip("border-width", "1px", "border");
     roundTrip("border-width", "2px", "border-2");
     roundTrip("border-left-width", "3px", "border-l-3");
+    // A unitless variable bound as a length (`calc(var(--x) * 1px)`) is named a length too.
+    roundTrip(
+      "border-width",
+      "calc(var(--stroke-1) * 1px)",
+      "border-[length:calc(var(--stroke-1)_*_1px)]",
+    );
+    roundTrip("border-top-width", "var(--stroke-px)", "border-t-[length:var(--stroke-px)]");
     roundTrip("border-style", "dashed", "border-dashed");
     roundTrip("border-left-style", "dotted", "[border-left-style:dotted]");
     roundTrip("border-color", "#000", "border-[#000]");

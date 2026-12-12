@@ -99,6 +99,7 @@ const LENGTH_LITERAL =
   /^-?(\d+\.?\d*|\.\d+)(px|rem|em|%|vh|vw|svh|dvh|ch|ex|pt)?$|^(calc|min|max|clamp)\(/i;
 
 const isVar = (value: string) => /^var\(/i.test(value.trim());
+const readsVar = (value: string) => /\bvar\(/i.test(value);
 
 /* ---------------------------------------------------------------------------------------------
  * Scales: how a family's step names read as values, and which value writes as a step.
@@ -763,18 +764,19 @@ function stepClass(family: Family, name: string, negative: boolean): string {
 }
 
 /**
- * `prefix-[value]`, with a type hint when the prefix is shared and the value is a `var()` or would
- * read as another family (`text-[color:var(--x)]`, `border-t-[color:red]`), and always for font
- * families and font sizes (`text-[length:14px]`).
+ * `prefix-[value]`, with a type hint when the prefix is shared and the value reads a variable
+ * (`text-[color:var(--x)]`, `border-[length:calc(var(--x)*1px)]`) or would read as another
+ * family (`border-t-[color:red]`), and always for font families and font sizes
+ * (`text-[length:14px]`).
  */
 function arbitraryClass(family: Family, value: string): string {
   const encoded = encodeArbitrary(value);
   const plain = `${family.prefix}-[${encoded}]`;
   const always = family.kind === "family" || family.arbitraryOnly === true;
   if (!always && !SHARED_PREFIXES.has(family.prefix)) return plain;
-  // Tailwind cannot infer the type of a `var()`: shared prefixes always name it.
+  // Tailwind cannot infer the type of a `var()`, in a `calc()` too: shared prefixes name it.
   const readsBack = declarationsOf(plain)?.[family.property] !== undefined;
-  if (!always && !isVar(value) && readsBack) return plain;
+  if (!always && !readsVar(value) && readsBack) return plain;
   return `${family.prefix}-[${HINTS[family.kind]}:${encoded}]`;
 }
 
