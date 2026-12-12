@@ -169,7 +169,7 @@ export class ComponentsService {
   }
 
   /**
-   * Instances of elements with one of `tags` in the project's pages and component templates,
+   * Instances of elements with one of `tags` in the project's pages, templates and slot defaults,
    * counted live like `instanceCounts` (the tags of linked library components, M5-12). Fails like
    * `instances`.
    */
@@ -181,8 +181,13 @@ export class ComponentsService {
     if (tags.length === 0) return 0;
     const root = await this.readLive(rootDocId);
     try {
-      const { sources } = projectInstanceSources(projectDoc(root), rootDocId);
+      const { sources, components } = projectInstanceSources(projectDoc(root), rootDocId);
       const texts = await readInstanceSources(sources, this.sourceReader(projectId, rootDocId));
+      for (const component of components) {
+        component.defaults.forEach((html, index) =>
+          texts.set(`${component.docId}:slot:${index}`, html),
+        );
+      }
       const counts = countAllInstances(
         [...new Set(tags)].map((tag) => ({ id: tag as ComponentId, tag, docId: "", defaults: [] })),
         texts,

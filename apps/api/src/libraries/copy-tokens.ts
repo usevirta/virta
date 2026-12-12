@@ -17,6 +17,7 @@ export function copyTokens(
   input: TokenSet,
   prefix: string,
   replace: boolean,
+  actorKind: "user" | "agent" = "user",
 ) {
   const parsed = TokenSet.safeParse(input);
   if (!parsed.success) throw new ConflictError("Invalid published token set");
@@ -56,7 +57,7 @@ export function copyTokens(
       }
       collection.variables[variable.id] = variable;
     }
-    project.tokens.record("collections")!.set(collection.id, collection, "user");
+    project.tokens.record("collections")!.set(collection.id, collection, actorKind);
   }
   function remapBindings(style: TextStyle | GridStyle | EffectStyle): unknown {
     return JSON.parse(JSON.stringify(style), (key: string, value: unknown): unknown =>
@@ -66,17 +67,17 @@ export function copyTokens(
   for (const style of Object.values(tokens.textStyles)) {
     const copy = TextStyle.parse(remapBindings(style));
     copy.id = newId<"StyleId">();
-    project.tokens.record("textStyles")!.set(copy.id, copy, "user");
+    project.tokens.record("textStyles")!.set(copy.id, copy, actorKind);
   }
   for (const style of Object.values(tokens.effectStyles)) {
     const copy = EffectStyle.parse(remapBindings(style));
     copy.id = newId<"StyleId">();
-    project.tokens.record("effectStyles")!.set(copy.id, copy, "user");
+    project.tokens.record("effectStyles")!.set(copy.id, copy, actorKind);
   }
   for (const style of Object.values(tokens.gridStyles)) {
     const copy = GridStyle.parse(remapBindings(style));
     copy.id = newId<"StyleId">();
-    project.tokens.record("gridStyles")!.set(copy.id, copy, "user");
+    project.tokens.record("gridStyles")!.set(copy.id, copy, actorKind);
   }
   return {
     ids,

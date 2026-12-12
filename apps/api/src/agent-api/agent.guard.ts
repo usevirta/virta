@@ -25,6 +25,7 @@ import type { Request } from "express";
 import type { Redis } from "ioredis";
 
 export const AgentScope = Reflector.createDecorator<McpScope>();
+export const SensitiveAgentAction = Reflector.createDecorator<boolean>();
 type AgentRequest = Request & { agent?: McpCredential };
 export const CurrentAgent = createParamDecorator((_data: unknown, ctx: ExecutionContext) => {
   const { agent } = ctx.switchToHttp().getRequest<AgentRequest>();
@@ -62,7 +63,12 @@ export class AgentGuard implements CanActivate {
     const scopes = effectiveScopes(credential.scopes, role);
     if (!scopes.includes(required)) throw new ForbiddenError();
     // Direct API requests and forwarded calls share this budget independently of the MCP transport.
-    const kind = requiresOptIn(required) ? "sensitive" : required === "read" ? "read" : "write";
+    const kind =
+      requiresOptIn(required) || this.reflector.get(SensitiveAgentAction, ctx.getHandler())
+        ? "sensitive"
+        : required === "read"
+          ? "read"
+          : "write";
     await this.limiter.hit({
       key: `agent-api:${kind}:${credential.credentialId}`,
       ...MCP_CREDENTIAL_LIMITS[kind],

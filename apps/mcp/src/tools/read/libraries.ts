@@ -407,7 +407,7 @@ export type LibraryAccess = {
 };
 
 /**
- * A global or project library the caller can read: in the credential's workspace (any other is
+ * A global library the caller can read: in the credential's workspace (any other is
  * `forbidden`), with the user still a member of it. Its published content is what projects see.
  */
 export async function readableLibrary(
@@ -433,7 +433,7 @@ export async function readableLibrary(
       ),
     )
     .where(eq(libraries.id, libraryId));
-  if (!library) throw new NotFoundError("Library not found");
+  if (!library || library.scope !== "workspace") throw new NotFoundError("Library not found");
   if (library.workspaceId !== actor.workspaceId || library.member === null) {
     throw new ForbiddenError("The library is outside the credential's workspace");
   }

@@ -35,7 +35,9 @@ export function registerLibraryResources(registry: ToolRegistry, deps: { db: Db 
                 eq(workspaceMembers.userId, actor.userId),
               ),
             )
-            .where(eq(libraries.workspaceId, actor.workspaceId))
+            .where(
+              and(eq(libraries.workspaceId, actor.workspaceId), eq(libraries.scope, "workspace")),
+            )
             .orderBy(asc(libraries.name), asc(libraries.id))
             .limit(LISTED_LIBRARIES)
         ).map((library) => ({

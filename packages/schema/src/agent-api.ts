@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { AUDIT_ACTIONS } from "./audit";
 import { ImportOriginAllowlist } from "./doc/imports";
+import { libraryInputs, libraryOutputs } from "./library-agent";
 import { MCP_SCOPES } from "./mcp-scopes";
 import { WORKSPACE_ROLES } from "./permissions";
 
@@ -11,6 +12,7 @@ const page = z.strictObject({
 });
 const empty = z.strictObject({});
 export const agentInputs = {
+  ...libraryInputs,
   "session.whoami": empty,
   "workspace.get": empty,
   "member.list": page,
@@ -21,6 +23,7 @@ export const agentInputs = {
   }),
 };
 export const agentOutputs = {
+  ...libraryOutputs,
   "session.whoami": z.strictObject({
     userId: z.uuid(),
     workspaceId: z.uuid(),

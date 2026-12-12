@@ -34,6 +34,14 @@ const AGENT_ROUTES = {
   "POST /agent-api/workspace.get": "read",
   "POST /agent-api/member.list": "read",
   "POST /agent-api/audit.list": "members",
+  "POST /agent-api/library.list": "read",
+  "POST /agent-api/library.get": "read",
+  "POST /agent-api/library.updates": "read",
+  "POST /agent-api/library.link": "write",
+  "POST /agent-api/library.pin": "write",
+  "POST /agent-api/library.unlink": "write",
+  "POST /agent-api/library.acceptUpdate": "write",
+  "POST /agent-api/library.copy": "write",
 };
 
 /**

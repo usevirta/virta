@@ -13,6 +13,7 @@ import { AuditService } from "../audit/audit.service";
 import { ComponentsService } from "../components/components.service";
 import { DB } from "../db/db.module";
 import { ProjectsService } from "../projects/projects.service";
+import { InstanceRewriteService, type ActorKind } from "./instance-rewrite.service";
 import { LibrariesService } from "./libraries.service";
 import { LibraryContentService, type LinkRow, versionComponentDto } from "./library-content";
 import { diffLibrary, type LibraryChange } from "./library-diff";
@@ -33,6 +34,7 @@ export type LinkDto = {
   prefix: string;
   /** The version the project reads the library at (components without their own pin). */
   pinned: VersionRef | null;
+  following: boolean;
   latest: LinkVersionDto | null;
   /** Components read at another version than `pinned` (accepted one by one). */
   componentPins: { componentId: string; number: number }[];
@@ -53,6 +55,7 @@ export type LinkUpdateDto =
 
 export type LinkUpdatesDto = {
   pinned: VersionRef | null;
+  following: boolean;
   latest: LinkVersionDto | null;
   /** Versions published after the pinned one, newest first, for their changelogs. */
   versions: LinkVersionDto[];
@@ -84,6 +87,7 @@ export class LinksService {
     @Inject(ProjectsService) private readonly projects: ProjectsService,
     @Inject(LibrariesService) private readonly libraries: LibrariesService,
     @Inject(LibraryContentService) private readonly content: LibraryContentService,
+    @Inject(InstanceRewriteService) private readonly rewrites: InstanceRewriteService,
     @Inject(ComponentsService) private readonly components: ComponentsService,
   ) {}
 
@@ -102,7 +106,12 @@ export class LinksService {
    * locked (shared) first: a delete in progress finishes before, and the link is then `not_found`.
    * A library without a published version, or already linked, is a `conflict`.
    */
-  async link(projectId: string, userId: string, libraryId: string): Promise<LinkDto> {
+  async link(
+    projectId: string,
+    userId: string,
+    libraryId: string,
+    actorKind: ActorKind = "user",
+  ): Promise<LinkDto> {
     return this.db.transaction(async (tx) => {
       const { project } = await this.resolveForEdit(tx, projectId, userId);
       const { library } = await this.libraries.resolve(tx, libraryId, userId);
@@ -127,7 +136,7 @@ export class LinksService {
         {
           workspaceId: project.workspaceId,
           actorId: userId,
-          actorKind: "user",
+          actorKind,
           action: "library.link",
           target: projectId,
           meta: { libraryId, name: library.name, version: latest.number },
@@ -144,7 +153,12 @@ export class LinksService {
   }
 
   /** Removes the link (and its component pins); instances of its components stop rendering. */
-  async unlink(projectId: string, userId: string, libraryId: string): Promise<void> {
+  async unlink(
+    projectId: string,
+    userId: string,
+    libraryId: string,
+    actorKind: ActorKind = "user",
+  ): Promise<void> {
     await this.db.transaction(async (tx) => {
       const { project } = await this.resolveForEdit(tx, projectId, userId);
       const removed = await tx
@@ -161,7 +175,7 @@ export class LinksService {
         {
           workspaceId: project.workspaceId,
           actorId: userId,
-          actorKind: "user",
+          actorKind,
           action: "library.unlink",
           target: projectId,
           meta: { libraryId },
@@ -171,30 +185,43 @@ export class LinksService {
     });
   }
 
-  /**
-   * Pins the link at version `versionId` of the library and drops the component pins: "Accept all"
-   * with the latest version, or going back to an older one.
-   */
+  /** Pins a release or follows latest, dropping component pins in either case. */
   async pin(
     projectId: string,
     userId: string,
     libraryId: string,
-    versionId: string,
+    versionId: string | null,
+    actorKind: ActorKind = "user",
   ): Promise<LinkDto> {
-    return this.db.transaction(async (tx) => {
-      const { project } = await this.resolveForEdit(tx, projectId, userId);
+    return this.rewrites.transaction(projectId, actorKind, async (tx, operation) => {
+      const { project, rootDocId } = await this.resolveForEdit(tx, projectId, userId, true);
       const link = await this.lockLink(tx, projectId, libraryId);
-      const [version] = await tx
-        .select({ id: libraryVersions.id, number: libraryVersions.number })
-        .from(libraryVersions)
-        .where(and(eq(libraryVersions.id, versionId), eq(libraryVersions.libraryId, libraryId)));
+      const version =
+        versionId === null
+          ? await this.content.latest(tx, libraryId)
+          : (
+              await tx
+                .select({ id: libraryVersions.id, number: libraryVersions.number })
+                .from(libraryVersions)
+                .where(
+                  and(eq(libraryVersions.id, versionId), eq(libraryVersions.libraryId, libraryId)),
+                )
+            )[0];
       if (!version) throw new NotFoundError("Library version not found");
-      await this.moveLink(tx, projectId, libraryId, version.id);
-      await this.recordUpdate(tx, project.workspaceId, userId, projectId, {
+      const before = await this.content.effective(tx, projectId, link);
+      const target = await this.content.content(version.id);
+      const tags = new Map<string, string>();
+      for (const [id, { component }] of before?.components ?? []) {
+        const tag = target.components.get(id)?.component.tag;
+        if (tag && tag !== component.tag) tags.set(component.tag, tag);
+      }
+      if (tags.size) await this.rewrites.rewrite(tx, projectId, rootDocId, userId, tags, operation);
+      await this.moveLink(tx, projectId, libraryId, versionId);
+      await this.recordUpdate(tx, project.workspaceId, userId, projectId, actorKind, {
         libraryId,
-        version: version.number,
+        version: versionId === null ? "latest" : version.number,
       });
-      return this.toDto(tx, projectId, { ...link, pinnedVersionId: version.id });
+      return this.toDto(tx, projectId, { ...link, pinnedVersionId: versionId });
     });
   }
 
@@ -207,9 +234,10 @@ export class LinksService {
     userId: string,
     libraryId: string,
     componentId: string,
+    actorKind: ActorKind = "user",
   ): Promise<LinkDto> {
-    return this.db.transaction(async (tx) => {
-      const { project } = await this.resolveForEdit(tx, projectId, userId);
+    return this.rewrites.transaction(projectId, actorKind, async (tx, operation) => {
+      const { project, rootDocId } = await this.resolveForEdit(tx, projectId, userId, true);
       const link = await this.lockLink(tx, projectId, libraryId);
       const latest = await this.content.latest(tx, libraryId);
       if (!latest) throw new ConflictError("The library has no published version yet");
@@ -219,6 +247,19 @@ export class LinksService {
         before?.state.components.has(componentId) === true ||
         latestContent.state.components.has(componentId);
       if (!known) throw new NotFoundError("Component not found in the library");
+      if (link.pinnedVersionId === null) return this.toDto(tx, projectId, link);
+      const oldTag = before?.components.get(componentId)?.component.tag;
+      const newTag = latestContent.components.get(componentId)?.component.tag;
+      if (oldTag && newTag && oldTag !== newTag) {
+        await this.rewrites.rewrite(
+          tx,
+          projectId,
+          rootDocId,
+          userId,
+          new Map([[oldTag, newTag]]),
+          operation,
+        );
+      }
       await tx
         .insert(projectLibraryComponentPins)
         .values({ projectId, libraryId, componentId, versionId: latest.id })
@@ -237,7 +278,7 @@ export class LinksService {
         await this.moveLink(tx, projectId, libraryId, latest.id);
         pinnedVersionId = latest.id;
       }
-      await this.recordUpdate(tx, project.workspaceId, userId, projectId, {
+      await this.recordUpdate(tx, project.workspaceId, userId, projectId, actorKind, {
         libraryId,
         componentId,
         version: latest.number,
@@ -253,7 +294,8 @@ export class LinksService {
     const latest = await this.content.latest(this.db, libraryId);
     const pinned = await this.pinned(this.db, link, latest);
     const effective = await this.content.effective(this.db, projectId, link);
-    if (!latest || !effective) return { pinned, latest, versions: [], changes: [] };
+    const following = link.pinnedVersionId === null;
+    if (!latest || !effective) return { following, pinned, latest, versions: [], changes: [] };
     const target = await this.content.content(latest.id);
     const versions = await this.db
       .select({
@@ -281,6 +323,7 @@ export class LinksService {
       };
     });
     return {
+      following,
       pinned,
       latest,
       versions: versions.map((row) => ({ ...row, publishedAt: row.publishedAt.toISOString() })),
@@ -312,8 +355,13 @@ export class LinksService {
     return { instances: await this.components.tagInstances(projectId, rootDocId, tags) };
   }
 
-  private async resolveForEdit(executor: Executor, projectId: string, userId: string) {
-    const resolved = await this.projects.resolve(executor, projectId, userId);
+  private async resolveForEdit(
+    executor: Executor,
+    projectId: string,
+    userId: string,
+    lock = false,
+  ) {
+    const resolved = await this.projects.resolve(executor, projectId, userId, lock);
     if (!can(resolved.role, "editProject")) {
       throw new ForbiddenError("Edit rights on the project required");
     }
@@ -352,7 +400,7 @@ export class LinksService {
     tx: Pick<Db, "update" | "delete">,
     projectId: string,
     libraryId: string,
-    versionId: string,
+    versionId: string | null,
   ): Promise<void> {
     await tx
       .update(projectLibraryLinks)
@@ -378,13 +426,14 @@ export class LinksService {
     workspaceId: string,
     userId: string,
     projectId: string,
+    actorKind: ActorKind,
     meta: Record<string, string | number>,
   ): Promise<void> {
     return this.audit.record(
       {
         workspaceId,
         actorId: userId,
-        actorKind: "user",
+        actorKind,
         action: "library.update",
         target: projectId,
         meta,
@@ -443,6 +492,7 @@ export class LinksService {
       libraryId: row.libraryId,
       name: row.name,
       prefix: row.prefix ?? "",
+      following: row.pinnedVersionId === null,
       pinned,
       latest,
       componentPins: pins

@@ -1,5 +1,4 @@
-import { randomUUID } from "node:crypto";
-import { Inject, Injectable, ServiceUnavailableException } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import {
   AssetId,
   CURRENT_SCHEMA_VERSION,
@@ -9,7 +8,6 @@ import {
   ComponentTag,
   componentSourceDocId,
   createComponentSourceDoc,
-  instanceTagEdits,
   MAX_INITIAL_SOURCE,
   newId,
   projectDoc,
@@ -19,45 +17,39 @@ import {
   type ProjectDocAccessor,
 } from "@virta/schema";
 import {
-  applyStoredDoc,
   assetAliases,
   docCheckpoints,
   docs,
-  users,
-  docUpdates,
   libraries,
   libraryVersions,
-  loadDocState,
-  lockDocUpdates,
-  storedBytes,
   MAX_SOURCE_DOC_BYTES,
   projectAssetReferences,
   projectLibraryLinks,
   type Db,
 } from "@virta/schema/db";
 import { ConflictError, ForbiddenError, NotFoundError } from "@virta/schema/errors";
-import { LockRegistry } from "@virta/schema/lock-registry";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import * as Y from "yjs";
 import { AssetUrlsService } from "../assets/asset-urls.service";
 import { AuditService } from "../audit/audit.service";
-import { DocFlushService } from "../collab/doc-flush.service";
 import { DB } from "../db/db.module";
 import { ProjectsService } from "../projects/projects.service";
-import { REDIS } from "../redis/redis.module";
 import { lockWorkspaceAsMember, type Tx } from "../workspaces/access";
 import { rewriteComponentCss } from "./copy-css";
 import { copyTokens } from "./copy-tokens";
+import {
+  InstanceRewriteService,
+  type ActorKind,
+  type RewriteOperation,
+} from "./instance-rewrite.service";
 import { LibrariesService } from "./libraries.service";
 import { LibraryContentService, type VersionContent } from "./library-content";
 import { LinksService } from "./links.service";
-import type { Redis } from "ioredis";
 
 export type CopyOptions = { versionId: string; prefix: string; name: string; replace: boolean };
 
 @Injectable()
 export class CopyService {
-  private readonly locks: LockRegistry;
   constructor(
     @Inject(DB) private readonly db: Db,
     @Inject(AssetUrlsService) private readonly urls: AssetUrlsService,
@@ -65,36 +57,9 @@ export class CopyService {
     @Inject(ProjectsService) private readonly projects: ProjectsService,
     @Inject(LibrariesService) private readonly librariesService: LibrariesService,
     @Inject(LibraryContentService) private readonly content: LibraryContentService,
-    @Inject(DocFlushService) private readonly flush: DocFlushService,
+    @Inject(InstanceRewriteService) private readonly rewrites: InstanceRewriteService,
     @Inject(AuditService) private readonly audit: AuditService,
-    @Inject(REDIS) redis: Redis,
-  ) {
-    this.locks = new LockRegistry(redis);
-  }
-
-  private async live(tx: Tx, docId: string) {
-    try {
-      await this.flush.flush(docId);
-    } catch (error) {
-      throw new ServiceUnavailableException("Live document state unavailable", { cause: error });
-    }
-    if ((await storedBytes(tx, docId)) > MAX_SOURCE_DOC_BYTES)
-      throw new ConflictError("Project document exceeds the source size limit");
-    const stored = await loadDocState(tx, docId);
-    if (!stored) throw new ConflictError("Project document unavailable");
-    const doc = new Y.Doc();
-    applyStoredDoc(doc, stored);
-    return { doc, version: stored.schemaVersion };
-  }
-
-  private async persist(tx: Tx, docId: string, actorId: string, update: Uint8Array) {
-    await lockDocUpdates(tx, docId);
-    await tx
-      .insert(docUpdates)
-      .values({ docId, actorKind: "user", actorId, update: Buffer.from(update) });
-    // NOTIFY is delivered on commit. A collab holder merges the durable update into its live doc.
-    await tx.execute(sql`select pg_notify('virta_library_copy', ${docId})`);
-  }
+  ) {}
 
   private async assetReferences(
     db: Pick<Db, "select">,
@@ -192,8 +157,7 @@ export class CopyService {
     target: ProjectDocAccessor,
     snapshot: VersionContent,
     tags: ReadonlyMap<string, string>,
-    operationId: string,
-    held: Map<string, string>,
+    operation: RewriteOperation,
   ) {
     const effective = await this.links.tagsForReplacement(
       tx,
@@ -202,7 +166,6 @@ export class CopyService {
       MAX_SOURCE_DOC_BYTES,
     );
     const instanceTags = new Map(tags);
-    const [actor] = await tx.select({ name: users.name }).from(users).where(eq(users.id, userId));
     for (const [componentId, oldTag] of effective) {
       const selected = snapshot.components.get(componentId);
       const replacement = selected && tags.get(selected.component.tag);
@@ -211,46 +174,15 @@ export class CopyService {
         instanceTags.set(oldTag, "");
       }
     }
-    const sources = await tx
-      .select({ id: docs.id, kind: docs.kind })
-      .from(docs)
-      .where(
-        and(
-          eq(docs.ownerId, projectId),
-          eq(docs.parentDocId, rootDocId),
-          inArray(docs.kind, ["page", "component"]),
-        ),
-      )
-      .orderBy(docs.id);
-    const known = new Map(sources.map((source) => [source.id, source.kind]));
-    for (const page of Object.values(target.pages.toJSON()))
-      if (known.get(page.sourceDocId) !== "page")
-        throw new ConflictError("Page source unavailable");
-    for (const component of readComponents(target))
-      if (known.get(componentSourceDocId(rootDocId, component.id)) !== "component")
-        throw new ConflictError("Component source unavailable");
-    for (const { id, kind } of sources) {
-      const grant = await this.locks.acquire(projectId, id, {
-        actorId: operationId,
-        actorKind: "user",
-        actorName: actor?.name ?? userId,
-      });
-      held.set(id, grant.token);
-      const { doc } = await this.live(tx, id);
-      const html = doc.getText(kind === "component" ? "template" : "html");
-      const edits = instanceTagEdits(html.toJSON(), instanceTags);
-      if (edits.some((edit) => edit.tag === ""))
-        throw new ConflictError("The chosen version lacks a component used in the project");
-      if (!edits.length) continue;
-      const vector = Y.encodeStateVector(doc);
-      doc.transact(() => {
-        for (const edit of edits) {
-          html.delete(edit.offset, edit.length);
-          html.insert(edit.offset, edit.tag);
-        }
-      }, "user");
-      await this.persist(tx, id, userId, Y.encodeStateAsUpdate(doc, vector));
-    }
+    const count = await this.rewrites.rewrite(
+      tx,
+      projectId,
+      rootDocId,
+      userId,
+      instanceTags,
+      operation,
+      target,
+    );
     const removed = await tx
       .delete(projectLibraryLinks)
       .where(
@@ -261,73 +193,72 @@ export class CopyService {
       )
       .returning();
     if (!removed.length) throw new ConflictError("Library is not linked");
+    return count;
   }
 
-  async copy(projectId: string, libraryId: string, userId: string, input: CopyOptions) {
-    const operationId = randomUUID();
-    const held = new Map<string, string>();
-    try {
-      return await this.db.transaction(async (tx) => {
-        const { library } = await this.librariesService.resolve(tx, libraryId, userId);
-        await lockWorkspaceAsMember(tx, library.workspaceId, userId);
-        const { project, role, rootDocId } = await this.projects.resolve(
-          tx,
+  async copy(
+    projectId: string,
+    libraryId: string,
+    userId: string,
+    input: CopyOptions,
+    actorKind: ActorKind = "user",
+  ) {
+    return this.rewrites.transaction(projectId, actorKind, async (tx, operation) => {
+      const { library } = await this.librariesService.resolve(tx, libraryId, userId);
+      await lockWorkspaceAsMember(tx, library.workspaceId, userId);
+      const { project, role, rootDocId } = await this.projects.resolve(tx, projectId, userId, true);
+      if (!can(role, "editProject") || project.workspaceId !== library.workspaceId)
+        throw new ForbiddenError("Project edit and library workspace access required");
+      const [version] = await tx
+        .select({ id: libraryVersions.id })
+        .from(libraryVersions)
+        .where(
+          and(eq(libraryVersions.id, input.versionId), eq(libraryVersions.libraryId, libraryId)),
+        )
+        .for("share");
+      if (!version) throw new NotFoundError("Library version not found");
+      const [row] = await tx
+        .insert(libraries)
+        .values({
+          scope: "project",
+          workspaceId: project.workspaceId,
           projectId,
-          userId,
-          true,
-        );
-        if (!can(role, "editProject") || project.workspaceId !== library.workspaceId)
-          throw new ForbiddenError("Project edit and library workspace access required");
-        const [version] = await tx
-          .select({ id: libraryVersions.id })
-          .from(libraryVersions)
-          .where(
-            and(eq(libraryVersions.id, input.versionId), eq(libraryVersions.libraryId, libraryId)),
-          )
-          .for("share");
-        if (!version) throw new NotFoundError("Library version not found");
-        const [row] = await tx
-          .insert(libraries)
-          .values({
-            scope: "project",
-            workspaceId: project.workspaceId,
-            projectId,
-            prefix: input.prefix,
-            name: input.name,
-            docId: rootDocId,
-            copiedFromLibraryId: libraryId,
-            copiedFromVersionId: version.id,
-          })
-          .onConflictDoNothing()
-          .returning({ id: libraries.id });
-        if (!row) throw new ConflictError("Prefix already in use", { field: "prefix" });
-        const snapshot = await this.content.load(version.id, tx, MAX_SOURCE_DOC_BYTES);
-        const { doc: root, version: rootVersion } = await this.live(tx, rootDocId);
-        const before = Y.encodeStateVector(root);
-        migrateDoc(root, rootVersion);
-        if (rootVersion < CURRENT_SCHEMA_VERSION)
-          await tx
-            .update(docs)
-            .set({ schemaVersion: CURRENT_SCHEMA_VERSION })
-            .where(eq(docs.id, rootDocId));
-        const target = projectDoc(root);
-        if (input.prefix === target.library.get("prefix"))
-          throw new ConflictError("Project uses this prefix", { field: "prefix" });
-        const tags = new Map<string, string>();
-        const taken = new Set(readComponents(target).map((c) => c.tag));
-        for (const { component } of snapshot.components.values()) {
-          const tag = input.prefix + component.tag.slice(library.prefix.length);
-          if (
-            !component.tag.startsWith(library.prefix + "-") ||
-            !ComponentTag.safeParse(tag).success ||
-            taken.has(tag)
-          )
-            throw new ConflictError("Invalid or conflicting copied tag");
-          tags.set(component.tag, tag);
-        }
-        await this.copyAssetReferences(tx, project, userId, snapshot);
-        if (input.replace)
-          await this.replaceInstances(
+          prefix: input.prefix,
+          name: input.name,
+          docId: rootDocId,
+          copiedFromLibraryId: libraryId,
+          copiedFromVersionId: version.id,
+        })
+        .onConflictDoNothing()
+        .returning({ id: libraries.id });
+      if (!row) throw new ConflictError("Prefix already in use", { field: "prefix" });
+      const snapshot = await this.content.load(version.id, tx, MAX_SOURCE_DOC_BYTES);
+      const { doc: root, version: rootVersion } = await this.rewrites.live(tx, rootDocId);
+      const before = Y.encodeStateVector(root);
+      migrateDoc(root, rootVersion);
+      if (rootVersion < CURRENT_SCHEMA_VERSION)
+        await tx
+          .update(docs)
+          .set({ schemaVersion: CURRENT_SCHEMA_VERSION })
+          .where(eq(docs.id, rootDocId));
+      const target = projectDoc(root);
+      if (input.prefix === target.library.get("prefix"))
+        throw new ConflictError("Project uses this prefix", { field: "prefix" });
+      const tags = new Map<string, string>();
+      const taken = new Set(readComponents(target).map((c) => c.tag));
+      for (const { component } of snapshot.components.values()) {
+        const tag = input.prefix + component.tag.slice(library.prefix.length);
+        if (
+          !component.tag.startsWith(library.prefix + "-") ||
+          !ComponentTag.safeParse(tag).success ||
+          taken.has(tag)
+        )
+          throw new ConflictError("Invalid or conflicting copied tag");
+        tags.set(component.tag, tag);
+      }
+      await this.copyAssetReferences(tx, project, userId, snapshot);
+      const replacedInstances = input.replace
+        ? await this.replaceInstances(
             tx,
             projectId,
             rootDocId,
@@ -336,91 +267,89 @@ export class CopyService {
             target,
             snapshot,
             tags,
-            operationId,
-            held,
-          );
-        const tokens = copyTokens(target, snapshot.tokens, input.prefix, input.replace);
-        const rewrite = (html: string) => tokens.rewriteCss(rewriteInstanceTags(html, tags));
-        for (const iconSet of Object.values(snapshot.iconSets)) {
-          const sets = target.library.record("iconSets")!;
-          if (
-            sets.has(iconSet.id) &&
-            JSON.stringify(sets.get(iconSet.id)) !== JSON.stringify(iconSet)
+            operation,
           )
-            throw new ConflictError("Icon set id collision");
-          sets.set(iconSet.id, iconSet, "user");
-        }
-        for (const { component, source } of snapshot.components.values()) {
-          const id = newId<"ComponentId">();
-          const sourceDocId = componentSourceDocId(rootDocId, id);
-          if (Object.values(source).some((text) => text.length > MAX_INITIAL_SOURCE))
-            throw new ConflictError("Component source exceeds the size limit");
-          const copy = {
-            template: rewrite(source.template),
-            css: rewriteComponentCss(source.css, tags, tokens.names),
-            js: source.js.replace(
-              /(["'`])(--[a-zA-Z0-9_-]+)\1/g,
-              (literal: string, quote: string, name: string) =>
-                tokens.names.has(name) ? quote + tokens.names.get(name)! + quote : literal,
-            ),
-          };
-          if (Buffer.byteLength(JSON.stringify(copy)) > MAX_INITIAL_SOURCE)
-            throw new ConflictError("Component source exceeds the size limit");
-          addComponent(
-            target,
-            {
-              ...component,
-              id,
-              tag: tags.get(component.tag)!,
-              copiedPrefix: input.prefix,
-              slots: component.slots.map((slot) =>
-                slot.default ? { ...slot, default: rewrite(slot.default) } : slot,
-              ),
-              props: component.props.map((prop) =>
-                prop.type === "token" && typeof prop.default === "string"
-                  ? {
-                      ...prop,
-                      default:
-                        tokens.ids.get(prop.default as VarId) ?? tokens.rewriteCss(prop.default),
-                    }
-                  : prop,
-              ),
-            },
-            "user",
-          );
-          await tx.insert(docs).values({
-            id: sourceDocId,
-            kind: "component",
-            ownerId: projectId,
-            parentDocId: rootDocId,
-          });
-          await tx.insert(docCheckpoints).values({
-            docId: sourceDocId,
-            uptoUpdateId: 0n,
-            state: Buffer.from(Y.encodeStateAsUpdate(createComponentSourceDoc(copy, "user"))),
-          });
-        }
-        await this.persist(tx, rootDocId, userId, Y.encodeStateAsUpdate(root, before));
-        await this.audit.record(
+        : 0;
+      const tokens = copyTokens(target, snapshot.tokens, input.prefix, input.replace, actorKind);
+      const rewrite = (html: string) => tokens.rewriteCss(rewriteInstanceTags(html, tags));
+      for (const iconSet of Object.values(snapshot.iconSets)) {
+        const sets = target.library.record("iconSets")!;
+        if (
+          sets.has(iconSet.id) &&
+          JSON.stringify(sets.get(iconSet.id)) !== JSON.stringify(iconSet)
+        )
+          throw new ConflictError("Icon set id collision");
+        sets.set(iconSet.id, iconSet, actorKind);
+      }
+      for (const { component, source } of snapshot.components.values()) {
+        const id = newId<"ComponentId">();
+        const sourceDocId = componentSourceDocId(rootDocId, id);
+        if (Object.values(source).some((text) => text.length > MAX_INITIAL_SOURCE))
+          throw new ConflictError("Component source exceeds the size limit");
+        const copy = {
+          template: rewrite(source.template),
+          css: rewriteComponentCss(source.css, tags, tokens.names),
+          js: source.js.replace(
+            /(["'`])(--[a-zA-Z0-9_-]+)\1/g,
+            (literal: string, quote: string, name: string) =>
+              tokens.names.has(name) ? quote + tokens.names.get(name)! + quote : literal,
+          ),
+        };
+        if (Buffer.byteLength(JSON.stringify(copy)) > MAX_INITIAL_SOURCE)
+          throw new ConflictError("Component source exceeds the size limit");
+        addComponent(
+          target,
           {
-            workspaceId: project.workspaceId,
-            actorId: userId,
-            actorKind: "user",
-            action: "library.copy",
-            target: projectId,
-            meta: { libraryId, copyId: row.id, ...input },
+            ...component,
+            id,
+            tag: tags.get(component.tag)!,
+            copiedPrefix: input.prefix,
+            slots: component.slots.map((slot) =>
+              slot.default ? { ...slot, default: rewrite(slot.default) } : slot,
+            ),
+            props: component.props.map((prop) =>
+              prop.type === "token" && typeof prop.default === "string"
+                ? {
+                    ...prop,
+                    default:
+                      tokens.ids.get(prop.default as VarId) ?? tokens.rewriteCss(prop.default),
+                  }
+                : prop,
+            ),
           },
-          tx,
+          actorKind,
         );
-        await Promise.all(
-          [...held].map(([id, token]) => this.locks.heartbeat(projectId, id, operationId, token)),
-        );
-        return row;
-      });
-    } finally {
-      await Promise.allSettled(
-        [...held].map(([id, token]) => this.locks.release(projectId, id, operationId, token)),
+        await tx.insert(docs).values({
+          id: sourceDocId,
+          kind: "component",
+          ownerId: projectId,
+          parentDocId: rootDocId,
+        });
+        await tx.insert(docCheckpoints).values({
+          docId: sourceDocId,
+          uptoUpdateId: 0n,
+          state: Buffer.from(Y.encodeStateAsUpdate(createComponentSourceDoc(copy, actorKind))),
+        });
+      }
+      await this.rewrites.persist(
+        tx,
+        rootDocId,
+        userId,
+        Y.encodeStateAsUpdate(root, before),
+        actorKind,
       );
-    }
+      await this.audit.record(
+        {
+          workspaceId: project.workspaceId,
+          actorId: userId,
+          actorKind,
+          action: "library.copy",
+          target: projectId,
+          meta: { libraryId, copyId: row.id, ...input },
+        },
+        tx,
+      );
+      return { id: row.id, replacedInstances };
+    });
   }
 }

@@ -21,6 +21,7 @@ import { registerCommentWrites } from "./tools/write/comment";
 import { registerComponentWrites } from "./tools/write/component";
 import { registerFlowWrites } from "./tools/write/flow";
 import { registerFrameWrites } from "./tools/write/frame";
+import { registerLibraryWrites } from "./tools/write/library";
 import { registerNodeWrites } from "./tools/write/node";
 import { registerPageTools } from "./tools/write/page";
 import { registerPageStructure } from "./tools/write/page-structure";
@@ -82,6 +83,7 @@ function bootstrap() {
   registerComponentWrites(registry, { db });
   registerTokenWrites(registry, { db });
   registerAssetTools(registry, api);
+  registerLibraryWrites(registry, api);
   registerVersionWrites(registry, api);
   registerCommentWrites(registry, api);
   registerPageStructure(registry, db);

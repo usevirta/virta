@@ -3,6 +3,7 @@ import { registerBoardTools } from "./board";
 import { registerCommentReads } from "./comment";
 import { registerComponentTools } from "./component";
 import { registerFlowTools } from "./flow";
+import { registerLibraryReads } from "./library";
 import { registerPageReads } from "./page";
 import { registerProjectTools } from "./project";
 import { registerRenderTools } from "./render";
@@ -20,6 +21,7 @@ export function registerReadTools(
   registry: ToolRegistry,
   deps: AgentApi & { db: Db },
 ): ToolRegistry {
+  registerLibraryReads(registry, deps);
   registerWorkspaceTools(registry, deps);
   registerProjectTools(registry, deps);
   registerBoardTools(registry);

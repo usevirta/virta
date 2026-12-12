@@ -21,7 +21,7 @@ const CopyBody = z.object({
 const IdParam = z.uuid();
 const LinkBody = z.object({ libraryId: z.uuid() });
 type LinkBody = z.infer<typeof LinkBody>;
-const PinBody = z.object({ versionId: z.uuid() });
+const PinBody = z.object({ versionId: z.uuid().nullable() });
 type PinBody = z.infer<typeof PinBody>;
 
 /** Workspace libraries linked to a project (07 · Global library, M5-12). */
@@ -109,7 +109,7 @@ export class LinksController {
     return this.links.usage(projectId, userId, libraryId);
   }
 
-  /** Moves the link to a version and drops the component pins ("Accept all" with the latest). */
+  /** Pins a version or follows latest (null), clearing component pins. */
   @Put(":libraryId/pin")
   pin(
     @Param("id", new ZodValidationPipe(IdParam)) projectId: string,

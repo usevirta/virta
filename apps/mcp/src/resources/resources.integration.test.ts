@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { libraries } from "@virta/schema/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { startReadHarness, TOKENS, type ReadHarness } from "../testing/read-harness";
@@ -95,6 +96,24 @@ describe("MCP resources", () => {
     );
     expect(uris.join(" ")).not.toContain(seeded.otherProject);
     expect(uris.join(" ")).not.toContain(seeded.otherLibrary);
+  });
+
+  it("keeps local copies out of workspace library discovery", async () => {
+    const { db, seeded } = harness;
+    const id = randomUUID();
+    await db.insert(libraries).values({
+      id,
+      scope: "project",
+      projectId: seeded.project,
+      workspaceId: seeded.workspace,
+      docId: seeded.projectDoc,
+      name: "Local copy",
+      prefix: "acme-local",
+    });
+    const uri = `virta://libraries/${id}/components`;
+    const { resources } = await client.listResources();
+    expect(resources.map((resource) => resource.uri)).not.toContain(uri);
+    await expect(read(uri)).rejects.toMatchObject({ code: -32602, data: { uri } });
   });
 
   it("serves the editing guide with the project's tokens and pinned component contracts", async () => {

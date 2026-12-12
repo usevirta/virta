@@ -4,7 +4,13 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { Test } from "@nestjs/testing";
+import { createBearerAuthenticate } from "@virta/mcp/auth";
+import { registerLibraryReads } from "@virta/mcp/library-reads";
+import { registerLibraryWrites } from "@virta/mcp/library-writes";
+import { createServer, MCP_PATH } from "@virta/mcp/server";
+import { ToolRegistry } from "@virta/mcp/tools";
 import {
   DocId,
   addPage,
@@ -16,7 +22,9 @@ import {
   updateComponentMeta,
   writeComponent,
 } from "@virta/schema";
+import { createCredentialVerifier, generateApiToken } from "@virta/schema/api-tokens";
 import {
+  apiTokens,
   applyStoredDoc,
   assets,
   assetAliases,
@@ -30,10 +38,12 @@ import {
   libraryVersions,
   libraryVersionSources,
   loadDocState,
+  projectGuests,
   projectLibraryComponentPins,
   projectLibraryLinks,
   type Db,
 } from "@virta/schema/db";
+import { findMcpCredential } from "@virta/schema/oauth";
 import { hasTailwindImport } from "@virta/schema/ops";
 import { and, eq } from "drizzle-orm";
 import { Redis } from "ioredis";
@@ -1182,6 +1192,175 @@ describe("libraries", () => {
     });
     const [after] = await linkedContent(viewer.cookie, project.id);
     expect(after?.components).toEqual([]);
+  });
+
+  it("discovers and manages published libraries through MCP with the credential owner's rights", async () => {
+    const { editor, viewer, workspaceId, project, library, componentId } =
+      await libraryWithButton();
+    const registry = new ToolRegistry();
+    registerLibraryReads(registry, { apiUrl: base });
+    registerLibraryWrites(registry, { apiUrl: base });
+    const resource = "https://mcp.example/mcp";
+    const verifier = createCredentialVerifier({
+      db,
+      redis,
+      lookup: (database, secret, now) => findMcpCredential(database, secret, resource, now),
+    });
+    const server = createServer({
+      registry,
+      authenticate: createBearerAuthenticate({ resource, verifier }),
+    });
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    const client = new Client({ name: "test", version: "1.0.0" });
+    const issue = async (userId: string) => {
+      const { secret, hash, prefix } = generateApiToken();
+      await db
+        .insert(apiTokens)
+        .values({ userId, workspaceId, hash, prefix, name: "Design", scopes: ["read", "write"] });
+      return secret;
+    };
+    const target = { projectId: project.id, libraryId: library.id };
+    try {
+      const address = server.address();
+      if (!address || typeof address === "string") throw new Error("Missing MCP port");
+      const token = await issue(editor.id);
+      await client.connect(
+        new StreamableHTTPClientTransport(
+          new URL("http://127.0.0.1:" + String(address.port) + MCP_PATH),
+          {
+            requestInit: { headers: { authorization: "Bearer " + token } },
+          },
+        ),
+      );
+      const tool = async (name: string, args: Record<string, unknown>) => {
+        const result = await client.callTool({ name: "library." + name, arguments: args });
+        expect(result.isError, JSON.stringify(result.content)).toBeFalsy();
+        return result.structuredContent;
+      };
+      const direct = (secret: string, name: string, args: Record<string, unknown>) =>
+        fetch(base + "/agent-api/library." + name, {
+          method: "POST",
+          headers: { authorization: "Bearer " + secret, "content-type": "application/json" },
+          body: JSON.stringify(args),
+        });
+      const guest = await signIn();
+      await db.insert(projectGuests).values({
+        projectId: project.id,
+        userId: guest.id,
+        invitedBy: editor.id,
+        permission: "edit",
+      });
+      expect((await direct(await issue(guest.id), "list", {})).status).toBe(401);
+      const first = await publish(editor.cookie, library.id);
+      expect(await tool("list", {})).toMatchObject({
+        libraries: [{ id: library.id, latestVersion: 1, hasDraftChanges: null, linkedProjects: 0 }],
+      });
+      expect((await direct(await issue(viewer.id), "link", target)).status).toBe(403);
+      expect(
+        (await direct(token, "get", { libraryId: library.id, include: ["changes"] })).status,
+      ).toBe(403);
+      const other = (await (
+        await call(editor.cookie, "POST", "/workspaces", { name: "Other" })
+      ).json()) as { id: string };
+      const foreign = (await (
+        await createLibrary(editor.cookie, other.id, { name: "Foreign", prefix: "foreign" })
+      ).json()) as Library;
+      expect((await direct(token, "link", { ...target, libraryId: foreign.id })).status).toBe(403);
+      expect(await tool("link", target)).toMatchObject({
+        following: false,
+        pinned: { id: first.id, number: 1 },
+      });
+      expect(await tool("pin", { ...target, versionId: null })).toMatchObject({ following: true });
+      await setTemplate(library.docId, editor.id, componentId, "<button>Published</button>");
+      await editStored(library.docId, editor.id, (doc) => {
+        const root = projectDoc(doc);
+        const [button] = readComponents(root);
+        if (!button) throw new Error("Missing button");
+        writeComponent(root, { ...button, tag: "acme-action" }, "user");
+      });
+      const second = await publish(editor.cookie, library.id);
+      await setTemplate(library.docId, editor.id, componentId, "private draft");
+      expect(await tool("updates", target)).toMatchObject({
+        updates: { following: true, pinned: { id: second.id, number: 2 }, changes: [] },
+      });
+      expect(await tool("pin", { ...target, versionId: first.id })).toMatchObject({
+        following: false,
+        updates: 1,
+      });
+      const detail = await tool("get", { libraryId: library.id, include: ["versions"] });
+      expect(detail).toMatchObject({
+        versions: [{ id: second.id }, { id: first.id }],
+        linkedProjects: 1,
+        hasDraftChanges: null,
+      });
+      expect(detail).not.toHaveProperty("docId");
+      const local = newId<"ComponentId">();
+      const sourceId = componentSourceDocId(project.rootDocId, local);
+      await call(editor.cookie, "POST", `/projects/${project.id}/components`, {
+        componentId: local,
+        source: { template: "<acme-button>Go</acme-button>", css: "", js: "" },
+      });
+      await editStored(project.rootDocId, editor.id, (doc) => {
+        const root = projectDoc(doc);
+        createComponent(
+          root,
+          { id: local, tag: root.library.get("prefix") + "-toolbar", name: "Toolbar" },
+          {},
+          "user",
+        );
+      });
+      const template = async () => {
+        const state = await loadDocState(db, sourceId);
+        if (!state) throw new Error("Missing template");
+        const doc = new Y.Doc();
+        applyStoredDoc(doc, state);
+        return doc.getText("template").toJSON();
+      };
+      const changes = await tool("updates", target);
+      expect(changes).toMatchObject({
+        usage: { instances: 1 },
+        updates: {
+          changes: [{ id: componentId, after: { template: "<button>Published</button>" } }],
+        },
+      });
+      expect(JSON.stringify(changes)).not.toContain("private draft");
+      expect(await tool("acceptUpdate", { ...target, componentId })).toEqual({});
+      expect(await tool("updates", target)).toMatchObject({
+        updates: { changes: [], pinned: { id: second.id, number: 2 } },
+      });
+      expect(await template()).toBe("<acme-action>Go</acme-action>");
+      const copy = {
+        ...target,
+        versionId: second.id,
+        options: { prefix: "acme-local", name: "Local", replace: true },
+      };
+      expect(await tool("copy", { ...copy, preview: true })).toMatchObject({
+        copied: null,
+        replacedInstances: 0,
+        preview: { components: 1, instances: 1 },
+      });
+      expect(
+        await db.select().from(libraries).where(eq(libraries.projectId, project.id)),
+      ).toHaveLength(0);
+      expect(await template()).toBe("<acme-action>Go</acme-action>");
+      expect(await tool("copy", copy)).toMatchObject({
+        copied: expect.any(String) as string,
+        replacedInstances: 1,
+      });
+      expect(await template()).toBe("<acme-local-action>Go</acme-local-action>");
+      await tool("link", target);
+      expect((await direct(token, "copy", copy)).status).toBe(409);
+      expect(await tool("unlink", target)).toEqual({});
+      const rows = await db
+        .select()
+        .from(auditLog)
+        .where(and(eq(auditLog.target, project.id), eq(auditLog.actorKind, "agent")));
+      expect(rows).toHaveLength(7);
+      expect(rows.every((row) => row.actorId === editor.id)).toBe(true);
+    } finally {
+      await client.close();
+      server.close();
+    }
   });
 
   it("counts the instances in use before unlinking", async () => {

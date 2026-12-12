@@ -99,7 +99,11 @@ export class LibrariesService {
   }
 
   /** The workspace libraries, for any member of the workspace. */
-  async list(workspaceId: string, userId: string): Promise<LibraryDto[]> {
+  async list(
+    workspaceId: string,
+    userId: string,
+    visibleProjects?: string[],
+  ): Promise<LibraryDto[]> {
     const role = resolveProjectRole(await memberRole(this.db, workspaceId, userId), null, null);
     if (role === null) throw new ForbiddenError("Not a member of this workspace");
     const rows = await this.db
@@ -107,13 +111,17 @@ export class LibrariesService {
       .from(libraries)
       .where(and(eq(libraries.workspaceId, workspaceId), eq(libraries.scope, "workspace")))
       .orderBy(libraries.name, libraries.id);
-    const stats = await this.stats(rows.map((row) => row.id));
+    const stats = await this.stats(
+      rows.map((row) => row.id),
+      this.db,
+      visibleProjects,
+    );
     return rows.map((row) => this.toDto(row, role, stats));
   }
 
-  async get(libraryId: string, userId: string): Promise<LibraryDto> {
+  async get(libraryId: string, userId: string, visibleProjects?: string[]): Promise<LibraryDto> {
     const { library, role } = await this.resolve(this.db, libraryId, userId);
-    return this.toDto(library, role, await this.stats([library.id]));
+    return this.toDto(library, role, await this.stats([library.id], this.db, visibleProjects));
   }
 
   /**
@@ -308,7 +316,8 @@ export class LibrariesService {
   /** Latest version number and linked project count of each library. */
   private async stats(
     ids: string[],
-    executor: Executor = this.db,
+    executor: Executor,
+    visibleProjects?: string[],
   ): Promise<Map<string, { latest: number | null; links: number }>> {
     const out = new Map<string, { latest: number | null; links: number }>();
     if (ids.length === 0) return out;
@@ -320,7 +329,12 @@ export class LibrariesService {
     const links = await executor
       .select({ id: projectLibraryLinks.libraryId, n: count() })
       .from(projectLibraryLinks)
-      .where(inArray(projectLibraryLinks.libraryId, ids))
+      .where(
+        and(
+          inArray(projectLibraryLinks.libraryId, ids),
+          visibleProjects && inArray(projectLibraryLinks.projectId, visibleProjects),
+        ),
+      )
       .groupBy(projectLibraryLinks.libraryId);
     for (const id of ids) out.set(id, { latest: null, links: 0 });
     for (const row of versions) out.get(row.id)!.latest = row.latest;
