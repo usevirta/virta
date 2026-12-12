@@ -388,6 +388,8 @@ export function LibrariesPage({
             replace({ ...selected, latestVersion: version.number });
             versions.setData((current) => [version, ...current]);
             changes.setData(() => ({ base: version.number, changes: [] }));
+            // The project's link counts the updates it has not accepted: the new version is one.
+            links.reload();
             setDialog(null);
           }}
           onClose={() => {
