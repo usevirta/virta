@@ -260,7 +260,14 @@ export function run(root: string): Issue[] {
   const webCatalogs = resolve(root, "apps/web/src/i18n/locales");
   const web = loadCatalogSet(webCatalogs, SUPPORTED_LOCALES);
   const email = loadCatalogSet(resolve(root, "apps/api/src/i18n/catalogs"), SUPPORTED_LOCALES);
+  const comments: CatalogSet = {};
+  for (const locale of SUPPORTED_LOCALES) {
+    comments[locale] = {
+      email: readJson(resolve(root, "packages/schema/src/mail", locale + ".json")),
+    };
+  }
   return [
+    ...checkParity(comments, "comment mail"),
     ...checkParity(web, "web"),
     ...checkParity(email, "api"),
     ...checkUnused({

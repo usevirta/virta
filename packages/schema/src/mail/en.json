@@ -1,0 +1,15 @@
+{
+  "common": {
+    "signature": "The Virta team"
+  },
+  "mention": {
+    "subject_one": "You have {{count}} new mention in {{project}}",
+    "subject_other": "You have {{count}} new mentions in {{project}}"
+  },
+  "comment": {
+    "reply": "New reply in {{project}}",
+    "digest": "Your unread comments on Virta",
+    "line": "{{project}} · {{count}} unread",
+    "open": "Open thread"
+  }
+}

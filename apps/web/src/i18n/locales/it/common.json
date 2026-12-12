@@ -2458,5 +2458,29 @@
     "missing": "Asset mancante",
     "remove": "Rimuovi {{name}}",
     "removeTip": "Rimuovi dalla pagina; l'asset resta nel progetto"
+  },
+  "accountAlerts": {
+    "loading": "Caricamento delle preferenze di notifica…",
+    "loadError": "Impossibile caricare le preferenze di notifica.",
+    "retry": "Riprova",
+    "mentions": "Menzioni",
+    "mentionsDetail": "Quando qualcuno ti menziona con @",
+    "replies": "Risposte",
+    "repliesDetail": "Risposte nelle discussioni che hai avviato o a cui partecipi",
+    "title": "Notifiche",
+    "description": "Scegli dove ricevere ogni tipo di evento.",
+    "inApp": "Nell’app",
+    "email": "Email",
+    "switchLabel": "{{event}} · {{channel}}",
+    "digest": "Riepilogo via email",
+    "digestDetail": "Un riepilogo delle attività non lette nei tuoi progetti.",
+    "off": "Disattivato",
+    "daily": "Giornaliero",
+    "hourly": "Ogni ora",
+    "sendAt": "Invia alle (UTC)",
+    "hour": "{{hour}}:00",
+    "saveError": "Impossibile salvare la modifica. Riprova.",
+    "mentionNotice": "Qualcuno ti ha menzionato in {{ref}}.",
+    "replyNotice": "Nuova risposta in {{ref}}."
   }
 }

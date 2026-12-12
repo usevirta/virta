@@ -7,6 +7,7 @@ import { addNode, BoardId, Node, projectDoc } from "@virta/schema";
 import {
   applyStoredDoc,
   createDb,
+  commentMail,
   docCheckpoints,
   loadDocState,
   migrateDb,
@@ -15,7 +16,9 @@ import {
   workspaceMembers,
   type Db,
 } from "@virta/schema/db";
+import { deliverCommentMail, type OutgoingMail } from "@virta/schema/mail";
 import { parseProjectEventEnvelope, PROJECT_EVENTS_CHANNEL } from "@virta/schema/project-events";
+import { and, eq } from "drizzle-orm";
 import { Redis } from "ioredis";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -216,6 +219,104 @@ describe("project comment threads", () => {
     await expect
       .poll(() => events)
       .toEqual(expect.arrayContaining(["created", "replied", "resolved", "reopened"]));
+  });
+  it("delivers an Italian mention immediately and a reply once to a participant", async () => {
+    const anchor = { kind: "board", boardId, x: 1, y: 2 };
+    const res = await call(owner, "POST", path, {
+      anchor,
+      body: {
+        nodes: [
+          { type: "mention", userId: reader.id },
+          { type: "mention", userId: reader.id },
+        ],
+      },
+    });
+    expect(res.status).toBe(201);
+    const thread = (await res.json()) as { id: string };
+    const inbox = async (user: typeof owner) =>
+      (
+        (await (await call(user, "GET", "/notifications")).json()) as {
+          items: { kind: string; payload: { threadId: string } }[];
+        }
+      ).items.filter((item) => item.payload.threadId === thread.id);
+    expect((await inbox(reader)).map((item) => item.kind)).toEqual(["comment.mention"]);
+    expect(await inbox(owner)).toEqual([]);
+    expect(
+      (await call(reader, "POST", path + "/" + thread.id + "/comments", { body })).status,
+    ).toBe(201);
+    expect((await inbox(owner)).map((item) => item.kind)).toEqual(["comment.reply"]);
+    for (const [to, subject] of [
+      [reader.email, "Hai 1 nuova menzione in Review"],
+      [owner.email, "Nuova risposta in Review"],
+    ] as const) {
+      const mailApi = `http://localhost:${process.env["MAIL_UI_HOST_PORT"] ?? "8035"}/api/v1`;
+      const query = new URLSearchParams({ query: `to:"${to}" subject:"${subject}"` });
+      await expect
+        .poll(async () => {
+          const result = (await (await fetch(mailApi + "/search?" + query.toString())).json()) as {
+            messages: { ID: string }[];
+          };
+          for (const mail of result.messages) {
+            const message = (await (await fetch(mailApi + "/message/" + mail.ID)).json()) as {
+              Text: string;
+            };
+            if (message.Text.includes(thread.id)) return true;
+          }
+          return false;
+        })
+        .toBe(true);
+    }
+  });
+  it("reschedules pending activity, groups unread comments once and drops disabled digests", async () => {
+    const settings = "/me/notification-settings";
+    const patch = async (digest: string) => call(guest, "PATCH", settings, { digest, hour: 9 });
+    expect((await patch("weekly")).status).toBe(400);
+    expect((await patch("off")).status).toBe(200);
+    const create = async () =>
+      (await (
+        await call(owner, "POST", path, { body, anchor: { kind: "board", boardId, x: 0, y: 0 } })
+      ).json()) as { id: string };
+    const pending = () =>
+      db
+        .select()
+        .from(commentMail)
+        .where(and(eq(commentMail.userId, guest.id), eq(commentMail.kind, "digest")));
+    await create();
+    expect(await pending()).toEqual([]);
+    expect((await patch("hourly")).status).toBe(200);
+    const seen = await create(),
+      unread = await create();
+    await call(owner, "POST", path + "/" + unread.id + "/comments", { body });
+    expect((await pending()).length).toBe(3);
+    expect((await patch("daily")).status).toBe(200);
+    expect((await pending()).every((row) => row.dueAt.getUTCHours() === 9)).toBe(true);
+    expect(await (await call(guest, "GET", settings)).json()).toMatchObject({
+      digest: "daily",
+      hour: 9,
+    });
+    await call(guest, "PUT", path + "/" + seen.id + "/read");
+    const mails: OutgoingMail[] = [];
+    const deliver = () =>
+      deliverCommentMail(db, guest.id, webUrl, (mail) => {
+        mails.push(mail);
+        return Promise.resolve();
+      });
+    await deliver();
+    expect(mails).toEqual([]);
+    await db
+      .update(commentMail)
+      .set({ dueAt: new Date(0) })
+      .where(eq(commentMail.userId, guest.id));
+    await expect(
+      deliverCommentMail(db, guest.id, webUrl, () => Promise.reject(new Error("SMTP unavailable"))),
+    ).rejects.toThrow("SMTP unavailable");
+    expect(await pending()).toHaveLength(3);
+    await deliver();
+    await deliver();
+    expect(mails).toHaveLength(1);
+    expect(mails[0]?.text).toContain("2 da leggere");
+    expect(mails[0]?.text).toContain(unread.id);
+    expect(mails[0]?.text).not.toContain(seen.id);
   });
   it("enforces project permissions and validates bodies, anchors and filter values", async () => {
     const anchor = { kind: "board", boardId, x: 0, y: 0 };

@@ -1,7 +1,4 @@
 {
-  "common": {
-    "signature": "Il team di Virta"
-  },
   "invite": {
     "subject": "{{inviter}} ti ha invitato in {{workspace}} su Virta",
     "body": "{{inviter}} ti ha invitato a unirti allo spazio di lavoro {{workspace}}.",
@@ -18,11 +15,6 @@
       "edit": "vederlo, commentarlo e modificarne lavagne, pagine e token"
     },
     "action": "Apri il progetto"
-  },
-  "mention": {
-    "subject_one": "Hai {{count}} nuova menzione in {{project}}",
-    "subject_many": "Hai {{count}} di nuove menzioni in {{project}}",
-    "subject_other": "Hai {{count}} nuove menzioni in {{project}}"
   },
   "magicLink": {
     "subject": "Il tuo link di accesso a Virta",

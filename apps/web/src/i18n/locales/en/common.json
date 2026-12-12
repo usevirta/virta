@@ -2398,5 +2398,29 @@
     "missing": "Missing asset",
     "remove": "Detach {{name}}",
     "removeTip": "Detach from the page; the asset stays in the project"
+  },
+  "accountAlerts": {
+    "loading": "Loading notification settings…",
+    "loadError": "Could not load notification settings.",
+    "retry": "Try again",
+    "mentions": "Mentions",
+    "mentionsDetail": "When someone @mentions you",
+    "replies": "Replies",
+    "repliesDetail": "Replies in threads you started or joined",
+    "title": "Notifications",
+    "description": "Choose where each kind of event reaches you.",
+    "inApp": "In app",
+    "email": "Email",
+    "switchLabel": "{{event}} · {{channel}}",
+    "digest": "Email digest",
+    "digestDetail": "One summary of unread activity in your projects.",
+    "off": "Off",
+    "daily": "Daily",
+    "hourly": "Hourly",
+    "sendAt": "Send at (UTC)",
+    "hour": "{{hour}}:00",
+    "saveError": "Could not save your change. Try again.",
+    "mentionNotice": "Someone mentioned you in {{ref}}.",
+    "replyNotice": "New reply in {{ref}}."
   }
 }

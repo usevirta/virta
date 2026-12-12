@@ -1,7 +1,4 @@
 {
-  "common": {
-    "signature": "The Virta team"
-  },
   "invite": {
     "subject": "{{inviter}} invited you to {{workspace}} on Virta",
     "body": "{{inviter}} invited you to join the workspace {{workspace}}.",
@@ -18,10 +15,6 @@
       "edit": "view, comment and edit its boards, pages and tokens"
     },
     "action": "Open the project"
-  },
-  "mention": {
-    "subject_one": "You have {{count}} new mention in {{project}}",
-    "subject_other": "You have {{count}} new mentions in {{project}}"
   },
   "magicLink": {
     "subject": "Your sign-in link for Virta",

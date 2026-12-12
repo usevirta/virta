@@ -196,3 +196,35 @@
   padding-top: var(--sp-4);
   border-top: var(--bw) solid var(--line);
 }
+
+.pref-notifications {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.pref-notifications td,
+.pref-notifications th {
+  padding: var(--sp-2);
+  text-align: center;
+}
+
+.pref-notifications tbody tr {
+  border-top: var(--bw) solid var(--line);
+}
+
+.pref-notifications th[scope="row"] {
+  text-align: left;
+}
+
+.pref-notifications th .v-micro {
+  font-weight: normal;
+  color: var(--muted);
+}
+
+.pref-digest {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}

@@ -51,6 +51,22 @@ const pageRef = (t: T, payload: { pageName: string | null; projectName: string }
 export function describeNotification(notification: Notification, t: T): NotificationView {
   const base = { quote: null, request: null, resolution: null } as const;
   switch (notification.kind) {
+    case "comment.mention":
+    case "comment.reply": {
+      const project = notification.payload["projectName"];
+      if (typeof project !== "string") break;
+      return {
+        ...base,
+        category: "other",
+        icon: "bell",
+        person: null,
+        text:
+          notification.kind === "comment.mention"
+            ? t("accountAlerts.mentionNotice", SLOTS)
+            : t("accountAlerts.replyNotice", SLOTS),
+        ref: project,
+      };
+    }
     case LOCK_REQUEST: {
       const p = LockRequestPayload.safeParse(notification.payload);
       if (!p.success) break;

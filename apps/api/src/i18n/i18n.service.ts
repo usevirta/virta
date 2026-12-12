@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { DEFAULT_LOCALE, SUPPORTED_LOCALES, isLocale, type Locale } from "@virta/schema";
+import { commentMailCatalogs } from "@virta/schema/mail";
 import i18next, { type TOptions } from "i18next";
 import enEmail from "./catalogs/en/email.json";
 import itEmail from "./catalogs/it/email.json";
@@ -20,8 +21,8 @@ export class I18nService {
       defaultNS: EMAIL_NAMESPACE,
       ns: [EMAIL_NAMESPACE],
       resources: {
-        en: { [EMAIL_NAMESPACE]: enEmail },
-        it: { [EMAIL_NAMESPACE]: itEmail },
+        en: { [EMAIL_NAMESPACE]: { ...enEmail, ...commentMailCatalogs.en } },
+        it: { [EMAIL_NAMESPACE]: { ...itEmail, ...commentMailCatalogs.it } },
       },
       interpolation: { escapeValue: false },
     });

@@ -1,5 +1,6 @@
 import { DEFAULT_REDIS_KEY_PREFIX } from "@virta/schema/doc-flush";
 import { DEFAULT_LOCK_TTL_SECONDS } from "@virta/schema/locks";
+import { smtpEnvShape } from "@virta/schema/mail";
 import {
   DEFAULT_SESSION_ABSOLUTE_TTL_SECONDS,
   DEFAULT_SESSION_TTL_SECONDS,
@@ -59,12 +60,7 @@ const EnvSchema = z.object({
    * for (audience binding).
    */
   MCP_URL: z.url({ protocol: /^https?$/ }).default("http://localhost:3103"),
-  SMTP_HOST: z.string().min(1),
-  SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
-  SMTP_SECURE: z.stringbool().default(false),
-  SMTP_USER: z.string().min(1).optional(),
-  SMTP_PASSWORD: z.string().min(1).optional(),
-  SMTP_FROM: z.string().min(1),
+  ...smtpEnvShape,
   /** Secure cookie flag; only disable for plain-http local development. */
   SESSION_COOKIE_SECURE: z.stringbool().default(true),
   /** Sliding session lifetime: every authenticated request extends it by this amount. */

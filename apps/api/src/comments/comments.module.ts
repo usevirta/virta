@@ -1,12 +1,15 @@
 import { Module } from "@nestjs/common";
 import { AssetsModule } from "../assets/assets.module";
+import { NotificationsModule } from "../notifications/notifications.module";
 import { ProjectsModule } from "../projects/projects.module";
+import { CommentNotifications } from "./comment-notifications";
 import { CommentsController } from "./comments.controller";
 import { CommentsService } from "./comments.service";
+import { NotificationSettingsController } from "./notification-settings.controller";
 import { ThreadsController } from "./threads.controller";
 @Module({
-  imports: [AssetsModule, ProjectsModule],
-  controllers: [CommentsController, ThreadsController],
-  providers: [CommentsService],
+  imports: [AssetsModule, ProjectsModule, NotificationsModule],
+  controllers: [NotificationSettingsController, CommentsController, ThreadsController],
+  providers: [CommentsService, CommentNotifications],
 })
 export class CommentsModule {}

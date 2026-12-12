@@ -682,9 +682,15 @@ importers:
       drizzle-orm:
         specifier: ^0.45.3
         version: 0.45.3(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(pg@8.23.1)(postgres@3.4.9)
+      i18next:
+        specifier: ^26.4.2
+        version: 26.4.2(typescript@7.0.2)
       nanoid:
         specifier: ^6.0.1
         version: 6.0.1
+      nodemailer:
+        specifier: ^10.0.14
+        version: 10.0.14
       parse5:
         specifier: 8.0.1
         version: 8.0.1
@@ -698,6 +704,9 @@ importers:
         specifier: ^4.6.5
         version: 4.6.5
     devDependencies:
+      '@types/nodemailer':
+        specifier: ^8.0.2
+        version: 8.0.2
       '@types/pg':
         specifier: ^8.23.1
         version: 8.23.1

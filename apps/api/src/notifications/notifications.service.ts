@@ -77,8 +77,12 @@ export class NotificationsService {
     const [row] = await this.db.insert(notifications).values({ userId, kind, payload }).returning();
     if (!row) throw new Error("Notification insert returned no row");
     const notification = toNotification(row);
-    await this.publish({ userId, message: { type: "notification", notification } });
+    await this.pushCreated(userId, notification);
     return notification;
+  }
+
+  async pushCreated(userId: string, notification: Notification) {
+    await this.publish({ userId, message: { type: "notification", notification } });
   }
 
   /**

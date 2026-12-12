@@ -113,3 +113,22 @@ export const commentReads = pgTable(
     index("comment_reads_user_id_idx").on(t.userId),
   ],
 );
+
+// Pending mail only. A successful send or an obsolete delivery removes its row.
+export const commentMail = pgTable(
+  "comment_mail",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    commentId: uuid("comment_id")
+      .notNull()
+      .references(() => comments.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: ["mention", "reply", "digest"] }).notNull(),
+    dueAt: timestamp("due_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.commentId] }),
+    index("comment_mail_due_idx").on(t.dueAt, t.userId),
+  ],
+);

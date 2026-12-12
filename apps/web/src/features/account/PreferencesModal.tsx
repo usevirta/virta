@@ -6,6 +6,7 @@ import { definePanel, type PanelProps } from "../../shell/panels/registry";
 import { useUiPrefs, type UiMode } from "../../shell/ui-prefs";
 import { Avatar, Button, Icon, Text } from "../../ui";
 import { useUser } from "../auth/auth-context";
+import { NotificationSettings } from "../settings/NotificationSettings";
 import type { UiTheme } from "@virta/schema/ui-prefs";
 import type { ReactNode } from "react";
 import "./preferences.css";
@@ -146,6 +147,7 @@ export function PreferencesModal({ close }: PanelProps) {
           ]}
         />
       </section>
+      <NotificationSettings />
       <div className="pref-foot">
         <Button variant="primary" onClick={close}>
           {t("preferences.done")}

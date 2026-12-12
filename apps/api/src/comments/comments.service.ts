@@ -19,6 +19,7 @@ import { RateLimiter } from "../auth/rate-limiter";
 import { DB } from "../db/db.module";
 import { ProjectsService } from "../projects/projects.service";
 import { REDIS } from "../redis/redis.module";
+import { CommentNotifications } from "./comment-notifications";
 import type { ThreadInput, ThreadRoute, CommentRoute, Filters } from "./contracts";
 import type { Tx } from "../workspaces/access";
 import type { Redis } from "ioredis";
@@ -27,6 +28,7 @@ import type { Redis } from "ioredis";
 export class CommentsService {
   private readonly logger = new Logger(CommentsService.name);
   constructor(
+    @Inject(CommentNotifications) private readonly activity: CommentNotifications,
     @Inject(AssetUrlsService) private readonly assets: AssetUrlsService,
     @Inject(DB) private readonly db: Db,
     @Inject(ProjectsService) private readonly projects: ProjectsService,
@@ -208,9 +210,17 @@ export class CommentsService {
         .returning();
       if (!comment) throw new Error("Missing inserted comment");
       await this.saveMentions(tx, comment.id, input.body);
-      return { thread, comment };
+      const deliveries = await this.activity.record(tx, {
+        project,
+        threadId: thread.id,
+        commentId: comment.id,
+        authorId: userId,
+        mentions: mentionedUsers(input.body),
+      });
+      return { thread, comment, deliveries };
     });
     await this.changed(projectId, result.thread.id, "anchor" in input ? "created" : "replied");
+    await this.activity.deliver(result.comment.id, result.deliveries);
     return { ...result.thread, comment: result.comment };
   }
 
@@ -261,7 +271,7 @@ export class CommentsService {
       | { kind: "delete" }
       | { kind: "reaction"; emoji: string; add: boolean },
   ) {
-    await this.db.transaction(async (tx) => {
+    const deliveries = await this.db.transaction(async (tx) => {
       const { project } = await this.access(tx, route.projectId, userId, true);
       await this.thread(tx, route, true);
       const [comment] = await tx
@@ -288,10 +298,13 @@ export class CommentsService {
                 eq(reactions.emoji, key.emoji),
               ),
             );
-        return;
+        return [];
       }
       if (comment.authorId !== userId) throw new ForbiddenError("Comment author required");
-      await tx.delete(mentions).where(eq(mentions.commentId, comment.id));
+      const previous = await tx
+        .delete(mentions)
+        .where(eq(mentions.commentId, comment.id))
+        .returning({ userId: mentions.userId });
       if (action.kind === "edit") {
         await this.validateBody(tx, project, userId, action.body);
         await tx
@@ -299,17 +312,31 @@ export class CommentsService {
           .set({ body: action.body, editedAt: sql`now()` })
           .where(eq(comments.id, comment.id));
         await this.saveMentions(tx, comment.id, action.body);
+        const added = mentionedUsers(action.body).filter(
+          (id) => !previous.some((row) => row.userId === id),
+        );
+        if (added.length)
+          return this.activity.record(tx, {
+            project,
+            threadId: comment.threadId,
+            commentId: comment.id,
+            authorId: userId,
+            mentions: added,
+            edit: true,
+          });
       } else {
         await tx
           .update(comments)
           .set({ deletedAt: sql`now()` })
           .where(eq(comments.id, comment.id));
       }
+      return [];
     });
     await this.changed(
       route.projectId,
       route.threadId,
       action.kind === "edit" ? "edited" : action.kind === "delete" ? "deleted" : "reaction",
     );
+    await this.activity.deliver(route.commentId, deliveries);
   }
 }

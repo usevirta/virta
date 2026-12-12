@@ -1,0 +1,16 @@
+{
+  "common": {
+    "signature": "Il team di Virta"
+  },
+  "mention": {
+    "subject_one": "Hai {{count}} nuova menzione in {{project}}",
+    "subject_many": "Hai {{count}} di nuove menzioni in {{project}}",
+    "subject_other": "Hai {{count}} nuove menzioni in {{project}}"
+  },
+  "comment": {
+    "reply": "Nuova risposta in {{project}}",
+    "digest": "I tuoi commenti non letti su Virta",
+    "line": "{{project}} · {{count}} da leggere",
+    "open": "Apri discussione"
+  }
+}

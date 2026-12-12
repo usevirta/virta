@@ -1,3 +1,4 @@
+import { defaultCommentSettings, CommentSettingsPatch } from "@virta/schema/comment-settings";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { page } from "vitest/browser";
 import { jsonResponse, type FakeCall } from "../test/fake-fetch";
@@ -31,6 +32,9 @@ const PROJECT = {
 
 function routes(uiPrefs: unknown) {
   return {
+    "GET /me/notification-settings": jsonResponse(defaultCommentSettings),
+    "PATCH /me/notification-settings": (call: FakeCall) =>
+      jsonResponse({ ...defaultCommentSettings, ...CommentSettingsPatch.parse(call.body) }),
     "GET /auth/me": jsonResponse({ ...USER, uiPrefs }),
     "GET /workspaces": jsonResponse([WORKSPACE]),
     [`GET /projects/${PROJECT.id}`]: jsonResponse(PROJECT),
@@ -80,6 +84,30 @@ describe("interface preferences of the account", () => {
     await page.getByRole("button", { name: "Dark theme" }).click();
     await expect.poll(() => document.documentElement.dataset["theme"]).toBe("dark");
     expect(patches(calls).at(-1)?.body).toEqual({ theme: "dark" });
+  });
+
+  it("changes immediate channels and digest frequency from account preferences", async () => {
+    const { calls } = await renderApp(`/p/${PROJECT.id}`, routes(null));
+    await page.getByRole("button", { name: "Main menu" }).click();
+    await page.getByRole("menuitem", { name: "Preferences" }).click();
+    const modal = page.getByRole("dialog", { name: "Preferences" });
+    const mention = modal.getByRole("switch", { name: "Mentions · Email" });
+    await expect.element(mention).toBeChecked();
+    await mention.click({ force: true });
+    await expect.element(mention).not.toBeChecked();
+    const hour = modal.getByRole("combobox", { name: "Send at (UTC)" });
+    await hour.selectOptions("12");
+    await expect.element(hour).toHaveValue("12");
+    await modal.getByText("Hourly", { exact: true }).click();
+    await expect.element(hour).toBeDisabled();
+    await modal.getByText("Off", { exact: true }).click();
+    await expect
+      .poll(() =>
+        calls
+          .filter((c) => c.method === "PATCH" && c.url === "/me/notification-settings")
+          .map((c) => c.body),
+      )
+      .toEqual([{ mentionEmail: false }, { hour: 12 }, { digest: "hourly" }, { digest: "off" }]);
   });
 
   it("changes language, theme and mode from the Preferences dialog", async () => {

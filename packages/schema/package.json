@@ -34,7 +34,9 @@
     "./storage": "./src/storage/index.ts",
     "./storage/keys": "./src/storage/keys.ts",
     "./ui-prefs": "./src/ui-prefs/index.ts",
-    "./vid": "./src/vid/index.ts"
+    "./vid": "./src/vid/index.ts",
+    "./comment-settings": "./src/comment-settings.ts",
+    "./mail": "./src/mail/index.ts"
   },
   "scripts": {
     "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
@@ -52,11 +54,14 @@
     "parse5": "8.0.1",
     "pg": "^8.23.1",
     "yjs": "^13.6.33",
-    "zod": "^4.6.5"
+    "zod": "^4.6.5",
+    "nodemailer": "^10.0.14",
+    "i18next": "^26.4.2"
   },
   "devDependencies": {
     "@types/pg": "^8.23.1",
     "drizzle-kit": "^0.31.11",
-    "fast-check": "^4.10.2"
+    "fast-check": "^4.10.2",
+    "@types/nodemailer": "^8.0.2"
   }
 }

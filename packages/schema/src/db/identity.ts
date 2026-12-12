@@ -10,6 +10,7 @@ import {
   timestamp,
   uuid,
 } from "drizzle-orm/pg-core";
+import { defaultCommentSettings, type CommentSettings } from "../comment-settings";
 import { WORKSPACE_ROLES } from "../permissions";
 import { assets } from "./assets";
 
@@ -29,6 +30,10 @@ export const users = pgTable("users", {
     onDelete: "set null",
   }),
   locale: text("locale"),
+  commentSettings: jsonb("comment_settings")
+    .$type<CommentSettings>()
+    .notNull()
+    .default(defaultCommentSettings),
   /** Interface preferences (`UiPrefs`); null until the user changes one. Read with readUiPrefs. */
   uiPrefs: jsonb("ui_prefs").$type<unknown>(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

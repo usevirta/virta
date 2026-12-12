@@ -1,3 +1,4 @@
+import { smtpEnvShape } from "@virta/schema/mail";
 import { storageEnvShape } from "@virta/schema/storage";
 import { z } from "zod";
 
@@ -27,6 +28,8 @@ const EnvSchema = z.object({
   IMAGE_MAX_FRAMES: z.coerce.number().int().min(1).default(300),
   /** Largest image rendered counting all its frames, in pixels. */
   IMAGE_MAX_TOTAL_PIXELS: z.coerce.number().int().min(1).default(100_000_000),
+  WEB_URL: z.url({ protocol: /^https?$/ }),
+  ...smtpEnvShape,
   ...storageEnvShape,
 });
 

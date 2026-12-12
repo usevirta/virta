@@ -1,9 +1,11 @@
 import { createDb } from "@virta/schema/db";
+import { sendMail } from "@virta/schema/mail";
 import { QUEUE_NAMES } from "@virta/schema/queues";
 import { ObjectStorage } from "@virta/schema/storage";
 import { Redis } from "ioredis";
 import sharp from "sharp";
 import { ConfigError, loadConfig } from "./config";
+import { runCommentDigest, startCommentDigest } from "./jobs/comment-digest";
 import { createCompactionStore } from "./jobs/compact-doc";
 import {
   effectiveImageLimits,
@@ -46,6 +48,9 @@ async function bootstrap() {
   sharp.cache(false);
   const workers = [
     await startVersionThinning(db, redis),
+    await startCommentDigest(redis, () =>
+      runCommentDigest(db, config.WEB_URL, (mail) => sendMail(config, mail)),
+    ),
     createCompactDocWorker({
       connection: redis,
       store: createCompactionStore(db),
