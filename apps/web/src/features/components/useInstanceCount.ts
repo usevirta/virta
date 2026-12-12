@@ -5,17 +5,17 @@ import type { ComponentId } from "@virta/schema";
 
 /**
  * Instances of a component in the project, counted by the API (every page and component, opened
- * or not); null while unknown or when the count failed. Counted again when the tag changes.
+ * or not); null while unknown, when the count failed, or without a project (a library draft). Counted again when the tag changes.
  */
 export function useInstanceCount(
-  projectId: string,
+  projectId: string | null,
   componentId: ComponentId,
   tag: string | null,
 ): number | null {
   const api = useApi();
   const [count, setCount] = useState<{ tag: string; count: number } | null>(null);
   useEffect(() => {
-    if (tag === null) return;
+    if (tag === null || projectId === null) return;
     let live = true;
     componentsApi(api)
       .instances(projectId, componentId)

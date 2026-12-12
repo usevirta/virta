@@ -29,6 +29,10 @@ export const AUDIT_ACTIONS = [
   "agent.session_start",
   "agent.session_end",
   "lock.force_release",
+  "library.create",
+  "library.rename",
+  "library.delete",
+  "library.publish",
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

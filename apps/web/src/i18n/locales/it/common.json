@@ -1999,5 +1999,72 @@
       "invalid_redirect_uri": "L'app ha chiesto di tornare a un indirizzo che non ha registrato.",
       "generic": "La richiesta di autorizzazione non è valida. Avvia di nuovo la connessione dal tuo agente."
     }
+  },
+  "libraries": {
+    "title": "Librerie",
+    "loading": "Caricamento delle librerie…",
+    "retry": "Riprova",
+    "unavailable": {
+      "title": "Libreria non disponibile",
+      "body": "Potrebbe essere stata eliminata, oppure non hai più accesso."
+    },
+    "rail": {
+      "workspace": "Librerie del workspace",
+      "note": "Le librerie globali escono per versioni. Le modifiche alla bozza non arrivano mai ai progetti collegati."
+    },
+    "unpublished": "Solo bozza, non pubblicata",
+    "latest": "Ultima v{{version}}",
+    "badge": "Globale · workspace",
+    "prefix": "prefisso",
+    "latestLabel": "ultima",
+    "none": "nessuna",
+    "empty": {
+      "title": "Ancora nessuna libreria del workspace",
+      "body": "Crea una libreria per condividere componenti e token tra i progetti di questo workspace.",
+      "viewer": "Admin ed editor del workspace possono creare librerie."
+    },
+    "tabs": {
+      "components": "Componenti"
+    },
+    "fields": {
+      "name": "Nome",
+      "prefix": "Prefisso dei tag"
+    },
+    "create": {
+      "action": "Nuova libreria",
+      "title": "Nuova libreria del workspace",
+      "description": "I componenti della libreria hanno tag che iniziano con il suo prefisso.",
+      "submit": "Crea libreria",
+      "required": "Inserisci un nome e un prefisso.",
+      "prefixTaken": "Un'altra libreria di questo workspace usa già questo prefisso.",
+      "prefixInvalid": "Usa lettere minuscole e cifre, iniziando con una lettera. Il prefisso virta è riservato.",
+      "prefixHint": "I tag saranno come {{example}}."
+    },
+    "rename": {
+      "action": "Rinomina",
+      "title": "Rinomina libreria",
+      "submit": "Rinomina"
+    },
+    "delete": {
+      "action": "Elimina",
+      "title": "Eliminare {{name}}?",
+      "body": "La libreria, la bozza e tutte le versioni pubblicate vengono eliminate. Non si può annullare.",
+      "submit": "Elimina libreria",
+      "linked_one": "{{count}} progetto collega questa libreria. Scollegalo prima.",
+      "linked_many": "{{count}} progetti collegano questa libreria. Scollegali prima.",
+      "linked_other": "{{count}} progetti collegano questa libreria. Scollegali prima."
+    },
+    "components": {
+      "title": "Componenti della bozza",
+      "draftNote": "Le modifiche alla bozza non toccano i progetti collegati finché non pubblichi.",
+      "empty": "Ancora nessun componente in questa libreria",
+      "name": "Componente",
+      "tag": "Tag",
+      "variants": "Varianti",
+      "actions": "Azioni",
+      "noVariants": "nessuna",
+      "edit": "Modifica",
+      "open": "Apri"
+    }
   }
 }

@@ -74,8 +74,13 @@ const sameJson = <T,>(a: T, b: T) => a === b || JSON.stringify(a) === JSON.strin
 type EditorProps = {
   project: ProjectDocAccessor;
   componentId: ComponentId;
-  /** API id of the project (instance counts). */
-  projectId: string;
+  /**
+   * API id of the project (instance counts); null for a component of a workspace library draft,
+   * which no project uses until it is published and accepted.
+   */
+  projectId: string | null;
+  /** Name of the workspace library the component belongs to; absent for the project library. */
+  libraryName?: string;
   /** `docs.id` of the project root document, which the component source id derives from. */
   projectDocId: string;
   /** The user may edit the project (role); edits also need the component lock. */
@@ -96,6 +101,7 @@ export function ComponentEditor({
   projectId,
   projectDocId,
   canEdit,
+  libraryName,
 }: EditorProps) {
   const t = useT("common");
   const component =
@@ -122,10 +128,17 @@ export function ComponentEditor({
       <div className="ce-bar">
         <Chip className="ce-tag v-mono">{`<${component.tag}>`}</Chip>
         <Text variant="title">{component.name}</Text>
-        <Badge>
-          <Icon name="folder" size="sm" />
-          {t("components.editor.projectLibrary")}
-        </Badge>
+        {libraryName === undefined ? (
+          <Badge>
+            <Icon name="folder" size="sm" />
+            {t("components.editor.projectLibrary")}
+          </Badge>
+        ) : (
+          <Badge tone="accent">
+            <Icon name="globe" size="sm" />
+            {libraryName}
+          </Badge>
+        )}
         {instances === null ? null : (
           <Text variant="micro">{t("components.editor.instances", { count: instances })}</Text>
         )}
@@ -171,7 +184,7 @@ type IdentityProps = {
   project: ProjectDocAccessor;
   component: Component;
   editable: boolean;
-  projectId: string;
+  projectId: string | null;
 };
 
 function IdentitySection({ project, component, editable, projectId }: IdentityProps) {
@@ -205,9 +218,10 @@ function IdentitySection({ project, component, editable, projectId }: IdentityPr
       return;
     }
     setTagError(null);
-    let instances: number;
+    let instances = 0;
     try {
-      instances = await componentsApi(api).instances(projectId, component.id);
+      if (projectId !== null)
+        instances = await componentsApi(api).instances(projectId, component.id);
     } catch {
       toast({ message: t("components.editor.countFailed"), icon: "warning" });
       return;

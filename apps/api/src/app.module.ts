@@ -12,6 +12,7 @@ import { ConfigModule } from "./config/config.module";
 import { DbModule } from "./db/db.module";
 import { HealthModule } from "./health/health.module";
 import { I18nModule } from "./i18n/i18n.module";
+import { LibrariesModule } from "./libraries/libraries.module";
 import { LocksModule } from "./locks/locks.module";
 import { MailModule } from "./mail/mail.module";
 import { NotificationsModule } from "./notifications/notifications.module";
@@ -43,6 +44,7 @@ import { WorkspacesModule } from "./workspaces/workspaces.module";
     PagesModule,
     AssetsModule,
     ComponentsModule,
+    LibrariesModule,
     LocksModule,
     NotificationsModule,
   ],

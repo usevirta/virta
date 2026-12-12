@@ -1956,5 +1956,71 @@
       "invalid_redirect_uri": "The app asked to return to an address it did not register.",
       "generic": "The authorization request is not valid. Start the connection again from your agent."
     }
+  },
+  "libraries": {
+    "title": "Libraries",
+    "loading": "Loading libraries…",
+    "retry": "Try again",
+    "unavailable": {
+      "title": "Library unavailable",
+      "body": "It may have been deleted, or you no longer have access to it."
+    },
+    "rail": {
+      "workspace": "Workspace libraries",
+      "note": "Global libraries ship in versions. Edits to the draft never reach linked projects."
+    },
+    "unpublished": "Draft only, not published",
+    "latest": "Latest v{{version}}",
+    "badge": "Global · workspace",
+    "prefix": "prefix",
+    "latestLabel": "latest",
+    "none": "none",
+    "empty": {
+      "title": "No workspace libraries yet",
+      "body": "Create a library to share components and tokens across the projects of this workspace.",
+      "viewer": "Admins and editors of the workspace can create libraries."
+    },
+    "tabs": {
+      "components": "Components"
+    },
+    "fields": {
+      "name": "Name",
+      "prefix": "Tag prefix"
+    },
+    "create": {
+      "action": "New library",
+      "title": "New workspace library",
+      "description": "Components of the library get tags that start with its prefix.",
+      "submit": "Create library",
+      "required": "Enter a name and a prefix.",
+      "prefixTaken": "Another library of this workspace already uses this prefix.",
+      "prefixInvalid": "Use lowercase letters and digits, starting with a letter. The virta prefix is reserved.",
+      "prefixHint": "Tags look like {{example}}."
+    },
+    "rename": {
+      "action": "Rename",
+      "title": "Rename library",
+      "submit": "Rename"
+    },
+    "delete": {
+      "action": "Delete",
+      "title": "Delete {{name}}?",
+      "body": "The library, its draft and every published version are deleted. This cannot be undone.",
+      "submit": "Delete library",
+      "linked_one": "{{count}} project links this library. Unlink it first.",
+      "linked_other": "{{count}} projects link this library. Unlink them first."
+    },
+    "components": {
+      "title": "Draft components",
+      "draftNote": "Edits to the draft never touch linked projects until you publish.",
+      "empty": "No components in this library yet",
+      "name": "Component",
+      "tag": "Tag",
+      "variants": "Variants",
+      "actions": "Actions",
+      "noVariants": "none",
+      "edit": "Edit",
+      "open": "Open"
+    }
   }
 }

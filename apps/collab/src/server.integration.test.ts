@@ -7,6 +7,7 @@ import { documentName } from "@virta/schema";
 import {
   createDb,
   docs,
+  libraries,
   projectMembersOverride,
   projects,
   users,
@@ -74,6 +75,9 @@ describe("collab server authentication", () => {
     project: randomUUID(),
     projectDoc: randomUUID(),
     pageDoc: randomUUID(),
+    library: randomUUID(),
+    libraryDoc: randomUUID(),
+    librarySource: randomUUID(),
   };
   const cookies: Record<"editor" | "viewer" | "restricted" | "outsider", string> = {
     editor: "",
@@ -162,6 +166,22 @@ describe("collab server authentication", () => {
       parentDocId: ids.projectDoc,
     });
 
+    await db.insert(docs).values({ id: ids.libraryDoc, kind: "library", ownerId: ids.library });
+    await db.insert(libraries).values({
+      id: ids.library,
+      scope: "workspace",
+      workspaceId: ids.workspace,
+      name: "Acme UI",
+      prefix: "acme",
+      docId: ids.libraryDoc,
+    });
+    await db.insert(docs).values({
+      id: ids.librarySource,
+      kind: "component",
+      ownerId: ids.library,
+      parentDocId: ids.libraryDoc,
+    });
+
     config = loadConfig({
       ...process.env,
       NODE_ENV: "test",
@@ -233,6 +253,53 @@ describe("collab server authentication", () => {
     );
     expect(serverDoc(ids.projectDoc)?.getMap("probe").get("viewer")).toBeUndefined();
     expect(editor.doc.getMap("probe").get("viewer")).toBeUndefined();
+  });
+
+  it("lets workspace editors edit a library draft and keeps viewers and outsiders out", async () => {
+    const editor = await connect(ids.libraryDoc, { cookie: cookies.editor, origin: WEB_URL });
+    const viewer = await connect(ids.libraryDoc, { cookie: cookies.viewer, origin: WEB_URL });
+    expect(editor.outcome).toEqual({ scope: "read-write" });
+    expect(viewer.outcome).toEqual({ scope: "readonly" });
+    expect((await connect(ids.libraryDoc, { cookie: cookies.outsider })).outcome).toEqual({
+      denied: "forbidden",
+    });
+
+    editor.doc.getMap("library").set("prefix", "acme");
+    await waitFor(
+      () => serverDoc(ids.libraryDoc)?.getMap("library").get("prefix") === "acme",
+      "server",
+    );
+    viewer.doc.getMap("library").set("viewer", "ignored");
+    viewer.provider.setAwarenessField("marker", "after-library-write");
+    await waitFor(
+      () =>
+        [...(serverDoc(ids.libraryDoc)?.awareness.getStates().values() ?? [])].some(
+          (state) => (state as { marker?: string }).marker === "after-library-write",
+        ),
+      "viewer awareness",
+    );
+    expect(serverDoc(ids.libraryDoc)?.getMap("library").get("viewer")).toBeUndefined();
+  });
+
+  it("authorizes component sources of a library against the library, locked per library", async () => {
+    // Without the lock nobody writes a source, not even an editor.
+    expect((await connect(ids.librarySource, { cookie: cookies.editor })).outcome).toEqual({
+      scope: "readonly",
+    });
+    await testLocks.registry.acquire(ids.library, ids.librarySource, {
+      actorId: ids.editor,
+      actorKind: "user",
+      actorName: "Editor",
+    });
+    expect((await connect(ids.librarySource, { cookie: cookies.editor })).outcome).toEqual({
+      scope: "read-write",
+    });
+    expect((await connect(ids.librarySource, { cookie: cookies.viewer })).outcome).toEqual({
+      scope: "readonly",
+    });
+    expect((await connect(ids.librarySource, { cookie: cookies.outsider })).outcome).toEqual({
+      denied: "forbidden",
+    });
   });
 
   it("applies project overrides that restrict a member to read-only", async () => {

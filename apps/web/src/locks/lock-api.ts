@@ -31,8 +31,20 @@ export function createLockApi(
   projectId: string,
   fetchImpl: typeof fetch = (...args) => globalThis.fetch(...args),
 ): LockApi {
-  const path = (objectId: string) =>
-    `/projects/${encodeURIComponent(projectId)}/locks/${encodeURIComponent(objectId)}`;
+  return createScopedLockApi(api, `/projects/${encodeURIComponent(projectId)}`, fetchImpl);
+}
+
+/** The same lock API on the component sources of a workspace library draft (M5-10). */
+export function createLibraryLockApi(
+  api: ApiClient,
+  libraryId: string,
+  fetchImpl: typeof fetch = (...args) => globalThis.fetch(...args),
+): LockApi {
+  return createScopedLockApi(api, `/libraries/${encodeURIComponent(libraryId)}`, fetchImpl);
+}
+
+function createScopedLockApi(api: ApiClient, scope: string, fetchImpl: typeof fetch): LockApi {
+  const path = (objectId: string) => `${scope}/locks/${encodeURIComponent(objectId)}`;
   return {
     acquire: (objectId) => api.json("POST", path(objectId), LockGrant),
     heartbeat: async (objectId, token) => {
@@ -51,9 +63,7 @@ export function createLockApi(
         body: JSON.stringify({ token }),
       }).catch(() => undefined);
     },
-    list: async () =>
-      (await api.json("GET", `/projects/${encodeURIComponent(projectId)}/locks`, ListResponse))
-        .locks,
+    list: async () => (await api.json("GET", `${scope}/locks`, ListResponse)).locks,
     holder: async (objectId) => (await api.json("GET", path(objectId), HolderResponse)).holder,
   };
 }

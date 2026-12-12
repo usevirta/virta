@@ -8,6 +8,7 @@ import { openPanel } from "../../shell/panels/registry";
 import { Badge, Button, EmptyState, Icon, Text, useToast, type MenuEntry } from "../../ui";
 import { useAuth } from "../auth/auth-context";
 import { EditorRoute } from "../editor/EditorRoute";
+import { LIBRARIES_PANEL } from "../libraries/LibrariesPage";
 import { AGENTS_ACCESS_PANEL } from "../settings/ApiTokens";
 import { NameModal } from "../workspaces/NameModal";
 import { workspacePath } from "../workspaces/workspace-paths";
@@ -133,6 +134,13 @@ export function ProjectPage() {
             icon: "users",
             onSelect: () => {
               void navigate(workspacePath(workspace.slug, "members"));
+            },
+          },
+          {
+            label: t("libraries.title"),
+            icon: "library",
+            onSelect: () => {
+              openPanel(LIBRARIES_PANEL.id, { workspaceId: workspace.id });
             },
           },
           {

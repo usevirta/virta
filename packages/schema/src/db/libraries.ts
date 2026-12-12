@@ -10,6 +10,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import { docCheckpoints, docs } from "./docs";
@@ -28,6 +29,9 @@ export const libraries = pgTable(
       .references(() => workspaces.id, { onDelete: "cascade" }),
     projectId: uuid("project_id").references(() => projects.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
+    // Tag prefix of the library's components (`acme` for `acme-button`); workspace libraries only.
+    prefix: text("prefix"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     // Informational only: a copy keeps no live link to its origin.
     copiedFromLibraryId: uuid("copied_from_library_id").references(
       (): AnyPgColumn => libraries.id,
@@ -47,6 +51,10 @@ export const libraries = pgTable(
       "libraries_scope_project_check",
       sql`(${t.scope} = 'project') = (${t.projectId} is not null)`,
     ),
+    // Tags carry the prefix, so two libraries of a workspace never share one.
+    uniqueIndex("libraries_workspace_prefix_key")
+      .on(t.workspaceId, t.prefix)
+      .where(sql`${t.scope} = 'workspace'`),
     index("libraries_workspace_id_idx").on(t.workspaceId),
     index("libraries_project_id_idx").on(t.projectId),
     index("libraries_copied_from_library_id_idx").on(t.copiedFromLibraryId),

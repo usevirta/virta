@@ -1,0 +1,219 @@
+/* Libraries manager (07 · Global library): rail of workspace libraries, pane of the selected one. */
+.v-modal__body:has(> .cl-mgr) {
+  padding: 0;
+  overflow: hidden;
+}
+
+.cl-mgr {
+  display: grid;
+  grid-template-columns: 250px 1fr;
+  height: 100%;
+  min-height: 0;
+}
+
+.cl-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px 14px;
+  overflow: auto;
+  background: var(--chrome);
+  border-right: 1px solid var(--line);
+}
+
+.cl-rail__h {
+  padding: 12px 8px 6px;
+  font-size: var(--fs-micro);
+  font-weight: 600;
+  color: var(--faint);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.cl-rail__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px;
+  border-radius: var(--r-md);
+  text-align: left;
+}
+
+.cl-rail__item:hover {
+  background: var(--hover);
+}
+
+.cl-rail__item.is-active {
+  background: var(--raised);
+  box-shadow:
+    inset 0 0 0 1px var(--accent-line),
+    var(--shadow-sm);
+}
+
+.cl-rail__ic {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  background: var(--sunken);
+  color: var(--muted);
+}
+
+.cl-rail__ic--lg {
+  width: 42px;
+  height: 42px;
+  border-radius: 14px;
+}
+
+.cl-rail__item.is-active .cl-rail__ic,
+.cl-rail__ic--lg {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.cl-rail__t {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.cl-rail__t b {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cl-rail__t small {
+  color: var(--muted);
+  font-size: var(--fs-micro);
+}
+
+.cl-rail__new {
+  align-self: flex-start;
+  margin: 6px 0 0 4px;
+}
+
+.cl-rail__note {
+  padding: 12px 8px 0;
+  color: var(--muted);
+}
+
+.cl-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.cl-pane--empty {
+  justify-content: center;
+}
+
+.cl-pane__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 16px 20px 6px;
+}
+
+.cl-pane__id {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.cl-pane__id h3 {
+  margin: 0;
+}
+
+.cl-pane__meta,
+.cl-pane__actions,
+.cl-hstack {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cl-pane__meta {
+  margin-top: 4px;
+}
+
+.cl-pane__tabs {
+  padding: 4px 20px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.cl-pane__body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px 20px 24px;
+}
+
+.cl-card {
+  margin-bottom: 12px;
+  padding: 14px 16px;
+  border-radius: var(--r-lg);
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.cl-card__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.cl-table td {
+  height: 36px;
+  padding: 4px 6px;
+}
+
+.cl-table th {
+  padding: 7px 6px;
+}
+
+.cl-table td.v-mono {
+  padding: 0 10px;
+}
+
+.cl-t-end {
+  width: 1%;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.cl-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cl-form .v-label:not(:first-child) {
+  margin-top: 8px;
+}
+
+.cl-form__error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 6px 0 0;
+  color: var(--danger);
+  font-size: var(--fs-sm);
+}
+
+@media (max-width: 900px) {
+  .cl-mgr {
+    grid-template-columns: 200px 1fr;
+  }
+}
