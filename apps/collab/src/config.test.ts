@@ -11,6 +11,8 @@ describe("loadConfig", () => {
   it("applies defaults matching the API session settings", () => {
     expect(loadConfig(valid)).toMatchObject({
       COLLAB_PORT: 3102,
+      COLLAB_VERSION_INTERVAL_MS: 1_800_000,
+      COLLAB_VERSION_IDLE_GAP_MS: 300_000,
       SESSION_COOKIE_SECURE: true,
       SESSION_TTL_SECONDS: 2_592_000,
       SESSION_ABSOLUTE_TTL: 7_776_000,

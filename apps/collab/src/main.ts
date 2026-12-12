@@ -8,6 +8,7 @@ import {
   DOC_FLUSH_INSTANCE_TTL_MS,
   docFlushKeys,
 } from "@virta/schema/doc-flush";
+import { DocFlushClient } from "@virta/schema/doc-flush/client";
 import { LockRegistry, startLockSweeper } from "@virta/schema/lock-registry";
 import { Redis } from "ioredis";
 import { AccessRevalidation } from "./access-revalidation";
@@ -24,6 +25,8 @@ import {
 import { ProjectEventRelay } from "./project-events";
 import { createCollabServer } from "./server";
 import { shutdown } from "./shutdown";
+import { AutomaticVersions } from "./versions/auto";
+import { ProjectVersions } from "./versions/capture";
 
 function fail(error: unknown): never {
   const message =
@@ -131,11 +134,27 @@ async function bootstrap() {
     },
     log: writeLog,
   });
+  const flush = new DocFlushClient(
+    redis,
+    config.REDIS_KEY_PREFIX,
+    config.COLLAB_FLUSH_TIMEOUT_MS,
+    (message) => writeLog({ level: "warn", message }),
+  );
+  const versions = new ProjectVersions(db, (docId) => flush.flush(docId));
+  const automatic = new AutomaticVersions({
+    redis,
+    prefix: config.REDIS_KEY_PREFIX,
+    intervalMs: config.COLLAB_VERSION_INTERVAL_MS,
+    idleGapMs: config.COLLAB_VERSION_IDLE_GAP_MS,
+    capture: (projectId) => versions.captureProjectVersion(projectId, "auto"),
+    onError: (error) =>
+      writeLog({ level: "error", message: "Automatic version failed", error: String(error) }),
+  });
   const server = createCollabServer({
     config,
     db,
     redis,
-    extensions: [persistence, holders.extension, projectEvents.extension],
+    extensions: [persistence, holders.extension, projectEvents.extension, automatic.extension],
     locks,
     access,
     refuseOnArrival: (data) => persistence.refusal(data),
@@ -158,6 +177,8 @@ async function bootstrap() {
     shutdown({
       stop: async () => {
         await server.close();
+        await automatic.stop();
+        await flush.close();
         await holders.stop().catch(() => undefined);
         compaction.dispose();
         stopSweeper();

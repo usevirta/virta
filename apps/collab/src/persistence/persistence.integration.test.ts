@@ -17,11 +17,15 @@ import {
   docs,
   docUpdates,
   projects,
+  projectVersions,
+  projectVersionSources,
   users,
   workspaceMembers,
   workspaces,
   type Db,
 } from "@virta/schema/db";
+import { docFlushKeys } from "@virta/schema/doc-flush";
+import { DocFlushClient } from "@virta/schema/doc-flush/client";
 import { createSession } from "@virta/schema/session";
 import { asc, eq } from "drizzle-orm";
 import { Redis } from "ioredis";
@@ -30,9 +34,12 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
 import * as Y from "yjs";
 import { loadConfig, type Config } from "../config";
+import { DocHolders, startDocFlushResponder } from "../doc-flush";
 import { createCollabServer, type CollabServer } from "../server";
 import { startTestAccess } from "../testing/test-access";
 import { startTestLocks } from "../testing/test-locks";
+import { AutomaticVersions } from "../versions/auto";
+import { ProjectVersions } from "../versions/capture";
 import {
   createDocStore,
   createPersistence,
@@ -291,6 +298,197 @@ describe("collab persistence", () => {
     redis.disconnect();
     await admin.unsafe(`DROP DATABASE IF EXISTS "${dbName}" WITH (FORCE)`);
     await admin.end();
+  });
+
+  it("round trips the flushed root and both source kinds and reuses an unchanged checkpoint", async () => {
+    const rootId = await seedProject();
+    const [root] = await db.select().from(docs).where(eq(docs.id, rootId));
+    const ownerId = root!.ownerId;
+    const page = randomUUID();
+    const component = randomUUID();
+    await db.insert(docs).values([
+      { id: page, ownerId, kind: "page", parentDocId: rootId },
+      { id: component, ownerId, kind: "component", parentDocId: rootId },
+    ]);
+    const source = new Y.Doc();
+    source.getText("html").insert(0, "first");
+    for (const id of [page, component]) {
+      await db
+        .insert(docUpdates)
+        .values({ docId: id, update: Y.encodeStateAsUpdate(source), actorKind: "user" });
+    }
+    const { url, persistence, server } = await startServer(LONG_INTERVAL_MS);
+    const { doc } = await connect(url, rootId, { cookie: editorCookie });
+    doc.getMap("probe").set("title", "captured");
+    await waitFor(
+      () =>
+        server.hocuspocus.documents.get(documentName(rootId))?.getMap("probe").has("title") ===
+        true,
+      "buffered edit",
+    );
+    const versions = new ProjectVersions(db, async (id) => {
+      await persistence.flushDoc(id);
+    });
+    const first = await versions.captureProjectVersion(
+      ownerId,
+      "named",
+      "First",
+      undefined,
+      ids.editor,
+    );
+    const vector = Y.encodeStateVector(source);
+    source.getText("html").insert(5, " revision");
+    await db
+      .insert(docUpdates)
+      .values({ docId: page, update: Y.encodeStateAsUpdate(source, vector), actorKind: "user" });
+    const second = await versions.captureProjectVersion(ownerId, "named", "Second");
+    const loaded = await versions.loadProjectVersion(ownerId, first!.id);
+    const restored = new Y.Doc();
+    Y.applyUpdate(restored, loaded.root.state);
+    expect(snapshot(restored)).toEqual(snapshot(doc));
+    expect(loaded.sources.size).toBe(2);
+    await expect(versions.loadProjectVersion(randomUUID(), first!.id)).rejects.toMatchObject({
+      code: "not_found",
+    });
+    for (const id of [page, component]) {
+      const copy = new Y.Doc();
+      Y.applyUpdate(copy, loaded.sources.get(id)!);
+      expect(copy.getText("html").toJSON()).toBe("first");
+      copy.destroy();
+    }
+    const revised = await versions.loadProjectVersion(ownerId, second!.id);
+    const revisedPage = new Y.Doc();
+    Y.applyUpdate(revisedPage, revised.sources.get(page)!);
+    expect(revisedPage.getText("html").toJSON()).toBe("first revision");
+    const refs = await db.select().from(projectVersionSources);
+    const forDoc = (id: string) =>
+      new Set(refs.filter((ref) => ref.docId === id).map((ref) => ref.checkpointId));
+    expect(forDoc(component).size).toBe(1);
+    expect(forDoc(page).size).toBe(2);
+  });
+
+  it("shares continuous editing and the last disconnect across two servers", async () => {
+    const rootId = await seedProject();
+    const [root] = await db.select().from(docs).where(eq(docs.id, rootId));
+    const project = root!.ownerId;
+    const prefix = randomUUID();
+    const keys = docFlushKeys(prefix);
+    const start = async () => {
+      const instanceId = randomUUID();
+      const connection = redis.duplicate();
+      const client = new DocFlushClient(connection, prefix, 3000, (message) =>
+        logs.push({ level: "warn", message }),
+      );
+      const versions = new ProjectVersions(db, (id) => client.flush(id));
+      const holders = new DocHolders({
+        redis,
+        keys,
+        instanceId,
+        heldDocs: () => [rootId],
+        heartbeatMs: 5000,
+        ttlMs: 15000,
+        holderTtlMs: 75000,
+        failClosedAfterMs: 7500,
+        onLost: () => {
+          throw new Error("holder lease lost");
+        },
+        log: (entry) => logs.push(entry),
+      });
+      await holders.start();
+      lockHandles.push(holders);
+      const automatic = new AutomaticVersions({
+        redis: connection,
+        prefix,
+        intervalMs: 800,
+        idleGapMs: 260,
+        capture: (id) => versions.captureProjectVersion(id, "auto"),
+        onError: (error) => logs.push({ level: "error", message: String(error) }),
+      });
+      lockHandles.push(automatic);
+      const result = await startServer(LONG_INTERVAL_MS, {}, [
+        holders.extension,
+        automatic.extension,
+      ]);
+      const subscriber = redis.duplicate();
+      const stop = await startDocFlushResponder({
+        subscriber,
+        publisher: redis,
+        keys,
+        instanceId,
+        flush: (id) => result.persistence.flushDoc(id),
+        log: (entry) => logs.push(entry),
+      });
+      lockHandles.push({
+        stop: async () => {
+          await stop();
+          await subscriber.quit();
+        },
+      });
+      lockHandles.push({
+        stop: async () => {
+          await client.close();
+          await connection.quit();
+        },
+      });
+      return { ...result, versions };
+    };
+    const a = await start();
+    const b = await start();
+    const left = await connect(a.url, rootId, { cookie: editorCookie });
+    const right = await connect(b.url, rootId, { cookie: editorCookie });
+    const count = async () =>
+      (await db.select().from(projectVersions).where(eq(projectVersions.projectId, project)))
+        .length;
+    left.doc.getMap("probe").set("isolated", true);
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    expect(await count()).toBe(0);
+    for (let i = 0; i < 6; i++) {
+      (i % 2 ? right : left).doc.getMap("probe").set("step" + i, i);
+      await new Promise((resolve) => setTimeout(resolve, 180));
+    }
+    await waitFor(async () => (await count()) === 1, "continuous editing version");
+    const [automatic] = await db
+      .select()
+      .from(projectVersions)
+      .where(eq(projectVersions.projectId, project));
+    const captured = await a.versions.loadProjectVersion(project, automatic!.id);
+    const copy = new Y.Doc();
+    Y.applyUpdate(copy, captured.root.state);
+    expect(copy.getMap("probe").toJSON()).toMatchObject({ isolated: true, step0: 0, step1: 1 });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    disconnect(left.provider);
+    right.doc.getMap("probe").set("last", true);
+    await waitFor(
+      () =>
+        b.server.hocuspocus.documents.get(documentName(rootId))?.getMap("probe").has("last") ===
+        true,
+      "final edit",
+    );
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    expect(await count()).toBe(1);
+    disconnect(right.provider);
+    await waitFor(async () => (await count()) === 2, "last disconnect version");
+    const quiet = await connect(a.url, rootId, { cookie: editorCookie });
+    disconnect(quiet.provider);
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    expect(await count()).toBe(2);
+    expect(
+      await Promise.all([
+        a.versions.captureProjectVersion(project, "auto"),
+        b.versions.captureProjectVersion(project, "auto"),
+      ]),
+    ).toEqual([null, null]);
+    const edit = new Y.Doc();
+    edit.getMap("probe").set("race", true);
+    await db
+      .insert(docUpdates)
+      .values({ docId: rootId, update: Y.encodeStateAsUpdate(edit), actorKind: "user" });
+    const racing = await Promise.all([
+      a.versions.captureProjectVersion(project, "auto"),
+      b.versions.captureProjectVersion(project, "auto"),
+    ]);
+    expect(racing.filter((version) => version !== null)).toHaveLength(1);
+    expect(await count()).toBe(3);
   });
 
   it("persists 250 quick updates in batches of 100 and flushes the remainder on disconnect", async () => {

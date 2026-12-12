@@ -27,6 +27,17 @@ const EnvFields = z.object({
     .int()
     .min(60)
     .default(DEFAULT_SESSION_ABSOLUTE_TTL_SECONDS),
+  COLLAB_FLUSH_TIMEOUT_MS: z.coerce.number().int().positive().default(3000),
+  COLLAB_VERSION_INTERVAL_MS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(30 * 60_000),
+  COLLAB_VERSION_IDLE_GAP_MS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(5 * 60_000),
   /** Buffered document updates are written to Postgres this long after the first one (02 §3). */
   COLLAB_PERSIST_FLUSH_INTERVAL_MS: z.coerce.number().int().min(1).default(2000),
   /** Buffered updates are also written as soon as a document has this many pending. */
