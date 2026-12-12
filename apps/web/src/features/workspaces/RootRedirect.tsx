@@ -3,6 +3,7 @@ import { Navigate, useNavigate } from "react-router";
 import { useT } from "../../i18n/hooks";
 import { Button, EmptyState, Icon } from "../../ui";
 import { useUser } from "../auth/auth-context";
+import { readOAuthResume } from "../oauth/oauth-resume";
 import { readLastWorkspace } from "./last-workspace";
 import { NameModal } from "./NameModal";
 import { workspacePath } from "./workspace-paths";
@@ -20,6 +21,10 @@ export function RootRedirect() {
   const user = useUser();
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
+
+  // An MCP client authorization interrupted by signing in continues first.
+  const resume = readOAuthResume();
+  if (resume) return <Navigate to={resume} replace />;
 
   const target =
     workspaces.find((workspace) => workspace.slug === readLastWorkspace()) ?? workspaces[0];

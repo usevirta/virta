@@ -54,6 +54,11 @@ const EnvSchema = z.object({
     ),
   WEB_URL: z.url({ protocol: /^https?$/ }),
   API_URL: z.url({ protocol: /^https?$/ }),
+  /**
+   * Base URL of the MCP server; its `/mcp` endpoint is the only resource OAuth tokens are issued
+   * for (audience binding).
+   */
+  MCP_URL: z.url({ protocol: /^https?$/ }).default("http://localhost:3103"),
   SMTP_HOST: z.string().min(1),
   SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
   SMTP_SECURE: z.stringbool().default(false),

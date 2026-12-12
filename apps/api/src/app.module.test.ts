@@ -50,6 +50,7 @@ beforeAll(async () => {
       NODE_ENV: "test",
       WEB_URL: "http://localhost:5180",
       API_URL: "http://localhost:3101",
+      MCP_URL: "http://localhost:3103",
     })
     .overrideProvider(DB)
     .useValue({})

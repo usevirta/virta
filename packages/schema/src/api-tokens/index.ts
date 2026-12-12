@@ -121,14 +121,22 @@ export interface ApiTokenFailureStore {
   eval(script: string, numKeys: number, ...args: (string | number)[]): Promise<unknown>;
 }
 
-export type ApiTokenVerifierOptions = {
+export type CredentialVerifierOptions<T> = {
   db: Db;
   redis: ApiTokenFailureStore;
   /** Failed attempts allowed per client within the window. */
   maxFailures?: number;
   windowSeconds?: number;
+  /** The database lookup of a presented secret. */
+  lookup: (db: Db, secret: string, now: Date) => Promise<T | null>;
+};
+
+export type ApiTokenVerifierOptions = Omit<
+  CredentialVerifierOptions<VerifiedApiToken>,
+  "lookup"
+> & {
   /** The database lookup; replaceable in tests to simulate slow or failing queries. */
-  lookup?: (db: Db, secret: string, now: Date) => Promise<VerifiedApiToken | null>;
+  lookup?: CredentialVerifierOptions<VerifiedApiToken>["lookup"];
 };
 
 export const API_TOKEN_MAX_FAILURES = 10;
@@ -158,20 +166,32 @@ end
 return 0
 `;
 
-export type ApiTokenVerifier = {
+export type CredentialVerifier<T> = {
   /**
    * Verifies a presented token for a client (its IP address, say). Throws `rate_limited` while
    * the client has no attempt left in its failure budget, before looking at the token, so
    * guessing is capped even under concurrency.
    */
-  verify(secret: string, clientKey: string, now?: Date): Promise<VerifiedApiToken | null>;
+  verify(secret: string, clientKey: string, now?: Date): Promise<T | null>;
 };
+
+export type ApiTokenVerifier = CredentialVerifier<VerifiedApiToken>;
 
 /** Token verification shared by the API and the MCP server, with failures rate limited. */
 export function createApiTokenVerifier(options: ApiTokenVerifierOptions): ApiTokenVerifier {
+  return createCredentialVerifier({ ...options, lookup: options.lookup ?? findApiToken });
+}
+
+/**
+ * Any bearer secret verification (API tokens, OAuth access tokens) behind one failure budget per
+ * client: a guesser cannot spread attempts over credential kinds.
+ */
+export function createCredentialVerifier<T>(
+  options: CredentialVerifierOptions<T>,
+): CredentialVerifier<T> {
   const maxFailures = options.maxFailures ?? API_TOKEN_MAX_FAILURES;
   const windowMs = (options.windowSeconds ?? API_TOKEN_FAILURE_WINDOW_SECONDS) * 1000;
-  const lookup = options.lookup ?? findApiToken;
+  const lookup = options.lookup;
   return {
     async verify(secret, clientKey, now = new Date()) {
       const key = `ratelimit:api-token-attempts:${clientKey}`;
@@ -188,7 +208,7 @@ export function createApiTokenVerifier(options: ApiTokenVerifierOptions): ApiTok
         throw new RateLimitedError(Math.max(1, Math.ceil((ttlMs > 0 ? ttlMs : 0) / 1000)));
       }
       const release = () => options.redis.eval(RELEASE_SCRIPT, 1, key, windowId);
-      let token: VerifiedApiToken | null;
+      let token: T | null;
       try {
         token = await lookup(options.db, secret, now);
       } catch (error) {

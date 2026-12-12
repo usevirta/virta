@@ -12,6 +12,9 @@ ENV VITE_COLLAB_URL=/collab
 # Frames load the runtime and assets from the render origin, a separate origin by design
 ARG VITE_RENDER_ORIGIN_URL=http://localhost:3105
 ENV VITE_RENDER_ORIGIN_URL=$VITE_RENDER_ORIGIN_URL
+# Public MCP server URL shown in "MCP access": the same value as the services' MCP_URL
+ARG VITE_MCP_URL=http://localhost:3103
+ENV VITE_MCP_URL=$VITE_MCP_URL
 RUN pnpm --filter @virta/web build
 
 FROM nginx:1-alpine

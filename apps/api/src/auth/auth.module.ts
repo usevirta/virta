@@ -1,4 +1,10 @@
-import { Global, Module, type MiddlewareConsumer, type NestModule } from "@nestjs/common";
+import {
+  Global,
+  Module,
+  RequestMethod,
+  type MiddlewareConsumer,
+  type NestModule,
+} from "@nestjs/common";
 import { APP_GUARD } from "@nestjs/core";
 import { CONFIG, type Config } from "../config/config";
 import { UsersModule } from "../users/users.module";
@@ -38,6 +44,15 @@ import { SessionService } from "./session.service";
 })
 export class AuthModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {
-    consumer.apply(OriginCheckMiddleware).forRoutes("*path");
+    // The OAuth token and revocation endpoints take no cookies, so cross-origin calls from
+    // browser-based MCP clients carry no ambient authority.
+    consumer
+      .apply(OriginCheckMiddleware)
+      .exclude(
+        { path: "oauth/token", method: RequestMethod.POST },
+        { path: "oauth/revoke", method: RequestMethod.POST },
+        { path: "oauth/register", method: RequestMethod.POST },
+      )
+      .forRoutes("*path");
   }
 }

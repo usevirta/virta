@@ -5,15 +5,23 @@
 }
 
 :80 {
-	# Editor document policy: EDITOR_CSP in packages/render/src/csp.ts (scripts/editor-csp.test.ts).
-	# Deferred, so it replaces the copy nginx sends instead of being added next to it.
+	# App document policy: APP_CSP in packages/render/src/csp.ts (scripts/editor-csp.test.ts).
+	# frame-ancestors and X-Frame-Options: no other site may frame the app (clickjacking).
+	# Deferred, so they replace the copies nginx sends instead of being added next to them.
 	header {
-		Content-Security-Policy "frame-src 'none'; child-src 'none'; worker-src 'self'"
+		Content-Security-Policy "frame-src 'none'; child-src 'none'; worker-src 'self'; frame-ancestors 'none'"
+		X-Frame-Options "DENY"
 		defer
 	}
 
 	# API, mounted under /api (API_URL ends in /api)
 	handle_path /api/* {
+		reverse_proxy api:3001
+	}
+
+	# OAuth authorization server metadata of the API (issuer API_URL, RFC 8414 path insertion)
+	handle /.well-known/oauth-authorization-server/api {
+		rewrite * /.well-known/oauth-authorization-server
 		reverse_proxy api:3001
 	}
 

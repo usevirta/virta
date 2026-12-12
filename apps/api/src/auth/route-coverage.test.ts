@@ -26,13 +26,18 @@ type Route = { method: string; path: string; isPublic: boolean; guarded: boolean
  * list it here.
  */
 const PUBLIC_ROUTES = [
+  "GET /.well-known/oauth-authorization-server",
   "GET /auth/magic-link/verify",
   "GET /auth/oauth/:provider/callback",
   "GET /auth/oauth/:provider/start",
   "GET /auth/providers",
   "GET /health",
+  "GET /oauth/authorize",
   "POST /auth/logout",
   "POST /auth/magic-link",
+  "POST /oauth/register",
+  "POST /oauth/revoke",
+  "POST /oauth/token",
 ];
 
 const ID = "6f9619ff-8b86-4011-b42d-00c04fc96401";
@@ -141,6 +146,7 @@ describe("route authentication coverage", () => {
         NODE_ENV: "test",
         WEB_URL: "http://localhost:5180",
         API_URL: "http://localhost:3101",
+        MCP_URL: "http://localhost:3103",
         SESSION_COOKIE_SECURE: false,
       })
       .overrideProvider(DB)

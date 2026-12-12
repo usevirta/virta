@@ -1,0 +1,145 @@
+.oc {
+  display: flex;
+  flex-direction: column;
+}
+
+.oc .auth-lead {
+  margin-bottom: var(--sp-5);
+}
+
+.oc-client {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-5);
+}
+
+.oc-client__mark {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: var(--agent);
+  color: var(--agent-ink);
+  place-items: center;
+}
+
+.oc-client__link {
+  width: 28px;
+  border-top: 2px dotted var(--line-strong);
+}
+
+.oc-client .auth-logo {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.oc-facts {
+  display: grid;
+  gap: var(--sp-2);
+  padding: 12px 14px;
+  border-radius: var(--r-md);
+  margin: 0 0 var(--sp-3);
+  background: var(--sunken);
+  font-size: var(--fs-sm);
+}
+
+.oc-facts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+
+.oc-facts dt {
+  color: var(--muted);
+}
+
+.oc-facts dd {
+  overflow: hidden;
+  margin: 0;
+  font-size: var(--fs-code);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.oc-facts dd.oc-unverified {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-sm);
+}
+
+.oc-unverified > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.oc-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  margin: 0 0 var(--sp-3);
+  background: var(--warning-soft);
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+}
+
+.oc-note .ic {
+  flex: none;
+  margin-top: 2px;
+}
+
+.oc-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: var(--sp-4);
+}
+
+.oc-scopes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.oc-scopes li {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.oc-scopes li .ic {
+  color: var(--success);
+}
+
+.oc-scopes li.is-denied {
+  color: var(--muted);
+}
+
+.oc-scopes li.is-denied .ic {
+  color: var(--faint);
+}
+
+.oc-scopes__why {
+  margin-left: auto;
+  color: var(--faint);
+  font-size: var(--fs-sm);
+}
+
+.oc-actions {
+  display: grid;
+  gap: var(--sp-2);
+  grid-template-columns: 1fr 1fr;
+  margin-top: var(--sp-2);
+}
+
+.oc-hint {
+  margin: var(--sp-3) 0 0;
+  color: var(--muted);
+}

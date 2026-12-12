@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { effectiveScopes, MCP_SCOPES } from "./mcp-scopes";
+import { effectiveScopes, MCP_SCOPES, withImpliedScopes } from "./mcp-scopes";
 
 describe("effectiveScopes", () => {
   it("keeps every granted scope for roles that may edit", () => {
@@ -9,8 +9,14 @@ describe("effectiveScopes", () => {
 
   it("drops what the current role no longer allows", () => {
     expect(effectiveScopes(MCP_SCOPES, "viewer")).toEqual(["read", "comment"]);
-    expect(effectiveScopes(["write", "lock"], "viewer")).toEqual([]);
+    expect(effectiveScopes(["write", "lock"], "viewer")).toEqual(["read"]);
     expect(effectiveScopes(MCP_SCOPES, "guest-view")).toEqual(["read"]);
+  });
+
+  it("implies read for every credential", () => {
+    expect(withImpliedScopes(["write"])).toEqual(["read", "write"]);
+    expect(withImpliedScopes([])).toEqual(["read"]);
+    expect(effectiveScopes(["comment"], "editor")).toEqual(["read", "comment"]);
   });
 
   it("ignores names that are not scopes", () => {

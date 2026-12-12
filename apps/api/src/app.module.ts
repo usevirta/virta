@@ -15,6 +15,7 @@ import { I18nModule } from "./i18n/i18n.module";
 import { LocksModule } from "./locks/locks.module";
 import { MailModule } from "./mail/mail.module";
 import { NotificationsModule } from "./notifications/notifications.module";
+import { OAuthServerModule } from "./oauth-server/oauth-server.module";
 import { PagesModule } from "./pages/pages.module";
 import { ProjectsModule } from "./projects/projects.module";
 import { RedisModule } from "./redis/redis.module";
@@ -37,6 +38,7 @@ import { WorkspacesModule } from "./workspaces/workspaces.module";
     AuthModule,
     WorkspacesModule,
     ApiTokensModule,
+    OAuthServerModule,
     ProjectsModule,
     PagesModule,
     AssetsModule,

@@ -1957,5 +1957,47 @@
       "title": "Ancora nessun componente",
       "body": "Qui compaiono i componenti della libreria in tutte le varianti."
     }
+  },
+  "mcpAccess": {
+    "tabTokens": "Token API",
+    "tabMcp": "Accesso MCP",
+    "serverUrl": "URL del server MCP",
+    "serverHint": "Aggiungilo a qualsiasi client MCP. L'autenticazione usa OAuth 2.1 con PKCE, oppure un token della scheda precedente.",
+    "clients": "Client connessi",
+    "oauthBadge": "OAuth 2.1",
+    "authorized": "Autorizzato da {{name}} il {{date}} · {{scopes}}",
+    "noClients": "Nessun client OAuth connesso.",
+    "disconnect": "Disconnetti",
+    "disconnectNamed": "Disconnetti {{name}}",
+    "disconnectTitle": "Disconnettere “{{name}}”?",
+    "disconnectBody": "Il client perde subito l'accesso. Potrà chiederlo di nuovo in seguito.",
+    "disconnected": "{{name}} disconnesso"
+  },
+  "oauthConsent": {
+    "title": "Consentire a {{client}} di accedere a Virta?",
+    "lead": "{{client}} vuole lavorare in Virta come {{name}}. Ha i tuoi permessi, mai di più.",
+    "identity": "Identità del client",
+    "name": "Nome dichiarato",
+    "returnsTo": "Torna a",
+    "local": "Questo client gira sul tuo computer. Continua solo se hai avviato tu questa connessione.",
+    "unverified": "Non verificato",
+    "unverifiedNote": "Questa app si è registrata da sola: Virta non ha verificato il suo nome. Consenti solo se hai avviato tu questa connessione e ti aspetti che torni a {{host}}.",
+    "workspace": "Workspace",
+    "scopes": "Potrà",
+    "scopeDenied": "Non consentito al tuo ruolo",
+    "noWorkspace": "Nessuno dei tuoi workspace consente al tuo ruolo di collegare agenti. Chiedi a un admin l'accesso come editor.",
+    "allow": "Consenti",
+    "deny": "Rifiuta",
+    "revokeHint": "Puoi disconnetterlo in qualsiasi momento da Agenti e accesso API.",
+    "expired": {
+      "title": "Questa richiesta è scaduta",
+      "body": "Avvia di nuovo la connessione dal tuo agente."
+    },
+    "problem": {
+      "title": "Questa connessione non può proseguire",
+      "invalid_client": "Non è stato possibile verificare l'identità dell'app.",
+      "invalid_redirect_uri": "L'app ha chiesto di tornare a un indirizzo che non ha registrato.",
+      "generic": "La richiesta di autorizzazione non è valida. Avvia di nuovo la connessione dal tuo agente."
+    }
   }
 }

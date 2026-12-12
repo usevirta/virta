@@ -6,9 +6,24 @@ import { useApiResource } from "../../app/use-api-resource";
 import { useErrorMessage } from "../../app/use-error-message";
 import { useFormat, useLocale, useT } from "../../i18n/hooks";
 import { definePanel, type PanelProps } from "../../shell/panels/registry";
-import { Badge, Button, Checkbox, Icon, Input, Popover, Select, Table, useToast } from "../../ui";
+import {
+  Badge,
+  Button,
+  Checkbox,
+  Icon,
+  Input,
+  Popover,
+  Select,
+  Tab,
+  TabList,
+  TabPanel,
+  Table,
+  Tabs,
+  useToast,
+} from "../../ui";
 import { formatWhen } from "../notifications/NotificationsPanel";
 import { useWorkspaces } from "../workspaces/workspaces-context";
+import { McpAccess } from "./McpAccess";
 import type { Workspace } from "../workspaces/workspace-schemas";
 import "./api-tokens.css";
 
@@ -40,7 +55,7 @@ function isExpiryOption(value: string): value is ExpiryOption {
 type Draft = { name: string; scopes: McpScope[]; expiry: ExpiryOption };
 const emptyDraft = (): Draft => ({ name: "", scopes: ["read"], expiry: DEFAULT_EXPIRY });
 
-function useCopy(): (text: string) => void {
+export function useCopy(): (text: string) => void {
   const t = useT("common");
   const toast = useToast();
   return (text) => {
@@ -430,7 +445,9 @@ function CreateForm({
             <Checkbox
               key={scope}
               value={scope}
-              checked={draft.scopes.includes(scope)}
+              // `read` is implied by every token: an agent always opens the project first.
+              checked={scope === "read" || draft.scopes.includes(scope)}
+              disabled={scope === "read"}
               onChange={(event) => {
                 const checked = event.target.checked;
                 setDraft({
@@ -467,11 +484,29 @@ function CreateForm({
   );
 }
 
+const TOKENS_TAB = "tokens";
+const MCP_TAB = "mcp";
+
 /** The "Agents & API access" dialog; the workspace comes from `openPanel` params. */
 function AgentsAccessPanel({ params }: PanelProps<{ workspaceId: string }>) {
   const { workspaces } = useWorkspaces();
   const workspace = workspaces.find((candidate) => candidate.id === params?.workspaceId);
-  return workspace ? <ApiTokens workspace={workspace} /> : null;
+  const t = useT("common");
+  if (!workspace) return null;
+  return (
+    <Tabs defaultValue={TOKENS_TAB}>
+      <TabList className="at-tabs" aria-label={t("apiTokens.title")}>
+        <Tab value={TOKENS_TAB}>{t("mcpAccess.tabTokens")}</Tab>
+        <Tab value={MCP_TAB}>{t("mcpAccess.tabMcp")}</Tab>
+      </TabList>
+      <TabPanel value={TOKENS_TAB}>
+        <ApiTokens workspace={workspace} />
+      </TabPanel>
+      <TabPanel value={MCP_TAB}>
+        <McpAccess workspace={workspace} />
+      </TabPanel>
+    </Tabs>
+  );
 }
 
 export const AGENTS_ACCESS_PANEL = definePanel({

@@ -127,7 +127,10 @@ describe("frame navigation boundary", () => {
 
   it("serves the editor document with the editor CSP", async () => {
     const response = await fetch(location.href);
-    expect(response.headers.get("content-security-policy")).toBe(EDITOR_CSP);
+    // The browser test runner frames the app, so it relaxes `frame-ancestors` (and drops
+    // X-Frame-Options); scripts/editor-csp.test.ts checks what the servers send.
+    const policy = response.headers.get("content-security-policy") ?? "";
+    expect(policy.startsWith(`${EDITOR_CSP};`)).toBe(true);
   });
 
   it("observes requests frames make to the attacker's host", async () => {

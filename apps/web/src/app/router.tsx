@@ -1,6 +1,7 @@
 import { Navigate, Outlet, Route, Routes } from "react-router";
 import { AuthGate } from "../features/auth/AuthGate";
 import { LoginPage } from "../features/auth/LoginPage";
+import { OAuthConsentRoute } from "../features/oauth/ConsentScreen";
 import { ProjectPage } from "../features/projects/ProjectPage";
 import { MembersModal } from "../features/workspaces/MembersModal";
 import { RootRedirect } from "../features/workspaces/RootRedirect";
@@ -9,6 +10,7 @@ import { WorkspacesProvider } from "../features/workspaces/WorkspacesProvider";
 import { AppLayout } from "./layout/AppLayout";
 
 export const LOGIN_PATH = "/login";
+const OAUTH_CONSENT_PATH = "/oauth/consent";
 const WORKSPACE_ROUTE = "w/:slug";
 const MEMBERS_ROUTE = "members";
 const PROJECT_ROUTE = "p/:projectId";
@@ -43,6 +45,7 @@ export function AppRoutes() {
   return (
     <Routes>
       <Route path={LOGIN_PATH} element={<PublicOnlyRoute />} />
+      <Route path={OAUTH_CONSENT_PATH} element={<OAuthConsentRoute />} />
       <Route element={<ProtectedRoute />}>
         <Route element={<AppLayout />}>
           <Route index element={<RootRedirect />} />

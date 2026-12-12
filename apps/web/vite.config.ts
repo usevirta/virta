@@ -1,10 +1,10 @@
 import { fileURLToPath } from "node:url";
-import { EDITOR_CSP } from "@virta/render/csp";
+import { APP_CSP } from "@virta/render/csp";
 import react from "@vitejs/plugin-react";
 import { build, defineConfig, type Plugin } from "vite";
 
-/** The editor document's policy (see `EDITOR_CSP`); nginx and Caddy send the same one. */
-const headers = { "Content-Security-Policy": EDITOR_CSP };
+/** The app document's policy (see `APP_CSP`); nginx and Caddy send the same headers. */
+const headers = { "Content-Security-Policy": APP_CSP, "X-Frame-Options": "DENY" };
 
 const ENGINE_MODULE = "virtual:virta-component-engine";
 const COMPONENTS_DIR = fileURLToPath(new URL("../../packages/components", import.meta.url));

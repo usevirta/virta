@@ -1914,5 +1914,47 @@
       "title": "No components yet",
       "body": "Components of the library show here in all their variants."
     }
+  },
+  "mcpAccess": {
+    "tabTokens": "API tokens",
+    "tabMcp": "MCP access",
+    "serverUrl": "MCP server URL",
+    "serverHint": "Add it to any MCP client. Authentication uses OAuth 2.1 with PKCE, or a token from the previous tab.",
+    "clients": "Connected clients",
+    "oauthBadge": "OAuth 2.1",
+    "authorized": "Authorized by {{name}} on {{date}} · {{scopes}}",
+    "noClients": "No OAuth clients connected.",
+    "disconnect": "Disconnect",
+    "disconnectNamed": "Disconnect {{name}}",
+    "disconnectTitle": "Disconnect “{{name}}”?",
+    "disconnectBody": "The client loses access right away. It can ask for access again later.",
+    "disconnected": "{{name}} disconnected"
+  },
+  "oauthConsent": {
+    "title": "Allow {{client}} to access Virta?",
+    "lead": "{{client}} wants to work in Virta as {{name}}. It gets your permissions, never more.",
+    "identity": "Client identity",
+    "name": "Name it gave",
+    "returnsTo": "Returns to",
+    "local": "This client runs on your computer. Continue only if you started this connection yourself.",
+    "unverified": "Unverified",
+    "unverifiedNote": "This app registered itself: Virta has not verified its name. Allow it only if you started this connection and expect it to return to {{host}}.",
+    "workspace": "Workspace",
+    "scopes": "It will be able to",
+    "scopeDenied": "Not allowed for your role",
+    "noWorkspace": "None of your workspaces lets your role connect agents. Ask an admin for editor access.",
+    "allow": "Allow",
+    "deny": "Deny",
+    "revokeHint": "You can disconnect it at any time from Agents & API access.",
+    "expired": {
+      "title": "This request has expired",
+      "body": "Start the connection again from your agent."
+    },
+    "problem": {
+      "title": "This connection can't continue",
+      "invalid_client": "The app's identity could not be verified.",
+      "invalid_redirect_uri": "The app asked to return to an address it did not register.",
+      "generic": "The authorization request is not valid. Start the connection again from your agent."
+    }
   }
 }

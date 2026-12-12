@@ -259,6 +259,8 @@ services:
       dockerfile: apps/web/Dockerfile
       args:
         VITE_RENDER_ORIGIN_URL: http://localhost:${RENDER_ORIGIN_HOST_PORT:-3105}
+        # Same public MCP URL as MCP_URL in x-app-env (the OAuth resource of the issuer)
+        VITE_MCP_URL: http://localhost:${MCP_HOST_PORT:-3103}
     ports:
       - "127.0.0.1:${WEB_HOST_PORT:-5180}:80"
     healthcheck:

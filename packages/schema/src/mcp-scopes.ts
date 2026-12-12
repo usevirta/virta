@@ -21,11 +21,17 @@ const SCOPE_PERMISSION: Record<McpScope, PermissionAction> = {
 };
 
 /**
- * The scopes a credential grants under the role its owner holds now: what was granted, minus
- * what the role no longer allows. A viewer keeps at most read and comment.
+ * `read` is implied by every credential: an agent always opens the project before acting in it,
+ * so a credential without it could be issued and then fail on first use.
+ */
+export function withImpliedScopes(granted: readonly string[]): McpScope[] {
+  return MCP_SCOPES.filter((scope) => scope === "read" || granted.includes(scope));
+}
+
+/**
+ * The scopes a credential grants under the role its owner holds now: what was granted (with the
+ * implied `read`), minus what the role no longer allows. A viewer keeps at most read and comment.
  */
 export function effectiveScopes(granted: readonly string[], role: ProjectRole): McpScope[] {
-  return MCP_SCOPES.filter(
-    (scope) => granted.includes(scope) && can(role, SCOPE_PERMISSION[scope]),
-  );
+  return withImpliedScopes(granted).filter((scope) => can(role, SCOPE_PERMISSION[scope]));
 }

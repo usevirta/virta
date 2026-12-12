@@ -1,4 +1,5 @@
 import { createServer as createHttpServer } from "node:http";
+import { PROTECTED_RESOURCE_METADATA_PATH, type ProtectedResourceMetadata } from "./auth";
 import { ToolRegistry } from "./tools/registry";
 import { createMcpTransport, type Authenticate } from "./transport";
 import type { Server } from "node:http";
@@ -11,6 +12,8 @@ export type McpServerOptions = {
   authenticate?: Authenticate;
   allowedHosts?: string[];
   version?: string;
+  /** Served at the well-known metadata paths when the endpoint is OAuth protected. */
+  resourceMetadata?: ProtectedResourceMetadata;
 };
 
 /** HTTP server of the MCP service: `/health` for probes and the MCP endpoint at `/mcp`. */
@@ -25,6 +28,7 @@ export function createServer(options: McpServerOptions = {}): Server {
     authenticate: options.authenticate ?? (() => Promise.resolve(null)),
     allowedHosts: options.allowedHosts ?? LOCAL_HOSTS,
     version: options.version ?? "0.0.0",
+    ...(options.resourceMetadata ? { resource: options.resourceMetadata.resource } : {}),
     onError,
   });
   const server = createHttpServer((req, res) => {
@@ -32,6 +36,30 @@ export function createServer(options: McpServerOptions = {}): Server {
     if (path === "/health") {
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify({ status: "ok" }));
+      return;
+    }
+    const metadata = options.resourceMetadata;
+    if (
+      metadata &&
+      (path === PROTECTED_RESOURCE_METADATA_PATH ||
+        path === `${PROTECTED_RESOURCE_METADATA_PATH}${MCP_PATH}`)
+    ) {
+      // Public discovery document: any client origin may read it.
+      const headers = {
+        "access-control-allow-origin": "*",
+        "access-control-allow-headers": "*",
+        "access-control-allow-methods": "GET, OPTIONS",
+      };
+      if (req.method === "OPTIONS") {
+        res.writeHead(204, headers).end();
+        return;
+      }
+      if (req.method !== "GET" && req.method !== "HEAD") {
+        res.writeHead(405, { ...headers, allow: "GET, OPTIONS" }).end();
+        return;
+      }
+      res.writeHead(200, { ...headers, "content-type": "application/json" });
+      res.end(JSON.stringify(metadata));
       return;
     }
     if (path === MCP_PATH) {

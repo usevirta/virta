@@ -16,6 +16,7 @@
     "./locales": "./src/locales/index.ts",
     "./locks": "./src/locks.ts",
     "./notifications": "./src/notifications.ts",
+    "./oauth": "./src/oauth/index.ts",
     "./ops": "./src/ops/index.ts",
     "./ops/test-utils": "./src/ops/node-test-utils.ts",
     "./presence": "./src/presence.ts",

@@ -3,6 +3,11 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "exports": {
+    "./auth": "./src/auth.ts",
+    "./server": "./src/server.ts",
+    "./tools": "./src/tools/registry.ts"
+  },
   "scripts": {
     "dev": "tsx watch --env-file-if-exists=../../.env src/main.ts",
     "build": "tsdown",
@@ -17,6 +22,7 @@
     "@modelcontextprotocol/node": "^2.1.2",
     "@modelcontextprotocol/server": "^2.5.0",
     "@virta/schema": "workspace:*",
+    "ioredis": "^6.0.0",
     "zod": "^4.6.5"
   }
 }

@@ -96,3 +96,11 @@ export function buildFrameCsp({ renderOrigin, importOrigins }: FrameCspInput): s
  *   so any further directive here would also constrain page code.
  */
 export const EDITOR_CSP = "frame-src 'none'; child-src 'none'; worker-src 'self'";
+
+/**
+ * Policy the web app's documents are served with: the editor policy, and no page of any other
+ * origin may frame the app (clickjacking, for instance of the OAuth consent screen). Frames
+ * loaded from `srcdoc` are not affected: `frame-ancestors` never applies to local URLs.
+ * `X-Frame-Options: DENY` is sent next to it for browsers without `frame-ancestors`.
+ */
+export const APP_CSP = `${EDITOR_CSP}; frame-ancestors 'none'`;

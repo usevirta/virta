@@ -62,6 +62,20 @@ export class ToolRegistry {
     return this;
   }
 
+  /**
+   * The first scope a JSON-RPC message (or batch) needs and `scopes` lacks: the permission of a
+   * `tools/call` of a registered tool. Null when every call is allowed.
+   */
+  missingScope(message: unknown, scopes: readonly McpScope[]): McpScope | null {
+    for (const entry of Array.isArray(message) ? message : [message]) {
+      const { method, params } = (entry ?? {}) as { method?: unknown; params?: { name?: unknown } };
+      if (method !== "tools/call" || typeof params?.name !== "string") continue;
+      const definition = this.tools.get(params.name);
+      if (definition && !scopes.includes(definition.permission)) return definition.permission;
+    }
+    return null;
+  }
+
   list(): ToolDefinition[] {
     return [...this.tools.values()];
   }

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { page } from "vitest/browser";
 import { jsonResponse, type FakeCall } from "../../test/fake-fetch";
 import { renderApp } from "../../test/render-app";
+import { resolveMcpEndpoint } from "./McpAccess";
 
 const ADA = {
   id: "11111111-1111-4111-8111-111111111111",
@@ -93,12 +94,12 @@ describe("API tokens", () => {
 
     await dialog.getByRole("textbox", { name: "Name" }).fill("Claude Code on laptop");
     await dialog.getByRole("combobox", { name: "Expires" }).selectOptions("90");
-    await dialog.getByRole("checkbox", { name: "Read pages and boards" }).click();
-    await dialog.getByRole("button", { name: "Create token" }).click();
-    await expect.element(page.getByText("Select at least one scope")).toBeVisible();
+    // `read` is implied by every token: always checked, never optional.
+    const read = dialog.getByRole("checkbox", { name: "Read pages and boards" });
+    await expect.element(read).toBeChecked();
+    await expect.element(read).toBeDisabled();
 
     await dialog.getByRole("checkbox", { name: "Edit pages" }).click();
-    await dialog.getByRole("checkbox", { name: "Read pages and boards" }).click();
     await dialog.getByRole("button", { name: "Create token" }).click();
     await expect.element(dialog.getByText(SECRET)).toBeVisible();
     expect(calls.find((call) => call.method === "POST")?.body).toEqual({
@@ -142,5 +143,53 @@ describe("API tokens", () => {
     await expect
       .element(dialog.getByRole("button", { name: "Revoke CI export job" }))
       .toBeVisible();
+  });
+});
+
+describe("MCP access", () => {
+  const GRANT = {
+    id: "ffffffff-ffff-4fff-8fff-ffffffffffff",
+    clientId: "https://claude.ai/oauth/claude-code-client-metadata",
+    clientName: "Claude Code",
+    scopes: ["read", "write", "comment"],
+    createdAt: "2026-09-12T10:00:00.000Z",
+    lastUsedAt: null,
+  };
+
+  it("shows the server URL and disconnects an authorized client", async () => {
+    const { calls } = await renderApp(
+      `/p/${PID}`,
+      routes("editor", {
+        [`GET /workspaces/${WS}/oauth-grants`]: jsonResponse([GRANT]),
+        [`DELETE /workspaces/${WS}/oauth-grants/${GRANT.id}`]: new Response(null, {
+          status: 204,
+        }),
+      }),
+    );
+    const dialog = await openAccess();
+    await dialog.getByRole("tab", { name: "MCP access" }).click();
+    await expect.element(dialog.getByText("http://localhost:3103/mcp")).toBeVisible();
+    await expect
+      .element(dialog.getByRole("listitem").filter({ hasText: "Claude Code" }))
+      .toBeVisible();
+    await expect.element(dialog.getByText("OAuth 2.1")).toBeVisible();
+    await expect
+      .element(dialog.getByText("Authorized by Ada Lovelace on", { exact: false }))
+      .toBeVisible();
+
+    await dialog.getByRole("button", { name: "Disconnect Claude Code" }).click();
+    await page.getByRole("button", { name: "Disconnect", exact: true }).click();
+    await expect.element(page.getByText("Claude Code disconnected")).toBeVisible();
+    await expect.element(dialog.getByText("No OAuth clients connected.")).toBeVisible();
+    expect(calls.some((call) => call.method === "DELETE" && call.url.endsWith(GRANT.id))).toBe(
+      true,
+    );
+  });
+
+  it("builds the endpoint from the configured public URL, on any port", () => {
+    expect(resolveMcpEndpoint({ VITE_MCP_URL: "http://localhost:4103/" })).toBe(
+      "http://localhost:4103/mcp",
+    );
+    expect(resolveMcpEndpoint({})).toBe("http://localhost:3103/mcp");
   });
 });

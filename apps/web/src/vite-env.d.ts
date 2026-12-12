@@ -7,6 +7,8 @@ interface ImportMetaEnv {
   readonly VITE_COLLAB_URL?: string;
   /** Origin of the render origin service that serves the frame runtime and assets (a separate origin). */
   readonly VITE_RENDER_ORIGIN_URL?: string;
+  /** Public base URL of the MCP server (the API's `MCP_URL`); clients connect to its `/mcp`. */
+  readonly VITE_MCP_URL?: string;
 }
 
 interface ImportMeta {

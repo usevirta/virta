@@ -363,6 +363,10 @@ describe("database schema", () => {
       "export_jobs",
       "api_tokens",
       "agent_sessions",
+      // OAuth authorizations of MCP clients, their tokens and registered clients (M11-03).
+      "oauth_clients",
+      "oauth_grants",
+      "oauth_tokens",
       "notifications",
       "audit_log",
     ];
