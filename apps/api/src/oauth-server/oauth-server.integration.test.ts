@@ -40,8 +40,9 @@ import { findMcpCredential, generateOAuthSecret } from "@virta/schema/oauth";
 import { and, eq, lte } from "drizzle-orm";
 import { Redis } from "ioredis";
 import postgres from "postgres";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
+import { AccessEventsService } from "../access/access-events.service";
 import { RateLimiter } from "../auth/rate-limiter";
 import { DomainExceptionFilter } from "../common/errors";
 import { configureHttp } from "../common/http";
@@ -670,8 +671,11 @@ describe("OAuth 2.1 authorization for MCP clients", () => {
     expect(first.status).toBe(200);
     const tokens = (await first.json()) as Tokens;
     expect(await mcpStatus(tokens.access_token)).toBe(200);
+    const event = vi.spyOn(app.get(AccessEventsService), "changed").mockClear();
     const replay = await exchange(code, verifier);
     expect(await replay.json()).toMatchObject({ error: "invalid_grant" });
+    expect(event).toHaveBeenCalledExactlyOnceWith({ workspaceId, userId: editor });
+    event.mockRestore();
     expect(await mcpStatus(tokens.access_token)).toBe(401);
     const refreshed = await tokenRequest({
       grant_type: "refresh_token",
@@ -811,6 +815,15 @@ describe("OAuth 2.1 authorization for MCP clients", () => {
     expect(await mcpStatus(access.secret)).toBe(401);
   });
 
+  it("publishes the replaced grant on re-approval", async () => {
+    const first = await tokensFor();
+    const event = vi.spyOn(app.get(AccessEventsService), "changed").mockClear();
+    await tokensFor();
+    expect(event).toHaveBeenCalledExactlyOnceWith({ workspaceId, userId: editor });
+    event.mockRestore();
+    expect(await mcpStatus(first.access_token)).toBe(401);
+  });
+
   it("rotates refresh tokens and revokes the grant when one is replayed", async () => {
     const tokens = await tokensFor();
     expect(tokens.expires_in).toBe(3600);
@@ -822,8 +835,11 @@ describe("OAuth 2.1 authorization for MCP clients", () => {
     expect(rotated.refresh_token).not.toBe(tokens.refresh_token);
     expect(await mcpStatus(rotated.access_token)).toBe(200);
 
+    const event = vi.spyOn(app.get(AccessEventsService), "changed").mockClear();
     const replay = await refresh(tokens.refresh_token);
     expect(await replay.json()).toMatchObject({ error: "invalid_grant" });
+    expect(event).toHaveBeenCalledExactlyOnceWith({ workspaceId, userId: editor });
+    event.mockRestore();
     expect(await mcpStatus(rotated.access_token)).toBe(401);
     expect((await refresh(rotated.refresh_token)).status).toBe(400);
   });
@@ -845,11 +861,14 @@ describe("OAuth 2.1 authorization for MCP clients", () => {
     // Re-authorizing the same client replaced the earlier grants: one entry.
     expect(grants).toHaveLength(1);
     expect(grants[0]).toMatchObject({ clientName: "Claude Code", scopes: ["read", "write"] });
+    const event = vi.spyOn(app.get(AccessEventsService), "changed").mockClear();
     const removed = await fetch(
       `${api.url}/workspaces/${workspaceId}/oauth-grants/${grants[0]?.id ?? ""}`,
       { method: "DELETE", headers: { "x-test-user": editor } },
     );
     expect(removed.status).toBe(204);
+    expect(event).toHaveBeenCalledExactlyOnceWith({ workspaceId, userId: editor });
+    event.mockRestore();
     expect(await mcpStatus(tokens.access_token)).toBe(401);
     const [entry] = await db
       .select()
@@ -860,12 +879,15 @@ describe("OAuth 2.1 authorization for MCP clients", () => {
     expect(entry).toMatchObject({ actorId: editor, actorKind: "user" });
 
     const second = await tokensFor();
+    const revocation = vi.spyOn(app.get(AccessEventsService), "changed").mockClear();
     const revoked = await fetch(`${api.url}/oauth/revoke`, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded", origin: "https://x.test" },
       body: new URLSearchParams({ token: second.refresh_token, client_id: CLIENT_ID }),
     });
     expect(revoked.status).toBe(200);
+    expect(revocation).toHaveBeenCalledExactlyOnceWith({ workspaceId, userId: editor });
+    revocation.mockRestore();
     expect(await mcpStatus(second.access_token)).toBe(401);
   });
 

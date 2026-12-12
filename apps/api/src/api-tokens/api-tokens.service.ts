@@ -10,6 +10,7 @@ import {
 import { apiTokens, type Db } from "@virta/schema/db";
 import { ForbiddenError, NotFoundError } from "@virta/schema/errors";
 import { and, desc, eq, isNull } from "drizzle-orm";
+import { AccessEventsService } from "../access/access-events.service";
 import { AuditService } from "../audit/audit.service";
 import { DB } from "../db/db.module";
 import { REDIS } from "../redis/redis.module";
@@ -60,6 +61,7 @@ export class ApiTokensService {
     @Inject(DB) private readonly db: Db,
     @Inject(REDIS) redis: Redis,
     @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(AccessEventsService) private readonly access: AccessEventsService,
   ) {
     this.verifier = createApiTokenVerifier({ db, redis });
   }
@@ -159,6 +161,7 @@ export class ApiTokensService {
         tx,
       );
     });
+    await this.access.changed({ workspaceId, userId });
   }
 
   /** Verifies a presented token; failures per client are rate limited. */

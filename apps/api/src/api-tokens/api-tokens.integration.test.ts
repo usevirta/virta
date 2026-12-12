@@ -28,7 +28,8 @@ import { RateLimitedError } from "@virta/schema/errors";
 import { and, eq } from "drizzle-orm";
 import { Redis } from "ioredis";
 import postgres from "postgres";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { AccessEventsService } from "../access/access-events.service";
 import { AuditService } from "../audit/audit.service";
 import { DomainExceptionFilter } from "../common/errors";
 import { CONFIG } from "../config/config";
@@ -210,7 +211,13 @@ describe("personal API tokens", () => {
     const [used] = await db.select().from(apiTokens).where(eq(apiTokens.id, token.id));
     expect(used?.lastUsedAt).toBeInstanceOf(Date);
 
-    expect((await call("DELETE", `/${token.id}`, editor)).status).toBe(204);
+    const event = vi.spyOn(app.get(AccessEventsService), "changed");
+    try {
+      expect((await call("DELETE", `/${token.id}`, editor)).status).toBe(204);
+      expect(event).toHaveBeenCalledWith({ workspaceId, userId: editor });
+    } finally {
+      event.mockRestore();
+    }
     expect(await service.verify(secret, client())).toBeNull();
     const list = (await (await call("GET", "", editor)).json()) as TokenDto[];
     expect(list.map((item) => item.id)).not.toContain(token.id);
@@ -346,7 +353,7 @@ describe("personal API tokens", () => {
         return super.insertToken(tx, values);
       }
     }
-    const racing = new RacingService(db, redis, new AuditService(db));
+    const racing = new RacingService(db, redis, new AuditService(db), app.get(AccessEventsService));
     const { secret } = await racing.create(workspaceId, member, {
       name: "Race",
       scopes: ["read"],

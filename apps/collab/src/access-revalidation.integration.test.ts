@@ -5,10 +5,16 @@ import { resolve } from "node:path";
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from "@hocuspocus/provider";
 import { IncomingMessage, type Extension } from "@hocuspocus/server";
 import { CollabAccessMessage, documentName } from "@virta/schema";
+import { agentCollabToken, generateAgentSessionSecret } from "@virta/schema/agent-sessions";
 import {
+  apiTokens,
+  oauthGrants,
+  oauthTokens,
+  agentSessions,
   createDb,
   docs,
   projectMembersOverride,
+  shareLinks,
   projects,
   users,
   workspaceMembers,
@@ -220,12 +226,18 @@ describe("access re-validation on open connections", () => {
   }
 
   /** Attaches a provider without waiting for the outcome. */
-  function attach(socket: Socket, docId: string, sessionAwareness = false): Client {
+  function attach(
+    socket: Socket,
+    docId: string,
+    sessionAwareness = false,
+    token: string | null = null,
+  ): Client {
     const doc = new Y.Doc();
     const provider = new HocuspocusProvider({
       websocketProvider: socket.socket,
       name: documentName(docId),
       document: doc,
+      token,
       sessionAwareness,
     });
     const client: Client = {
@@ -417,6 +429,100 @@ describe("access re-validation on open connections", () => {
     expect(probe(ids.projectDoc, "late")).toBeUndefined();
     expect(editor.doc.getMap("probe").get("late")).toBeUndefined();
   });
+
+  it("keeps viewer share links outside collab authentication before and after revocation", async () => {
+    await startServer();
+    const token = randomUUID();
+    const id = randomUUID();
+    await db.insert(shareLinks).values({
+      id,
+      tokenHash: hashToken(token),
+      projectId: ids.project,
+      permission: "view",
+      createdBy: ids.editor,
+    });
+    const attempt = async () => {
+      const client = attach(openSocket("member", ""), ids.projectDoc, false, token);
+      await waitFor(() => client.denied.includes("unauthenticated"), "share token denied");
+      expect(client.authenticated).toBe(0);
+    };
+    await attempt();
+    await db.update(shareLinks).set({ revokedAt: new Date() }).where(eq(shareLinks.id, id));
+    await attempt();
+  });
+
+  it.each(["API token", "OAuth grant"])(
+    "cuts off a revoked %s while the owner's independent session stays connected",
+    async (credential) => {
+      const agentToken = randomUUID();
+      await startServer({ config: { COLLAB_AGENT_TOKEN: agentToken } });
+      const tokenId = randomUUID();
+      const sessionId = randomUUID();
+      const { secret, hash } = generateAgentSessionSecret();
+      const grantId = randomUUID();
+      if (credential === "OAuth grant") {
+        const scopes = ["read", "write"];
+        await db.insert(oauthGrants).values({
+          id: grantId,
+          userId: ids.member,
+          workspaceId: ids.workspace,
+          clientId: "https://editor.example/client",
+          clientName: "Editor",
+          scopes,
+          resource: "https://mcp.example/mcp",
+        });
+        await db.insert(oauthTokens).values({
+          id: tokenId,
+          grantId,
+          kind: "access",
+          scopes,
+          hash: hashToken(randomUUID()),
+          expiresAt: new Date(Date.now() + 3600000),
+        });
+      } else
+        await db.insert(apiTokens).values({
+          id: tokenId,
+          userId: ids.member,
+          workspaceId: ids.workspace,
+          name: "Editor",
+          scopes: ["read", "write"],
+          hash: hashToken(randomUUID()),
+          prefix: "test",
+        });
+      await db.insert(agentSessions).values({
+        id: sessionId,
+        projectId: ids.project,
+        ...(credential === "OAuth grant" ? { grantId, tokenRowId: tokenId } : { tokenId }),
+        clientName: "Editor",
+        secretHash: hash,
+      });
+      const owner = await open(openSocket("member"), ids.projectDoc);
+      const agent = attach(
+        openSocket("member", ""),
+        ids.projectDoc,
+        false,
+        agentCollabToken({ sessionId, sessionSecret: secret, agentToken }),
+      );
+      await waitFor(() => agent.provider.isSynced, "agent sync");
+      agent.doc.getMap("probe").set("agent-before", true);
+      await waitFor(() => owner.doc.getMap("probe").get("agent-before") === true, "agent write");
+      if (credential === "OAuth grant")
+        await db
+          .update(oauthGrants)
+          .set({ revokedAt: new Date() })
+          .where(eq(oauthGrants.id, grantId));
+      else
+        await db.update(apiTokens).set({ revokedAt: new Date() }).where(eq(apiTokens.id, tokenId));
+      await publishAndWait({ workspaceId: ids.workspace, userId: ids.member });
+      await waitFor(() => agent.denied.includes("unauthenticated"), "agent revoked");
+      await write("member", owner, ids.projectDoc, "after-revoke");
+      agent.doc.getMap("probe").set("agent-after", true);
+      await pause(300);
+      expect(probe(ids.projectDoc, "agent-after")).toBeUndefined();
+      expect(agent.doc.getMap("probe").get("after-revoke")).toBeUndefined();
+      expect(owner.denied).toEqual([]);
+    },
+  );
 
   it("turns a downgraded editor read-only without reconnecting, and back when promoted", async () => {
     await startServer();

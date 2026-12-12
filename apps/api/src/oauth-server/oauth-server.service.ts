@@ -32,6 +32,7 @@ import {
 } from "@virta/schema/oauth";
 import { and, desc, eq, gt, inArray, isNull, lte } from "drizzle-orm";
 import { z } from "zod";
+import { AccessEventsService } from "../access/access-events.service";
 import { AuditService } from "../audit/audit.service";
 import { RateLimiter } from "../auth/rate-limiter";
 import { CONFIG, type Config } from "../config/config";
@@ -238,6 +239,7 @@ export class OAuthServerService {
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(RateLimiter) private readonly limiter: RateLimiter,
     @Inject(CLIENT_METADATA_RESOLVER) private readonly clients: ClientMetadataResolver,
+    @Inject(AccessEventsService) private readonly access: AccessEventsService,
   ) {
     this.issuer = config.API_URL.replace(/\/+$/, "");
     this.resource = mcpResourceUrl(config.MCP_URL);
@@ -398,14 +400,14 @@ export class OAuthServerService {
    */
   async approve(id: string, userId: string, workspaceId: string): Promise<{ redirectTo: string }> {
     const pending = await this.readRequest(id);
-    const grantId = await this.db.transaction(async (tx) => {
+    const { grantId, replaced } = await this.db.transaction(async (tx) => {
       const { role } = await lockWorkspaceAsMember(tx, workspaceId, userId);
       const effective = resolveProjectRole(role, null, null);
       if (effective === null || !can(effective, "connectGitAndTokens")) {
         throw new ForbiddenError("Your role cannot connect agents");
       }
       const scopes = effectiveScopes(pending.scopes, role);
-      await this.revokeClientGrants(tx, workspaceId, userId, pending.clientId);
+      const replaced = await this.revokeClientGrants(tx, workspaceId, userId, pending.clientId);
       const [grant] = await tx
         .insert(oauthGrants)
         .values({
@@ -433,8 +435,9 @@ export class OAuthServerService {
       if ((await this.redis.getdel(requestKey(id))) === null) {
         throw new NotFoundError("Authorization request expired");
       }
-      return grant.id;
+      return { grantId: grant.id, replaced };
     });
+    if (replaced) await this.access.changed({ workspaceId, userId });
     const code = randomOAuthHandle();
     const issued: z.infer<typeof IssuedCode> = {
       grantId,
@@ -793,6 +796,7 @@ export class OAuthServerService {
         tx,
       );
     }
+    return revoked.length > 0;
   }
 
   private async revokeGrant(
@@ -800,17 +804,18 @@ export class OAuthServerService {
     actor: { actorId: string; actorKind: "user" | "agent" },
     reason: string,
   ): Promise<boolean> {
-    return this.db.transaction(async (tx) => {
+    const revoked = await this.db.transaction(async (tx) => {
       const [grant] = await tx
         .update(oauthGrants)
         .set({ revokedAt: new Date() })
         .where(and(eq(oauthGrants.id, grantId), isNull(oauthGrants.revokedAt)))
         .returning({
           workspaceId: oauthGrants.workspaceId,
+          userId: oauthGrants.userId,
           clientId: oauthGrants.clientId,
           clientName: oauthGrants.clientName,
         });
-      if (!grant) return false;
+      if (!grant) return null;
       await this.audit.record(
         {
           workspaceId: grant.workspaceId,
@@ -821,8 +826,10 @@ export class OAuthServerService {
         },
         tx,
       );
-      return true;
+      return { userId: grant.userId, workspaceId: grant.workspaceId };
     });
+    if (revoked) await this.access.changed(revoked);
+    return revoked !== null;
   }
 
   private redirectWith(redirectUri: string, params: Record<string, string>): string {

@@ -1,4 +1,5 @@
 import { Module } from "@nestjs/common";
+import { AccessEventsModule } from "../access/access-events.module";
 import { AuditModule } from "../audit/audit.module";
 import { REDIS } from "../redis/redis.module";
 import { CLIENT_METADATA_RESOLVER, createClientMetadataResolver } from "./client-metadata";
@@ -11,7 +12,7 @@ import { OAuthServerService } from "./oauth-server.service";
 import type { Redis } from "ioredis";
 
 @Module({
-  imports: [AuditModule],
+  imports: [AuditModule, AccessEventsModule],
   controllers: [OAuthServerController, OAuthConsentController, OAuthGrantsController],
   providers: [
     OAuthServerService,
