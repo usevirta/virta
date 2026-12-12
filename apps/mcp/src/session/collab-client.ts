@@ -160,12 +160,23 @@ export class AgentCollabClient {
    * when the server refuses the update; the copy is then discarded so no later read sees the
    * refused change.
    */
-  async transact(docId: string, change: (doc: Y.Doc) => void): Promise<void> {
+  async transact(
+    docId: string,
+    change: (doc: Y.Doc) => void,
+    options: { grantWaitMs?: number } = {},
+  ): Promise<void> {
     const attached = await this.provider(docId);
     const { provider } = attached;
     if (attached.refused) {
       this.discard(docId, attached);
       throw new WriteRefusedError(docId);
+    }
+    // A lock taken after the document was opened reaches the connection as an access message.
+    for (
+      const until = Date.now() + (options.grantWaitMs ?? 0);
+      attached.readOnly && Date.now() < until;
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
     }
     // Read-only: refused before anything is applied, so the copy stays as the server has it.
     if (attached.readOnly) throw new WriteRefusedError(docId);

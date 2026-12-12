@@ -71,6 +71,9 @@ const DEFAULT_IDLE_MS = 5 * 60_000;
 const DEFAULT_HEARTBEAT_MS = 20_000;
 const ProjectId = z.uuid();
 
+/** Longest wait for the collab server to grant a lock the session just took. */
+const LOCK_GRANT_WAIT_MS = 5000;
+
 /**
  * One MCP client working in one project for one user (12 · MCP server): an `agent_sessions` row,
  * a collab connection that shows the agent's avatar and carries its writes (recorded with
@@ -192,7 +195,10 @@ export class AgentSession {
   ): Promise<void> {
     if (this.closing) throw new SessionEndedError();
     try {
-      await this.usingDocument(docId, () => this.collab.transact(docId, change));
+      // The collab server grants a freshly taken lock to the open connection a moment later.
+      const grantWaitMs =
+        options.objectId !== undefined && this.held.has(options.objectId) ? LOCK_GRANT_WAIT_MS : 0;
+      await this.usingDocument(docId, () => this.collab.transact(docId, change, { grantWaitMs }));
     } catch (error) {
       if (!(error instanceof WriteRefusedError)) throw error;
       const objectId = options.objectId;
