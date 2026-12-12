@@ -221,3 +221,37 @@
   background: var(--raised);
   opacity: 0.75;
 }
+
+.wb-layout.v-badge {
+  position: absolute;
+  top: var(--sp-1);
+  right: var(--sp-1);
+  max-width: 90%;
+  overflow: hidden;
+  border-radius: var(--r-xs);
+  background: var(--raised);
+}
+
+.wb-semantic:has(~ .wb-layout) {
+  left: var(--sp-1);
+  right: auto;
+  top: var(--sp-6);
+}
+
+.wb-layout:has(~ .wb-repeat),
+.wb-semantic:not(:has(~ .wb-layout)):has(~ .wb-repeat) {
+  right: var(--sp-6);
+}
+
+.wb-repeat.v-badge {
+  position: absolute;
+  top: calc(-1 * var(--sp-2));
+  right: calc(-1 * var(--sp-2));
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+
+.wb-repeat:not(.v-badge--solid) {
+  background: var(--text);
+  color: var(--raised);
+}

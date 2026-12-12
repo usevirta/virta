@@ -25,6 +25,7 @@ import { stickyFill } from "../../canvas/whiteboard/nodes/Sticky";
 import { readTextView } from "../../canvas/whiteboard/nodes/Text";
 import { ShapeSemanticMenu } from "../../canvas/whiteboard/ShapeSemanticMenu";
 import { useYValue } from "../../collab/useYValue";
+import { LayoutPanel } from "../../features/wireframe/LayoutPanel";
 import { WireframePanel } from "../../features/wireframe/WireframePanel";
 import { useT } from "../../i18n/hooks";
 import { Avatar, Icon, Input, Prop, Section, Segmented, SwatchPicker, Toggle } from "../../ui";
@@ -282,6 +283,7 @@ export function ShapeProperties({ project, boardId, nodeId, readOnly = false }: 
         />
       </Prop>
       <ShapeSemanticMenu project={project} boardId={boardId} nodeId={nodeId} readOnly={readOnly} />
+      <LayoutPanel project={project} boardId={boardId} nodeId={nodeId} readOnly={readOnly} />
     </Section>
   );
 }

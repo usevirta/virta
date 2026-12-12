@@ -2680,6 +2680,31 @@
     "mark": "Segna come wireframe"
   },
   "blocks": {
+    "layout": {
+      "kind": "Layout",
+      "row": "riga",
+      "column": "colonna",
+      "grid": "griglia",
+      "stack": "pila",
+      "columns": "Colonne",
+      "gap": "Spazio",
+      "padding": "Margine interno",
+      "align": "Allinea",
+      "justify": "Distribuisci",
+      "start": "Inizio",
+      "center": "Centro",
+      "end": "Fine",
+      "stretch": "Estendi",
+      "between": "Tra elementi",
+      "repeat": "Ripeti",
+      "label": "{{kind}} · spazio {{gap}}",
+      "fewer": "Meno ripetizioni",
+      "more": "Più ripetizioni",
+      "gridLabel": "griglia {{columns}} col.",
+      "padded": "{{label}} · margine {{padding}}",
+      "prefix": "×",
+      "badge": "×{{value}}"
+    },
     "type": "Tipo di blocco",
     "none": "Nessuno",
     "groups": {

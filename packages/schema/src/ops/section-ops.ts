@@ -8,8 +8,9 @@ import {
   type NodeId,
   type ProjectDocAccessor,
 } from "../index";
+import { isWireframeContainer, wireframeSection } from "../ydoc/wireframe-ops";
 import { readBoardNodes, type BoardNode } from "./board-nodes";
-import { boundsOf, type Rect } from "./geometry";
+import { boundsOf, centerOf, corners, rotatePoint, type Rect } from "./geometry";
 import { blockKeys, createNode } from "./node-ops";
 import { readZOrder, writeZKeys, zKeysFor } from "./z-order";
 
@@ -103,7 +104,8 @@ function subtreeOf(board: readonly BoardNode[], id: NodeId): Set<string> {
 
 /**
  * After nodes were dropped (moved or placed): each one whose center lies in a section becomes a
- * child of the smallest such section, and a top-level node or a section child outside every
+ * child of the smallest such section. Within wireframes the smallest enclosing layout or screen
+ * takes precedence. A top-level node or a section child outside every
  * section goes back to the top level. Nodes inside a group, sections and connectors keep their
  * parent. A node entering a section from below it is stacked on top of the section's block. One
  * user transaction; returns the ids whose parent changed.
@@ -118,17 +120,29 @@ export function adoptIntoSections(
   const board = readBoardNodes(project, boardId);
   const byId = new Map<string, BoardNode>(board.map((node) => [node.id, node]));
   const sections = board.filter((node) => node.box.type === "section");
+  const containers = board
+    .filter(({ id, box }) => {
+      const source = box.type === "shape" ? nodes.at(id)?.y : undefined;
+      return source && isWireframeContainer(source);
+    })
+    .sort((a, b) => a.box.w * a.box.h - b.box.w * b.box.h);
   const changed: NodeId[] = [];
   transact(project.doc, "user", () => {
-    for (const id of new Set(ids)) {
+    // Resolve larger containers first when several enter a section together.
+    const dropping = new Set(ids);
+    const ordered = [...containers]
+      .reverse()
+      .filter((c) => dropping.delete(c.id))
+      .map((c) => c.id);
+    for (const id of [...ordered, ...dropping]) {
       const node = byId.get(id);
       if (!node || !holdable(node) || node.box.type === "section") continue;
       const parent = node.parentId === undefined ? undefined : byId.get(node.parentId);
-      if (parent && parent.box.type !== "section") continue;
+      if (parent && parent.box.type !== "section" && parent.box.type !== "shape") continue;
       const own = subtreeOf(board, id);
       const rect = boundsOf(node.box);
       const center = { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 };
-      const target = sections
+      let target = sections
         .filter((section) => !own.has(section.id))
         .filter((section) => {
           const area = boundsOf(section.box);
@@ -140,7 +154,32 @@ export function adoptIntoSections(
           );
         })
         .sort((a, b) => a.box.w * a.box.h - b.box.w * b.box.h)[0];
+      if (target && nodes.at(target.id)?.y.get("role") === "wireframe") {
+        const sectionId = target.id;
+        const points = corners(node.box);
+        target =
+          containers.find((candidate) => {
+            if (own.has(candidate.id)) return false;
+            const box = candidate.box;
+            const origin = centerOf(box);
+            if (
+              !points.every((point) => {
+                const local = rotatePoint(point, origin, -box.rotation);
+                return (
+                  local.x >= box.x &&
+                  local.x <= box.x + box.w &&
+                  local.y >= box.y &&
+                  local.y <= box.y + box.h
+                );
+              })
+            )
+              return false;
+            const source = nodes.at(candidate.id)?.y;
+            return source && wireframeSection(source) === sectionId;
+          }) ?? target;
+      }
       if (target?.id === parent?.id) continue;
+      node.parentId = target?.id;
       nodes.at(id)?.update({ parentId: target?.id }, "user");
       changed.push(id);
       if (target) raiseAbove(project, boardId, id, target.id, board);

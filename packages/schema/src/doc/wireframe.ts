@@ -11,14 +11,18 @@ export const WIREFRAME_BLOCK_GROUPS = {
 export const WireframeBlock = z.enum(Object.values(WIREFRAME_BLOCK_GROUPS).flat());
 export type WireframeBlock = z.infer<typeof WireframeBlock>;
 
-export const WireframeLayout = z.object({
-  kind: z.enum(["row", "column", "grid", "stack"]),
-  columns: z.number().int().positive().optional(),
-  gap: z.number().nonnegative().optional(),
-  padding: z.number().nonnegative().optional(),
-  align: z.enum(["start", "center", "end", "stretch"]).optional(),
-  justify: z.enum(["start", "center", "end", "between"]).optional(),
-});
+export const WireframeLayout = z
+  .object({
+    kind: z.enum(["row", "column", "grid", "stack"]),
+    columns: z.number().int().positive().optional(),
+    gap: z.number().nonnegative().optional(),
+    padding: z.number().nonnegative().optional(),
+    align: z.enum(["start", "center", "end", "stretch"]).optional(),
+    justify: z.enum(["start", "center", "end", "between"]).optional(),
+  })
+  .refine((layout) => layout.kind === "grid" || layout.columns === undefined, {
+    path: ["columns"],
+  });
 export type WireframeLayout = z.infer<typeof WireframeLayout>;
 
 export const WireframeProposal = z.object({

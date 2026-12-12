@@ -2620,6 +2620,31 @@
     "mark": "Mark as wireframe"
   },
   "blocks": {
+    "layout": {
+      "kind": "Layout",
+      "row": "row",
+      "column": "column",
+      "grid": "grid",
+      "stack": "stack",
+      "columns": "Columns",
+      "gap": "Gap",
+      "padding": "Padding",
+      "align": "Align",
+      "justify": "Justify",
+      "start": "Start",
+      "center": "Center",
+      "end": "End",
+      "stretch": "Stretch",
+      "between": "Between",
+      "repeat": "Repeat",
+      "label": "{{kind}} · gap {{gap}}",
+      "fewer": "Fewer repetitions",
+      "more": "More repetitions",
+      "gridLabel": "grid {{columns}} cols",
+      "padded": "{{label}} · pad {{padding}}",
+      "prefix": "×",
+      "badge": "×{{value}}"
+    },
     "type": "Block type",
     "none": "None",
     "groups": {

@@ -1,10 +1,12 @@
-import { NodeId, WireframeBlock } from "@virta/schema";
+import { NodeId, ShapeNode, WireframeLayout, WireframeBlock } from "@virta/schema";
 import { DEFAULT_RADIUS, DEFAULT_STROKE_WIDTH, readNodeText, SHAPE_KINDS } from "@virta/schema/ops";
+import { useSyncExternalStore } from "react";
 import * as Y from "yjs";
 import { z } from "zod";
 import { useYValue } from "../../../collab/useYValue";
-import { useT } from "../../../i18n/hooks";
-import { Badge } from "../../../ui";
+import { useT, useFormat } from "../../../i18n/hooks";
+import { useLeftPanel } from "../../../panels/left/left-context";
+import { Badge, Icon } from "../../../ui";
 import { isPolygon, polygonPath, shapeInk, shapeTextPadding } from "../shape-path";
 import { useNodeTextEdit } from "../text-edit";
 import type { NodeRendererProps } from "../../nodes/registry";
@@ -88,16 +90,15 @@ function Outline({ view, w, h }: { view: ShapeView; w: number; h: number }) {
 }
 
 /** Subscribe only to the ancestor chain, so a group move or a section role change updates the chip. */
-function BlockLabel({
+function BlockLabels({
   node,
-  type,
+  shape,
   visited = [],
 }: {
   node: Y.Map<unknown>;
-  type: WireframeBlock;
+  shape: NodeRendererProps;
   visited?: Y.Map<unknown>[];
 }) {
-  const t = useT();
   const parentId = useYValue(node, () => NodeId.safeParse(node.get("parentId")).data);
   const owner = node.parent;
   const parent: unknown = owner instanceof Y.Map && parentId ? owner.get(parentId) : null;
@@ -107,11 +108,66 @@ function BlockLabel({
       : null,
   );
   if (section === null && parent instanceof Y.Map && !visited.includes(parent))
-    return <BlockLabel node={parent} type={type} visited={[...visited, node]} />;
+    return <BlockLabels node={parent} shape={shape} visited={[...visited, node]} />;
+  return <Labels shape={shape} active={!!section} />;
+}
+
+const layoutIcons = {
+  row: "layoutRow",
+  column: "layoutCol",
+  grid: "layoutGrid",
+  stack: "layers",
+} as const;
+
+const noopSubscribe = () => () => undefined;
+function Labels({
+  shape: { node, id, box },
+  active,
+}: {
+  shape: NodeRendererProps;
+  active: boolean;
+}) {
+  const t = useT();
+  const format = useFormat();
+  const selection = useLeftPanel()?.selection;
+  const selected = useSyncExternalStore(selection?.subscribe ?? noopSubscribe, () =>
+    selection?.has(id),
+  );
+  const type = useYValue(node, () => WireframeBlock.safeParse(node.get("semantic")).data);
+  const layout = useYValue(
+    node,
+    () => (active ? WireframeLayout.safeParse(node.get("layout")).data : undefined),
+    (a, b) => JSON.stringify(a) === JSON.stringify(b),
+  );
+  const repeat = useYValue(node, () =>
+    active ? ShapeNode.shape.repeat.safeParse(node.get("repeat")).data : undefined,
+  );
+  let label = layout ? t(`blocks.layout.${layout.kind}`) : "";
+  if (layout?.kind === "grid")
+    label = t("blocks.layout.gridLabel", { columns: format.number(layout.columns ?? 2) });
+  if (layout?.gap !== undefined)
+    label = t("blocks.layout.label", { kind: label, gap: format.number(layout.gap) });
+  if (layout?.padding !== undefined)
+    label = t("blocks.layout.padded", { label, padding: format.number(layout.padding) });
   return (
-    <Badge className="wb-semantic" data-dormant={section ? undefined : true}>
-      {t(`blocks.labels.${type}`)}
-    </Badge>
+    <foreignObject width={box.w} height={box.h} pointerEvents="none" overflow="visible">
+      {type && (
+        <Badge className="wb-semantic" data-dormant={active ? undefined : true}>
+          {t(`blocks.labels.${type}`)}
+        </Badge>
+      )}
+      {layout && (
+        <Badge className="wb-layout" tone={selected ? "accent" : undefined}>
+          <Icon name={layoutIcons[layout.kind]} size="sm" />
+          {label}
+        </Badge>
+      )}
+      {repeat && (
+        <Badge className="wb-repeat" tone={selected ? "solid" : undefined}>
+          {t("blocks.layout.badge", { value: format.number(repeat, { useGrouping: false }) })}
+        </Badge>
+      )}
+    </foreignObject>
   );
 }
 
@@ -119,9 +175,13 @@ function BlockLabel({
  * Shape node (03 · Node types): rectangle, ellipse, diamond or triangle with fill, stroke and an
  * optional text centered inside (mock `.bd-shape`; the triangle comes from the spec).
  */
-export function Shape({ id, box, node }: NodeRendererProps) {
+export function Shape(props: NodeRendererProps) {
+  const { id, box, node } = props;
   const view = useYValue(node, () => readShapeView(node), sameShape);
-  const semantic = useYValue(node, () => WireframeBlock.safeParse(node.get("semantic")).data);
+  const labels = useYValue(
+    node,
+    () => node.has("semantic") || node.has("layout") || node.has("repeat"),
+  );
   const editing = useNodeTextEdit(id);
   if (!view) return null;
   return (
@@ -140,11 +200,7 @@ export function Shape({ id, box, node }: NodeRendererProps) {
           </div>
         </foreignObject>
       ) : null}
-      {semantic ? (
-        <foreignObject width={box.w} height={box.h} pointerEvents="none">
-          <BlockLabel node={node} type={semantic} />
-        </foreignObject>
-      ) : null}
+      {labels ? <BlockLabels node={node} shape={props} /> : null}
     </>
   );
 }

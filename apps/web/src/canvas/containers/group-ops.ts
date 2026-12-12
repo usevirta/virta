@@ -37,7 +37,7 @@ export function pickTarget(index: BoardIndex, hit: NodeId, selection: readonly N
   let current = hit;
   for (const parent of ancestorsOf(index, hit)) {
     if (contexts.has(parent)) return current;
-    current = parent;
+    if (index.byId.get(parent)?.box.type === "group") current = parent;
   }
   return selectableAt(index, hit);
 }
@@ -63,7 +63,7 @@ export function selectInside(
 
 /**
  * The nodes a resize or rotate of `roots` changes: each root with its descendants, except what a
- * section holds (resizing a section changes its area, not its children).
+ * section or layout holds. Resizing the container leaves its contents in place.
  */
 export function transformSetOf(index: BoardIndex, roots: readonly NodeId[]): Set<NodeId> {
   const found = new Set<NodeId>();
@@ -71,7 +71,7 @@ export function transformSetOf(index: BoardIndex, roots: readonly NodeId[]): Set
   for (let id = queue.pop(); id !== undefined; id = queue.pop()) {
     if (found.has(id) || !index.byId.has(id)) continue;
     found.add(id);
-    if (index.byId.get(id)?.box.type === "section") continue;
+    if (index.byId.get(id)?.box.type !== "group") continue;
     queue.push(...(index.children.get(id) ?? []));
   }
   return found;

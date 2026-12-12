@@ -1,5 +1,5 @@
 import * as Y from "yjs";
-import { WireframeMeta, type BoardId, type NodeId } from "../doc";
+import { WireframeMeta, type BoardId, NodeId, ShapeNode, WireframeLayout } from "../doc";
 import { readBreakpointSettings } from "../ops/breakpoint-ops";
 import { ObjectAccessor, toY, transact } from "./accessors";
 import { WireframeYShape } from "./project-shapes";
@@ -68,5 +68,99 @@ export function updateWireframe(
     WireframeYShape,
   );
   fields.update(patch, "user");
+  return true;
+}
+
+/** Nearest section wins, including a default section nested inside a wireframe. */
+export function wireframeSection(node: Y.Map<unknown>): NodeId | undefined {
+  const nodes = node.parent;
+  if (!(nodes instanceof Y.Map)) return;
+  const seen = new Set<NodeId>();
+  let id = NodeId.safeParse(node.get("parentId")).data;
+  while (id && !seen.has(id)) {
+    seen.add(id);
+    const parent: unknown = nodes.get(id);
+    if (!(parent instanceof Y.Map)) return;
+    if (parent.get("type") === "section")
+      return parent.get("role") === "wireframe" ? id : undefined;
+    id = NodeId.safeParse(parent.get("parentId")).data;
+  }
+  return;
+}
+
+export function isWireframeContainer(node: Y.Map<unknown>): boolean {
+  return (
+    node.get("type") === "shape" &&
+    ((node.has("layout") && WireframeLayout.safeParse(node.get("layout")).success) ||
+      (node.has("screen") && !!ShapeNode.shape.screen.safeParse(node.get("screen")).data))
+  );
+}
+
+/** Keep kind and columns atomic so concurrent writes cannot produce a non-grid with columns. */
+export function setShapeLayout(
+  project: ProjectDocAccessor,
+  boardId: BoardId,
+  id: NodeId,
+  patch: Pick<ShapeNode, "layout" | "repeat">,
+): boolean {
+  const nodes = project.boards.at(boardId)?.record("nodes");
+  const node = nodes?.at(id)?.y;
+  if (!nodes || node?.get("type") !== "shape" || !wireframeSection(node)) return false;
+  const layout = ShapeNode.shape.layout.safeParse(patch.layout);
+  const repeat = ShapeNode.shape.repeat.safeParse(patch.repeat);
+  if (!layout.success || !repeat.success) return false;
+  transact(project.doc, "user", () => {
+    if ("repeat" in patch) {
+      if (repeat.data === undefined) node.delete("repeat");
+      else node.set("repeat", repeat.data);
+    }
+    if (!("layout" in patch)) return;
+    if (layout.data) node.set("layout", layout.data);
+    else {
+      node.delete("layout");
+      if (isWireframeContainer(node)) return;
+      const parentId = NodeId.safeParse(node.get("parentId")).data;
+      for (const childId of nodes.ids()) {
+        const child = nodes.at(childId);
+        if (child?.get("parentId") === id) child.update({ parentId }, "user");
+      }
+    }
+  });
+  return true;
+}
+
+export function annotationSection(target: Y.Map<unknown>): NodeId | undefined {
+  if (target.get("type") !== "shape") return;
+  if (
+    !isWireframeContainer(target) &&
+    !ShapeNode.shape.semantic.safeParse(target.get("semantic")).data &&
+    !ShapeNode.shape.component.safeParse(target.get("component")).data
+  )
+    return;
+  return wireframeSection(target);
+}
+
+/** Annotations are local to the board and section of their target. */
+export function setAnnotation(
+  project: ProjectDocAccessor,
+  boardId: BoardId,
+  stickyId: NodeId,
+  targetId: NodeId | null,
+): boolean {
+  const nodes = project.boards.at(boardId)?.record("nodes");
+  const sticky = nodes?.at(stickyId)?.y;
+  if (sticky?.get("type") !== "sticky") return false;
+  if (targetId === null) {
+    if (!sticky.has("annotates")) return false;
+    transact(project.doc, "user", () => sticky.delete("annotates"));
+    return true;
+  }
+  const target = nodes?.at(targetId)?.y;
+  const section = target && annotationSection(target);
+  if (!section || (sticky.has("parentId") && wireframeSection(sticky) !== section)) return false;
+  transact(project.doc, "user", () => {
+    if (!sticky.has("parentId")) sticky.set("parentId", section);
+    sticky.set("annotates", targetId);
+  });
   return true;
 }
