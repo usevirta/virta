@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import {
   assetRefKey,
@@ -9,7 +9,7 @@ import {
   type ComposeEditorFrameInput,
 } from "@virta/render";
 import { compileFrameTailwind } from "@virta/render/tailwind";
-import { FrameNode, Page, pageSourceToJSON, projectDoc } from "@virta/schema";
+import { FrameNode, Page, Snapshot, pageSourceToJSON, projectDoc } from "@virta/schema";
 import {
   applyStoredDoc,
   docs,
@@ -26,6 +26,7 @@ import {
   hasTailwindImport,
   readTailwindImportCss,
 } from "@virta/schema/ops";
+import { thumbnailCoolingDown, type FrameThumbnailPayload } from "@virta/schema/queues";
 import {
   generateStylesCss,
   generateTokenCss,
@@ -34,19 +35,21 @@ import {
   mergeTokenSets,
   publishedTokenSet,
 } from "@virta/tokens";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import * as Y from "yjs";
 import { z } from "zod";
 import { captureFrame, viewportDimension } from "../render/headless";
 import { thumbnailAssets } from "../render/thumbnail-assets";
 import { thumbnailComponents } from "../render/thumbnail-components";
-import type { FrameThumbnailPayload } from "@virta/schema/queues";
 import type { SigningKey } from "@virta/schema/signing";
 import type { ObjectStorage } from "@virta/schema/storage";
 
 const version = z.string().regex(/^[0-9a-f]{16}$/);
 const manifestSchema = z.object({
   version,
+  snapshotEngine: z
+    .object({ version, integrity: z.string().regex(/^sha384-[A-Za-z0-9+/]{64}$/) })
+    .optional(),
 });
 
 async function readDoc(db: Db, id: string) {
@@ -63,16 +66,33 @@ export async function renderThumbnail(
   input: ComposeEditorFrameInput,
   viewport: { width: number; height: number; autoHeight: boolean },
   assets: Awaited<ReturnType<typeof thumbnailAssets>>,
-  previous: { objectKey: string | null; renderError: string | null } | undefined,
+  previous:
+    | {
+        objectKey: string | null;
+        renderError: string | null;
+        failureCount?: number;
+        failedAt?: Date | null;
+      }
+    | undefined,
   capture = captureFrame,
 ) {
   // Signed URLs expire. Hash stable asset identities and bytes instead.
   const hash = createHash("sha256")
     .update(JSON.stringify([input, viewport, assets.versions]))
     .digest("hex");
-  const objectKey = prefix + "/" + hash + ".png";
-  if (previous?.objectKey === objectKey && (await storage.head(objectKey)))
-    return { objectKey, renderError: previous.renderError };
+  const base = prefix + "/" + hash;
+  const hit = previous?.objectKey?.startsWith(base + ".");
+  const retry =
+    previous?.renderError === "snapshot_timeout" &&
+    !thumbnailCoolingDown({
+      renderError: previous.renderError,
+      failedAt: previous.failedAt ?? null,
+      failureCount: previous.failureCount ?? 0,
+    });
+  if (hit && previous?.objectKey && !retry && (await storage.head(previous.objectKey)))
+    return { objectKey: previous.objectKey, renderError: previous.renderError };
+  // Each upload has a fresh key. A sweep can never race with reuse of an orphan.
+  const objectKey = base + "." + randomUUID() + ".png";
   const html = composeFrameDocument({
     ...input,
     resolveAsset: (ref) => assets.signed.get(assetRefKey(ref)),
@@ -81,7 +101,11 @@ export async function renderThumbnail(
     runtimeUrl(input.renderOrigin, input.runtimeVersion),
     ...assets.signed.values(),
   ]);
-  const result = await capture({ html, ...viewport, resources });
+  if (input.snapshotEngine)
+    resources.add(
+      new URL(`/runtime/snapshot/${input.snapshotEngine.version}.js`, input.renderOrigin).href,
+    );
+  const result = await capture({ html, ...viewport, snapshot: !!input.snapshot, resources });
   await storage.put(objectKey, result.png, "image/png");
   return { objectKey, renderError: result.error };
 }
@@ -98,7 +122,7 @@ export async function frameThumbnail(
     .select({ projectId: projects.id, workspaceId: projects.workspaceId })
     .from(docs)
     .innerJoin(projects, eq(projects.id, docs.ownerId))
-    .where(and(eq(docs.id, rootDocId), eq(docs.kind, "project")));
+    .where(and(eq(docs.id, rootDocId), eq(docs.kind, "project"), isNull(projects.archivedAt)));
   if (!owner) return;
   const root = await readDoc(db, rootDocId);
   try {
@@ -130,7 +154,6 @@ export async function frameThumbnail(
       : [];
     if (!parsed.success || !page?.success || !sourceRow) {
       await db.delete(frameThumbnails).where(slot);
-      if (previous?.objectKey) await storage.delete(previous.objectKey);
       return;
     }
     await db
@@ -140,85 +163,124 @@ export async function frameThumbnail(
         target: [frameThumbnails.rootDocId, frameThumbnails.frameId],
         set: { sourceDocId: sourceRow.id },
       });
-    const sourceDoc = await readDoc(db, sourceRow.id);
-    let source;
+    // A changed input hash can recover immediately from a timed-out replay.
+    if (previous?.renderError !== "snapshot_timeout" && thumbnailCoolingDown(previous)) return;
     try {
-      source = pageSourceToJSON(sourceDoc);
-    } finally {
-      sourceDoc.destroy();
-    }
-    const { pageId, viewport, modes, dataset } = parsed.data;
-    const response = await fetch(new URL("/runtime/manifest.json", origin), {
-      redirect: "error",
-      signal: AbortSignal.timeout(5000),
-    });
-    if (!response.ok) throw new Error("Runtime manifest unavailable");
-    const manifest = manifestSchema.parse(await response.json());
-    const linked = await libraries.linked(owner.projectId);
-    const tokens = mergeTokenSets(
-      readTokenSet(project).tokens,
-      linked.map((library) => publishedTokenSet(library.tokens)),
-    );
-    const tokensCss = [generateTokenCss(tokens).css, generateStylesCss(tokens).css]
-      .filter(Boolean)
-      .join("\n");
-    const components = await thumbnailComponents(
-      db,
-      rootDocId,
-      project,
-      [source.html, source.js],
-      linked.flatMap((library) => library.components),
-    );
-    const imports = pinnedImports(project);
-    const values = frameDataset(readPageDatasets(project, pageId), dataset)?.values;
-    const html = values ? renderTemplate(source.html, values) : source.html;
-    const tailwindCss = hasTailwindImport(project)
-      ? (
-          await compileFrameTailwind(
-            readTailwindImportCss(project),
-            [
-              html,
-              ...(components.componentDefinitions ?? []).map((component) => component.template),
-            ],
-            await readFile(new URL(import.meta.resolve("tailwindcss/index.css")), "utf8"),
-          )
-        ).css
-      : undefined;
-    const refs = collectAssetRefs({
-      components: components.componentDefinitions,
-      html,
-      meta: page.data.meta,
-      css: [source.css, source.managedCss, tokensCss, tailwindCss ?? ""],
-    });
-    refs.push(...imports.map((entry) => ({ kind: "id" as const, id: entry.assetId })));
-    const assets = await thumbnailAssets(db, owner.projectId, owner.workspaceId, refs, origin, key);
-    const result = await renderThumbnail(
-      storage,
-      `thumbs/${owner.workspaceId}/${owner.projectId}/${frameId}`,
-      {
-        ...components,
-        mode: "editor",
-        renderOrigin: origin,
-        runtimeVersion: manifest.version,
-        source,
+      const sourceDoc = await readDoc(db, sourceRow.id);
+      let source;
+      try {
+        source = pageSourceToJSON(sourceDoc);
+      } finally {
+        sourceDoc.destroy();
+      }
+      const { snapshotId, pageId, viewport, modes, dataset } = parsed.data;
+      const replay = snapshotId && Snapshot.safeParse(project.snapshots.get(snapshotId));
+      const deterministic = page.data.deterministic;
+      const snapshot =
+        replay && replay.success && replay.data.pageId === pageId
+          ? { seed: snapshotId, deterministic, actions: replay.data.actions }
+          : deterministic
+            ? { seed: pageId, deterministic, actions: [] }
+            : undefined;
+      const response = await fetch(new URL("/runtime/manifest.json", origin), {
+        redirect: "error",
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!response.ok) throw new Error("Runtime manifest unavailable");
+      const manifest = manifestSchema.parse(await response.json());
+      const linked = await libraries.linked(owner.projectId);
+      const tokens = mergeTokenSets(
+        readTokenSet(project).tokens,
+        linked.map((library) => publishedTokenSet(library.tokens)),
+      );
+      const tokensCss = [generateTokenCss(tokens).css, generateStylesCss(tokens).css]
+        .filter(Boolean)
+        .join("\n");
+      const { componentDocIds, ...components } = await thumbnailComponents(
+        db,
+        rootDocId,
+        project,
+        [source.html, source.js],
+        linked.flatMap((library) => library.components),
+      );
+      const imports = pinnedImports(project);
+      const values = frameDataset(readPageDatasets(project, pageId), dataset)?.values;
+      const html = values ? renderTemplate(source.html, values) : source.html;
+      const tailwindCss = hasTailwindImport(project)
+        ? (
+            await compileFrameTailwind(
+              readTailwindImportCss(project),
+              [
+                html,
+                ...(components.componentDefinitions ?? []).map((component) => component.template),
+              ],
+              await readFile(new URL(import.meta.resolve("tailwindcss/index.css")), "utf8"),
+            )
+          ).css
+        : undefined;
+      const refs = collectAssetRefs({
+        components: components.componentDefinitions,
+        html,
         meta: page.data.meta,
-        dataset: values,
-        imports,
-        tailwindCss,
-        tokensCss,
-        htmlAttributes: htmlAttributes(tokens, modes),
-      },
-      {
-        width: viewportDimension(viewport.width),
-        height: viewportDimension(viewport.height === "auto" ? parsed.data.h : viewport.height),
-        autoHeight: viewport.height === "auto",
-      },
-      assets,
-      previous,
-    );
-    await db.update(frameThumbnails).set(result).where(slot);
-    if (previous?.objectKey && previous.objectKey !== result.objectKey)
-      await storage.delete(previous.objectKey);
+        css: [source.css, source.managedCss, tokensCss, tailwindCss ?? ""],
+      });
+      refs.push(...imports.map((entry) => ({ kind: "id" as const, id: entry.assetId })));
+      const assets = await thumbnailAssets(
+        db,
+        owner.projectId,
+        owner.workspaceId,
+        refs,
+        origin,
+        key,
+      );
+      const result = await renderThumbnail(
+        storage,
+        `thumbs/${owner.workspaceId}/${owner.projectId}/${frameId}`,
+        {
+          ...components,
+          mode: "editor",
+          renderOrigin: origin,
+          runtimeVersion: manifest.version,
+          source,
+          meta: page.data.meta,
+          dataset: values,
+          imports,
+          tailwindCss,
+          tokensCss,
+          htmlAttributes: htmlAttributes(tokens, modes),
+          snapshot,
+          snapshotEngine: snapshot ? manifest.snapshotEngine : undefined,
+        },
+        {
+          width: viewportDimension(viewport.width),
+          height: viewportDimension(viewport.height === "auto" ? parsed.data.h : viewport.height),
+          autoHeight: viewport.height === "auto",
+        },
+        assets,
+        previous,
+      );
+      const timeout = result.renderError === "snapshot_timeout";
+      if (timeout && result.objectKey === previous?.objectKey) return;
+      const same = previous?.objectKey?.split(".")[0] === result.objectKey.split(".")[0];
+      await db
+        .update(frameThumbnails)
+        .set({
+          ...result,
+          componentDocIds,
+          failedAt: timeout ? new Date() : null,
+          failureCount: timeout ? (same ? (previous?.failureCount ?? 0) : 0) + 1 : 0,
+        })
+        .where(slot);
+    } catch (error) {
+      await db
+        .update(frameThumbnails)
+        .set({
+          failedAt: new Date(),
+          failureCount: sql`${frameThumbnails.failureCount} + 1`,
+        })
+        .where(slot);
+      throw error;
+    }
   } finally {
     root.destroy();
   }

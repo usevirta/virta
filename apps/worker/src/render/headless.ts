@@ -6,6 +6,7 @@ export type CaptureInput = {
   width: number;
   height: number;
   autoHeight: boolean;
+  snapshot: boolean;
   resources: ReadonlySet<string>;
 };
 
@@ -100,36 +101,58 @@ export async function captureFrame(input: CaptureInput) {
       }
     });
     const page = await context.newPage();
-    await page.setContent(`<meta http-equiv="Content-Security-Policy" content="${EDITOR_CSP}">`);
+    // Give native init messages a stable, serializable parent origin. No server is involved.
+    const host = "http://thumbnail.invalid/";
+    await page.route(
+      host,
+      (route) =>
+        route.fulfill({
+          contentType: "text/html",
+          headers: { "content-security-policy": EDITOR_CSP },
+          body: "<!doctype html><body></body>",
+        }),
+      { times: 1 },
+    );
+    await page.goto(host);
     await page.evaluate(
-      ({ html }) => {
+      ({ html, snapshot }) => {
         document.body.style.margin = "0";
         const frame = document.createElement("iframe");
         frame.setAttribute("sandbox", "allow-scripts");
         frame.style.cssText = "border:0;width:100vw;height:100vh;display:block";
         const state = document.documentElement.dataset;
+        if (!snapshot) state.snapshot = "ready";
         window.addEventListener("message", (event: MessageEvent) => {
           if (event.source !== frame.contentWindow) return;
           const message = event.data as {
             channel?: string;
             v?: number;
             type?: string;
-            frameId?: string;
+            frameId?: string | null;
             height?: number;
+            size?: { height?: number };
+            reason?: string;
           };
           if (!message || message.channel !== "virta" || message.v !== 1) return;
-          if (message.type === "ready")
+          if (message.type === "ready" && message.frameId === null) {
+            state.ready = "true";
             frame.contentWindow?.postMessage(
               { channel: "virta", v: 1, type: "init", frameId: "preview" },
               "*",
             );
+          }
           if (message.frameId !== "preview") return;
-          if (
-            message.type === "size" &&
-            typeof message.height === "number" &&
-            Number.isFinite(message.height)
-          )
-            state.height = String(message.height);
+          if (message.type === "size" || message.type === "snapshotReady") {
+            const height = message.type === "size" ? message.height : message.size?.height;
+            if (typeof height === "number" && Number.isFinite(height))
+              state.height = String(height);
+            if (message.type === "snapshotReady") state.snapshot = "ready";
+          }
+          if (message.type === "snapshotError") {
+            state.snapshot = "error";
+            state.error =
+              typeof message.reason === "string" ? message.reason.slice(0, 200) : "snapshot_error";
+          }
         });
         frame.addEventListener("load", () => {
           state.loaded = "true";
@@ -137,11 +160,32 @@ export async function captureFrame(input: CaptureInput) {
         frame.srcdoc = html;
         document.body.append(frame);
       },
-      { html: input.html },
+      { html: input.html, snapshot: input.snapshot },
     );
-    await page.waitForFunction(
-      () => !!document.documentElement.dataset.height && !!document.documentElement.dataset.loaded,
-    );
+    try {
+      await page.waitForFunction((autoHeight) => {
+        const { ready, loaded, height } = document.documentElement.dataset;
+        return !!ready && !!loaded && (!autoHeight || !!height);
+      }, input.autoHeight);
+    } catch (error) {
+      if (!(error instanceof Error && error.name === "TimeoutError")) throw error;
+      const signals = await page
+        .evaluate(() => {
+          const { ready, loaded, height, snapshot } = document.documentElement.dataset;
+          return { ready: !!ready, loaded: !!loaded, measured: !!height, snapshot };
+        })
+        .catch(() => null);
+      throw new Error(`Thumbnail runtime timed out: ${JSON.stringify(signals)}`, { cause: error });
+    }
+    if (input.snapshot) {
+      await page
+        .waitForFunction(() => !!document.documentElement.dataset.snapshot, undefined, {
+          timeout: 8000,
+        })
+        .catch((error: unknown) => {
+          if (!(error instanceof Error && error.name === "TimeoutError")) throw error;
+        });
+    }
     const result = await page.evaluate(() => ({ ...document.documentElement.dataset }));
     if (input.autoHeight)
       await page.setViewportSize({
@@ -149,7 +193,7 @@ export async function captureFrame(input: CaptureInput) {
         height: viewportDimension(Number(result.height)),
       });
     const png = await page.screenshot({ type: "png", timeout: 5000 });
-    return { png, error: null };
+    return { png, error: result.error ?? (result.snapshot ? null : "snapshot_timeout") };
   } finally {
     clearTimeout(deadline);
     await browser.close();
