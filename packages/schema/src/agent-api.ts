@@ -11,6 +11,7 @@ import { SUPPORTED_LOCALES } from "./locales";
 import { MCP_SCOPES } from "./mcp-scopes";
 import { NotificationPage } from "./notifications";
 import { WORKSPACE_ROLES } from "./permissions";
+import { accessInputs, accessOutputs } from "./project-access";
 import { UiPrefs, UiPrefsPatch } from "./ui-prefs";
 
 export const CreateLink = z.strictObject({
@@ -40,6 +41,7 @@ const alias = z.string().regex(ASSET_ALIAS_PATTERN);
 const usageList = z.array(z.object({ kind: z.string(), via: z.array(z.string()) }).passthrough());
 export const agentInputs = {
   ...libraryInputs,
+  ...accessInputs,
   "notification.list": z.strictObject({
     cursor: z.string().min(1).max(256).optional(),
     unread: z.boolean().optional(),
@@ -89,6 +91,7 @@ export const agentInputs = {
 };
 export const agentOutputs = {
   ...libraryOutputs,
+  ...accessOutputs,
   "notification.list": NotificationPage,
   "notification.read": z.strictObject({ updated: z.int().nonnegative() }),
   "preferences.get": preferences,

@@ -24,7 +24,7 @@ import { ConflictError, ForbiddenError } from "@virta/schema/errors";
 import { and, asc, eq, isNotNull, isNull } from "drizzle-orm";
 import * as Y from "yjs";
 import { AccessEventsService } from "../access/access-events.service";
-import { AuditService } from "../audit/audit.service";
+import { AuditService, type AuditActorKind } from "../audit/audit.service";
 import { DB } from "../db/db.module";
 import { currentShare } from "../share-links/share-context";
 import { lockWorkspaceAsMember, memberRole, type Tx } from "../workspaces/access";
@@ -93,6 +93,7 @@ export class ProjectsService {
     workspaceId: string,
     userId: string,
     input: { name: string; slug?: string | undefined },
+    actorKind: AuditActorKind = "user",
   ): Promise<ProjectDto> {
     return this.db.transaction(async (tx) => {
       const workspace = await lockWorkspaceAsMember(tx, workspaceId, userId);
@@ -117,7 +118,7 @@ export class ProjectsService {
         {
           workspaceId,
           actorId: userId,
-          actorKind: "user",
+          actorKind,
           action: "project.create",
           target: project.id,
           meta: { name: project.name, slug: project.slug },
@@ -191,9 +192,20 @@ export class ProjectsService {
     return toDto(project, role, rootDocId);
   }
 
-  async rename(projectId: string, userId: string, name: string): Promise<ProjectDto> {
+  async rename(
+    projectId: string,
+    userId: string,
+    name: string,
+    agentWorkspace?: string,
+  ): Promise<ProjectDto> {
     return this.db.transaction(async (tx) => {
-      const { project, role, rootDocId } = await this.resolve(tx, projectId, userId, true);
+      const { project, role, rootDocId } = await this.resolveActive(
+        tx,
+        projectId,
+        userId,
+        true,
+        agentWorkspace,
+      );
       assertCanManage(role);
       if (project.name === name) return toDto(project, role, rootDocId);
       const [updated] = await tx
@@ -206,7 +218,7 @@ export class ProjectsService {
         {
           workspaceId: project.workspaceId,
           actorId: userId,
-          actorKind: "user",
+          actorKind: agentWorkspace ? "agent" : "user",
           action: "project.rename",
           target: projectId,
           meta: { from: { name: project.name }, to: { name } },
@@ -218,9 +230,20 @@ export class ProjectsService {
   }
 
   /** Idempotent: archiving an archived project (or the reverse) changes and audits nothing. */
-  async setArchived(projectId: string, userId: string, archived: boolean): Promise<ProjectDto> {
+  async setArchived(
+    projectId: string,
+    userId: string,
+    archived: boolean,
+    agentWorkspace?: string,
+  ): Promise<ProjectDto> {
     const { dto, changed } = await this.db.transaction(async (tx) => {
-      const { project, role, rootDocId } = await this.resolve(tx, projectId, userId, true);
+      const { project, role, rootDocId } = await this.resolve(
+        tx,
+        projectId,
+        userId,
+        true,
+        agentWorkspace,
+      );
       assertCanManage(role);
       if ((project.archivedAt !== null) === archived) {
         return { dto: toDto(project, role, rootDocId), changed: false };
@@ -235,7 +258,7 @@ export class ProjectsService {
         {
           workspaceId: project.workspaceId,
           actorId: userId,
-          actorKind: "user",
+          actorKind: agentWorkspace ? "agent" : "user",
           action: archived ? "project.archive" : "project.unarchive",
           target: projectId,
           meta: { name: project.name },
@@ -249,6 +272,19 @@ export class ProjectsService {
     return dto;
   }
 
+  /** Rename and project access management are unavailable until the project is restored. */
+  async resolveActive(
+    executor: Pick<Db, "select">,
+    projectId: string,
+    userId: string,
+    lock: boolean,
+    agentWorkspace?: string,
+  ) {
+    const access = await this.resolve(executor, projectId, userId, lock, agentWorkspace);
+    if (access.project.archivedAt !== null) throw new ForbiddenError("Project is archived");
+    return access;
+  }
+
   /**
    * Loads a project and the caller's role on it. A missing project and a missing role are both
    * `forbidden`, so existence is never revealed. `lock` takes the project row FOR UPDATE.
@@ -258,8 +294,17 @@ export class ProjectsService {
     projectId: string,
     userId: string,
     lock = false,
+    agentWorkspace?: string,
   ): Promise<{ project: ProjectRow; role: ProjectRole; rootDocId: string }> {
-    const query = executor.select().from(projects).where(eq(projects.id, projectId));
+    const query = executor
+      .select()
+      .from(projects)
+      .where(
+        and(
+          eq(projects.id, projectId),
+          agentWorkspace === undefined ? undefined : eq(projects.workspaceId, agentWorkspace),
+        ),
+      );
     const [project] = await (lock ? query.for("update") : query);
     if (!project) throw new ForbiddenError("No access to this project");
     const grant = currentShare();

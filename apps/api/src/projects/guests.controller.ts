@@ -9,19 +9,14 @@ import {
   Patch,
   Post,
 } from "@nestjs/common";
-import { GUEST_PERMISSIONS } from "@virta/schema";
+import { InviteGuestBody, ChangeGuestBody } from "@virta/schema";
 import { z } from "zod";
 import { CurrentUser } from "../auth/current-user";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import { GuestsService, type GuestDto } from "./guests.service";
 
 const IdParam = z.uuid();
-const Permission = z.enum(GUEST_PERMISSIONS);
-
-export const InviteGuestBody = z
-  .object({ email: z.email().max(254), permission: Permission })
-  .strict();
-export const ChangeGuestBody = z.object({ permission: Permission }).strict();
+export { InviteGuestBody, ChangeGuestBody };
 
 @Controller("projects/:id/guests")
 export class GuestsController {

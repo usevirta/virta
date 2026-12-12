@@ -6,6 +6,91 @@ import { CursorInput, encodeCursor, jsonResult, paging } from "./common";
 
 const annotations = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
 export function registerWorkspaceTools(registry: ToolRegistry, deps: AgentApi) {
+  for (const [name, permission, title, description] of [
+    [
+      "project.create",
+      "projects",
+      "Create project",
+      "Create a project with an initial board and optional unique slug.",
+    ],
+    ["project.update", "projects", "Rename project", "Change the project name and keep its slug."],
+    [
+      "project.archive",
+      "projects",
+      "Archive or reopen project",
+      "Archive a project or restore it by setting archived to false.",
+    ],
+    ["guest.list", "guests", "List guests", "List project guests and their permissions."],
+    [
+      "guest.invite",
+      "guests",
+      "Invite guest",
+      "Invite someone outside the workspace by email. Permission defaults to comment.",
+    ],
+    [
+      "guest.update",
+      "guests",
+      "Change guest permission",
+      "Change an existing guest’s access to this project.",
+    ],
+    ["guest.remove", "guests", "Remove guest", "Revoke a guest invitation to this project."],
+    [
+      "override.list",
+      "overrides",
+      "List project restrictions",
+      "List members with project role overrides.",
+    ],
+    [
+      "override.set",
+      "overrides",
+      "Restrict project access",
+      "Restrict another member to a role below their workspace role on this project.",
+    ],
+    [
+      "override.remove",
+      "overrides",
+      "Clear project restriction",
+      "Restore another member’s workspace role on this project.",
+    ],
+    [
+      "workspace.rename",
+      "members",
+      "Rename workspace",
+      "Change the name of the credential’s workspace.",
+    ],
+    [
+      "member.add",
+      "members",
+      "Invite member",
+      "Invite a workspace member by email. Role defaults to editor.",
+    ],
+    ["member.setRole", "members", "Change member role", "Change another member’s workspace role."],
+    [
+      "member.remove",
+      "members",
+      "Remove member",
+      "Remove another workspace member. Set confirm to true only after the user confirms removal.",
+    ],
+  ] as const) {
+    registry.register(
+      defineTool({
+        name,
+        permission,
+        title,
+        description,
+        input: agentInputs[name],
+        annotations:
+          name === "guest.list" || name === "override.list"
+            ? annotations
+            : {
+                ...writeHints(name === "guest.remove" || name === "member.remove"),
+                idempotentHint: name === "project.archive",
+                openWorldHint: name === "guest.invite" || name === "member.add",
+              },
+        handler: async (input, ctx) => jsonResult(await workspaceApi(deps, ctx, name, input)),
+      }),
+    );
+  }
   for (const [name, title, description] of [
     [
       "session.whoami",

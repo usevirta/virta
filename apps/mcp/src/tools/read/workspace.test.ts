@@ -11,7 +11,7 @@ const credential: McpCredential = {
   workspaceId: randomUUID(),
   role: "admin",
   kind: "api_token",
-  scopes: ["read", "members"],
+  scopes: ["read", "members", "guests"],
   credentialId: randomUUID(),
   clientName: "Studio",
 };
@@ -92,4 +92,57 @@ it("requires opt-in sharing, labels external and destructive actions and rejects
       .structuredContent,
   ).toMatchObject({ code: "validation" });
   expect(request).not.toHaveBeenCalled();
+});
+
+it("requires the independent opt-in grant for each lifecycle and access tool", async () => {
+  const { registry, actor, request } = await setup();
+  const groups = {
+    projects: ["project.create", "project.update", "project.archive"],
+    guests: ["guest.list", "guest.invite", "guest.update", "guest.remove"],
+    members: ["workspace.rename", "member.add", "member.setRole", "member.remove"],
+    overrides: ["override.list", "override.set", "override.remove"],
+  } as const;
+  const grants = ["projects", "guests", "members", "overrides"] as const;
+  for (const grant of grants) {
+    for (const name of groups[grant]) {
+      const message = { method: "tools/call", params: { name } };
+      expect(
+        registry.missingScope(
+          message,
+          grants.filter((g) => g !== grant),
+        ),
+      ).toBe(grant);
+      expect(registry.missingScope(message, [grant])).toBeNull();
+    }
+  }
+  for (const name of ["member.add", "guest.invite"])
+    expect(registry.list().find((tool) => tool.name === name)?.annotations?.openWorldHint).toBe(
+      true,
+    );
+  const userId = randomUUID();
+  expect((await registry.call("member.remove", { userId }, actor)).structuredContent).toMatchObject(
+    { code: "validation" },
+  );
+  expect(request).not.toHaveBeenCalled();
+  request.mockResolvedValueOnce(Response.json({ removed: true }));
+  expect(
+    (await registry.call("member.remove", { userId, confirm: true }, actor)).structuredContent,
+  ).toEqual({ removed: true });
+});
+
+it("defaults omitted guest permissions to comment and workspace roles to editor", async () => {
+  const { registry, actor, request } = await setup();
+  const email = "invitee@example.com";
+  const projectId = randomUUID();
+  const userId = randomUUID();
+  request.mockResolvedValueOnce(Response.json({ userId, permission: "comment", invited: true }));
+  await registry.call("guest.invite", { projectId, email }, actor);
+  expect(JSON.parse(request.mock.calls[0]?.[1]?.body as string)).toEqual({
+    projectId,
+    email,
+    permission: "comment",
+  });
+  request.mockResolvedValueOnce(Response.json({ userId, role: "editor", invited: true }));
+  await registry.call("member.add", { email }, actor);
+  expect(JSON.parse(request.mock.calls[1]?.[1]?.body as string)).toEqual({ email, role: "editor" });
 });

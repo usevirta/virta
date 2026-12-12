@@ -4,13 +4,21 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { Test } from "@nestjs/testing";
+import { createBearerAuthenticate } from "@virta/mcp/auth";
+import { createServer, MCP_PATH } from "@virta/mcp/server";
+import { ToolRegistry } from "@virta/mcp/tools";
+import { registerWorkspaceTools } from "@virta/mcp/workspace";
+import { accessOutputs } from "@virta/schema";
 import {
   ACCESS_EVENTS_CHANNEL,
   subscribeAccessEvents,
   type AccessChangedEvent,
 } from "@virta/schema/access-events";
-import { auditLog, createDb, users, workspaceMembers, type Db } from "@virta/schema/db";
+import { createCredentialVerifier, generateApiToken } from "@virta/schema/api-tokens";
+import { apiTokens, auditLog, createDb, users, workspaceMembers, type Db } from "@virta/schema/db";
+import { findMcpCredential } from "@virta/schema/oauth";
 import { and, asc, eq } from "drizzle-orm";
 import { Redis } from "ioredis";
 import postgres from "postgres";
@@ -189,6 +197,221 @@ describe("workspaces and members", () => {
     redis.disconnect();
     await admin.unsafe(`DROP DATABASE IF EXISTS "${dbName}" WITH (FORCE)`);
     await admin.end();
+  });
+
+  it("manages projects and access through scoped MCP calls with immediate effects", async () => {
+    const owner = await signIn();
+    const { id: workspaceId } = await createWorkspace(owner.cookie);
+    const grants = ["projects", "guests", "members", "overrides"];
+    const issue = async (userId: string, scopes = grants) => {
+      const { secret, hash, prefix } = generateApiToken();
+      await db
+        .insert(apiTokens)
+        .values({ userId, workspaceId, hash, prefix, name: "Design", scopes: ["read", ...scopes] });
+      return { secret };
+    };
+    const registry = new ToolRegistry();
+    registerWorkspaceTools(registry, { apiUrl: base });
+    const resource = "https://mcp.example/mcp";
+    const verifier = createCredentialVerifier({
+      db,
+      redis,
+      lookup: (database, secret, now) => findMcpCredential(database, secret, resource, now),
+    });
+    const server = createServer({
+      registry,
+      authenticate: createBearerAuthenticate({ resource, verifier }),
+    });
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    const client = new Client({ name: "test", version: "1.0.0" });
+    onTestFinished(async () => {
+      await client.close();
+      server.close();
+    });
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("Missing MCP port");
+    const token = await issue(owner.id);
+    await client.connect(
+      new StreamableHTTPClientTransport(
+        new URL("http://127.0.0.1:" + String(address.port) + MCP_PATH),
+        { requestInit: { headers: { authorization: "Bearer " + token.secret } } },
+      ),
+    );
+    const tool = async (name: keyof typeof accessOutputs, args: Record<string, unknown>) => {
+      const result = await client.callTool({ name, arguments: args });
+      expect(result.isError, JSON.stringify(result.content)).toBeFalsy();
+      return result.structuredContent;
+    };
+    const direct = async (secret: string, name: string, args: Record<string, unknown>) =>
+      (
+        await fetch(base + "/agent-api/" + name, {
+          method: "POST",
+          headers: { authorization: "Bearer " + secret, "content-type": "application/json" },
+          body: JSON.stringify(args),
+        })
+      ).status;
+    const { projectId, slug } = accessOutputs["project.create"].parse(
+      await tool("project.create", { name: "First board" }),
+    );
+    expect(slug).toBe("first-board");
+    expect(await tool("project.archive", { projectId, archived: true })).toEqual({
+      archived: true,
+    });
+    const targetId = randomUUID();
+    for (const [name, args] of [
+      ["project.update", { name: "Second" }],
+      ["guest.list", {}],
+      ["guest.invite", { email: email() }],
+      ["guest.update", { userId: targetId, permission: "view" }],
+      ["guest.remove", { userId: targetId }],
+      ["override.list", {}],
+      ["override.set", { userId: targetId, role: "viewer" }],
+      ["override.remove", { userId: targetId }],
+    ] as const) {
+      expect(await direct(token.secret, name, { projectId, ...args }), name).toBe(403);
+    }
+    // The scenario makes more admin calls than one minute's budget allows; start a fresh window.
+    const budgets = await redis.keys("*agent-api:*");
+    if (budgets.length > 0) await redis.del(...budgets);
+    expect(await tool("project.archive", { projectId, archived: false })).toEqual({
+      archived: false,
+    });
+    expect(await tool("project.update", { projectId, name: "Second" })).toEqual({
+      id: projectId,
+      name: "Second",
+    });
+    expect(await tool("workspace.rename", { name: "Studio B" })).toEqual({
+      id: workspaceId,
+      name: "Studio B",
+    });
+    const events = await collectAccessEvents();
+    const guestEmail = email();
+    const guest = accessOutputs["guest.invite"].parse(
+      await tool("guest.invite", { projectId, email: guestEmail, permission: "edit" }),
+    );
+    expect(guest.invited).toBe(true);
+    expect((await readMail(guestEmail)).Text).toContain("Second");
+    expect(await tool("guest.list", { projectId })).toMatchObject({
+      guests: [{ userId: guest.userId, permission: "edit" }],
+    });
+    expect(
+      await direct((await issue(guest.userId)).secret, "project.update", {
+        projectId,
+        name: "Denied",
+      }),
+    ).toBe(401);
+    expect(
+      await tool("guest.update", { projectId, userId: guest.userId, permission: "view" }),
+    ).toMatchObject({ permission: "view" });
+    expect(await tool("guest.remove", { projectId, userId: guest.userId })).toEqual({
+      removed: true,
+    });
+    const memberEmail = email();
+    const { userId } = accessOutputs["member.add"].parse(
+      await tool("member.add", { email: memberEmail, role: "editor" }),
+    );
+    expect((await readMail(memberEmail)).Text).toContain("Studio B");
+    const editor = await issue(userId);
+    const deniedEmail = email();
+    expect(await direct(editor.secret, "member.add", { email: deniedEmail, role: "admin" })).toBe(
+      403,
+    );
+    expect(
+      await direct(editor.secret, "override.set", { projectId, userId: owner.id, role: "viewer" }),
+    ).toBe(403);
+    expect(await tool("override.set", { projectId, userId, role: "viewer" })).toEqual({
+      userId,
+      role: "viewer",
+    });
+    expect(await tool("override.list", { projectId })).toEqual({
+      overrides: [{ userId, role: "viewer" }],
+    });
+    expect(
+      await direct(editor.secret, "guest.invite", {
+        projectId,
+        email: deniedEmail,
+        permission: "edit",
+      }),
+    ).toBe(403);
+    expect(await direct(editor.secret, "project.update", { projectId, name: "Denied" })).toBe(403);
+    expect(await tool("override.remove", { projectId, userId })).toEqual({ removed: true });
+    expect(await direct(editor.secret, "guest.list", { projectId })).toBe(201);
+    expect(await tool("member.setRole", { userId, role: "viewer" })).toEqual({
+      userId,
+      role: "viewer",
+    });
+    expect(await direct(editor.secret, "project.create", { name: "Denied" })).toBe(403);
+    expect(await tool("member.remove", { userId, confirm: true })).toEqual({ removed: true });
+    const limited = await issue(owner.id, []);
+    for (const [name, args] of [
+      ["project.update", { projectId, name: "Denied" }],
+      ["guest.invite", { projectId, email: deniedEmail, permission: "edit" }],
+      ["override.list", { projectId }],
+      ["member.add", { email: deniedEmail, role: "editor" }],
+    ] as const)
+      expect(await direct(limited.secret, name, args)).toBe(403);
+    const adminToken = await issue(owner.id);
+    expect(
+      await direct(adminToken.secret, "member.add", {
+        email: owner.email.toUpperCase(),
+        role: "editor",
+      }),
+    ).toBe(403);
+    expect(
+      await direct(adminToken.secret, "guest.invite", {
+        projectId,
+        email: owner.email,
+        permission: "view",
+      }),
+    ).toBe(403);
+    expect(
+      await direct(adminToken.secret, "override.set", {
+        projectId,
+        userId: owner.id,
+        role: "viewer",
+      }),
+    ).toBe(403);
+    expect(
+      await direct(adminToken.secret, "member.remove", { userId: owner.id, confirm: true }),
+    ).toBe(403);
+    expect(
+      await direct(adminToken.secret, "member.setRole", { userId: owner.id, role: "editor" }),
+    ).toBe(403);
+    const other = await createWorkspace(owner.cookie, "Another");
+    const foreign = await call(owner.cookie, "POST", "/workspaces/" + other.id + "/projects", {
+      name: "Foreign",
+    });
+    const { id } = (await foreign.json()) as { id: string };
+    expect(
+      await direct(adminToken.secret, "project.archive", { projectId: id, archived: true }),
+    ).toBe(403);
+    expect(await db.select().from(users).where(eq(users.email, deniedEmail))).toEqual([]);
+    const query = new URLSearchParams({ query: 'to:"' + deniedEmail + '"' });
+    expect(await (await fetch(mailApi + "/search?" + query.toString())).json()).toMatchObject({
+      messages: [],
+    });
+    expect(events).toContainEqual({ projectId, userId });
+    expect(events).toContainEqual({ projectId, userId: guest.userId });
+    expect(events).toContainEqual({ workspaceId, userId });
+    for (const action of [
+      "project.create",
+      "project.rename",
+      "project.archive",
+      "project.unarchive",
+      "permission.guest_invite",
+      "permission.guest_change",
+      "permission.guest_revoke",
+      "permission.project_override_set",
+      "permission.project_override_clear",
+      "workspace.update",
+      "member.invite",
+      "member.role_change",
+      "member.remove",
+    ]) {
+      expect(await auditRows(workspaceId, action)).toMatchObject([
+        { actorKind: "agent", actorId: owner.id },
+      ]);
+    }
   });
 
   describe("workspaces", () => {

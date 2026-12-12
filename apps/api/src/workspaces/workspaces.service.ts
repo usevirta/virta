@@ -3,7 +3,7 @@ import { readImportAllowlist, type ImportOriginRule, type WorkspaceRole } from "
 import { workspaceMembers, workspaces, type Db } from "@virta/schema/db";
 import { ConflictError, ForbiddenError } from "@virta/schema/errors";
 import { and, asc, eq } from "drizzle-orm";
-import { AuditService } from "../audit/audit.service";
+import { AuditService, type AuditActorKind } from "../audit/audit.service";
 import { DB } from "../db/db.module";
 import { lockWorkspaceAsAdmin, memberRole, type Tx } from "./access";
 import { slugify, withRandomSuffix } from "./slug";
@@ -92,7 +92,12 @@ export class WorkspacesService {
     return rows.map((row) => toDto(row.workspace, row.role));
   }
 
-  async rename(workspaceId: string, userId: string, name: string): Promise<WorkspaceDto> {
+  async rename(
+    workspaceId: string,
+    userId: string,
+    name: string,
+    actorKind: AuditActorKind = "user",
+  ): Promise<WorkspaceDto> {
     return this.db.transaction(async (tx) => {
       const current = await lockWorkspaceAsAdmin(tx, workspaceId, userId);
       const [updated] = await tx
@@ -106,7 +111,7 @@ export class WorkspacesService {
           {
             workspaceId,
             actorId: userId,
-            actorKind: "user",
+            actorKind,
             action: "workspace.update",
             target: workspaceId,
             meta: { from: { name: current.name }, to: { name } },

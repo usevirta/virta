@@ -4,7 +4,7 @@ import { users, workspaceMembers, type Db } from "@virta/schema/db";
 import { ConflictError, ForbiddenError, NotFoundError } from "@virta/schema/errors";
 import { and, asc, count, eq, gt } from "drizzle-orm";
 import { AccessEventsService } from "../access/access-events.service";
-import { AuditService } from "../audit/audit.service";
+import { AuditService, type AuditActorKind } from "../audit/audit.service";
 import { MagicLinkService, normalizeEmail } from "../auth/magic-link.service";
 import { RateLimiter } from "../auth/rate-limiter";
 import { CONFIG, type Config } from "../config/config";
@@ -17,6 +17,7 @@ import {
   lockWorkspaceAsAdmin,
   lockWorkspaceAsMember,
   assertCanManage,
+  assertOtherUser,
   memberRole,
   type Tx,
 } from "./access";
@@ -70,6 +71,34 @@ export async function findOrCreatePendingUser(
   return { user: existing, created: false };
 }
 
+export async function assertInviteBudget(
+  rateLimiter: Pick<RateLimiter, "hit">,
+  config: Pick<
+    Config,
+    "INVITE_USER_LIMIT" | "INVITE_WORKSPACE_LIMIT" | "INVITE_RATE_WINDOW_SECONDS"
+  >,
+  workspaceId: string,
+  actorId: string,
+): Promise<void> {
+  const windowSeconds = config.INVITE_RATE_WINDOW_SECONDS;
+  await rateLimiter.hit({
+    key: `invite:user:${actorId}`,
+    limit: config.INVITE_USER_LIMIT,
+    windowSeconds,
+  });
+  await rateLimiter.hit({
+    key: `invite:workspace:${workspaceId}`,
+    limit: config.INVITE_WORKSPACE_LIMIT,
+    windowSeconds,
+  });
+}
+
+export function assertAdminRemains(admins: number, verb: "demoted" | "removed") {
+  if (admins <= 1) {
+    throw new ConflictError(`The last admin cannot be ${verb}`);
+  }
+}
+
 @Injectable()
 export class MembersService {
   private readonly logger = new Logger(MembersService.name);
@@ -117,19 +146,21 @@ export class MembersService {
     workspaceId: string,
     actorId: string,
     input: { email: string; role: WorkspaceRole },
+    actorKind: AuditActorKind = "user",
   ): Promise<MemberDto> {
     const email = normalizeEmail(input.email);
     const { member, invitation } = await this.db.transaction(async (tx) => {
       const workspace = await lockWorkspaceAsAdmin(tx, workspaceId, actorId);
       // After the admin check (strangers cannot burn a workspace's budget) and before any write,
       // so a rejected request leaves nothing behind.
-      await this.assertInviteBudget(workspaceId, actorId);
+      await assertInviteBudget(this.rateLimiter, this.config, workspaceId, actorId);
       const [inviter] = await tx
         .select({ name: users.name, locale: users.locale })
         .from(users)
         .where(eq(users.id, actorId));
       const { user, created } = await findOrCreatePendingUser(tx, email);
 
+      if (actorKind === "agent") assertOtherUser(actorId, user.id);
       const inserted = await tx
         .insert(workspaceMembers)
         .values({ workspaceId, userId: user.id, role: input.role })
@@ -141,7 +172,7 @@ export class MembersService {
         {
           workspaceId,
           actorId,
-          actorKind: "user",
+          actorKind,
           action: "member.invite",
           target: user.id,
           meta: { email, role: input.role, pendingUser: created },
@@ -171,9 +202,11 @@ export class MembersService {
     actorId: string,
     targetUserId: string,
     role: WorkspaceRole,
+    actorKind: AuditActorKind = "user",
   ): Promise<MemberDto> {
     const { member, changed } = await this.db.transaction(async (tx) => {
       await lockWorkspaceAsAdmin(tx, workspaceId, actorId);
+      if (actorKind === "agent") assertOtherUser(actorId, targetUserId);
       const current = await this.requireTargetRole(tx, workspaceId, targetUserId);
       if (current === role) {
         return { member: await this.loadMember(tx, workspaceId, targetUserId), changed: false };
@@ -193,7 +226,7 @@ export class MembersService {
         {
           workspaceId,
           actorId,
-          actorKind: "user",
+          actorKind,
           action: "member.role_change",
           target: targetUserId,
           meta: { from: current, to: role },
@@ -207,11 +240,17 @@ export class MembersService {
   }
 
   /** Admins remove anyone; any member may remove themselves (leave). */
-  async remove(workspaceId: string, actorId: string, targetUserId: string): Promise<void> {
+  async remove(
+    workspaceId: string,
+    actorId: string,
+    targetUserId: string,
+    actorKind: AuditActorKind = "user",
+  ): Promise<void> {
     await this.db.transaction(async (tx) => {
       const actor = await lockWorkspaceAsMember(tx, workspaceId, actorId);
       const leaving = actorId === targetUserId;
       if (!leaving) assertCanManage(actor.role);
+      if (actorKind === "agent") assertOtherUser(actorId, targetUserId);
       const current = await this.requireTargetRole(tx, workspaceId, targetUserId);
 
       if (current === "admin") await this.assertNotLastAdmin(tx, workspaceId, "removed");
@@ -227,7 +266,7 @@ export class MembersService {
         {
           workspaceId,
           actorId,
-          actorKind: "user",
+          actorKind,
           action: "member.remove",
           target: targetUserId,
           meta: { role: current, left: leaving },
@@ -236,20 +275,6 @@ export class MembersService {
       );
     });
     await this.accessEvents.changed({ workspaceId, userId: targetUserId });
-  }
-
-  private async assertInviteBudget(workspaceId: string, actorId: string): Promise<void> {
-    const windowSeconds = this.config.INVITE_RATE_WINDOW_SECONDS;
-    await this.rateLimiter.hit({
-      key: `invite:user:${actorId}`,
-      limit: this.config.INVITE_USER_LIMIT,
-      windowSeconds,
-    });
-    await this.rateLimiter.hit({
-      key: `invite:workspace:${workspaceId}`,
-      limit: this.config.INVITE_WORKSPACE_LIMIT,
-      windowSeconds,
-    });
   }
 
   private async requireTargetRole(
@@ -279,9 +304,7 @@ export class MembersService {
       .where(
         and(eq(workspaceMembers.workspaceId, workspaceId), eq(workspaceMembers.role, "admin")),
       );
-    if ((row?.admins ?? 0) <= 1) {
-      throw new ConflictError(`The last admin cannot be ${verb}`);
-    }
+    assertAdminRemains(row?.admins ?? 0, verb);
   }
 
   private async loadMember(tx: Tx, workspaceId: string, userId: string): Promise<MemberDto> {

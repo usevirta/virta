@@ -39,6 +39,12 @@ export async function lockWorkspaceAsAdmin(
   return workspace;
 }
 
+/** Credentials cannot change their owner's access, including via a differently cased UUID. */
+export function assertOtherUser(actorId: string, targetId: string): void {
+  if (actorId.toLowerCase() === targetId.toLowerCase())
+    throw new ForbiddenError("Cannot change your own access");
+}
+
 export function assertCanManage(role: WorkspaceRole): void {
   const effective = resolveProjectRole(role, null, null);
   if (effective === null || !can(effective, "manageMembers")) {

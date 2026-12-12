@@ -9,7 +9,7 @@ import {
   Patch,
   Post,
 } from "@nestjs/common";
-import { WORKSPACE_ROLES } from "@virta/schema";
+import { AddMemberBody, ChangeRoleBody } from "@virta/schema";
 import { z } from "zod";
 import { CurrentUser } from "../auth/current-user";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
@@ -17,10 +17,7 @@ import { MembersService, type MemberDto } from "./members.service";
 import { WorkspaceIdParam } from "./workspaces.controller";
 
 export const UserIdParam = z.uuid();
-const Role = z.enum(WORKSPACE_ROLES);
-
-export const AddMemberBody = z.object({ email: z.email().max(254), role: Role }).strict();
-export const ChangeRoleBody = z.object({ role: Role }).strict();
+export { AddMemberBody, ChangeRoleBody };
 
 @Controller("workspaces/:id/members")
 export class MembersController {

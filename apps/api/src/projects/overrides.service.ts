@@ -6,7 +6,12 @@ import { and, eq } from "drizzle-orm";
 import { AccessEventsService } from "../access/access-events.service";
 import { AuditService } from "../audit/audit.service";
 import { DB } from "../db/db.module";
-import { lockWorkspaceAsAdmin, memberRole } from "../workspaces/access";
+import {
+  assertOtherUser,
+  assertCanManage,
+  lockWorkspaceAsAdmin,
+  memberRole,
+} from "../workspaces/access";
 import { ProjectsService } from "./projects.service";
 
 export type OverrideDto = { userId: string; role: ProjectOverrideRole };
@@ -32,11 +37,19 @@ export class OverridesService {
   ) {}
 
   /** Workspace members see the project's restrictions; guests do not. */
-  async list(projectId: string, actorId: string): Promise<OverrideDto[]> {
-    const { project } = await this.projects.resolve(this.db, projectId, actorId);
-    if ((await memberRole(this.db, project.workspaceId, actorId)) === null) {
+  async list(projectId: string, actorId: string, agentWorkspace?: string): Promise<OverrideDto[]> {
+    const { project } = await this.projects.resolveActive(
+      this.db,
+      projectId,
+      actorId,
+      false,
+      agentWorkspace,
+    );
+    const role = await memberRole(this.db, project.workspaceId, actorId);
+    if (role === null) {
       throw new ForbiddenError("Workspace members only");
     }
+    if (agentWorkspace) assertCanManage(role);
     return this.db
       .select({ userId: projectMembersOverride.userId, role: projectMembersOverride.role })
       .from(projectMembersOverride)
@@ -53,9 +66,17 @@ export class OverridesService {
     actorId: string,
     targetId: string,
     role: ProjectOverrideRole,
+    agentWorkspace?: string,
   ): Promise<OverrideDto> {
     const changed = await this.db.transaction(async (tx) => {
-      const { project } = await this.projects.resolve(tx, projectId, actorId);
+      const { project } = await this.projects.resolveActive(
+        tx,
+        projectId,
+        actorId,
+        true,
+        agentWorkspace,
+      );
+      if (agentWorkspace) assertOtherUser(actorId, targetId);
       await lockWorkspaceAsAdmin(tx, project.workspaceId, actorId);
       const workspaceRole = await memberRole(tx, project.workspaceId, targetId);
       if (workspaceRole === null) throw new NotFoundError("Member not found");
@@ -89,7 +110,7 @@ export class OverridesService {
         {
           workspaceId: project.workspaceId,
           actorId,
-          actorKind: "user",
+          actorKind: agentWorkspace ? "agent" : "user",
           action: "permission.project_override_set",
           target: targetId,
           meta: { projectId, workspaceRole, from: current?.role ?? null, to: role },
@@ -103,9 +124,21 @@ export class OverridesService {
   }
 
   /** Lifts a restriction; idempotent, so clearing a member without one changes nothing. */
-  async clear(projectId: string, actorId: string, targetId: string): Promise<void> {
+  async clear(
+    projectId: string,
+    actorId: string,
+    targetId: string,
+    agentWorkspace?: string,
+  ): Promise<boolean> {
     const changed = await this.db.transaction(async (tx) => {
-      const { project } = await this.projects.resolve(tx, projectId, actorId);
+      const { project } = await this.projects.resolveActive(
+        tx,
+        projectId,
+        actorId,
+        true,
+        agentWorkspace,
+      );
+      if (agentWorkspace) assertOtherUser(actorId, targetId);
       await lockWorkspaceAsAdmin(tx, project.workspaceId, actorId);
       const [removed] = await tx
         .delete(projectMembersOverride)
@@ -121,7 +154,7 @@ export class OverridesService {
         {
           workspaceId: project.workspaceId,
           actorId,
-          actorKind: "user",
+          actorKind: agentWorkspace ? "agent" : "user",
           action: "permission.project_override_clear",
           target: targetId,
           meta: { projectId, role: removed.role },
@@ -131,5 +164,6 @@ export class OverridesService {
       return true;
     });
     if (changed) await this.accessEvents.changed({ projectId, userId: targetId });
+    return changed;
   }
 }

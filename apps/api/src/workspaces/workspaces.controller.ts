@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Patch, Post, Put } from "@nestjs/common";
-import { ImportOriginAllowlist } from "@virta/schema";
+import { ImportOriginAllowlist, RenameBody as RenameWorkspaceBody } from "@virta/schema";
 import { z } from "zod";
 import { CurrentUser } from "../auth/current-user";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
@@ -7,12 +7,12 @@ import { SlugSchema } from "./slug";
 import { WorkspacesService, type ImportOriginsDto, type WorkspaceDto } from "./workspaces.service";
 
 export const WorkspaceIdParam = z.uuid();
-const WorkspaceName = z.string().trim().min(1).max(80);
+const WorkspaceName = RenameWorkspaceBody.shape.name;
 
 export const CreateWorkspaceBody = z
   .object({ name: WorkspaceName, slug: SlugSchema.optional() })
   .strict();
-export const RenameWorkspaceBody = z.object({ name: WorkspaceName }).strict();
+export { RenameWorkspaceBody };
 export const ImportOriginsBody = z.object({ origins: ImportOriginAllowlist }).strict();
 
 @Controller("workspaces")

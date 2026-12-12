@@ -12,8 +12,12 @@ import { DB } from "../db/db.module";
 import { I18nService } from "../i18n/i18n.service";
 import { MailerService } from "../mail/mailer.service";
 import { renderInviteMail } from "../mail/templates/invite";
-import { memberRole, type Tx } from "../workspaces/access";
-import { findOrCreatePendingUser, INVITE_LINK_TTL_SECONDS } from "../workspaces/members.service";
+import { assertOtherUser, memberRole, type Tx } from "../workspaces/access";
+import {
+  assertInviteBudget,
+  findOrCreatePendingUser,
+  INVITE_LINK_TTL_SECONDS,
+} from "../workspaces/members.service";
 import { ProjectsService } from "./projects.service";
 
 export type GuestDto = {
@@ -66,8 +70,15 @@ export class GuestsService {
   ) {}
 
   /** Workspace members only: guests never see who else was invited. */
-  async list(projectId: string, actorId: string): Promise<GuestDto[]> {
-    const { project } = await this.projects.resolve(this.db, projectId, actorId);
+  async list(projectId: string, actorId: string, agentWorkspace?: string): Promise<GuestDto[]> {
+    const { project, role } = await this.projects.resolveActive(
+      this.db,
+      projectId,
+      actorId,
+      false,
+      agentWorkspace,
+    );
+    if (agentWorkspace && !can(role, "createProject")) throw new ForbiddenError();
     if ((await memberRole(this.db, project.workspaceId, actorId)) === null) {
       throw new ForbiddenError("Workspace members only");
     }
@@ -88,13 +99,15 @@ export class GuestsService {
     projectId: string,
     actorId: string,
     input: { email: string; permission: GuestPermission },
+    agentWorkspace?: string,
   ): Promise<GuestDto> {
     const email = normalizeEmail(input.email);
     const { guest, invitation } = await this.db.transaction(async (tx) => {
-      const project = await this.lockAsManager(tx, projectId, actorId);
+      const project = await this.lockAsManager(tx, projectId, actorId, agentWorkspace);
       // Same budget as workspace invitations: guests are an invitation channel too.
-      await this.assertInviteBudget(project.workspaceId, actorId);
+      await assertInviteBudget(this.rateLimiter, this.config, project.workspaceId, actorId);
       const { user, created } = await findOrCreatePendingUser(tx, email);
+      if (agentWorkspace) assertOtherUser(actorId, user.id);
       if ((await memberRole(tx, project.workspaceId, user.id)) !== null) {
         throw new ConflictError("Already a member of the workspace");
       }
@@ -109,7 +122,7 @@ export class GuestsService {
         {
           workspaceId: project.workspaceId,
           actorId,
-          actorKind: "user",
+          actorKind: agentWorkspace ? "agent" : "user",
           action: "permission.guest_invite",
           target: user.id,
           meta: { projectId, email, permission: input.permission, pendingUser: created },
@@ -149,9 +162,11 @@ export class GuestsService {
     actorId: string,
     guestId: string,
     permission: GuestPermission,
+    agentWorkspace?: string,
   ): Promise<GuestDto> {
     const { guest, changed } = await this.db.transaction(async (tx) => {
-      const project = await this.lockAsManager(tx, projectId, actorId);
+      const project = await this.lockAsManager(tx, projectId, actorId, agentWorkspace);
+      if (agentWorkspace) assertOtherUser(actorId, guestId);
       const current = await this.requireGuest(tx, projectId, guestId);
       if (current === permission) {
         return { guest: await this.loadGuest(tx, projectId, guestId), changed: false };
@@ -164,7 +179,7 @@ export class GuestsService {
         {
           workspaceId: project.workspaceId,
           actorId,
-          actorKind: "user",
+          actorKind: agentWorkspace ? "agent" : "user",
           action: "permission.guest_change",
           target: guestId,
           meta: { projectId, from: current, to: permission },
@@ -177,9 +192,15 @@ export class GuestsService {
     return guest;
   }
 
-  async remove(projectId: string, actorId: string, guestId: string): Promise<void> {
+  async remove(
+    projectId: string,
+    actorId: string,
+    guestId: string,
+    agentWorkspace?: string,
+  ): Promise<void> {
     await this.db.transaction(async (tx) => {
-      const project = await this.lockAsManager(tx, projectId, actorId);
+      const project = await this.lockAsManager(tx, projectId, actorId, agentWorkspace);
+      if (agentWorkspace) assertOtherUser(actorId, guestId);
       const current = await this.requireGuest(tx, projectId, guestId);
       await tx
         .delete(projectGuests)
@@ -188,7 +209,7 @@ export class GuestsService {
         {
           workspaceId: project.workspaceId,
           actorId,
-          actorKind: "user",
+          actorKind: agentWorkspace ? "agent" : "user",
           action: "permission.guest_revoke",
           target: guestId,
           meta: { projectId, permission: current },
@@ -204,26 +225,18 @@ export class GuestsService {
    * Locks the project row, so guest changes on one project run one at a time, and requires the
    * caller's effective role on it to allow creating projects (admin or editor, not restricted).
    */
-  private async lockAsManager(tx: Tx, projectId: string, actorId: string) {
-    const { project, role } = await this.projects.resolve(tx, projectId, actorId, true);
+  private async lockAsManager(tx: Tx, projectId: string, actorId: string, agentWorkspace?: string) {
+    const { project, role } = await this.projects.resolveActive(
+      tx,
+      projectId,
+      actorId,
+      true,
+      agentWorkspace,
+    );
     if (!can(role, "createProject")) {
       throw new ForbiddenError("Editor or admin role required to manage guests");
     }
     return project;
-  }
-
-  private async assertInviteBudget(workspaceId: string, actorId: string): Promise<void> {
-    const windowSeconds = this.config.INVITE_RATE_WINDOW_SECONDS;
-    await this.rateLimiter.hit({
-      key: `invite:user:${actorId}`,
-      limit: this.config.INVITE_USER_LIMIT,
-      windowSeconds,
-    });
-    await this.rateLimiter.hit({
-      key: `invite:workspace:${workspaceId}`,
-      limit: this.config.INVITE_WORKSPACE_LIMIT,
-      windowSeconds,
-    });
   }
 
   private async requireGuest(tx: Tx, projectId: string, userId: string): Promise<GuestPermission> {

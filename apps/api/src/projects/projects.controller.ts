@@ -1,18 +1,14 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Patch, Post, Query } from "@nestjs/common";
+import { CreateProjectBody, RenameBody as RenameProjectBody } from "@virta/schema";
 import { z } from "zod";
 import { CurrentUser } from "../auth/current-user";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import { ShareAccess } from "../share-links/share-context";
-import { SlugSchema } from "../workspaces/slug";
 import { ProjectsService, type ProjectDto } from "./projects.service";
 
 const IdParam = z.uuid();
-const ProjectName = z.string().trim().min(1).max(80);
+export { CreateProjectBody, RenameProjectBody };
 
-export const CreateProjectBody = z
-  .object({ name: ProjectName, slug: SlugSchema.optional() })
-  .strict();
-export const RenameProjectBody = z.object({ name: ProjectName }).strict();
 export const ListProjectsQuery = z
   .object({ archived: z.enum(["true", "false"]).default("false") })
   .strict();

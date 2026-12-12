@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Put } from "@nestjs/common";
-import { PROJECT_OVERRIDE_ROLES } from "@virta/schema";
+import { SetOverrideBody } from "@virta/schema";
 import { z } from "zod";
 import { CurrentUser } from "../auth/current-user";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
@@ -7,7 +7,7 @@ import { OverridesService, type OverrideDto } from "./overrides.service";
 
 const IdParam = z.uuid();
 
-export const SetOverrideBody = z.object({ role: z.enum(PROJECT_OVERRIDE_ROLES) }).strict();
+export { SetOverrideBody };
 
 @Controller("projects/:id/overrides")
 export class OverridesController {
