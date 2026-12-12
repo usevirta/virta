@@ -64,3 +64,15 @@ export function sourceUndo(
   for (const member of scope) undos.set(member, undo);
   return undo;
 }
+
+// Use the same binding registration as undo without loading Monaco in the project shell.
+export function isSourceEdit(text: Y.Text, transaction: Y.Transaction): boolean {
+  const origin: unknown = transaction.origin;
+  if (origin === USER || origin === "agent") return true;
+  const manager = undos.get(text)?.manager;
+  return (
+    !!manager &&
+    (origin === manager ||
+      (origin instanceof Object && manager.trackedOrigins.has(origin.constructor)))
+  );
+}

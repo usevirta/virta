@@ -1,7 +1,9 @@
-import { createPageSourceDoc, pageSourceDoc } from "@virta/schema";
+import { addPage, DocId, NodeId, PageId, createPageSourceDoc, pageSourceDoc } from "@virta/schema";
+import { emptyProject } from "@virta/schema/ops/test-utils";
 import { expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import { ApiError } from "../app/api-client";
+import { trackPageEdits } from "../features/wireframe/detach-tracking";
 import { createPageLock } from "../locks/page-lock";
 import { clearOffline, draftStore, offlineStore } from "./offline";
 import { INITIAL_SNAPSHOT, type CollabSnapshot } from "./provider";
@@ -155,4 +157,41 @@ it("does not flush a queued save on teardown after clearing the account", async 
   local.destroy();
   await cleared;
   expect(save).not.toHaveBeenCalled();
+});
+
+it("tracks edits on the replacement replica after rejection", () => {
+  const project = emptyProject();
+  const id = DocId.parse(crypto.randomUUID());
+  const page = addPage(
+    project,
+    {
+      id: PageId.parse("page00000001"),
+      sourceDocId: id,
+      name: "Home",
+      meta: { tags: [] },
+      attachments: [],
+      datasets: {},
+      kind: "screen",
+      deterministic: true,
+      origin: {
+        wireframeSectionId: NodeId.parse("section00001"),
+        proposalId: "first",
+        screenKey: "home",
+        generatedAt: new Date().toISOString(),
+        detached: false,
+      },
+    },
+    "system",
+  );
+  const detached = () => project.pages.at(page.id)?.get("origin")?.detached;
+  const { local, set } = setup();
+  const tracked = trackPageEdits(project, () => local)(id);
+  const old = tracked.doc;
+  set({ status: "synced", rejected: true });
+  expect(tracked.doc).not.toBe(old);
+  expect(detached()).toBe(false);
+  set({ rejected: false });
+  pageSourceDoc(tracked.doc).replace("css", "body{}", "user");
+  expect(detached()).toBe(true);
+  tracked.destroy();
 });

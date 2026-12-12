@@ -96,10 +96,18 @@ it("generates linked screens, replaces in place and requires force after detachm
     )
     .toEqual([...next.flowIds].sort());
   const id = first.pages[1]!.pageId;
-  await agent.transact(agent.rootDocId, (doc) => {
-    const pages = projectDoc(doc).pages;
-    pages.at(id)!.set("origin", { ...pages.get(id)!.origin!, detached: true }, "agent");
+  expect(root.pages.get(id)?.origin?.detached).toBe(false);
+  const edit = await client.callTool({
+    name: "page.update",
+    arguments: {
+      projectId: input.projectId,
+      pageId: id,
+      mode: "replace",
+      sources: { css: "button{margin:0}" },
+    },
   });
+  expect(edit.structuredContent).toMatchObject({ pageId: id });
+  await expect.poll(() => root.pages.get(id)?.origin?.detached).toBe(true);
   expect(await call(replace)).toMatchObject({
     code: "conflict",
     message: expect.stringContaining("side-by-side") as string,

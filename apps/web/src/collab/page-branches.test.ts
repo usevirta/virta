@@ -10,6 +10,8 @@ import {
 } from "@virta/schema";
 import { markWireframe } from "@virta/schema/ops";
 import { expect, it, vi } from "vitest";
+import { sourceUndo } from "../editor/code/source-undo";
+import { trackPageEdits } from "../features/wireframe/detach-tracking";
 import { createWireframeProposal } from "../features/wireframe/wireframe-proposal";
 import { fakeCollab, projectFixture } from "../test/fake-collab";
 import { draftStore } from "./offline";
@@ -37,7 +39,7 @@ function setup(status: "held" | "locked" = "held") {
     },
     "user",
   );
-  const pool = createSubdocPool(connection.openSubdoc);
+  const pool = createSubdocPool(trackPageEdits(project, connection.openSubdoc));
   const source = pageSourceDoc(pool.acquire(sourceDocId).doc);
   source.replace("html", "server", "system");
   const drafts = draftStore();
@@ -165,14 +167,27 @@ it.each(["held", "locked"] as const)(
         expect(source.get("html")).toContain("data-vid");
         expect(source.get("css")).toBe("p{}");
         const page = project.pages.at(result.pages[0]!.pageId)!;
-        page.set("origin", { ...page.get("origin")!, detached: true }, "user");
         const request = { ...input, mode: "replace" as const, proposalId: result.proposalId };
+        await createWireframeProposal(context, {
+          ...request,
+          pages: [{ ...input.pages[0]!, css: "p{margin:0}" }],
+        });
+        expect(source.get("css")).toBe("p{margin:0}");
+        source.replace("js", "// normalized", "normalizer");
+        expect(page.get("origin")?.detached).toBe(false);
+        class FakeMonacoBinding {}
+        const html = source.text("html");
+        sourceUndo(html, FakeMonacoBinding);
+        source.doc.transact(() => html.insert(0, "<hr>"), new FakeMonacoBinding());
+        expect(page.get("origin")?.detached).toBe(true);
         expect((await createWireframeProposal(context, request)).status).toBe(
           "confirmation-required",
         );
-        expect(test.retain).toHaveBeenCalledOnce();
+        expect(test.retain).toHaveBeenCalledTimes(2);
         await createWireframeProposal(context, { ...request, force: true });
         expect(page.get("origin")?.detached).toBe(false);
+        source.replace("managedCss", ".title{margin:0}", "user");
+        expect(page.get("origin")?.detached).toBe(true);
         expect(context.ops.api.create).toHaveBeenCalledOnce();
       }
       expect(test.release).toHaveBeenCalledTimes(test.retain.mock.calls.length);

@@ -2788,7 +2788,11 @@
       "empty": "Inserisci il codice HTML per {{screen}}.",
       "invalid": "Controlla le chiavi delle schermate e i breakpoint della sezione prima di incollare il codice HTML.",
       "failed": "Impossibile salvare la proposta. Controlla le chiavi delle schermate, i blocchi delle pagine e la connessione, poi riprova.",
-      "detached": "Questa proposta contiene modifiche manuali. Affianca una nuova proposta per conservarle."
+      "confirmTitle": "Sostituire la proposta {{label}}?",
+      "keep": "Affianca",
+      "edited": "Modifiche manuali.",
+      "detached": "La sostituzione elimina le modifiche alle pagine scollegate e può interrompere i collegamenti agli elementi rimossi.",
+      "consent": "Ho capito, sostituisci le pagine scollegate"
     },
     "fromTemplate": "Nuovo wireframe da modello",
     "starters": {
@@ -2852,6 +2856,8 @@
     "tooLarge": "Il dataset di esempio serializzato non può superare 64 KB.",
     "invalid": "Inserisci un oggetto JSON valido.",
     "proposalLabel": "Proposta {{label}}",
+    "linkedPhase": "Wireframe · Collegata",
+    "htmlPhase": "HTML · Scollegata",
     "proposalOrigin": "Generata da una sezione wireframe",
     "proposalDetached": "Generata da una sezione wireframe · modificata a mano",
     "proposals": "Proposte",

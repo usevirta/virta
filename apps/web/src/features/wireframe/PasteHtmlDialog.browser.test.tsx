@@ -23,9 +23,10 @@ const edit = async (language: string, value: string) => {
   model()!.setValue(value);
 };
 
-it.each(["side-by-side", "replace"] as const)(
+it.each(["side-by-side", "replace", "keep", "overwrite"] as const)(
   "submits one page per screen in %s mode",
-  async (mode) => {
+  async (choice) => {
+    const mode = choice === "side-by-side" ? choice : "replace";
     const project = emptyProject([DESKTOP, MOBILE]);
     const sectionId = insertWireframeTemplate(
       project,
@@ -66,6 +67,9 @@ it.each(["side-by-side", "replace"] as const)(
       flowIds: [],
       unlinkedConnectorIds: [],
     });
+    const detached = choice === "keep" || choice === "overwrite";
+    if (detached)
+      submit.mockResolvedValueOnce({ status: "confirmation-required", proposalId: "B" });
     const view = await render(
       <ThemeProvider>
         <AssetUrlStoreContext value={assets}>
@@ -105,6 +109,26 @@ it.each(["side-by-side", "replace"] as const)(
         { screenKey: "product", html: "<p>Product</p>", css: "" },
       ],
     });
+    if (detached) {
+      expect(close).not.toHaveBeenCalled();
+      const dialog = page.getByRole("dialog", { name: "Replace proposal B?" });
+      const overwrite = dialog.getByRole("button", { name: "Replace proposal" });
+      await expect.element(overwrite).toBeDisabled();
+      if (choice === "keep") {
+        await dialog.getByRole("button", { name: "Add side-by-side" }).click();
+      } else {
+        await dialog.getByRole("checkbox").click();
+        await overwrite.click();
+      }
+      expect(submit).toHaveBeenCalledTimes(2);
+      expect(submit).toHaveBeenLastCalledWith(context, {
+        sectionId,
+        pages: submit.mock.calls[0]![1].pages,
+        ...(choice === "keep"
+          ? { mode: "side-by-side" }
+          : { mode: "replace", proposalId: "B", force: true }),
+      });
+    }
     expect(close).toHaveBeenCalledOnce();
     await view.unmount();
     assets.stop();

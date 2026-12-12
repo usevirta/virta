@@ -135,35 +135,39 @@ export async function writeSource(
     return next;
   };
 
-  let prepared: { base: string; next: PageSource } | undefined;
   const origin = project.pages.get(pageId)?.origin;
-  if (origin && !origin.detached) {
-    prepared = await agent.read(id, (doc) => {
-      const current = pageSourceDoc(doc).toJSON();
-      return { base: versionHash(current), next: prepare(current) };
-    });
-    await agent.transact(agent.rootDocId, () => {
-      const page = found(project.pages.at(pageId), "Page");
-      const liveOrigin = page.get("origin");
-      if (liveOrigin && !liveOrigin.detached)
-        page.set("origin", { ...liveOrigin, detached: true }, "agent");
-    });
-  }
-
   let hash = "";
+  let unchanged = false;
   await agent.transact(
     id,
     (doc) => {
       const source = pageSourceDoc(doc);
       const current = source.toJSON();
-      if (prepared && versionHash(current) !== prepared.base)
-        throw new ConflictError("Page source version changed");
-      const next = prepared?.next ?? prepare(current);
+      const next = prepare(current);
+      hash = versionHash(next);
+      // An identical update writes nothing and does not detach a generated page.
+      unchanged = hash === versionHash(current);
+      if (unchanged) return;
       for (const field of source.fields)
         if (next[field] !== current[field]) source.replace(field, next[field], "agent");
-      hash = versionHash(next);
     },
     { objectId: id },
   );
+  if (unchanged) return hash;
+  // The source transaction can be refused even after its callback ran.
+  if (origin && !origin.detached) {
+    await agent.transact(agent.rootDocId, () => {
+      const page = found(project.pages.at(pageId), "Page");
+      const live = page.get("origin");
+      if (
+        page.get("sourceDocId") === id &&
+        live &&
+        !live.detached &&
+        live.proposalId === origin.proposalId &&
+        live.generatedAt === origin.generatedAt
+      )
+        page.set("origin", { ...live, detached: true }, "agent");
+    });
+  }
   return hash;
 }

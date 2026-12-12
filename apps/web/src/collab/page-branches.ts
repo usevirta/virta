@@ -49,11 +49,11 @@ function matches(doc: Y.Doc, source: PageSource) {
 }
 
 // Replace text under the current lease. Merging a divergent update would mix both versions.
-export function replaceSources(doc: Y.Doc, value: PageSource) {
+export function replaceSources(doc: Y.Doc, value: PageSource, origin: "user" | "system" = "user") {
   const source = pageSourceDoc(doc);
-  transact(doc, "user", () => {
+  transact(doc, origin, () => {
     for (const field of source.fields)
-      if (source.get(field) !== value[field]) source.replace(field, value[field], "user");
+      if (source.get(field) !== value[field]) source.replace(field, value[field], origin);
   });
 }
 

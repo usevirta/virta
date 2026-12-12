@@ -29,7 +29,18 @@ import { useYValue } from "../../collab/useYValue";
 import { useT } from "../../i18n/hooks";
 import { PageLocksContext } from "../../locks/usePageLock";
 import { useLeftPanel } from "../../panels/left/left-context";
-import { Button, Icon, Segmented, Select, Tab, TabList, TabPanel, Tabs } from "../../ui";
+import {
+  Button,
+  Checkbox,
+  Icon,
+  Modal,
+  Segmented,
+  Select,
+  Tab,
+  TabList,
+  TabPanel,
+  Tabs,
+} from "../../ui";
 import { PreviewFrame } from "../components/editor/ComponentPreview";
 import { createWireframeProposal } from "./wireframe-proposal";
 import "../../editor/code/code.css";
@@ -94,6 +105,9 @@ export function PasteForm({
   useEffect(() => {
     form.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
   }, []);
+  const [pending, setPending] = useState<ProposalInput | null>(null);
+  const [consent, setConsent] = useState(false);
+  const submitButton = useRef<HTMLButtonElement>(null);
   const [busy, setBusy] = useState(false);
   const active = screens.find((s) => s.key === tab);
   const { tokens } = useTokenSheet(context.ops.project);
@@ -125,6 +139,25 @@ export function PasteForm({
   }, []);
   if (!active || screens.some((s) => s.sizes.includes(undefined)))
     return <span role="alert">{t("wireframe.paste.invalid")}</span>;
+  const dismissConfirmation = () => {
+    setPending(null);
+    setConsent(false);
+  };
+  const publish = async (input: ProposalInput) => {
+    dismissConfirmation();
+    setBusy(true);
+    setError("");
+    try {
+      const result = await createWireframeProposal(context, input);
+      if (result.status === "confirmation-required") {
+        setPending(input);
+      } else close();
+    } catch {
+      setError(t("wireframe.paste.failed"));
+    } finally {
+      setBusy(false);
+    }
+  };
   const submit = async () => {
     const pages = screens.map(({ key, source }) => ({
       screenKey: key,
@@ -137,24 +170,12 @@ export function PasteForm({
       setError(t("wireframe.paste.empty", { screen: empty.screenKey }));
       return;
     }
-    setBusy(true);
-    setError("");
-    try {
-      const result = await createWireframeProposal(context, {
-        sectionId,
-        mode,
-        pages,
-        ...(mode === "replace" && { proposalId: proposal?.id }),
-      });
-      if (result.status === "confirmation-required") {
-        setError(t("wireframe.paste.detached"));
-        setMode("side-by-side");
-      } else close();
-    } catch {
-      setError(t("wireframe.paste.failed"));
-    } finally {
-      setBusy(false);
-    }
+    await publish({
+      sectionId,
+      mode,
+      pages,
+      ...(mode === "replace" && { proposalId: proposal?.id }),
+    });
   };
   return (
     <div ref={form} className="wf-paste" role="group" aria-label={t("wireframe.paste.title")}>
@@ -280,6 +301,7 @@ export function PasteForm({
           {t("wireframe.paste.cancel")}
         </Button>
         <Button
+          ref={submitButton}
           variant="primary"
           disabled={busy || (mode === "replace" && !proposal)}
           onClick={() => void submit()}
@@ -287,6 +309,54 @@ export function PasteForm({
           {mode === "replace" ? t("wireframe.paste.overwrite") : t("wireframe.paste.add")}
         </Button>
       </div>
+      {pending && proposal && pending.proposalId === proposal.id ? (
+        <Modal
+          open
+          title={t("wireframe.paste.confirmTitle", { label: proposal.label })}
+          finalFocus={submitButton}
+          onOpenChange={(open) => {
+            if (!open) dismissConfirmation();
+          }}
+          footer={
+            <>
+              <Button variant="ghost" onClick={dismissConfirmation}>
+                {t("wireframe.paste.cancel")}
+              </Button>
+              <Button
+                variant="primary"
+                onClick={() =>
+                  void publish({
+                    sectionId: pending.sectionId,
+                    pages: pending.pages,
+                    mode: "side-by-side",
+                  })
+                }
+              >
+                {t("wireframe.paste.keep")}
+              </Button>
+              <Button
+                variant="danger"
+                disabled={!consent}
+                onClick={() => void publish({ ...pending, force: true })}
+              >
+                {t("wireframe.paste.overwrite")}
+              </Button>
+            </>
+          }
+        >
+          <div className="wf-replace-warning">
+            <div>
+              <Icon name="warning" size="sm" />
+              <span>
+                <strong>{t("wireframe.paste.edited")}</strong> {t("wireframe.paste.detached")}
+              </span>
+            </div>
+            <Checkbox checked={consent} onChange={(event) => setConsent(event.target.checked)}>
+              {t("wireframe.paste.consent")}
+            </Checkbox>
+          </div>
+        </Modal>
+      ) : null}
     </div>
   );
 }

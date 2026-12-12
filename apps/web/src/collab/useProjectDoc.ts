@@ -1,5 +1,6 @@
 import { projectDoc, type ProjectDocAccessor } from "@virta/schema";
 import { createContext, useContext, useMemo, useSyncExternalStore } from "react";
+import { trackPageEdits } from "../features/wireframe/detach-tracking";
 import {
   connectCollab,
   INITIAL_SNAPSHOT,
@@ -68,8 +69,11 @@ function createProjectDocStore(
   return {
     subscribe: (onChange) => {
       const connection = connect(rootDocId, userId, locks);
-      const subdocs = createSubdocPool(connection.openSubdoc, { graceMs: subdocGraceMs });
-      live = { connection, project: projectDoc(connection.doc), subdocs };
+      const project = projectDoc(connection.doc);
+      const subdocs = createSubdocPool(trackPageEdits(project, connection.openSubdoc), {
+        graceMs: subdocGraceMs,
+      });
+      live = { connection, project, subdocs };
       void connection.pending?.then((ids) => {
         if (live?.connection !== connection) return;
         for (const id of ids) {

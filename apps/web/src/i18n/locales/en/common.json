@@ -2728,7 +2728,11 @@
       "empty": "Enter HTML for {{screen}}.",
       "invalid": "Check the section’s screen keys and breakpoints before pasting HTML.",
       "failed": "Could not save this proposal. Check the screen keys, page locks and connection, then try again.",
-      "detached": "This proposal has manual edits. Add a side-by-side proposal to keep them."
+      "confirmTitle": "Replace proposal {{label}}?",
+      "keep": "Add side-by-side",
+      "edited": "Edited by hand.",
+      "detached": "Replacing this proposal discards changes to detached pages and may break links to removed elements.",
+      "consent": "I understand, replace the detached pages"
     },
     "fromTemplate": "New wireframe from template",
     "starters": {
@@ -2792,6 +2796,8 @@
     "tooLarge": "Sample dataset must be 64 KB or smaller when serialized.",
     "invalid": "Enter a valid JSON object.",
     "proposalLabel": "Proposal {{label}}",
+    "linkedPhase": "Wireframe · Linked",
+    "htmlPhase": "HTML · Detached",
     "proposalOrigin": "Generated from a wireframe section",
     "proposalDetached": "Generated from a wireframe section · edited by hand",
     "proposals": "Proposals",

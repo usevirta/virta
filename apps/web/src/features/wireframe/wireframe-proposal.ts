@@ -40,7 +40,7 @@ export async function createWireframeProposal(
     for (const [id, page] of handles) page.check(docs.get(id)!, current.get(id)!);
     for (const { screenKey, source } of sources) {
       const id = ids.get(screenKey)!;
-      replaceSources(docs.get(id)!, source);
+      replaceSources(docs.get(id)!, source, "system");
       written.set(id, source);
     }
     await Promise.all([...handles].map(([id, page]) => page.synced(docs.get(id))));
@@ -53,7 +53,7 @@ export async function createWireframeProposal(
           const page = handles.get(id)!;
           const doc = docs.get(id)!;
           page.check(doc, value);
-          replaceSources(doc, current.get(id)!);
+          replaceSources(doc, current.get(id)!, "system");
           await page.synced(doc);
         }),
       );

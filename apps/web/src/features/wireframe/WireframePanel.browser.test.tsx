@@ -1,4 +1,4 @@
-import { addNode } from "@virta/schema";
+import { addNode, addPage, DocId } from "@virta/schema";
 import { addBreakpoint, createSection, readWireframe } from "@virta/schema/ops";
 import { BOARD, frame, MOBILE } from "@virta/schema/ops/test-utils";
 import { createCollection } from "@virta/tokens";
@@ -27,6 +27,28 @@ it("edits a wireframe brief, rejects invalid sample data and reveals a proposal 
   await expect.element(page.getByRole("button", { name: "Wireframe brief" })).toBeVisible();
   expect(document.querySelector(".nd-section[data-wireframe]")).toBeTruthy();
   const target = frame("frame0000001");
+  const origin = {
+    wireframeSectionId: id,
+    proposalId: "first",
+    screenKey: "Payment",
+    detached: false,
+    generatedAt: new Date().toISOString(),
+  };
+  addPage(
+    project,
+    {
+      id: target.pageId,
+      name: "Payment",
+      sourceDocId: DocId.parse(crypto.randomUUID()),
+      kind: "screen",
+      deterministic: true,
+      meta: { tags: [] },
+      attachments: [],
+      datasets: {},
+      origin,
+    },
+    "system",
+  );
   addNode(project, BOARD, target, "system");
   await page.getByRole("button", { name: "Wireframe brief" }).click();
   const fields = node.get("wireframe") as Y.Map<unknown>;
@@ -71,6 +93,9 @@ it("edits a wireframe brief, rejects invalid sample data and reveals a proposal 
     dataset: { price: 10 },
   });
   await expect.element(drawer.getByText("Active", { exact: true })).toBeVisible();
+  await expect.element(drawer.getByText("Wireframe · Linked")).toBeVisible();
+  project.pages.at(target.pageId)!.set("origin", { ...origin, detached: true }, "agent");
+  await expect.element(drawer.getByText("HTML · Detached")).toBeVisible();
   await drawer.getByRole("button", { name: /Payment/ }).click();
   expect(selection.getSnapshot()).toEqual([target.id]);
 });

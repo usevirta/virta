@@ -45,3 +45,22 @@
 .wf-paste .wf-row {
   justify-content: flex-end;
 }
+.wf-replace-warning {
+  display: grid;
+  gap: var(--sp-2);
+  background: var(--warning-soft);
+  color: var(--text);
+  border-radius: var(--r-md);
+  padding: var(--sp-3);
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+}
+.wf-replace-warning > div {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: flex-start;
+}
+.wf-replace-warning .ic {
+  flex: none;
+  color: var(--warning);
+}

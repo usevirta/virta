@@ -4,6 +4,7 @@ import {
   WireframeMeta,
   type BoardId,
   type NodeId,
+  type PageId,
   type ProjectDocAccessor,
 } from "@virta/schema";
 import {
@@ -90,6 +91,20 @@ function Dataset({
   );
 }
 
+function PagePhase({ project, pageId }: { project: ProjectDocAccessor; pageId: PageId }) {
+  const t = useT();
+  const detached = useYValue(
+    project.pages.y,
+    () => project.pages.at(pageId)?.get("origin")?.detached,
+  );
+  if (detached === undefined) return null;
+  return (
+    <Badge tone={detached ? "warning" : "accent"}>
+      {detached ? t("wireframe.htmlPhase") : t("wireframe.linkedPhase")}
+    </Badge>
+  );
+}
+
 function Proposals({
   project,
   boardId,
@@ -135,24 +150,29 @@ function Proposals({
           <Badge>{t(`wireframe.status.${proposal.status}`)}</Badge>
           {proposal.pages.map((page) => {
             const matches = frames?.filter((frame) => frame.pageId === page.pageId);
-            return matches?.length ? (
-              matches.map((frame) => (
-                <Button
-                  key={frame.id}
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => {
-                    close();
-                    if (panel?.reveal) panel.reveal({ boardId, nodeId: frame.id });
-                    else panel?.selection.set([frame.id]);
-                  }}
-                >
-                  <Icon name="frame" size="sm" />
-                  {page.screenKey} {frame.width}
-                </Button>
-              ))
-            ) : (
-              <span key={page.pageId}>{page.screenKey}</span>
+            return (
+              <div className="wf-row" key={page.pageId}>
+                {matches?.length ? (
+                  matches.map((frame) => (
+                    <Button
+                      key={frame.id}
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        close();
+                        if (panel?.reveal) panel.reveal({ boardId, nodeId: frame.id });
+                        else panel?.selection.set([frame.id]);
+                      }}
+                    >
+                      <Icon name="frame" size="sm" />
+                      {page.screenKey} {frame.width}
+                    </Button>
+                  ))
+                ) : (
+                  <span>{page.screenKey}</span>
+                )}
+                <PagePhase project={project} pageId={page.pageId} />
+              </div>
             );
           })}
         </div>

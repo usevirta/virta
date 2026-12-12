@@ -12,6 +12,7 @@ import { createSubdocPool } from "../../collab/subdoc-pool";
 import { SubdocPoolContext } from "../../collab/usePageSource";
 import { pageSourcesApi } from "../../doc/page-sources-api";
 import { AuthContext } from "../../features/auth/auth-context";
+import { trackPageEdits } from "../../features/wireframe/detach-tracking";
 import { createLockApi } from "../../locks/lock-api";
 import { createPageLocks } from "../../locks/page-locks";
 import { PageLocksContext } from "../../locks/usePageLock";
@@ -78,10 +79,11 @@ async function setup(
   });
   const collab = fakeCollab(projectFixture(), { status: "synced" });
   const connection = collab.connect();
-  const pool = createSubdocPool(connection.openSubdoc, { graceMs: 50 });
+
   const locks = createPageLocks({ api: createLockApi(client, PROJECT), selfId: ME });
   locks.start();
   const project = projectDoc(connection.doc);
+  const pool = createSubdocPool(trackPageEdits(project, connection.openSubdoc), { graceMs: 50 });
   const boardId = BoardId.parse(project.boards.ids()[0]);
   addPage(
     project,
@@ -169,7 +171,7 @@ async function setup(
     if (!doc) throw new Error("source not open");
     return doc;
   };
-  return { screen, calls, collab, locks, source, modes };
+  return { screen, calls, collab, locks, source, modes, project };
 }
 
 const editors = () => monaco.editor.getEditors();
@@ -188,8 +190,22 @@ afterEach(() => {
 
 describe("CodePanel", () => {
   it("shows the selected frame's page and types into the HTML Y.Text with the lock", async () => {
-    const { screen, calls, locks, source } = await setup({ [`POST ${PATH}`]: jsonResponse(GRANT) });
+    const { screen, calls, locks, source, project } = await setup({
+      [`POST ${PATH}`]: jsonResponse(GRANT),
+    });
     cleanup = () => locks.stop();
+    const generated = project.pages.at(PAGE)!;
+    generated.set(
+      "origin",
+      {
+        wireframeSectionId: NodeId.parse("section00001"),
+        screenKey: "pricing",
+        proposalId: "first",
+        generatedAt: new Date().toISOString(),
+        detached: false,
+      },
+      "system",
+    );
     source().getText("html").insert(0, "<main></main>");
     await expect
       .element(screen.getByRole("tab", { name: "HTML" }))
@@ -203,8 +219,10 @@ describe("CodePanel", () => {
     await focusEditor(screen);
     await expect.poll(() => readOnly()).toBe(false);
     editors()[0]?.setPosition({ lineNumber: 1, column: 7 });
+    expect(generated.get("origin")?.detached).toBe(false);
     await userEvent.keyboard("hello");
     await expect.poll(() => source().getText("html").toJSON()).toBe("<main>hello</main>");
+    expect(generated.get("origin")?.detached).toBe(true);
     await expect.element(screen.getByText("1 line")).toBeVisible();
   });
 
