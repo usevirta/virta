@@ -6,6 +6,7 @@ import { Awareness } from "y-protocols/awareness";
 import * as Y from "yjs";
 import { createPeerStore, usePresencePeers } from "../../collab/presence";
 import { RemoteSelections } from "../../collab/ui/RemoteSelections";
+import { SubdocPoolContext } from "../../collab/usePageSource";
 import { ProjectAssetsContext, type ProjectAssets } from "../../panels/left/assets/assets-store";
 import { LeftPanelContext, type LeftPanelValue } from "../../panels/left/left-context";
 // Registers the Design tab of the inspector.
@@ -32,6 +33,7 @@ import {
   type TextEditStore,
 } from "./text-edit";
 import { TextEditOverlay } from "./TextEditOverlay";
+import type { SubdocPool } from "../../collab/subdoc-pool";
 import type { PageOpsContext } from "@virta/schema/ops";
 
 /** The signed-in user of the harness (a valid user id, so new stickies record it as author). */
@@ -115,6 +117,7 @@ function Editor({ project, selection, tools, edits, awareness, camera, readOnly 
 export async function renderWhiteboard(
   nodes: Node[] = [],
   options: {
+    pool?: SubdocPool;
     assets?: ProjectAssets;
     mode?: "classic" | "focus";
     theme?: "light" | "dark";
@@ -149,19 +152,21 @@ export async function renderWhiteboard(
           <MemoryRouter>
             <TextLockContext value={{ peers: createPeerStore(awareness), publisher }}>
               <TextEditContext value={edits}>
-                <LeftPanelContext value={left}>
-                  <ProjectAssetsContext value={options.assets ?? null}>
-                    <Editor
-                      project={project}
-                      selection={selection}
-                      tools={tools}
-                      edits={edits}
-                      awareness={awareness}
-                      camera={camera}
-                      readOnly={readOnly}
-                    />
-                  </ProjectAssetsContext>
-                </LeftPanelContext>
+                <SubdocPoolContext value={options.pool ?? null}>
+                  <LeftPanelContext value={left}>
+                    <ProjectAssetsContext value={options.assets ?? null}>
+                      <Editor
+                        project={project}
+                        selection={selection}
+                        tools={tools}
+                        edits={edits}
+                        awareness={awareness}
+                        camera={camera}
+                        readOnly={readOnly}
+                      />
+                    </ProjectAssetsContext>
+                  </LeftPanelContext>
+                </SubdocPoolContext>
               </TextEditContext>
             </TextLockContext>
           </MemoryRouter>

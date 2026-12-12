@@ -18,6 +18,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import * as Y from "yjs";
 import {
   beginRecordingDuplicate,
+  isolatedBoardEdit,
   saveRecordingDuplicate,
   createBoardUndo,
   type BoardUndo,
@@ -40,6 +41,24 @@ function setup() {
 }
 
 describe("board undo", () => {
+  it("isolates a board command from both neighboring edits", () => {
+    const { project, undo } = setup();
+    const frameId = id("frame0000001");
+    const move = (x: number) => moveNode(project, BOARD, frameId, { x, y: 20 });
+    const position = () => nodes(project)?.get(frameId)?.x;
+    move(1);
+    isolatedBoardEdit(project, () => move(2));
+    move(3);
+    undo.undo();
+    expect(position()).toBe(2);
+    undo.undo();
+    expect(position()).toBe(1);
+    undo.redo();
+    expect(position()).toBe(2);
+    undo.redo();
+    expect(position()).toBe(3);
+  });
+
   it("undoes and redoes a move", () => {
     const { project, undo } = setup();
     moveNode(project, BOARD, id("frame0000001"), { x: 300, y: 400 });

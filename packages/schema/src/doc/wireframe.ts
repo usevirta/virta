@@ -34,13 +34,35 @@ export const WireframeProposal = z.object({
 });
 export type WireframeProposal = z.infer<typeof WireframeProposal>;
 
-export const WireframeMeta = z.object({
-  target: z.object({ breakpointId: z.string() }),
-  pageKind: PageKind,
-  brief: z.string(),
-  tokenCollections: z.array(CollectionId).optional(),
-  libraries: z.array(LibraryId).optional(),
-  dataset: z.record(z.string(), z.unknown()).optional(),
-  proposals: z.array(WireframeProposal),
-});
+export const WireframeMeta = z
+  .object({
+    target: z.object({ breakpointId: z.string() }),
+    pageKind: PageKind,
+    brief: z.string(),
+    tokenCollections: z.array(CollectionId).optional(),
+    libraries: z.array(LibraryId).optional(),
+    dataset: z.record(z.string(), z.unknown()).optional(),
+    proposals: z.array(WireframeProposal),
+    // One atomic map value decides the whole reviewed set. Concurrent appends stay active.
+    adoption: z
+      .object({
+        adoptedId: z.string(),
+        archivedIds: z.array(z.string()),
+        deletedIds: z.array(z.string()),
+      })
+      .optional(),
+  })
+  .overwrite((meta) => {
+    const { adoption } = meta;
+    if (!adoption) return meta;
+    const archived = new Set(adoption.archivedIds);
+    const deleted = new Set(adoption.deletedIds);
+    meta.proposals = meta.proposals.filter(({ id }) => !deleted.has(id));
+    for (const proposal of meta.proposals) {
+      if (proposal.id === adoption.adoptedId) proposal.status = "adopted";
+      else if (archived.has(proposal.id) || proposal.status === "adopted")
+        proposal.status = "archived";
+    }
+    return meta;
+  });
 export type WireframeMeta = z.infer<typeof WireframeMeta>;

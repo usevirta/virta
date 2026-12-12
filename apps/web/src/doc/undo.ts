@@ -10,6 +10,16 @@ const TRACKED: DocOrigin = "user";
 const histories = new WeakMap<Y.Doc, Y.UndoManager>();
 const recordingFrame = Symbol("recordingFrame");
 
+export function isolatedBoardEdit(project: ProjectDocAccessor, edit: () => void) {
+  const history = histories.get(project.doc);
+  history?.stopCapturing();
+  try {
+    edit();
+  } finally {
+    history?.stopCapturing();
+  }
+}
+
 /** Mark the duplicate's isolated undo step so its eventual save can rejoin it. */
 export function beginRecordingDuplicate<T extends { id: NodeId }>(
   project: ProjectDocAccessor,

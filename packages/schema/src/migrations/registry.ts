@@ -3,6 +3,7 @@ import { migrateToV1 } from "./v1";
 import { migrateToV11 } from "./v11";
 import { migrateToV12 } from "./v12";
 import { migrateToV13 } from "./v13";
+import { migrateToV16 } from "./v16";
 import { migrateToV2 } from "./v2";
 import { migrateToV3 } from "./v3";
 import { migrateToV4 } from "./v4";
@@ -38,6 +39,7 @@ export const MIGRATIONS: readonly Migration[] = [
   () => undefined,
   // Version 15 adds an optional proposal id to connectors. Existing connectors remain ordinary.
   () => undefined,
+  migrateToV16,
 ];
 
 /** Schema version of a freshly created or fully migrated document (02 §4). */

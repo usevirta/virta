@@ -1,0 +1,46 @@
+.wf-compare {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.wf-compare-bar {
+  padding: 10px 20px;
+  background: var(--chrome);
+  border-bottom: 1px solid var(--line);
+}
+.wf-compare-bar select {
+  max-width: min(320px, 100%);
+}
+.wf-comparisons {
+  flex: 1;
+  display: flex;
+  align-items: flex-start;
+  overflow: auto;
+  padding: 16px 24px 40px;
+  gap: 20px;
+  background-color: var(--canvas);
+  background-image: radial-gradient(var(--dot) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+.wf-comparisons section {
+  flex: 1 0 300px;
+  min-width: 0;
+  font-size: var(--fs-sm);
+}
+.wf-comparisons .wf-row {
+  min-height: 32px;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.wf-live {
+  overflow: hidden;
+  position: relative;
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-sm);
+  background: var(--raised);
+}
+.wf-live > svg {
+  display: block;
+  width: 100%;
+}

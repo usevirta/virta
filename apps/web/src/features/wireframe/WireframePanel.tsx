@@ -23,6 +23,7 @@ import { useT } from "../../i18n/hooks";
 import { useLeftPanel } from "../../panels/left/left-context";
 import { definePanel, openPanel } from "../../shell/panels/registry";
 import { Badge, Button, Checkbox, Icon, Prop, Segmented, Select, Textarea, Toggle } from "../../ui";
+import { openComparison } from "./CompareView";
 import "./wireframe.css";
 
 const PasteHtmlDialog = lazy(() =>
@@ -352,6 +353,17 @@ export function WireframePanel({
                   ) : null}
                 </>
               ) : null}
+              {meta.proposals.some((p) => p.status === "active") && (
+                <Button
+                  block
+                  onClick={() => {
+                    close();
+                    openComparison({ boardId, nodeId });
+                  }}
+                >
+                  {t("wireframe.compare")}
+                </Button>
+              )}
               <Proposals
                 project={project}
                 boardId={boardId}

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
 import { ids, nodeFixtures, projectFixture } from "../doc/fixtures";
 import { BoardId, ComponentId, NodeId, PageId, SnapshotId } from "../doc/ids";
-import { ConnectorNode } from "../doc/nodes";
+import { ConnectorNode, SectionNode } from "../doc/nodes";
 import { addNode } from "../index";
 import { reorderNode } from "../ops/node-ops";
 import { BOARD, emptyProject } from "../ops/node-test-utils";
@@ -958,11 +958,34 @@ describe("schema migrations", () => {
     project.doc.getMap("meta").set("schemaVersion", 14);
     const before = projectDocToJSON(project.doc);
     migrateDoc(project.doc);
-    expect(getSchemaVersion(project.doc)).toBe(15);
+    expect(getSchemaVersion(project.doc)).toBe(CURRENT_SCHEMA_VERSION);
     const after = projectDocToJSON(project.doc);
     expect(after.boards[BOARD]).toEqual(before.boards[BOARD]);
     const stored = project.boards.at(BOARD)!.record("nodes")!.get(connector.id);
     expect(ConnectorNode.parse(stored)).toMatchObject(connector);
     expect(stored).not.toHaveProperty("proposalId");
+  });
+
+  it("version 16 resolves duplicate legacy adoptions once, including dormant sections", () => {
+    const project = emptyProject();
+    const section = SectionNode.parse(nodeFixtures.section);
+    const first = section.wireframe!.proposals[0]!;
+    section.role = "default";
+    section.wireframe!.proposals = [
+      { ...first, status: "adopted" },
+      { ...first, status: "archived" },
+      { ...first, id: "second", status: "adopted" },
+      { ...first, id: "third" },
+    ];
+    addNode(project, BOARD, section, "system");
+    const nodes = project.boards.at(BOARD)!.record("nodes")!;
+    for (let pass = 0; pass < 2; pass++) {
+      project.meta.y.set("schemaVersion", 15);
+      migrateDoc(project.doc);
+      expect(getSchemaVersion(project.doc)).toBe(16);
+      const meta = SectionNode.parse(nodes.get(section.id)).wireframe!;
+      expect(meta.adoption?.adoptedId).toBe(first.id);
+      expect(meta.proposals.map((p) => p.status)).toEqual(["adopted", "archived", "active"]);
+    }
   });
 });

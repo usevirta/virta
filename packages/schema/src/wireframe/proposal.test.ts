@@ -1,8 +1,11 @@
 import { expect, it } from "vitest";
+import * as Y from "yjs";
 import {
   addNode,
+  projectDoc,
   ConflictError,
   DocId,
+  ForbiddenError,
   newId,
   OrphanedRefsError,
   ValidationError,
@@ -10,8 +13,13 @@ import {
   type NodeId,
 } from "../index";
 import { createFlow, readFlows } from "../ops/flow-ops";
-import { BOARD, DESKTOP, MOBILE, TABLET, emptyProject } from "../ops/node-test-utils";
-import { markWireframe, updateWireframe } from "../ydoc/wireframe-ops";
+import { BOARD, DESKTOP, MOBILE, TABLET, emptyProject, testUndo } from "../ops/node-test-utils";
+import {
+  adoptWireframeProposal,
+  proposalDeletionReview,
+  markWireframe,
+  updateWireframe,
+} from "../ydoc/wireframe-ops";
 import {
   assertNoProposalOrphans,
   prepareProposal,
@@ -301,4 +309,164 @@ it("reports a breakpoint added after the first generation as unlinked", () => {
   const result = run({ ...input, mode: "replace", proposalId: a.proposalId });
   expect(result.unlinkedConnectorIds).toEqual([link]);
   expect(result.flowIds).toHaveLength(2);
+});
+
+it.each(["archive", "delete"] as const)(
+  "adopts one proposal and applies %s only to the other active proposals",
+  (action) => {
+    const { project, sectionId, run } = fixture();
+    const first = run();
+    const read = () => locateWireframe(project, sectionId, BOARD).meta.proposals;
+    const context = { project, role: "editor" as const };
+    adoptWireframeProposal(context, BOARD, sectionId, first.proposalId, read());
+    const chosen = run();
+    const other = run();
+    const page = project.pages.at(chosen.pages[0]!.pageId)!;
+    const origin = { ...page.get("origin")!, detached: true };
+    page.set("origin", origin, "user");
+    const undo = testUndo(project);
+    const before = read();
+    adoptWireframeProposal(
+      context,
+      BOARD,
+      sectionId,
+      chosen.proposalId,
+      read(),
+      action,
+      proposalDeletionReview(project, read(), chosen.proposalId).revision,
+    );
+    expect(read().map((p) => [p.label, p.status])).toEqual([
+      ["A", "archived"],
+      ["B", "adopted"],
+      ...(action === "archive" ? [["C", "archived"]] : []),
+    ]);
+    const { nodes } = locateWireframe(project, sectionId);
+    for (const result of [first, chosen, other]) {
+      for (const row of result.pages) {
+        expect(project.pages.has(row.pageId)).toBe(result !== other || action === "archive");
+        for (const id of row.frameIds) expect(nodes.has(id)).toBe(result === chosen);
+      }
+    }
+    expect(page.get("origin")).toEqual(origin);
+    expect(nodes.ids().flatMap((id) => nodes.at(id)?.y.get("proposalId") ?? [])).toEqual([
+      chosen.proposalId,
+    ]);
+    expect(
+      readFlows(project, BOARD)
+        .map((f) => f.id)
+        .sort(),
+    ).toEqual(chosen.flowIds.sort());
+    const after = read();
+    expect(undo.undo()).toBe(true);
+    expect(read()).toEqual(before);
+    expect(project.pages.has(other.pages[0]!.pageId)).toBe(true);
+    expect(nodes.has(other.pages[0]!.frameIds[0]!)).toBe(true);
+    expect(undo.redo()).toBe(true);
+    expect(read()).toEqual(after);
+    expect(project.pages.has(other.pages[0]!.pageId)).toBe(action === "archive");
+    expect(nodes.has(other.pages[0]!.frameIds[0]!)).toBe(false);
+    undo.destroy();
+  },
+);
+
+it("refuses a stale delete confirmation without changing the board", () => {
+  const { project, sectionId, run } = fixture();
+  const chosen = run();
+  const reviewed = locateWireframe(project, sectionId).meta.proposals;
+  const other = run();
+  expect(() =>
+    adoptWireframeProposal(
+      { project, role: "editor" },
+      BOARD,
+      sectionId,
+      chosen.proposalId,
+      reviewed,
+      "delete",
+    ),
+  ).toThrow(ConflictError);
+  expect(project.pages.has(other.pages[0]!.pageId)).toBe(true);
+  expect(locateWireframe(project, sectionId).meta.proposals.map((p) => p.status)).toEqual([
+    "active",
+    "active",
+  ]);
+});
+
+it("guards adoption and validates page ownership before removing any frames", () => {
+  const { project, sectionId, run } = fixture();
+  const chosen = run();
+  const other = run();
+  const { meta, nodes } = locateWireframe(project, sectionId);
+  const adopt = (role: "editor" | "viewer") =>
+    adoptWireframeProposal(
+      { project, role },
+      BOARD,
+      sectionId,
+      chosen.proposalId,
+      meta.proposals,
+      "delete",
+      proposalDeletionReview(project, meta.proposals, chosen.proposalId).revision,
+    );
+  expect(() => adopt("viewer")).toThrow(ForbiddenError);
+  const page = project.pages.at(other.pages[1]!.pageId)!;
+  page.set("origin", { ...page.get("origin")!, proposalId: chosen.proposalId }, "user");
+  expect(() => adopt("editor")).toThrow(ConflictError);
+  expect(project.pages.has(other.pages[0]!.pageId)).toBe(true);
+  expect(nodes.has(other.pages[0]!.frameIds[0]!)).toBe(true);
+  expect(locateWireframe(project, sectionId).meta.proposals).toEqual(meta.proposals);
+});
+
+it("converges on one adoption with stable unique entries across two clients", () => {
+  const { project, sectionId, run } = fixture();
+  const a = run();
+  const b = run();
+  const peer = projectDoc(new Y.Doc());
+  Y.applyUpdate(peer.doc, Y.encodeStateAsUpdate(project.doc));
+  const read = (client = project) => locateWireframe(client, sectionId).meta;
+  const reviewed = read().proposals;
+  adoptWireframeProposal({ project, role: "editor" }, BOARD, sectionId, a.proposalId, reviewed);
+  adoptWireframeProposal(
+    { project: peer, role: "editor" },
+    BOARD,
+    sectionId,
+    b.proposalId,
+    reviewed,
+  );
+  const c = run();
+  const left = Y.encodeStateAsUpdate(project.doc);
+  const right = Y.encodeStateAsUpdate(peer.doc);
+  Y.applyUpdate(project.doc, right);
+  Y.applyUpdate(peer.doc, left);
+  const result = read();
+  expect(read(peer)).toEqual(result);
+  expect(result.proposals.map((p) => p.id)).toEqual([a.proposalId, b.proposalId, c.proposalId]);
+  expect(result.proposals.filter((p) => p.status === "adopted").map((p) => p.id)).toEqual([
+    result.adoption!.adoptedId,
+  ]);
+  expect(result.proposals[2]?.status).toBe("active");
+});
+
+it.each(["detach", "edit"])("requires a fresh deletion review after a page %s", (change) => {
+  const { project, sectionId, run } = fixture();
+  const chosen = run();
+  const other = run();
+  const reviewed = locateWireframe(project, sectionId).meta.proposals;
+  const review = () => proposalDeletionReview(project, reviewed, chosen.proposalId).revision;
+  const adopt = (revision: string) =>
+    adoptWireframeProposal(
+      { project, role: "editor" },
+      BOARD,
+      sectionId,
+      chosen.proposalId,
+      reviewed,
+      "delete",
+      revision,
+    );
+  const page = project.pages.at(other.pages[1]!.pageId)!;
+  const before = review();
+  if (change === "detach") page.set("origin", { ...page.get("origin")!, detached: true }, "system");
+  else page.set("name", "Updated", "user");
+  expect(() => adopt(before)).toThrow(ConflictError);
+  expect(project.pages.has(other.pages[0]!.pageId)).toBe(true);
+  adopt(review());
+  expect(project.pages.has(other.pages[0]!.pageId)).toBe(false);
 });

@@ -3,6 +3,8 @@ import {
   type Component,
   ComponentAttributeName,
   ConnectorNode,
+  Page,
+  PageId,
   FlowTrigger,
   Node,
   WireframeMeta,
@@ -11,12 +13,15 @@ import {
   ShapeNode,
   WireframeLayout,
 } from "../doc";
+import { ConflictError, ForbiddenError } from "../errors";
 import { readBoardNodes } from "../ops/board-nodes";
 import { readBreakpointSettings } from "../ops/breakpoint-ops";
 import { boundsOf, readNodeBox } from "../ops/geometry";
-import { duplicateNodes, subtree } from "../ops/node-ops";
+import { duplicateNodes, removeSubtreesBypassingLocks, subtree } from "../ops/node-ops";
+import { deletePage, type PageOpsContext } from "../ops/page-ops";
 import { adoptIntoSections } from "../ops/section-ops";
 import { createShape } from "../ops/whiteboard-ops";
+import { can } from "../permissions";
 import { ObjectAccessor, toY, transact } from "./accessors";
 import { readComponent } from "./component-ops";
 import { WireframeYShape } from "./project-shapes";
@@ -53,7 +58,7 @@ export function markWireframe(
   return true;
 }
 
-type BriefPatch = Partial<Omit<WireframeMeta, "proposals">>;
+type BriefPatch = Partial<Omit<WireframeMeta, "proposals" | "adoption">>;
 
 export function wireframeDatasetFits(dataset: NonNullable<WireframeMeta["dataset"]>): boolean {
   return new TextEncoder().encode(JSON.stringify(dataset)).byteLength <= 64 * 1024;
@@ -76,7 +81,8 @@ export function updateWireframe(
   const current = node.get("wireframe");
   if (!(current instanceof Y.Map) || !(current.get("proposals") instanceof Y.Array)) return false;
   for (const [key, value] of Object.entries(patch)) {
-    if (key === "proposals" || !Object.hasOwn(WireframeMeta.shape, key)) return false;
+    if (key === "proposals" || key === "adoption" || !Object.hasOwn(WireframeMeta.shape, key))
+      return false;
     if (!WireframeMeta.shape[key as keyof BriefPatch].safeParse(value).success) return false;
   }
   if (patch.dataset && !wireframeDatasetFits(patch.dataset)) return false;
@@ -440,4 +446,106 @@ export function setLinkTrigger(connector: Y.Map<unknown>, trigger: FlowTrigger) 
     return false;
   transact(connector.doc, "user", () => connector.set("trigger", trigger));
   return true;
+}
+
+/** Capture all pages at risk, including screens outside the current comparison. */
+export function proposalDeletionReview(
+  project: ProjectDocAccessor,
+  proposals: WireframeMeta["proposals"],
+  chosenId: string,
+) {
+  const pages = proposals.flatMap((proposal) =>
+    proposal.status === "active" && proposal.id !== chosenId
+      ? proposal.pages.map(({ pageId }) => project.pages.get(pageId))
+      : [],
+  );
+  return {
+    revision: JSON.stringify(pages),
+    sources: pages.flatMap((page) => (page ? [page.sourceDocId] : [])),
+  };
+}
+
+/** Apply only the proposal set the designer reviewed. Yjs transactions cannot roll back. */
+export function adoptWireframeProposal(
+  { project, role }: Pick<PageOpsContext, "project" | "role">,
+  boardId: BoardId,
+  sectionId: NodeId,
+  chosenId: string,
+  reviewed: WireframeMeta["proposals"],
+  others: "archive" | "delete" = "archive",
+  reviewedRevision?: string,
+): void {
+  if (!can(role, "editProject")) throw new ForbiddenError();
+  const nodes = project.boards.at(boardId)?.record("nodes");
+  const section = nodes?.at(sectionId)?.y;
+  const fields = section?.get("wireframe");
+  const list: unknown = fields instanceof Y.Map && fields.get("proposals");
+  const meta = section && readWireframe(section);
+  const proposals = meta?.proposals;
+  if (
+    !nodes ||
+    section?.get("type") !== "section" ||
+    section.get("role") !== "wireframe" ||
+    !(fields instanceof Y.Map) ||
+    !(list instanceof Y.Array) ||
+    !proposals ||
+    JSON.stringify(proposals) !== JSON.stringify(reviewed) ||
+    new Set(proposals.map((p) => p.id)).size !== proposals.length ||
+    !proposals.some((p) => p.id === chosenId && p.status === "active")
+  )
+    throw new ConflictError("Proposal list changed");
+
+  if (
+    others === "delete" &&
+    proposalDeletionReview(project, proposals, chosenId).revision !== reviewedRevision
+  )
+    throw new ConflictError("Proposal pages changed");
+
+  const archive = new Set<string>();
+  const discard = new Set<string>();
+  const pages = new Set<PageId>();
+  for (const proposal of proposals) {
+    if (proposal.status === "archived") continue;
+    if (proposal.id !== chosenId) {
+      if (others === "delete" && proposal.status === "active") discard.add(proposal.id);
+      else archive.add(proposal.id);
+    }
+    for (const { pageId, screenKey } of proposal.pages) {
+      if (!project.pages.has(pageId) && proposal.id !== chosenId) continue;
+      const page = Page.safeParse(project.pages.get(pageId)).data;
+      if (
+        page?.id !== pageId ||
+        page.origin?.wireframeSectionId !== sectionId ||
+        page.origin.proposalId !== proposal.id ||
+        page.origin.screenKey !== screenKey
+      )
+        throw new ConflictError("Proposal page changed");
+      if (archive.has(proposal.id)) pages.add(pageId);
+    }
+  }
+
+  const remove = nodes.ids().filter((id) => {
+    const node = nodes.at(id)?.y;
+    if (node?.get("type") === "frame") {
+      const pageId = PageId.safeParse(node.get("pageId")).data;
+      return pageId && pages.has(pageId);
+    }
+    if (node?.get("type") !== "connector") return false;
+    const proposalId = node.get("proposalId");
+    return typeof proposalId === "string" && (archive.has(proposalId) || discard.has(proposalId));
+  });
+  transact(project.doc, "user", () => {
+    removeSubtreesBypassingLocks(project, boardId, remove);
+    for (const proposal of proposals) {
+      if (discard.has(proposal.id))
+        for (const { pageId } of proposal.pages) deletePage({ project, role }, pageId);
+    }
+    fields.set("adoption", {
+      adoptedId: chosenId,
+      archivedIds: proposals
+        .filter((p) => p.id !== chosenId && !discard.has(p.id))
+        .map((p) => p.id),
+      deletedIds: [...(meta.adoption?.deletedIds ?? []), ...discard],
+    } satisfies NonNullable<WireframeMeta["adoption"]>);
+  });
 }
