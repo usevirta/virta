@@ -1,0 +1,85 @@
+import { BoardId, can } from "@virta/schema";
+import { useNavigate, useParams, useSearchParams } from "react-router";
+import { useApi } from "../../app/api-context";
+import { useApiResource } from "../../app/use-api-resource";
+import { AssetUrlStoreContext, useProjectAssetUrls } from "../../canvas/frame/useAssetResolver";
+import { ProjectDocIdContext, SubdocPoolContext } from "../../collab/usePageSource";
+import { useProjectDoc } from "../../collab/useProjectDoc";
+import { useT } from "../../i18n/hooks";
+import { useUser } from "../auth/auth-context";
+import {
+  ImportAllowlistContext,
+  ImportOriginsResponse,
+  importOriginsPath,
+} from "../imports/import-allowlist";
+import { LinkedLibrariesLoader } from "../libraries/LinkedLibrariesLoader";
+import { ProjectSchema, projectPath, type Project } from "../projects/project-schemas";
+import { PrototypeViewer } from "./PrototypeViewer";
+
+export function PrototypeRoute() {
+  const { projectId, boardId } = useParams();
+  const board = BoardId.safeParse(boardId);
+  const t = useT("common");
+  const { resource } = useApiResource(
+    projectId ? "/projects/" + encodeURIComponent(projectId) : null,
+    ProjectSchema,
+  );
+  if (resource.status === "loading") return <p role="status">{t("auth.loading")}</p>;
+  if (
+    !board.success ||
+    resource.status !== "ready" ||
+    resource.data.archivedAt ||
+    !can(resource.data.role, "view")
+  )
+    return <p role="alert">{t("viewer.unavailable")}</p>;
+  return (
+    <Connected key={resource.data.id + board.data} project={resource.data} boardId={board.data} />
+  );
+}
+
+function Connected({ project, boardId }: { project: Project; boardId: BoardId }) {
+  const doc = useProjectDoc(project.rootDocId);
+  const { id: userId } = useUser();
+  const assets = useProjectAssetUrls(useApi(), {
+    userId,
+    projectId: project.id,
+    workspaceId: project.workspaceId,
+  });
+  const { resource } = useApiResource(
+    importOriginsPath(project.workspaceId),
+    ImportOriginsResponse,
+  );
+  const t = useT("common");
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const frame = params.get("frame");
+  const start = params.get("start");
+  if (doc.denied || doc.failure || doc.openable === false)
+    return <p role="alert">{t("viewer.unavailable")}</p>;
+  if (!doc.project || !doc.openable) return <p role="status">{t("auth.loading")}</p>;
+  return (
+    <ProjectDocIdContext value={project.rootDocId}>
+      <SubdocPoolContext value={doc.subdocs}>
+        <AssetUrlStoreContext value={assets}>
+          <ImportAllowlistContext
+            value={{
+              workspaceId: project.workspaceId,
+              rules: resource.status === "ready" ? resource.data.origins : [],
+            }}
+          >
+            <LinkedLibrariesLoader projectId={project.id} project={doc.project} />
+            <PrototypeViewer
+              project={doc.project}
+              boardId={boardId}
+              frame={frame}
+              start={start}
+              close={() => {
+                void navigate(projectPath(project.id), { replace: true });
+              }}
+            />
+          </ImportAllowlistContext>
+        </AssetUrlStoreContext>
+      </SubdocPoolContext>
+    </ProjectDocIdContext>
+  );
+}

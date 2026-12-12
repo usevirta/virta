@@ -222,7 +222,10 @@ export type FrameHostOptions<Target extends CaptureTarget = CaptureTarget> = {
   onElementSelected?: (element: SelectedElement) => void;
   /** Escape was pressed inside the frame while it had the keys (interaction or edit mode). */
   onPrototypeEvent?: (
-    event: Extract<FrameMessage, { type: "flow:trigger" | "flow:end" | "flow:linkWarning" }>,
+    event: Extract<
+      FrameMessage,
+      { type: "flow:key" | "flow:trigger" | "flow:end" | "flow:linkWarning" }
+    >,
   ) => void;
   onEscape?: () => void;
   reloadDelayMs?: number;
@@ -863,6 +866,7 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
         )
           onPrototypeEvent?.(message);
         return;
+      case "flow:key":
       case "flow:linkWarning":
         if (prototypeFlows) onPrototypeEvent?.(message);
         return;

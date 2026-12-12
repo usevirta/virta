@@ -6,6 +6,7 @@
 */
 
 :root {
+  --viewer-paper: #ffffff;
   /* Type */
   --font-ui: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-display: "Instrument Serif", Georgia, serif;

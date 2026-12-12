@@ -145,8 +145,6 @@ export function EditorRoute({
   const tool = useActiveTool(tools);
   // The whiteboard node whose text is edited in place is local too.
   const [edits] = useState(() => createTextEditStore());
-  // Prototype view state (arrows, selected flow, element rects) is local too.
-  const [prototype] = useState(() => createPrototypeStore());
   // Deletes that take flows or starting points along wait for the user's confirmation.
   const [deletes] = useState(() => createDeleteRequests());
   const doc = useProjectDoc(project.rootDocId, attempt);
@@ -294,6 +292,23 @@ export function EditorRoute({
     ) ?? NO_BOARDS;
   const currentBoard = boards.find((board) => board.id === activeBoardId) ?? boards[0];
   const activeId = currentBoard?.id;
+  const prototype = useMemo(
+    () =>
+      createPrototypeStore(
+        activeId
+          ? (target) => {
+              const params = new URLSearchParams({ frame: target.frameId });
+              if (target.startId) params.set("start", target.startId);
+              window.open(
+                `/p/${encodeURIComponent(project.id)}/proto/${activeId}?${params}`,
+                "_blank",
+                "noopener,noreferrer",
+              );
+            }
+          : null,
+      ),
+    [activeId, project.id],
+  );
   const bounds = useMemo(
     () => ({
       content: () => {
@@ -465,6 +480,14 @@ export function EditorRoute({
                   <FrameModeScope modes={frameModes}>
                     <Shell
                       aria-label={t("editor.region")}
+                      onPresent={
+                        activeId
+                          ? () =>
+                              prototype.present?.({
+                                frameId: [...selection.getSnapshot()][0] ?? "",
+                              })
+                          : undefined
+                      }
                       workspace={chrome?.workspace ?? null}
                       menu={menu}
                       {...(chrome?.onShare ? { onShare: chrome.onShare } : {})}

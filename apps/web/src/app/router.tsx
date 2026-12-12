@@ -3,6 +3,7 @@ import { AuthGate } from "../features/auth/AuthGate";
 import { LoginPage } from "../features/auth/LoginPage";
 import { OAuthConsentRoute } from "../features/oauth/ConsentScreen";
 import { ProjectPage } from "../features/projects/ProjectPage";
+import { PrototypeRoute } from "../features/prototype/PrototypeRoute";
 import { MembersModal } from "../features/workspaces/MembersModal";
 import { RootRedirect } from "../features/workspaces/RootRedirect";
 import { WorkspaceHomePage } from "../features/workspaces/WorkspaceHomePage";
@@ -16,6 +17,7 @@ const WORKSPACE_ROUTE = "w/:slug";
 const MEMBERS_ROUTE = "members";
 const SETTINGS_ROUTE = "settings";
 const PROJECT_ROUTE = "p/:projectId";
+const PROTOTYPE_ROUTE = PROJECT_ROUTE + "/proto/:boardId";
 
 /** Renders its children for a signed-in user and sends everyone else to the login screen. */
 export function ProtectedRoute() {
@@ -57,6 +59,7 @@ export function AppRoutes() {
           </Route>
         </Route>
         {/* The editor is full screen: its shell replaces the app layout. */}
+        <Route path={PROTOTYPE_ROUTE} element={<PrototypeRoute />} />
         <Route path={PROJECT_ROUTE} element={<ProjectPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

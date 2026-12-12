@@ -1060,6 +1060,18 @@
   "tokensEditor": {
     "title": "Variables & styles"
   },
+  "viewer": {
+    "title": "Prototype",
+    "close": "Close",
+    "back": "Back",
+    "restart": "Restart",
+    "flows": "Flows",
+    "unavailable": "This prototype is unavailable.",
+    "snapshot": "The snapshot could not be applied.",
+    "left": "←",
+    "r": "R",
+    "esc": "Esc"
+  },
   "prototype": {
     "untitledFrame": "Untitled frame",
     "missingFrame": "Missing frame",

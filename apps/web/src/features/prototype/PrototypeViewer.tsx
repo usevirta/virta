@@ -1,0 +1,260 @@
+import { viewerShortcut } from "@virta/runtime/protocol";
+import { readBoardNodes, readFlows, readStartingPoints } from "@virta/schema/ops";
+import { useEffect, useReducer, useRef, useState } from "react";
+import { useFrameEnv } from "../../canvas/frame/frame-env";
+import { readFrameProps } from "../../canvas/frame/frame-props";
+import { frameTitle } from "../../canvas/prototype/flow-labels";
+import { useYValue } from "../../collab/useYValue";
+import { useT } from "../../i18n/hooks";
+import { Button, Icon } from "../../ui";
+import { begin, externalUrl, navigate } from "./navigator";
+import { Screen, type Device } from "./Screen";
+import { ViewerHints, ViewerMenu } from "./ViewerMenu";
+import type { FrameEnv } from "../../canvas/frame/frame-env";
+import type { BoardId, ProjectDocAccessor, StartingPoint, NodeId, Flow } from "@virta/schema";
+import "./viewer.css";
+
+function openExternal(url: string) {
+  window.open(url, "_blank", "noopener,noreferrer");
+}
+
+type Props = {
+  project: ProjectDocAccessor;
+  boardId: BoardId;
+  frame?: string | null;
+  start?: string | null;
+  close: () => void;
+};
+const same = <T,>(a: T, b: T) => JSON.stringify(a) === JSON.stringify(b);
+
+export function PrototypeViewer({ project, boardId, frame, start, close }: Props) {
+  const t = useT("common");
+  const env = useFrameEnv(true);
+  const devices =
+    useYValue(
+      project.boards.y,
+      () => {
+        const nodes = project.boards.at(boardId)?.record("nodes");
+        const result: Device[] = [];
+        for (const { id, box } of readBoardNodes(project, boardId)) {
+          if (box.type !== "frame" || !box.pageId) continue;
+          const node = nodes?.at(id)?.y;
+          const settings = node && readFrameProps(node);
+          if (!settings) continue;
+          const dataset = node?.get("dataset");
+          result.push({
+            id,
+            pageId: box.pageId,
+            settings,
+            width: settings.viewport.width,
+            height: settings.viewport.height === "auto" ? box.h : settings.viewport.height,
+            dataset: typeof dataset === "string" ? dataset : undefined,
+            title: frameTitle(project, boardId, id) || t("viewer.title"),
+          });
+        }
+        return result;
+      },
+      same,
+    ) ?? [];
+  const flows = useYValue(project.boards.y, () => readFlows(project, boardId), same) ?? [];
+  const points =
+    useYValue(project.boards.y, () => readStartingPoints(project, boardId), same)?.filter((p) =>
+      devices.some((d) => d.id === p.frameId),
+    ) ?? [];
+  const point = points.find((p) => p.id === start) ?? points.find((p) => p.frameId === frame);
+  const initial =
+    point?.frameId ??
+    devices.find((d) => d.id === frame)?.id ??
+    points[0]?.frameId ??
+    devices[0]?.id;
+  if (!initial || env === "failed") return <p role="alert">{t("viewer.unavailable")}</p>;
+  if (!env) return <p role="status">{t("auth.loading")}</p>;
+  return (
+    <Player
+      {...{ project, env, devices, flows, points, initial, close }}
+      startId={point?.id ?? ""}
+    />
+  );
+}
+
+function Player({
+  project,
+  env,
+  devices,
+  flows,
+  points,
+  initial,
+  close,
+  startId,
+}: {
+  project: ProjectDocAccessor;
+  env: FrameEnv;
+  devices: Device[];
+  flows: Flow[];
+  points: StartingPoint[];
+  initial: NodeId;
+  close: () => void;
+  startId: string;
+}) {
+  const t = useT("common");
+  const [state, dispatch] = useReducer(navigate, initial, begin);
+  const [selected, select] = useState(startId);
+  const [presenting, present] = useState(false);
+  const stage = useRef<HTMLDivElement>(null);
+  const [size, resize] = useState({ width: 0, height: 0 });
+  const top = state.layers.at(-1);
+  const base = devices.find((d) => d.id === state.layers[0]?.id);
+  const point =
+    points.find((p) => p.id === selected && p.frameId === state.start) ??
+    points.find((p) => p.frameId === state.start);
+  useEffect(() => {
+    const el = stage.current;
+    if (!el) return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) resize(entry.contentRect);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  useEffect(() => {
+    const changed = () => present(!!document.fullscreenElement);
+    document.addEventListener("fullscreenchange", changed);
+    return () => document.removeEventListener("fullscreenchange", changed);
+  }, []);
+  function exitPresentation() {
+    key("Escape");
+  }
+  function key(value: string) {
+    if (value === "ArrowLeft") dispatch("back");
+    if (value.toLowerCase() === "r") dispatch("restart");
+    if (value === "Escape") {
+      if (presenting) {
+        present(false);
+        if (document.fullscreenElement) void document.exitFullscreen();
+      } else if (top?.position) dispatch("close-overlay");
+      else close();
+    }
+  }
+  useEffect(() => {
+    function handle(e: KeyboardEvent) {
+      const shortcut = viewerShortcut(e);
+      if (shortcut) key(shortcut);
+    }
+    window.addEventListener("keydown", handle);
+    return () => window.removeEventListener("keydown", handle);
+  });
+  useEffect(() => {
+    const current = stage.current?.querySelector<HTMLIFrameElement>("[data-current] iframe");
+    current?.focus({ preventScroll: true });
+  }, [top?.key]);
+  const scale = base ? Math.min(1, size.width / base.width, size.height / base.height) : 1;
+  const held = state.held;
+  const layers = held
+    ? [...held.previous, ...state.layers.filter((l) => !held.previous.includes(l))]
+    : state.layers;
+  return (
+    <main className="pv" data-theme-scope="dark" aria-label={t("viewer.title")}>
+      {!presenting && (
+        <ViewerMenu
+          title={point?.name ?? t("viewer.title")}
+          subtitle={devices.find((d) => d.id === top?.id)?.title ?? ""}
+          points={points}
+          selected={point?.id ?? ""}
+          back={state.history.length || top?.position || held ? () => dispatch("back") : null}
+          restart={() => dispatch("restart")}
+          close={close}
+          choose={(p) => {
+            select(p.id);
+            dispatch({ start: p.frameId });
+          }}
+          present={() => {
+            present(true);
+            void document.documentElement.requestFullscreen?.().catch(() => {});
+          }}
+        />
+      )}
+      <div className="pv-stage" ref={stage}>
+        {base && devices.some((d) => d.id === top?.id) ? (
+          <div
+            className="pv-device"
+            data-mobile={base.width < 600}
+            style={{ width: base.width, height: base.height, transform: `scale(${scale})` }}
+          >
+            {layers.map((layer) => {
+              const device = devices.find((d) => d.id === layer.id);
+              if (!device) return null;
+              const current = layer === top;
+              const interactive = held ? held.previous.at(-1) === layer : current;
+              const fit = layer.position
+                ? Math.min(
+                    1,
+                    ((layer.position === "bottom" ? 1 : 0.9) * base.width) / device.width,
+                    ((layer.position === "right" ? 1 : 0.9) * base.height) / device.height,
+                  )
+                : 1;
+              return (
+                <div
+                  key={layer.key}
+                  className="pv-layer"
+                  data-position={layer.position}
+                  data-current={interactive ? "" : undefined}
+                  inert={!interactive}
+                  onClick={(e) => {
+                    if (e.target === e.currentTarget && current && layer.dismiss)
+                      dispatch("close-overlay");
+                  }}
+                >
+                  <div
+                    className="pv-page"
+                    style={{
+                      width: device.width,
+                      height: device.height,
+                      transform: `scale(${fit})`,
+                    }}
+                  >
+                    <Screen
+                      {...{ project, device, env, flows }}
+                      onEvent={(event) => {
+                        if (!interactive) return;
+                        if (event.type === "flow:key") return key(event.key);
+                        if (event.type === "flow:end") return dispatch({ end: event.flowId });
+                        if (event.type !== "flow:trigger" || held) return;
+                        const flow = flows.find(
+                          (f) => f.id === event.flowId && f.from.frameId === layer.id,
+                        );
+                        if (!flow) return;
+                        const target = flow.to;
+                        if ("frameId" in target) {
+                          if (!devices.some((d) => d.id === target.frameId)) return;
+                        } else if (target.action === "url") {
+                          const url = externalUrl(target.url);
+                          if (url) openExternal(url);
+                          return;
+                        }
+                        dispatch(flow);
+                      }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <p role="alert">{t("viewer.unavailable")}</p>
+        )}
+      </div>
+      {!presenting ? (
+        <ViewerHints />
+      ) : (
+        <Button
+          className="pv-exit"
+          variant="ghost"
+          aria-label={t("viewer.close")}
+          onClick={exitPresentation}
+        >
+          <Icon name="close" />
+        </Button>
+      )}
+    </main>
+  );
+}

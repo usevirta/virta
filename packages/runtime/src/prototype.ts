@@ -17,6 +17,27 @@ function valid(value: unknown): value is PrototypeBinding {
   );
 }
 
+export function viewerShortcut(event: KeyboardEvent) {
+  const key = event.key === "R" ? "r" : event.key;
+  if (
+    (key !== "ArrowLeft" && key !== "r" && key !== "Escape") ||
+    event.defaultPrevented ||
+    event.repeat ||
+    event.isComposing ||
+    event.shiftKey ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    (event.target instanceof Element &&
+      event.target.closest(
+        "input,textarea,select,[contenteditable],[role=slider],[role=tab],[role=menu],[role=listbox]",
+      ))
+  )
+    return;
+  event.preventDefault();
+  return key;
+}
+
 export function createPrototype(win: Window, post: (body: FrameMessageBody) => void) {
   const timer = win.setTimeout.bind(win);
   const cancel = win.clearTimeout.bind(win);
@@ -97,6 +118,8 @@ export function createPrototype(win: Window, post: (body: FrameMessageBody) => v
         notify({ type: "flow:end", flowId: id });
       }
     }
+    // Explicit key bindings take precedence over viewer shortcuts.
+    const boundKeys = new WeakSet<Event>();
     function intercept(event: Event) {
       const target = event.target;
       if (!(target instanceof Element) || (event instanceof KeyboardEvent && event.repeat)) return;
@@ -127,6 +150,7 @@ export function createPrototype(win: Window, post: (body: FrameMessageBody) => v
             pointer: (event as PointerEvent).pointerId,
           });
         }
+        if (trigger === "keydown") boundKeys.add(event);
         if (anchor || trigger === "submit") event.preventDefault();
         notify({ type: "flow:trigger", flowId: flow.flowId });
         return;
@@ -139,6 +163,15 @@ export function createPrototype(win: Window, post: (body: FrameMessageBody) => v
     }
     for (const type of ["click", "submit", "keydown", "pointerover", "pointerdown"])
       win.addEventListener(type, intercept, { capture: true, signal });
+    win.addEventListener(
+      "keydown",
+      (event) => {
+        if (boundKeys.has(event)) return;
+        const key = viewerShortcut(event);
+        if (key) notify({ type: "flow:key", key });
+      },
+      { signal },
+    );
     for (const type of ["pointerout", "pointerup", "pointercancel", "blur"])
       win.addEventListener(type, release, { capture: true, signal });
   };

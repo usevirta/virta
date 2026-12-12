@@ -1082,6 +1082,18 @@
   "tokensEditor": {
     "title": "Variabili e stili"
   },
+  "viewer": {
+    "title": "Prototipo",
+    "close": "Chiudi",
+    "back": "Indietro",
+    "restart": "Ricomincia",
+    "flows": "Flussi",
+    "unavailable": "Questo prototipo non è disponibile.",
+    "snapshot": "Non è stato possibile applicare lo snapshot.",
+    "left": "←",
+    "r": "R",
+    "esc": "Esc"
+  },
   "prototype": {
     "untitledFrame": "Frame senza nome",
     "missingFrame": "Frame mancante",

@@ -64,3 +64,61 @@ it("fires a keydown flow once per press and ignores auto-repeat", () => {
   vi.runAllTimers();
   expect(post).toHaveBeenCalledExactlyOnceWith({ type: "flow:trigger", flowId: "key000000001" });
 });
+
+it("cancels only unclaimed viewer shortcuts and respects explicit bindings", () => {
+  vi.useFakeTimers();
+  class Target extends EventTarget {
+    getAttribute() {
+      return "button01";
+    }
+    closest() {
+      return null;
+    }
+  }
+  class Keydown extends Event {
+    constructor(
+      readonly key: string,
+      options: KeyboardEventInit = {},
+    ) {
+      super("keydown", { cancelable: true, bubbles: true });
+      Object.assign(this, options);
+    }
+  }
+  vi.stubGlobal("Element", Target);
+  vi.stubGlobal("KeyboardEvent", Keydown);
+  const win = Object.assign(new Target(), {
+    document: { readyState: "complete" },
+    performance,
+    setTimeout,
+    clearTimeout,
+  });
+  const post = vi.fn();
+  const configure = createPrototype(win as unknown as Window, post);
+  configure([]);
+  const claimed = new Keydown("Escape");
+  claimed.preventDefault();
+  win.dispatchEvent(claimed);
+  for (const options of [
+    { shiftKey: true },
+    { ctrlKey: true },
+    { altKey: true },
+    { metaKey: true },
+    { repeat: true },
+    { isComposing: true },
+  ])
+    expect(win.dispatchEvent(new Keydown("ArrowLeft", options))).toBe(true);
+  expect(win.dispatchEvent(new Keydown("Enter"))).toBe(true);
+  for (const key of ["ArrowLeft", "R", "Escape"])
+    expect(win.dispatchEvent(new Keydown(key))).toBe(false);
+  vi.runAllTimers();
+  expect(post.mock.calls).toEqual([
+    [{ type: "flow:key", key: "ArrowLeft" }],
+    [{ type: "flow:key", key: "r" }],
+    [{ type: "flow:key", key: "Escape" }],
+  ]);
+  post.mockClear();
+  configure([{ flowId: "key000000001", vid: "button01", trigger: "keydown", key: "r" }]);
+  expect(win.dispatchEvent(new Keydown("r"))).toBe(true);
+  vi.runAllTimers();
+  expect(post).toHaveBeenCalledExactlyOnceWith({ type: "flow:trigger", flowId: "key000000001" });
+});

@@ -1,3 +1,4 @@
+export { viewerShortcut } from "./prototype";
 export { isInternalLink } from "./internal-link";
 /**
  * Host side of the frame protocol (`@virta/runtime/protocol`): zod schemas for messages coming
@@ -430,6 +431,12 @@ export const RecordingMessage = z.object({
 export type RecordingMessage = z.infer<typeof RecordingMessage>;
 
 export const FrameMessage = z.discriminatedUnion("type", [
+  z.strictObject({
+    ...envelope,
+    type: z.literal("flow:key"),
+    frameId: FrameId,
+    key: z.enum(["ArrowLeft", "Escape", "r"]),
+  }),
   z.strictObject({
     ...envelope,
     type: z.literal("flow:trigger"),
