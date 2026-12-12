@@ -100,3 +100,18 @@ describe("edit mode selection", () => {
     await vi.waitFor(() => expect(h.messages.some((m) => m.type === "escape")).toBe(true));
   });
 });
+
+it("reports the element and menu location of an edit-mode context click", async () => {
+  const h = await mountFrame(
+    '<input id="title" style="margin:0;width:100px" type="checkbox" data-vid="abcd1234">',
+  );
+  h.send({ type: "setMode", mode: "edit" });
+  await userEvent.click(h.iframe, { button: "right", position: { x: 10, y: 15 } });
+  await vi.waitFor(() =>
+    expect(h.selected().at(-1)).toMatchObject({
+      vid: "abcd1234",
+      tag: "input",
+      menu: { inputType: "checkbox", x: 10, y: 15 },
+    }),
+  );
+});

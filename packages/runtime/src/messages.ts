@@ -361,6 +361,15 @@ export interface ElementSelectedMessage extends Envelope {
   frameId: string;
   vid: string | null;
   rect: VidRect;
+  menu?: {
+    x: number;
+    y: number;
+    inputType: string;
+    toggle: boolean;
+    open: boolean;
+    implicitSummary?: boolean;
+    selector?: string;
+  };
   tag: string;
 }
 

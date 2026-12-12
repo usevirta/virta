@@ -187,6 +187,7 @@ export type InspectedElement = { vid: string; info: ElementInfo | null };
 
 /** The element selected inside a frame in edit mode, as the runtime reported it. */
 export type SelectedElement = {
+  menu?: Extract<FrameMessage, { type: "elementSelected" }>["menu"];
   /** Null for an element that is not in the page source (created by page script). */
   vid: string | null;
   /** Border box relative to the frame document, in CSS pixels. */
@@ -873,7 +874,12 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
         return;
       case "elementSelected":
         if (mode === "edit") {
-          onElementSelected?.({ vid: message.vid, rect: message.rect, tag: message.tag });
+          onElementSelected?.({
+            vid: message.vid,
+            rect: message.rect,
+            tag: message.tag,
+            ...(message.menu ? { menu: message.menu } : {}),
+          });
         }
         return;
       case "flow:trigger":

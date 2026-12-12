@@ -1,4 +1,10 @@
-import { FRAME_MODES, MAX_TAG_LENGTH, MAX_VID_LENGTH } from "./messages";
+import { uniqueSelector } from "@virta/snapshot";
+import {
+  MAX_RECORDED_SELECTOR_LENGTH,
+  FRAME_MODES,
+  MAX_TAG_LENGTH,
+  MAX_VID_LENGTH,
+} from "./messages";
 import { documentRect } from "./vid-rects";
 import type { FrameMessageBody, FrameMode } from "./messages";
 
@@ -76,11 +82,35 @@ export function createSelection(win: Window, post: (body: FrameMessageBody) => v
     });
   };
 
-  const select = (element: Element): void => {
+  const select = (element: Element, menuEvent?: MouseEvent): void => {
     const vid = element.getAttribute("data-vid");
+    const selector = menuEvent ? uniqueSelector(element) : null;
     post({
       type: "elementSelected",
       vid: vid && vid.length <= MAX_VID_LENGTH ? vid : null,
+      ...(menuEvent
+        ? {
+            menu: {
+              ...(selector && selector.length <= MAX_RECORDED_SELECTOR_LENGTH ? { selector } : {}),
+              x: menuEvent.clientX,
+              y: menuEvent.clientY,
+              inputType: element instanceof HTMLInputElement ? element.type : "",
+              ...(element.localName === "details" && !element.querySelector(":scope > summary")
+                ? { implicitSummary: true }
+                : {}),
+              toggle:
+                element.hasAttribute("aria-expanded") ||
+                element.hasAttribute("aria-pressed") ||
+                element.getAttribute("role") === "switch",
+              open:
+                ((element.localName === "details" || element.localName === "summary") &&
+                  element.closest("details")?.open === true) ||
+                ["aria-expanded", "aria-pressed", "aria-checked"].some(
+                  (attr) => element.getAttribute(attr) === "true",
+                ),
+            },
+          }
+        : {}),
       rect: documentRect(win, element),
       tag: element.localName.slice(0, MAX_TAG_LENGTH),
     });
@@ -92,10 +122,10 @@ export function createSelection(win: Window, post: (body: FrameMessageBody) => v
     }
     event.preventDefault();
     event.stopImmediatePropagation();
-    if (event.type === "click") {
+    if (event.type === "click" || event.type === "contextmenu") {
       const element = pickable(doc, event.target);
       if (element) {
-        select(element);
+        select(element, event.type === "contextmenu" ? (event as MouseEvent) : undefined);
       }
     }
   };

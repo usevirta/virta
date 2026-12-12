@@ -265,6 +265,17 @@ export const ElementSelectedMessage = z.object({
   frameId: FrameId,
   vid: z.string().min(1).max(MAX_VID_LENGTH).nullable(),
   rect: VidRect,
+  menu: z
+    .object({
+      x: z.number(),
+      y: z.number(),
+      inputType: z.string().max(32),
+      implicitSummary: z.boolean().optional(),
+      selector: z.string().min(1).max(MAX_RECORDED_SELECTOR_LENGTH).optional(),
+      toggle: z.boolean(),
+      open: z.boolean(),
+    })
+    .optional(),
   tag: z.string().min(1).max(MAX_TAG_LENGTH),
 });
 export type ElementSelectedMessage = z.infer<typeof ElementSelectedMessage>;
