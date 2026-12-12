@@ -5,6 +5,7 @@ import {
   NotFoundError,
   transact,
   type BoardId,
+  type DocOrigin,
   type Breakpoint,
   type NodeId,
   type Page,
@@ -79,6 +80,7 @@ export function duplicateFrameAsBreakpoints(
   project: ProjectDocAccessor,
   boardId: BoardId,
   frameId: NodeId,
+  origin: DocOrigin = "user",
 ): FrameNode[] {
   const source = readFrameNode(project, boardId, frameId);
   if (!source) return [];
@@ -113,8 +115,8 @@ export function duplicateFrameAsBreakpoints(
     obstacles.push(spot);
     x = spot.x + spot.w + FRAME_GAP;
   }
-  transact(project.doc, "user", () => {
-    for (const frame of created) addNode(project, boardId, frame, "user");
+  transact(project.doc, origin, () => {
+    for (const frame of created) addNode(project, boardId, frame, origin);
   });
   return created;
 }
@@ -138,17 +140,24 @@ export async function duplicateFramePage(
   if (!source) throw new NotFoundError(`Frame ${frameId} not found`);
   const made: { frame?: FrameNode } = {};
   const page = await duplicatePage(context, source.pageId, name, (added) => {
-    const spot = freeSpot(
-      { x: source.x + source.w + FRAME_GAP, y: source.y, w: source.w, h: source.h },
-      obstaclesOf(project, boardId),
-    );
-    const copy = copyOf(
-      source,
-      { pageId: added.id, snapshotId: null, x: spot.x, y: spot.y },
-      false,
-    );
-    made.frame = FrameNode.parse(addNode(project, boardId, copy, "user"));
+    made.frame = addCopiedPageFrame(project, boardId, source, added.id);
   });
   if (!made.frame) throw new Error("The frame was not created");
   return { page, frame: made.frame };
+}
+
+/** Places the frame of a fork in the transaction that publishes its page entry. */
+export function addCopiedPageFrame(
+  project: ProjectDocAccessor,
+  boardId: BoardId,
+  source: FrameNode,
+  pageId: Page["id"],
+  origin: DocOrigin = "user",
+): FrameNode {
+  const spot = freeSpot(
+    { x: source.x + source.w + FRAME_GAP, y: source.y, w: source.w, h: source.h },
+    obstaclesOf(project, boardId),
+  );
+  const copy = copyOf(source, { pageId: pageId, snapshotId: null, x: spot.x, y: spot.y }, false);
+  return FrameNode.parse(addNode(project, boardId, copy, origin));
 }

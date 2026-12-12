@@ -166,7 +166,7 @@ export class AgentCollabClient {
     if (attached.readOnly) throw new WriteRefusedError(docId);
     provider.document.transact(() => {
       change(provider.document);
-    }, this);
+    }, "agent");
     try {
       await this.until(
         () => attached.refused || !provider.hasUnsyncedChanges,

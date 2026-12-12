@@ -4,6 +4,7 @@ import {
   StartingPoint,
   transact,
   type BoardId,
+  type DocOrigin,
   type FlowId,
   type NodeId,
   type ProjectDocAccessor,
@@ -16,7 +17,7 @@ import type { OrphanedRef, OrphanRefProvider } from "../vid/orphans";
 /*
  * Flows and starting points of a board (06 · Flows, 02 · Board). Both live in Y.Maps keyed by id
  * whose entries are Y.Maps, so peers editing different fields of the same entry merge (last
- * writer wins per field). Every operation is one transaction with the `user` origin (one undo
+ * writer wins per field). Operations default to one transaction with the `user` origin (one undo
  * step). Entries come from peers: they are validated on read and invalid ones are skipped, never
  * repaired or removed here.
  *
@@ -79,12 +80,13 @@ export function createFlow(
   project: ProjectDocAccessor,
   boardId: BoardId,
   input: Pick<FlowInput, "from" | "to"> & Partial<FlowInput>,
+  origin: DocOrigin = "user",
 ): FlowId | null {
   const flows = flowsOf(project, boardId);
   if (!flows || !isFrame(project, boardId, input.from.frameId)) return null;
   const parsed = Flow.safeParse({ ...FLOW_DEFAULTS, ...input, id: newId<"FlowId">() });
   if (!parsed.success) return null;
-  flows.set(parsed.data.id, parsed.data, "user");
+  flows.set(parsed.data.id, parsed.data, origin);
   return parsed.data.id;
 }
 
@@ -98,6 +100,7 @@ export function updateFlow(
   boardId: BoardId,
   id: FlowId,
   patch: Partial<FlowInput>,
+  origin: DocOrigin = "user",
 ): boolean {
   const current = readFlow(project, boardId, id);
   const entry = flowsOf(project, boardId)?.at(id);
@@ -111,17 +114,22 @@ export function updateFlow(
     }
   }
   if (Object.keys(changed).length === 0) return false;
-  transact(project.doc, "user", () => {
-    entry.update(changed, "user");
+  transact(project.doc, origin, () => {
+    entry.update(changed, origin);
   });
   return true;
 }
 
 /** Removes a flow; false when it is not there. */
-export function deleteFlow(project: ProjectDocAccessor, boardId: BoardId, id: FlowId): boolean {
+export function deleteFlow(
+  project: ProjectDocAccessor,
+  boardId: BoardId,
+  id: FlowId,
+  origin: DocOrigin = "user",
+): boolean {
   const flows = flowsOf(project, boardId);
   if (!flows?.has(id)) return false;
-  flows.delete(id, "user");
+  flows.delete(id, origin);
   return true;
 }
 

@@ -5,6 +5,7 @@ import {
   Node as NodeSchema,
   transact,
   type BoardId,
+  type DocOrigin,
   type Node,
   type NodeId,
   type ProjectDocAccessor,
@@ -13,7 +14,7 @@ import { detachConnectorEnds, shiftFreeEnds } from "./connector-ops";
 import { readZOrder, writeZKeys, zKeysFor } from "./z-order";
 
 /*
- * Node operations on the Yjs board. Every operation is one transaction with the `user` origin, so
+ * Node operations on the Yjs board. Operations default to one transaction with the `user` origin, so
  * the undo manager records it as one step. Nodes come from peers: fields are validated on read.
  * `locked` is the layout lock (02): a locked node cannot be moved, resized, rotated or deleted
  * directly; its z-order and other fields stay editable.
@@ -76,8 +77,13 @@ export function blockKeys(
 }
 
 /** Adds a node on top of the board's z-order; the node is validated against the schema. */
-export function createNode(project: ProjectDocAccessor, boardId: BoardId, node: Node): Node {
-  return addNode(project, boardId, node, "user");
+export function createNode(
+  project: ProjectDocAccessor,
+  boardId: BoardId,
+  node: Node,
+  origin: DocOrigin = "user",
+): Node {
+  return addNode(project, boardId, node, origin);
 }
 
 /**
@@ -90,6 +96,7 @@ export function moveNodes(
   ids: readonly NodeId[],
   dx: number,
   dy: number,
+  origin: DocOrigin = "user",
 ): NodeId[] {
   if (!Number.isFinite(dx) || !Number.isFinite(dy)) return [];
   const nodes = nodesOf(project, boardId);
@@ -101,11 +108,11 @@ export function moveNodes(
     );
   });
   const affected = subtree(project, boardId, moving);
-  transact(project.doc, "user", () => {
+  transact(project.doc, origin, () => {
     for (const id of affected) {
       const node = nodes.at(id);
       const at = Position.safeParse({ x: node?.get("x"), y: node?.get("y") });
-      if (node && at.success) node.update({ x: at.data.x + dx, y: at.data.y + dy }, "user");
+      if (node && at.success) node.update({ x: at.data.x + dx, y: at.data.y + dy }, origin);
       // A connector is drawn from its ends: the free ones move with it.
       if (node?.get("type") === "connector") shiftFreeEnds(nodes.y, node.y, dx, dy);
     }
@@ -119,14 +126,21 @@ export function moveNode(
   boardId: BoardId,
   id: NodeId,
   position: { x: number; y: number },
+  origin: DocOrigin = "user",
 ): boolean {
   const node = nodesOf(project, boardId)?.at(id);
   if (!node) return false;
   const current = Position.safeParse({ x: node.get("x"), y: node.get("y") });
   if (!current.success) return false;
   return (
-    moveNodes(project, boardId, [id], position.x - current.data.x, position.y - current.data.y)
-      .length === 1
+    moveNodes(
+      project,
+      boardId,
+      [id],
+      position.x - current.data.x,
+      position.y - current.data.y,
+      origin,
+    ).length === 1
   );
 }
 
@@ -180,17 +194,18 @@ function removeNodesFromBoard(
   project: ProjectDocAccessor,
   boardId: BoardId,
   removed: ReadonlySet<NodeId>,
+  origin: DocOrigin = "user",
 ): void {
   const board = project.boards.at(boardId);
   if (!board) return;
   const gone: ReadonlySet<string> = removed;
-  transact(project.doc, "user", () => {
+  transact(project.doc, origin, () => {
     const nodes = board.record("nodes");
     const votes = board.object("voting")?.record("votes");
     if (nodes) detachConnectorEnds(nodes.y, gone);
     for (const id of removed) {
-      nodes?.delete(id, "user");
-      if (votes?.has(id)) votes.delete(id, "user");
+      nodes?.delete(id, origin);
+      if (votes?.has(id)) votes.delete(id, origin);
     }
     const flows = board.record("flows");
     for (const flowId of flows?.ids() ?? []) {
@@ -201,13 +216,13 @@ function removeNodesFromBoard(
         touches(flow?.get("to"), gone) ||
         (connector.success && gone.has(connector.data))
       ) {
-        flows?.delete(flowId, "user");
+        flows?.delete(flowId, origin);
       }
     }
     const starts = board.record("startingPoints");
     for (const startId of starts?.ids() ?? []) {
       if (gone.has(String(starts?.at(startId)?.y.get("frameId")))) {
-        starts?.delete(startId, "user");
+        starts?.delete(startId, origin);
       }
     }
   });
@@ -221,10 +236,11 @@ export function deleteNodes(
   project: ProjectDocAccessor,
   boardId: BoardId,
   ids: readonly NodeId[],
+  origin: DocOrigin = "user",
 ): NodeId[] {
   const removed = new Set(nodesDeletedBy(project, boardId, ids));
   if (removed.size === 0) return [];
-  removeNodesFromBoard(project, boardId, removed);
+  removeNodesFromBoard(project, boardId, removed, origin);
   return [...removed];
 }
 
