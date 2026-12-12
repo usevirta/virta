@@ -51,3 +51,18 @@ export function defaultFontFamily(filename: string): string {
       .slice(0, 128) || "Font"
   );
 }
+
+export function setDefaultFont(
+  project: ProjectDocAccessor,
+  family: string | null,
+  origin: DocOrigin,
+) {
+  const settings = project.meta.object("settings");
+  if (!settings) return false;
+  settings.set(
+    "defaultFont",
+    family === null ? undefined : FontFace.shape.family.parse(family),
+    origin,
+  );
+  return true;
+}

@@ -24,6 +24,8 @@ const ProjectShape = z.strictObject({
   archived: z.boolean(),
   breakpoints: z.array(z.looseObject({ id: z.string(), width: z.number() })),
   defaultBreakpointId: z.string().nullable(),
+  defaultFont: z.string().nullable(),
+  writeTailwind: z.boolean(),
   boards: z.array(
     z.strictObject({
       id: z.string(),
@@ -195,6 +197,8 @@ Project catalog
       name: "Home",
       kind: "screen",
       meta: { title: "Welcome", tags: [] },
+      datasets: {},
+      deterministic: false,
       attachments: [],
       baseHash: expect.stringMatching(/^[0-9a-f]{64}$/) as string,
       html: seeded.pageHtml,

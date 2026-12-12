@@ -16,12 +16,15 @@ import { registerReadTools } from "./tools/read";
 import { configureCursorKey } from "./tools/read/common";
 import { ToolRegistry } from "./tools/registry";
 import { registerAssetTools } from "./tools/write/asset";
+import { registerBoardWrites } from "./tools/write/board";
 import { registerCommentWrites } from "./tools/write/comment";
 import { registerComponentWrites } from "./tools/write/component";
 import { registerFlowWrites } from "./tools/write/flow";
 import { registerFrameWrites } from "./tools/write/frame";
 import { registerNodeWrites } from "./tools/write/node";
 import { registerPageTools } from "./tools/write/page";
+import { registerPageStructure } from "./tools/write/page-structure";
+import { registerProjectWrites } from "./tools/write/project";
 import { registerTokenWrites } from "./tools/write/tokens";
 import { registerVersionWrites } from "./tools/write/version";
 import type { IncomingMessage } from "node:http";
@@ -71,6 +74,8 @@ function bootstrap() {
   if (config.COLLAB_AGENT_TOKEN) configureCursorKey(config.COLLAB_AGENT_TOKEN);
   const api = { db, apiUrl: config.MCP_INTERNAL_API_URL ?? config.API_URL };
   registerReadTools(registry, api);
+  registerBoardWrites(registry, { db });
+  registerProjectWrites(registry, { db });
   registerNodeWrites(registry, { db });
   registerFrameWrites(registry, { db });
   registerFlowWrites(registry, { db });
@@ -79,6 +84,7 @@ function bootstrap() {
   registerAssetTools(registry, api);
   registerVersionWrites(registry, api);
   registerCommentWrites(registry, api);
+  registerPageStructure(registry, db);
   registerPageTools(registry, { db });
   registerResources(registry, { db });
   const server = createServer({

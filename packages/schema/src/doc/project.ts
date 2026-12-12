@@ -2,7 +2,7 @@ import { z } from "zod";
 import { Board } from "./board";
 import { BoardId, ImportId, PageId, SnapshotId } from "./ids";
 import { ExternalImport } from "./imports";
-import { LibraryContent } from "./library";
+import { FontFace, LibraryContent } from "./library";
 import { sortByStoredOrder } from "./order";
 import { Page } from "./page";
 import { Snapshot } from "./snapshot";
@@ -70,6 +70,7 @@ export const ProjectSettings = z.preprocess(
   z.object({
     breakpoints: z.array(Breakpoint),
     defaultBreakpointId: z.string(),
+    defaultFont: FontFace.shape.family.optional(),
     visualEditor: z.object({ writeTailwind: z.boolean() }),
   }),
 );

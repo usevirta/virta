@@ -59,12 +59,15 @@ import { registerReadTools } from "../tools/read";
 import { MAX_SOURCE_DOC_BYTES } from "../tools/read/sources";
 import { ToolRegistry, type McpActor } from "../tools/registry";
 import { registerAssetTools } from "../tools/write/asset";
+import { registerBoardWrites } from "../tools/write/board";
 import { registerCommentWrites } from "../tools/write/comment";
 import { registerComponentWrites } from "../tools/write/component";
 import { registerFlowWrites } from "../tools/write/flow";
 import { registerFrameWrites } from "../tools/write/frame";
 import { registerNodeWrites } from "../tools/write/node";
 import { registerPageTools } from "../tools/write/page";
+import { registerPageStructure } from "../tools/write/page-structure";
+import { registerProjectWrites } from "../tools/write/project";
 import { registerTokenWrites } from "../tools/write/tokens";
 import { registerVersionWrites } from "../tools/write/version";
 import type { LockRegistry } from "@virta/schema/lock-registry";
@@ -667,6 +670,8 @@ export async function startReadHarness(
     registerReadTools(new ToolRegistry({ sessions, limiter }), api),
     { db },
   );
+  registerBoardWrites(registry, { db });
+  registerProjectWrites(registry, { db });
   registerNodeWrites(registry, { db });
   registerFrameWrites(registry, { db });
   registerFlowWrites(registry, { db });
@@ -675,6 +680,7 @@ export async function startReadHarness(
   registerAssetTools(registry, api);
   registerVersionWrites(registry, api);
   registerCommentWrites(registry, api);
+  registerPageStructure(registry, db);
   registerPageTools(registry, { db });
   const server: Server = createServer({
     registry,

@@ -64,6 +64,24 @@ export type ConnectorInput = {
   dashed?: boolean;
 };
 
+/** Resolve both ends before committing a connector creation or a multi-end edit. */
+export function connectorGeometry(nodes: Y.Map<unknown>, input: ConnectorInput) {
+  const style = input.style ?? "straight";
+  const start = cleanEnd(nodes, input.start);
+  const draft = { start, end: cleanEnd(nodes, input.end, start.nodeId), style };
+  const drawn = resolveConnectorEnds(draft, (nodeId) => attachableBox(nodes, nodeId));
+  const at = (end: ConnectorEnd, resolved: ResolvedEnd): ConnectorEnd => ({
+    ...end,
+    x: round(resolved.point.x),
+    y: round(resolved.point.y),
+  });
+  return {
+    ...boxAround(drawn.start, drawn.end),
+    start: at(draft.start, drawn.start) as ConnectorNode["start"],
+    end: at(draft.end, drawn.end) as ConnectorNode["end"],
+  };
+}
+
 /**
  * Adds a connector on top of the board in one user transaction. Ends naming a node that cannot
  * hold one are stored free. Attached ends store where they are drawn now (their position if the
@@ -79,14 +97,6 @@ export function createConnector(
   if (!nodes) throw new Error(`Board ${boardId} not found`);
   const style = input.style ?? "straight";
   const id = newId<"NodeId">();
-  const start = cleanEnd(nodes, input.start);
-  const draft = { start, end: cleanEnd(nodes, input.end, start.nodeId), style };
-  const drawn = resolveConnectorEnds(draft, (nodeId) => attachableBox(nodes, nodeId));
-  const at = (end: ConnectorEnd, resolved: ResolvedEnd): ConnectorEnd => ({
-    ...end,
-    x: round(resolved.point.x),
-    y: round(resolved.point.y),
-  });
   return ConnectorNode.parse(
     addNode(
       project,
@@ -94,11 +104,9 @@ export function createConnector(
       {
         id,
         type: "connector",
-        ...boxAround(drawn.start, drawn.end),
+        ...connectorGeometry(nodes, input),
         rotation: 0,
         locked: false,
-        start: at(draft.start, drawn.start) as ConnectorNode["start"],
-        end: at(draft.end, drawn.end) as ConnectorNode["end"],
         style,
         startCap: input.startCap ?? "none",
         endCap: input.endCap ?? "arrow",

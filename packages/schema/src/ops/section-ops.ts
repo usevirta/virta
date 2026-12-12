@@ -114,6 +114,7 @@ export function adoptIntoSections(
   project: ProjectDocAccessor,
   boardId: BoardId,
   ids: readonly NodeId[],
+  sectionId?: NodeId,
 ): NodeId[] {
   const nodes = project.boards.at(boardId)?.record("nodes");
   if (!nodes) return [];
@@ -142,19 +143,22 @@ export function adoptIntoSections(
       const own = subtreeOf(board, id);
       const rect = boundsOf(node.box);
       const center = { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 };
-      let target = sections
-        .filter((section) => !own.has(section.id))
-        .filter((section) => {
-          const area = boundsOf(section.box);
-          return (
-            center.x > area.x &&
-            center.x < area.x + area.w &&
-            center.y > area.y &&
-            center.y < area.y + area.h
-          );
-        })
-        .sort((a, b) => a.box.w * a.box.h - b.box.w * b.box.h)[0];
-      if (target && nodes.at(target.id)?.y.get("role") === "wireframe") {
+      let target = sectionId
+        ? sections.find((section) => section.id === sectionId && !own.has(section.id))
+        : sections
+            .filter((section) => !own.has(section.id))
+            .filter((section) => {
+              const area = boundsOf(section.box);
+              return (
+                center.x > area.x &&
+                center.x < area.x + area.w &&
+                center.y > area.y &&
+                center.y < area.y + area.h
+              );
+            })
+            .sort((a, b) => a.box.w * a.box.h - b.box.w * b.box.h)[0];
+      if (sectionId && !target) continue;
+      if (!sectionId && target && nodes.at(target.id)?.y.get("role") === "wireframe") {
         const sectionId = target.id;
         const points = corners(node.box);
         target =

@@ -61,8 +61,10 @@ export type NewPage = { name: string; kind?: PageKind };
  */
 export type WithinPageTransaction = (page: Page) => void;
 
+type PageEdit = Pick<PageOpsContext, "role" | "project">;
+
 function addInTransaction(
-  context: PageOpsContext,
+  context: PageEdit,
   page: Page,
   within: WithinPageTransaction | undefined,
 ): Page {
@@ -107,30 +109,39 @@ export async function createPage(
  * generated from the proposal.
  */
 export async function duplicatePage(
-  context: PageOpsContext,
+  context: PageEdit & { projectId: string; api: Pick<PageSourcesApi, "duplicate"> },
   pageId: PageId,
   name: string,
   within?: WithinPageTransaction,
+  publish?: (commit: (live: PageEdit) => Page) => Promise<Page>,
 ): Promise<Page> {
   assertCanEdit(context.role);
   const source = readPage(context.project, pageId);
   if (!source) throw new NotFoundError(`Page ${pageId} not found`);
   const sourceDocId = await context.api.duplicate(context.projectId, source.sourceDocId);
-  const copy: Page = {
-    id: newId<"PageId">(),
-    name,
-    sourceDocId,
-    meta: source.meta,
-    attachments: source.attachments,
-    datasets: source.datasets,
-    kind: source.kind,
-    deterministic: source.deterministic,
+  // A remote writer publishes synchronously inside its acknowledged root transaction.
+  const commit = (live: PageEdit) => {
+    assertCanEdit(live.role);
+    const current = readPage(live.project, pageId);
+    if (!current || current.sourceDocId !== source.sourceDocId)
+      throw new NotFoundError("Original page changed");
+    const copy: Page = {
+      id: newId<"PageId">(),
+      name,
+      sourceDocId,
+      meta: current.meta,
+      attachments: current.attachments,
+      datasets: current.datasets,
+      kind: current.kind,
+      deterministic: current.deterministic,
+    };
+    return addInTransaction(live, copy, within);
   };
-  return addInTransaction(context, copy, within);
+  return publish ? publish(commit) : commit(context);
 }
 
 /** Renames a page; false when the page is gone. */
-export function renamePage(context: PageOpsContext, pageId: PageId, name: string): boolean {
+export function renamePage(context: PageEdit, pageId: PageId, name: string): boolean {
   assertCanEdit(context.role);
   const page = context.project.pages.at(pageId);
   if (!page) return false;
@@ -147,7 +158,7 @@ export type { PageMetaTag } from "../ydoc/page-meta";
 
 /** Writes `kind` or `deterministic` of a page entry: one plain field, last writer wins. */
 function writePageField<K extends "kind" | "deterministic">(
-  context: PageOpsContext,
+  context: PageEdit,
   pageId: PageId,
   key: K,
   value: Page[K],
@@ -162,13 +173,13 @@ function writePageField<K extends "kind" | "deterministic">(
 }
 
 /** Sets the page type (screen, email, fragment); false when the page is gone or unchanged. */
-export function setPageKind(context: PageOpsContext, pageId: PageId, kind: PageKind): boolean {
+export function setPageKind(context: PageEdit, pageId: PageId, kind: PageKind): boolean {
   return writePageField(context, pageId, "kind", kind);
 }
 
 /** Turns deterministic replay (Date, random, timers; 05) on or off for the page. */
 export function setPageDeterministic(
-  context: PageOpsContext,
+  context: PageEdit,
   pageId: PageId,
   deterministic: boolean,
 ): boolean {
@@ -181,7 +192,7 @@ export function setPageDeterministic(
  * first when it is not yet (see `layoutPageMeta`). `edit` reports whether it changed anything.
  */
 function editPageMeta(
-  context: PageOpsContext,
+  context: PageEdit,
   pageId: PageId,
   edit: (page: Y.Map<unknown>, tags: Y.Map<unknown>) => boolean,
 ): boolean {
@@ -200,7 +211,7 @@ function editPageMeta(
 const cut = (value: string) => value.slice(0, MAX_PAGE_META_LENGTH);
 
 /** Sets the document `<title>` of the page; blank removes it. Tags are not touched. */
-export function setPageTitle(context: PageOpsContext, pageId: PageId, title: string): boolean {
+export function setPageTitle(context: PageEdit, pageId: PageId, title: string): boolean {
   const next = cut(title.trim());
   return editPageMeta(context, pageId, (page) => {
     if (next === "") {
@@ -219,7 +230,7 @@ export function setPageTitle(context: PageOpsContext, pageId: PageId, title: str
  * has `MAX_PAGE_META_TAGS` tags.
  */
 export function addPageMetaTag(
-  context: PageOpsContext,
+  context: PageEdit,
   pageId: PageId,
   tag: { name: string; content: string } = { name: "", content: "" },
 ): string | null {
@@ -243,7 +254,7 @@ export function addPageMetaTag(
 
 /** Changes the name and/or content of one meta tag; false when it is gone or unchanged. */
 export function setPageMetaTag(
-  context: PageOpsContext,
+  context: PageEdit,
   pageId: PageId,
   tagId: string,
   patch: { name?: string; content?: string },
@@ -263,7 +274,7 @@ export function setPageMetaTag(
 }
 
 /** Removes one meta tag; false when it is already gone. */
-export function removePageMetaTag(context: PageOpsContext, pageId: PageId, tagId: string): boolean {
+export function removePageMetaTag(context: PageEdit, pageId: PageId, tagId: string): boolean {
   return editPageMeta(context, pageId, (_, tags) => {
     if (!tags.has(tagId)) return false;
     tags.delete(tagId);
@@ -277,7 +288,7 @@ export function removePageMetaTag(context: PageOpsContext, pageId: PageId, tagId
  * re-keyed.
  */
 export function movePageMetaTag(
-  context: PageOpsContext,
+  context: PageEdit,
   pageId: PageId,
   tagId: string,
   beforeId: string | null,
@@ -351,7 +362,7 @@ export function pageDeletionImpact(
  * transaction so a single undo restores everything. The source subdocument is kept: undo and
  * versions point back at it. Returns what was removed, or null when the page is gone.
  */
-export function deletePage(context: PageOpsContext, pageId: PageId): PageDeletionImpact | null {
+export function deletePage(context: PageEdit, pageId: PageId): PageDeletionImpact | null {
   assertCanEdit(context.role);
   const { project } = context;
   if (!project.pages.has(pageId)) return null;
@@ -405,11 +416,7 @@ export function addPageAttachment(
 }
 
 /** Detaches an asset from a page (the asset stays); false when it was not attached. */
-export function removePageAttachment(
-  context: PageOpsContext,
-  pageId: PageId,
-  assetId: AssetId,
-): boolean {
+export function removePageAttachment(context: PageEdit, pageId: PageId, assetId: AssetId): boolean {
   return editPageAttachments(context, pageId, (attachments) => {
     let removed = false;
     // From the end, so the indexes still to visit stay valid; peers may have added it twice.

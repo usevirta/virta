@@ -6,9 +6,9 @@ import { addCopiedPageFrame, duplicateFrameAsBreakpoints, readFrameNode } from "
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { found, jsonResult, ProjectIdInput } from "../read/common";
-import { readSource } from "../read/sources";
+import { copyPageSource } from "../read/sources";
 import { defineTool, type ToolRegistry } from "../registry";
-import { assertWrite, changeProject, invalid, writeHints } from "./common";
+import { assertWrite, changeProject, writeHints } from "./common";
 import { inSequence, whileLocked } from "./page";
 
 export function registerFrameWrites(registry: ToolRegistry, { db }: { db: Db }) {
@@ -45,16 +45,7 @@ export function registerFrameWrites(registry: ToolRegistry, { db }: { db: Db }) 
           const root = await agent.project();
           const original = found(readFrameNode(root, boardId, frameId), "Frame");
           const page = found(root.pages.get(original.pageId), "Page");
-          const source = found(
-            await readSource<"html" | "css" | "js" | "managedCss">(
-              db,
-              agent,
-              "page",
-              page.sourceDocId,
-            ),
-            "Page source",
-          );
-          if (source.truncated.length) throw invalid("Page source too large to duplicate");
+          const source = found(await copyPageSource(db, agent, page.sourceDocId), "Page source");
           const id = DocId.parse(randomUUID());
           const pageId = newId<"PageId">();
           return whileLocked(agent, id, async () => {

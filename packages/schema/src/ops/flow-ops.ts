@@ -294,8 +294,15 @@ export type NodeDeletionImpact = {
 export function nodeDeletionImpact(
   project: ProjectDocAccessor,
   boardId: BoardId,
-  ids: readonly NodeId[],
+  ids: readonly NodeId[] | "board",
 ): NodeDeletionImpact {
+  // A board owns even locked nodes and references whose targets have already gone.
+  if (ids === "board")
+    return {
+      nodes: project.boards.at(boardId)?.record("nodes")?.ids() ?? [],
+      flows: readFlows(project, boardId),
+      startingPoints: readStartingPoints(project, boardId),
+    };
   const nodes = nodesDeletedBy(project, boardId, ids);
   const gone: ReadonlySet<string> = new Set(nodes);
   return {

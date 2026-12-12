@@ -18,7 +18,33 @@ import {
 } from "@virta/schema";
 import { libraries, assets, type Db } from "@virta/schema/db";
 import { ConflictError } from "@virta/schema/errors";
-import { MAX_COORD, MAX_SIZE, createNode, deleteNodes, moveNode } from "@virta/schema/ops";
+import {
+  DUPLICATE_OFFSET,
+  MAX_COORD,
+  MAX_SIZE,
+  adoptIntoSections,
+  duplicateNodes,
+  groupNodes,
+  ungroupNodes,
+  moveLayer,
+  readZ,
+  readZOrder,
+  subtree,
+  setFrameBreakpoint,
+  setFrameClip,
+  setFrameDataset,
+  setFrameGridOverlay,
+  setFrameHeight,
+  setFrameModes,
+  setFramePage,
+  setFrameSnapshot,
+  setFrameWidth,
+  readBreakpointSettings,
+  connectorGeometry,
+  createNode,
+  deleteNodes,
+  moveNode,
+} from "@virta/schema/ops";
 import { and, eq } from "drizzle-orm";
 import { Text as SharedText } from "yjs";
 import { z } from "zod";
@@ -47,6 +73,10 @@ const fields = z.record(z.string(), z.unknown());
 const coordinate = z.number().min(-MAX_COORD).max(MAX_COORD);
 const layout = ["x", "y", "w", "h", "rotation", "parentId", "viewport", "points", "start", "end"];
 
+function validPoint({ x, y }: { x: number; y: number }) {
+  return coordinate.safeParse(x).success && coordinate.safeParse(y).success;
+}
+
 function checkedNode(
   root: ProjectDocAccessor,
   boardId: BoardId,
@@ -68,7 +98,7 @@ function checkedNode(
   if (
     node.w > MAX_SIZE ||
     node.h > MAX_SIZE ||
-    ![node.x, node.y].every((n) => coordinate.safeParse(n).success) ||
+    !validPoint(node) ||
     ("text" in node && (node.text?.length ?? 0) > MAX_NODE_TEXT)
   )
     throw invalid("Node exceeds size limit");
@@ -82,7 +112,7 @@ function checkedNode(
   }
   if (node.type === "frame") {
     const page = found(root.pages.get(node.pageId), "Page");
-    if (node.dataset && !Object.hasOwn(page.datasets, node.dataset))
+    if ("dataset" in changes && node.dataset && !Object.hasOwn(page.datasets, node.dataset))
       throw invalid("Unknown frame dataset");
     if (
       node.viewport.width > MAX_SIZE ||
@@ -113,12 +143,25 @@ function checkedNode(
     for (const proposal of node.wireframe.proposals)
       for (const entry of proposal.pages) found(root.pages.get(entry.pageId), "Proposal page");
   }
-  if (node.type === "connector")
-    for (const end of [node.start, node.end])
+  if (node.type === "connector") {
+    for (const end of [node.start, node.end]) {
+      if (!validPoint(end)) throw invalid("Connector endpoint exceeds coordinate limit");
       if (end.nodeId) found(nodes.at(end.nodeId), "Connector target");
+    }
+    if (node.start.nodeId && node.start.nodeId === node.end.nodeId)
+      throw invalid("Connector ends must target different nodes");
+    const geometry = connectorGeometry(nodes.y, node);
+    if (
+      !validPoint(geometry.start) ||
+      !validPoint(geometry.end) ||
+      geometry.w > MAX_SIZE ||
+      geometry.h > MAX_SIZE
+    )
+      throw invalid("Connector exceeds size limit");
+    return { ...node, ...geometry, label: node.label ?? "" };
+  }
   if (node.type === "sticky" && node.annotates)
     found(nodes.at(node.annotates), "Annotation target");
-  if (node.type === "connector") return { ...node, label: node.label ?? "" };
   if (node.type === "shape") return { ...node, text: node.text ?? "" };
   return node;
 }
@@ -195,9 +238,58 @@ export function updateBoardNode(
     "author" in node
   )
     throw invalid("Node type and author are fixed; use node.move for position");
-  if (before.locked && layout.some((key) => key in node))
+  if (before.locked && ("breakpointId" in node || layout.some((key) => key in node)))
     throw new ConflictError("Node layout is locked");
+  if (before.type === "connector" && ("w" in node || "h" in node))
+    throw invalid("Set connector ends to resize it");
+  let viewportPatch: Partial<FrameNode["viewport"]> | undefined;
+  if (before.type === "frame") {
+    const changes = { ...node };
+    if ("breakpointId" in changes) {
+      if ("viewport" in changes) throw invalid("Supply breakpointId or viewport");
+      changes.viewport = { breakpointId: changes.breakpointId };
+      delete changes.breakpointId;
+    }
+    if ("viewport" in changes) {
+      const viewport = FrameNode.shape.viewport.partial().strict().safeParse(changes.viewport);
+      if (!viewport.success) throw validationError(viewport.error);
+      viewportPatch = viewport.data;
+      const { width, height, breakpointId } = viewportPatch;
+      if (width === undefined && height === undefined && breakpointId === undefined)
+        throw invalid("Supply a viewport dimension or breakpoint");
+      if (
+        ("w" in changes && (width !== undefined || breakpointId !== undefined)) ||
+        ("h" in changes && height !== undefined)
+      )
+        throw invalid("Supply frame dimensions only once");
+      if (breakpointId !== undefined)
+        found(
+          readBreakpointSettings(root).breakpoints.find((b) => b.id === breakpointId),
+          "Breakpoint",
+        );
+      changes.viewport = {
+        width: width ?? before.viewport.width,
+        height: height ?? before.viewport.height,
+        breakpointId,
+      };
+    }
+    if ("pageId" in changes && changes.pageId !== before.pageId) {
+      changes.snapshotId ??= null;
+    }
+    if (changes.dataset === null) changes.dataset = undefined;
+    node = changes;
+  }
   const next = checkedNode(root, boardId, { ...before, ...node, id }, node);
+  if (
+    next.type === "frame" &&
+    Math.min(
+      next.w,
+      next.h,
+      next.viewport.width,
+      next.viewport.height === "auto" ? 1 : next.viewport.height,
+    ) < 1
+  )
+    throw invalid("Frame dimensions must be at least one pixel");
   const entry = found(nodes.at(id), "Node");
   const patch = Object.fromEntries(
     Object.entries(next).filter(
@@ -215,10 +307,161 @@ export function updateBoardNode(
         shared.insert(0, text);
       }
     }
+    if (next.type === "frame") {
+      if ("pageId" in patch && before.type === "frame" && before.pageId !== next.pageId)
+        setFramePage(root, boardId, id, next.pageId);
+      if ("snapshotId" in patch) setFrameSnapshot(root, boardId, id, next.snapshotId);
+      if ("dataset" in patch) setFrameDataset(root, boardId, id, next.dataset);
+      if ("clip" in patch) setFrameClip(root, boardId, id, next.clip);
+      if ("gridOverlay" in patch) setFrameGridOverlay(root, boardId, id, next.gridOverlay ?? null);
+      if ("modes" in patch) setFrameModes(root, boardId, id, next.modes ?? {});
+      if (viewportPatch?.breakpointId !== undefined)
+        setFrameBreakpoint(root, boardId, id, viewportPatch.breakpointId);
+      else if ("w" in patch || viewportPatch?.width !== undefined)
+        setFrameWidth(root, boardId, id, "w" in patch ? next.w : next.viewport.width);
+      if ("h" in patch || viewportPatch?.height !== undefined)
+        setFrameHeight(root, boardId, id, "h" in patch ? next.h : next.viewport.height);
+      for (const key of [
+        "pageId",
+        "snapshotId",
+        "dataset",
+        "clip",
+        "gridOverlay",
+        "modes",
+        "viewport",
+        "w",
+        "h",
+      ])
+        delete patch[key];
+    }
+    if (next.type === "connector" && ("start" in patch || "end" in patch || "style" in patch)) {
+      // Only write the supplied ends so concurrent edits to the other end survive.
+      Object.assign(patch, { x: next.x, y: next.y, w: next.w, h: next.h });
+    }
     entry.update(patch, "agent");
   });
 }
+
+const selection = { ...target, nodeIds: z.array(NodeId).min(1).max(500) };
+const direction = z.enum(["front", "back", "forward", "backward"]);
+
+export function reorderNode(
+  root: ProjectDocAccessor,
+  boardId: BoardId,
+  nodeId: NodeId,
+  to: z.infer<typeof direction>,
+) {
+  const nodes = found(root.boards.at(boardId)?.record("nodes"), "Board");
+  const parent = found(nodes.at(nodeId), "Node").get("parentId");
+  const siblings = readZOrder(root, boardId).filter(
+    (id) => nodes.at(id)?.get("parentId") === parent,
+  );
+  const index = siblings.indexOf(nodeId);
+  const above = to === "front" || to === "forward";
+  const anchor =
+    to === "front"
+      ? siblings.at(-1)
+      : to === "back"
+        ? siblings[0]
+        : siblings[index + (above ? 1 : -1)];
+  if (anchor && anchor !== nodeId)
+    moveLayer(root, boardId, nodeId, anchor, above ? "above" : "below");
+  return { z: readZ(root, boardId, nodeId) };
+}
+
 export function registerNodeWrites(registry: ToolRegistry, { db }: { db: Db }) {
+  registry.register(
+    defineTool({
+      name: "node.duplicate",
+      title: "Duplicate nodes",
+      description:
+        "Copy selected subtrees. Return the new root ids. The default offset is 10 on each axis.",
+      permission: "write",
+      annotations: writeHints(false),
+      input: z.strictObject({
+        ...selection,
+        offset: z.strictObject({ x: coordinate, y: coordinate }).optional(),
+      }),
+      handler: async ({ projectId, boardId, nodeIds, offset = DUPLICATE_OFFSET }, { session }) =>
+        jsonResult(
+          await changeProject(db, await session(projectId), (root) => {
+            const nodes = found(root.boards.at(boardId)?.record("nodes"), "Board");
+            for (const id of nodeIds) found(nodes.at(id), "Node");
+            for (const id of subtree(root, boardId, nodeIds)) {
+              const node = found(nodes.get(id), "Node");
+              const points = node.type === "connector" ? [node, node.start, node.end] : [node];
+              for (const point of points) {
+                if (!validPoint({ x: point.x + offset.x, y: point.y + offset.y }))
+                  throw invalid("Duplicate exceeds coordinate limit");
+              }
+            }
+            return { nodeIds: duplicateNodes(root, boardId, nodeIds, offset) };
+          }),
+        ),
+    }),
+  );
+  registry.register(
+    defineTool({
+      name: "node.reorder",
+      title: "Reorder a layer",
+      description: "Move a layer with its descendants among siblings.",
+      permission: "write",
+      annotations: writeHints(false),
+      input: z.strictObject({ ...nodeTarget, to: direction }),
+      handler: async ({ projectId, boardId, nodeId, to }, { session }) =>
+        jsonResult(
+          await changeProject(db, await session(projectId), (root) =>
+            reorderNode(root, boardId, nodeId, to),
+          ),
+        ),
+    }),
+  );
+  registry.register(
+    defineTool({
+      name: "node.group",
+      title: "Group or ungroup layers",
+      description:
+        "Group unlocked siblings, optionally in a section. Ungroup removes group containers and returns released children.",
+      permission: "write",
+      annotations: writeHints(true),
+      input: z.strictObject({
+        ...selection,
+        action: z.enum(["group", "ungroup"]),
+        sectionId: NodeId.optional(),
+      }),
+      handler: async ({ projectId, boardId, nodeIds, action, sectionId }, { session }) =>
+        jsonResult(
+          await changeProject(db, await session(projectId), (root) => {
+            const nodes = found(root.boards.at(boardId)?.record("nodes"), "Board");
+            const selected = [...new Set(nodeIds)];
+            const parents = new Set(
+              selected.map((id) => {
+                const node = found(nodes.get(id), "Node");
+                if (node.locked) throw new ConflictError("Node layout is locked");
+                if (action === "ungroup" && node.type !== "group")
+                  throw invalid("Select groups to ungroup");
+                return node.parentId;
+              }),
+            );
+            if (
+              sectionId &&
+              (found(nodes.get(sectionId), "Section").type !== "section" ||
+                subtree(root, boardId, selected).has(sectionId))
+            )
+              throw invalid("Invalid target section");
+            if (action === "group" && parents.size !== 1) throw invalid("Group siblings together");
+            const groupId =
+              action === "group" ? found(groupNodes(root, boardId, selected), "Group") : null;
+            const members = groupId
+              ? selected
+              : ungroupNodes(root, boardId, selected).filter((id) => nodes.has(id));
+            if (sectionId)
+              adoptIntoSections(root, boardId, groupId ? [groupId] : members, sectionId);
+            return { groupId, nodeIds: members };
+          }),
+        ),
+    }),
+  );
   registry.register(
     defineTool({
       name: "node.create",
@@ -247,7 +490,8 @@ export function registerNodeWrites(registry: ToolRegistry, { db }: { db: Db }) {
     defineTool({
       name: "node.update",
       title: "Update a board node",
-      description: "Patch fields of a board node. Use node.move to move its subtree.",
+      description:
+        "Patch node fields. Set breakpointId to bind a frame or w for custom width. Changing pageId resets the snapshot. Use node.move for position.",
       permission: "write",
       annotations: writeHints(true),
       input: z.strictObject({ ...nodeTarget, node: fields }),

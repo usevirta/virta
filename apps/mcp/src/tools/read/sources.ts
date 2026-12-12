@@ -1,7 +1,8 @@
-import { componentSourceDoc, pageSourceDoc } from "@virta/schema";
+import { componentSourceDoc, pageSourceDoc, createPageSourceDoc } from "@virta/schema";
 import { docs, storedBytes, MAX_SOURCE_DOC_BYTES, type Db } from "@virta/schema/db";
 import { ValidationError } from "@virta/schema/errors";
 import { and, eq } from "drizzle-orm";
+import { encodeStateAsUpdate } from "yjs";
 import { versionHash } from "../../lib/page-write";
 import { clip, MAX_SOURCE_CHARS } from "./common";
 
@@ -30,6 +31,19 @@ export async function readSource<F extends string>(
   });
 }
 
+/** Copy live fields without the response clipping applied by readSource. */
+export async function copyPageSource(db: Db, session: AgentSession, docId: string) {
+  if (!(await ownsSource(db, session, "page", docId))) return null;
+  await assertSourceSize(db, "page", docId);
+  return session.read(docId, (doc) => {
+    const fields = pageSourceDoc(doc).toJSON();
+    const state = encodeStateAsUpdate(createPageSourceDoc(fields, "agent"));
+    // Buffered edits can put the live copy over the limit before storedBytes sees them.
+    checkSourceBytes("page", state.byteLength);
+    return { fields, state };
+  });
+}
+
 export async function ownsSource(
   db: Db,
   session: AgentSession,
@@ -55,7 +69,11 @@ export async function assertSourceSize(
   kind: "page" | "component",
   docId: string,
 ): Promise<void> {
-  if ((await storedBytes(db, docId)) > MAX_SOURCE_DOC_BYTES) {
+  checkSourceBytes(kind, await storedBytes(db, docId));
+}
+
+function checkSourceBytes(kind: "page" | "component", bytes: number) {
+  if (bytes > MAX_SOURCE_DOC_BYTES) {
     throw new ValidationError(
       [
         {

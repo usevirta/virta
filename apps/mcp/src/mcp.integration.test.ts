@@ -1,9 +1,13 @@
 import { request } from "node:http";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { BoardId, NodeId, PageId } from "@virta/schema";
+import { docs, projectMembersOverride } from "@virta/schema/db";
 import { LockedError, OrphanedRefsError } from "@virta/schema/errors";
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { createServer, MCP_PATH } from "./server";
+import { startReadHarness, TOKENS, type ReadHarness } from "./testing/read-harness";
 import { defineTool, ToolRegistry, type McpActor } from "./tools/registry";
 import type { AgentSessions } from "./session/agent-session";
 import type { AddressInfo } from "node:net";
@@ -349,5 +353,117 @@ describe("legacy client sessions", () => {
     expect(ended.status).toBe(200);
     expect(closed).toContain(first);
     expect((await callSession("good", first)).status).toBe(404);
+  });
+});
+
+describe("project structure over MCP", () => {
+  let harness: ReadHarness;
+  let editor: Client;
+  beforeAll(async () => {
+    harness = await startReadHarness(5);
+    editor = await harness.connect(TOKENS.editor);
+  }, 120000);
+  afterAll(async () => {
+    await harness.close();
+  });
+  const call = async (name: string, args: Record<string, unknown>) =>
+    (await editor.callTool({ name, arguments: { projectId: harness.seeded.project, ...args } }))
+      .structuredContent;
+  it("round-trips settings, page properties and live sources with and without a frame", async () => {
+    const { boardId } = z.object({ boardId: BoardId }).parse(await call("board.create", {}));
+    expect(await call("board.update", { boardId, name: "Review", position: 0 })).toEqual({
+      boardId,
+    });
+    await call("project.setSettings", { writeTailwind: true, defaultFont: "Inter" });
+    const project = z
+      .object({
+        boards: z.array(z.object({ id: BoardId, name: z.string() })),
+        defaultFont: z.string(),
+        writeTailwind: z.boolean(),
+      })
+      .parse(await call("project.get", {}));
+    expect(project.boards[0]).toEqual({ id: boardId, name: "Review" });
+    expect(project).toMatchObject({ defaultFont: "Inter", writeTailwind: true });
+    const pageResult = z.object({ pageId: PageId });
+    const { pageId } = pageResult.parse(
+      await call("page.create", { name: "Source", sources: { html: "<p>First</p>" } }),
+    );
+    await call("page.update", { pageId, mode: "replace", sources: { html: "<p>Latest</p>" } });
+    const { html } = z.object({ html: z.string() }).parse(await call("page.get", { pageId }));
+    expect(html).toContain("Latest");
+    const metaTags = [{ name: "description", content: "Review" }];
+    const datasets = { sample: { customer: "Pat" } };
+    await call("page.updateMeta", {
+      pageId,
+      title: "Review",
+      kind: "fragment",
+      metaTags,
+      deterministic: false,
+    });
+    expect(await call("page.setDatasets", { pageId, datasets })).toEqual({ datasets });
+    const copy = pageResult.parse(await call("page.duplicate", { pageId }));
+    expect(await call("page.get", copy)).toMatchObject({
+      html,
+      kind: "fragment",
+      meta: { title: "Review", tags: metaTags },
+      datasets,
+      deterministic: false,
+    });
+    expect(await call("page.delete", copy)).toMatchObject({
+      deleted: true,
+      impact: { frames: [] },
+    });
+    const placed = pageResult.parse(
+      await call("page.duplicate", { pageId, frame: { boardId, x: 10, y: 15 } }),
+    );
+    const { sourceDocId } = z
+      .object({ sourceDocId: z.uuid() })
+      .parse(await call("page.updateMeta", { ...placed, name: "Placed" }));
+    const preview = z
+      .object({
+        code: z.literal("orphaned_refs"),
+        impact: z.object({ frames: z.tuple([z.object({ nodeId: NodeId })]) }),
+      })
+      .parse(await call("page.delete", placed));
+    const frameId = preview.impact.frames[0].nodeId;
+    expect(
+      await call("startingPoint.update", { boardId, frameId, op: "create", name: "Entry" }),
+    ).toMatchObject({ startingPoints: [{ frameId }] });
+    const {
+      nodeIds: [nodeId],
+    } = z
+      .object({ nodeIds: z.tuple([NodeId]) })
+      .parse(await call("node.duplicate", { boardId, nodeIds: [frameId] }));
+    expect(await call("node.reorder", { boardId, nodeId, to: "back" })).toMatchObject({
+      z: expect.any(String) as string,
+    });
+    expect(await call("board.delete", { boardId })).toMatchObject({
+      code: "orphaned_refs",
+      orphans: { startingPoints: [{ frameId }] },
+    });
+    const source = () =>
+      harness.db.select({ id: docs.id }).from(docs).where(eq(docs.id, sourceDocId));
+    expect(await source()).toHaveLength(1);
+    expect(await call("page.delete", { ...placed, force: true })).toMatchObject({ deleted: true });
+    expect(await source()).toHaveLength(0);
+    await call("page.duplicate", { pageId, frame: { boardId, x: 20, y: 25 } });
+    expect(await call("board.delete", { boardId, force: true })).toMatchObject({ deleted: true });
+  }, 30000);
+  it("denies missing scope and a live project downgrade before writing", async () => {
+    const { project: projectId, user: userId } = harness.seeded;
+    const before = await call("project.get", {});
+    const reader = await harness.connect(TOKENS.reader);
+    expect(
+      (await reader.callTool({ name: "board.create", arguments: { projectId } })).structuredContent,
+    ).toMatchObject({ code: "forbidden" });
+    await harness.db.insert(projectMembersOverride).values({ projectId, userId, role: "viewer" });
+    try {
+      expect(await call("board.create", {})).toMatchObject({ code: "forbidden" });
+    } finally {
+      await harness.db
+        .delete(projectMembersOverride)
+        .where(eq(projectMembersOverride.projectId, projectId));
+    }
+    expect(await call("project.get", {})).toEqual(before);
   });
 });

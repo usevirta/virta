@@ -1,6 +1,13 @@
-import { BoardId, Flow, FlowId, type ProjectDocAccessor } from "@virta/schema";
+import { BoardId, Flow, FlowId, NodeId, StartId, type ProjectDocAccessor } from "@virta/schema";
 import {
   createFlow,
+  createStartingPoint,
+  deleteStartingPoint,
+  readStartingPoints,
+  renameStartingPoint,
+  reorderStartingPoint,
+  setStartingPointDescription,
+  MAX_NAME_LENGTH,
   deleteFlow,
   FLOW_DEFAULTS,
   readFlow,
@@ -38,6 +45,61 @@ function references(
 }
 
 export function registerFlowWrites(registry: ToolRegistry, { db }: { db: Db }) {
+  registry.register(
+    defineTool({
+      name: "startingPoint.update",
+      title: "Edit starting points",
+      description:
+        "Create on frameId, rename, describe or reorder by zero-based position. op=delete removes the starting point by id.",
+      permission: "write",
+      annotations: writeHints(true),
+      input: z.strictObject({
+        ...target,
+        op: z.enum(["create", "rename", "describe", "reorder", "delete"]),
+        id: StartId.optional(),
+        frameId: NodeId.optional(),
+        name: z.string().trim().min(1).max(MAX_NAME_LENGTH).optional(),
+        description: z.string().max(2000).optional(),
+        position: z.int().nonnegative().optional(),
+      }),
+      handler: async (
+        { projectId, boardId, op, id, frameId, name, description, position },
+        { session },
+      ) =>
+        jsonResult(
+          await changeProject(db, await session(projectId), (root) => {
+            found(root.boards.at(boardId), "Board");
+            if (op === "create") {
+              if (!frameId) throw invalid("Supply a frameId");
+              found(createStartingPoint(root, boardId, { frameId, name, description }), "Frame");
+            } else {
+              if (!id) throw invalid("Supply a starting point id");
+              found(
+                readStartingPoints(root, boardId).find((point) => point.id === id),
+                "Starting point",
+              );
+              switch (op) {
+                case "rename":
+                  if (!name) throw invalid("Supply a name");
+                  renameStartingPoint(root, boardId, id, name);
+                  break;
+                case "describe":
+                  if (description === undefined) throw invalid("Supply a description");
+                  setStartingPointDescription(root, boardId, id, description);
+                  break;
+                case "reorder":
+                  if (position === undefined) throw invalid("Supply a position");
+                  reorderStartingPoint(root, boardId, id, position);
+                  break;
+                case "delete":
+                  deleteStartingPoint(root, boardId, id);
+              }
+            }
+            return { startingPoints: readStartingPoints(root, boardId) };
+          }),
+        ),
+    }),
+  );
   registry.register(
     defineTool({
       name: "flow.create",

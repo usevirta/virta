@@ -3,7 +3,7 @@ import { addPage, BoardId, can, DocId, newId, PageId, PageKind, projectDoc } fro
 import { findLiveAgentSession } from "@virta/schema/agent-sessions";
 import { docs, type Db } from "@virta/schema/db";
 import { ForbiddenError, NotFoundError } from "@virta/schema/errors";
-import { createFrameFromPage } from "@virta/schema/ops";
+import { createFrameFromPage, MAX_COORD } from "@virta/schema/ops";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { invalidSource, writeSource, versionHash } from "../../lib/page-write";
@@ -12,6 +12,11 @@ import { assertSourceSize, ownsSource } from "../read/sources";
 import { defineTool, type ToolRegistry } from "../registry";
 import type { AgentSession } from "../../session/agent-session";
 
+export const PageFrame = z.strictObject({
+  boardId: BoardId,
+  x: z.number().min(-MAX_COORD).max(MAX_COORD),
+  y: z.number().min(-MAX_COORD).max(MAX_COORD),
+});
 const target = { projectId: ProjectIdInput, pageId: PageId };
 const text = z.string().max(MAX_SOURCE_CHARS);
 const Sources = z.strictObject({
@@ -138,13 +143,7 @@ export function registerPageTools(registry: ToolRegistry, { db }: { db: Db }) {
         name: z.string().trim().min(1).max(200),
         kind: PageKind.default("screen"),
         sources: Sources.optional(),
-        frame: z
-          .strictObject({
-            boardId: BoardId,
-            x: z.number().min(-1e7).max(1e7),
-            y: z.number().min(-1e7).max(1e7),
-          })
-          .optional(),
+        frame: PageFrame.optional(),
       }),
       handler: async ({ projectId, name, kind, sources, frame }, { session }) => {
         const agent = await session(projectId);

@@ -201,6 +201,8 @@ export async function projectStructure(db: Db, session: AgentSession) {
     slug: info.slug,
     role,
     archived: info.archivedAt !== null,
+    defaultFont: settings.data?.defaultFont ?? null,
+    writeTailwind: settings.data?.visualEditor.writeTailwind ?? false,
     breakpoints: settings.success ? settings.data.breakpoints : [],
     defaultBreakpointId: settings.success ? settings.data.defaultBreakpointId : null,
     boards: boards.items.map((board) => boardCounts(project, board.id, board.name)),

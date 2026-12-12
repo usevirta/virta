@@ -19,7 +19,7 @@ import { Node } from "../doc/nodes";
 import { Page } from "../doc/page";
 import { ProjectDoc } from "../doc/project";
 import { Snapshot } from "../doc/snapshot";
-import { CURRENT_SCHEMA_VERSION } from "../migrations";
+import { CURRENT_SCHEMA_VERSION, migrateDoc } from "../migrations";
 import { transactionOrigin, type DocOrigin } from "./accessors";
 import { createPageSourceDoc, pageSourceToJSON } from "./page-doc";
 import {
@@ -127,7 +127,7 @@ describe("project doc with board, frame and page", () => {
     expect(pageSourceToJSON(sourceDoc)).toEqual(pageSourceFixture);
   });
 
-  it("round-trips the full project fixture through the accessors", () => {
+  function populatedProject() {
     const { doc, project } = newProject();
     const fixture = ProjectDoc.parse(projectFixture);
     for (const board of Object.values(fixture.boards)) addBoard(project, board, "user");
@@ -143,6 +143,23 @@ describe("project doc with board, frame and page", () => {
       project.imports.set(ImportId.parse(id), entry, "user");
     project.meta.set("settings", fixture.meta.settings, "user");
 
+    return { doc, fixture };
+  }
+
+  it("preserves the full v13 project when migrating to v14 without a default font", () => {
+    const { doc, fixture } = populatedProject();
+    doc.getMap("meta").set("schemaVersion", 13);
+    const legacy = clone(doc);
+    migrateDoc(legacy);
+    expect(projectDocToJSON(legacy)).toEqual({
+      ...fixture,
+      meta: { ...fixture.meta, schemaVersion: 14 },
+    });
+    expect(projectDocToJSON(legacy).meta.settings).not.toHaveProperty("defaultFont");
+  });
+
+  it("round-trips the full project fixture through the accessors", () => {
+    const { doc, fixture } = populatedProject();
     expect(projectDocToJSON(doc)).toEqual(fixture);
     expect(projectDocToJSON(clone(doc))).toEqual(fixture);
   });

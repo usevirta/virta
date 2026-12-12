@@ -1,4 +1,4 @@
-import { can, projectDoc, type ProjectDocAccessor } from "@virta/schema";
+import { can, projectDoc, type ProjectRole, type ProjectDocAccessor } from "@virta/schema";
 import { findLiveAgentSession } from "@virta/schema/agent-sessions";
 import { ForbiddenError, ValidationError } from "@virta/schema/errors";
 import type { AgentSession } from "../../session/agent-session";
@@ -20,12 +20,12 @@ export async function assertWrite(db: Db, agent: AgentSession) {
 export async function changeProject<T>(
   db: Db,
   agent: AgentSession,
-  edit: (root: ProjectDocAccessor) => T,
+  edit: (root: ProjectDocAccessor, role: ProjectRole) => T,
 ): Promise<T> {
-  await assertWrite(db, agent);
+  const live = await assertWrite(db, agent);
   let result!: T;
   await agent.transact(agent.rootDocId, (doc) => {
-    result = edit(projectDoc(doc));
+    result = edit(projectDoc(doc), live.projectRole);
   });
   return result;
 }

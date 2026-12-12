@@ -34,6 +34,8 @@ export const MIGRATIONS: readonly Migration[] = [
   migrateToV11,
   migrateToV12,
   migrateToV13,
+  // Version 14 allows a default font family. Existing projects keep their inherited fonts.
+  () => undefined,
 ];
 
 /** Schema version of a freshly created or fully migrated document (02 §4). */
