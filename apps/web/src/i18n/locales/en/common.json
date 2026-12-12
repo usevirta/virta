@@ -2742,7 +2742,16 @@
       "pagination": "Pagination",
       "modal": "Modal"
     },
-    "missingComponent": "Missing component"
+    "missingComponent": "Missing component",
+    "screen": {
+      "key": "Screen key",
+      "mark": "Mark as screen",
+      "remove": "Remove screen",
+      "breakpoint": "Breakpoint",
+      "copy": "Copy to",
+      "add": "Add breakpoint",
+      "duplicate": "This screen key is already in use at this breakpoint."
+    }
   },
   "git": {
     "title": "Git connection",

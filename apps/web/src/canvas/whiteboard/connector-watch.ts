@@ -54,7 +54,14 @@ function createWatcher(nodes: Y.Map<unknown>): Watcher {
 
   const index = (entry: Entry) => {
     for (const nodeId of entry.ends) byNode.get(nodeId)?.delete(entry);
-    entry.ends = endIdsOf(nodes.get(entry.id));
+    // Screen membership and section roles also determine the link label.
+    const dependencies = new Set(endIdsOf(nodes.get(entry.id)));
+    for (const id of dependencies) {
+      const node = nodes.get(id);
+      const parent: unknown = node instanceof Y.Map ? node.get("parentId") : null;
+      if (typeof parent === "string") dependencies.add(parent);
+    }
+    entry.ends = [...dependencies];
     for (const nodeId of entry.ends) {
       const bucket = byNode.get(nodeId) ?? new Set<Entry>();
       bucket.add(entry);
@@ -84,10 +91,13 @@ function createWatcher(nodes: Y.Map<unknown>): Watcher {
       const key = nodeKeyOf(nodes, event.target);
       if (key !== null) changed.add(key);
     }
+    const affected = new Set<Entry>();
     for (const id of changed) {
       const entry = entries.get(id);
-      if (entry) index(entry);
+      if (entry) affected.add(entry);
+      for (const dependent of byNode.get(id) ?? []) affected.add(dependent);
     }
+    for (const entry of affected) index(entry);
     wake(changed);
   };
 

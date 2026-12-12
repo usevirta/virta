@@ -28,6 +28,7 @@ import { ShapeSemanticMenu } from "../../canvas/whiteboard/ShapeSemanticMenu";
 import { useYValue } from "../../collab/useYValue";
 import { ComponentBlock } from "../../features/wireframe/ComponentBlock";
 import { LayoutPanel } from "../../features/wireframe/LayoutPanel";
+import { ScreenPanel, LinkPanel } from "../../features/wireframe/ScreenPanel";
 import { WireframePanel } from "../../features/wireframe/WireframePanel";
 import { useT } from "../../i18n/hooks";
 import { Avatar, Icon, Input, Prop, Section, Segmented, SwatchPicker, Toggle } from "../../ui";
@@ -195,6 +196,7 @@ const sameShapeView = (a: ShapeView | null, b: ShapeView | null) =>
 export function ShapeProperties({ project, boardId, nodeId, readOnly = false }: Props) {
   const t = useT("common");
   const node = nodeOf(project, boardId, nodeId);
+  const screen = useYValue(node, () => node?.has("screen"));
   const view = useYValue(node, () => (node ? readShapeView(node) : null), sameShapeView) ?? null;
   if (!view) return null;
   const set = (patch: Parameters<typeof setWhiteboardFields>[3]) => {
@@ -219,6 +221,7 @@ export function ShapeProperties({ project, boardId, nodeId, readOnly = false }: 
       aria-label={t("whiteboard.shape.title")}
     >
       <Segmented<ShapeKind>
+        disabled={readOnly || !!screen}
         block
         aria-label={t("whiteboard.shape.kind")}
         value={view.shape}
@@ -286,6 +289,13 @@ export function ShapeProperties({ project, boardId, nodeId, readOnly = false }: 
       </Prop>
       <ShapeSemanticMenu project={project} boardId={boardId} nodeId={nodeId} readOnly={readOnly} />
       <ComponentBlock inspector project={project} node={node} readOnly={readOnly} />
+      <ScreenPanel
+        key={nodeId}
+        project={project}
+        boardId={boardId}
+        nodeId={nodeId}
+        readOnly={readOnly}
+      />
       <LayoutPanel project={project} boardId={boardId} nodeId={nodeId} readOnly={readOnly} />
     </Section>
   );
@@ -396,7 +406,7 @@ export function ConnectorProperties({ project, boardId, nodeId, readOnly = false
           readOnly={readOnly}
         />
       </Prop>
-      <p className="wb-meta">{t("whiteboard.connector.inert")}</p>
+      <LinkPanel project={project} boardId={boardId} nodeId={nodeId} readOnly={readOnly} />
     </Section>
   );
 }

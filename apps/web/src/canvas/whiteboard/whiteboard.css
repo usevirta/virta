@@ -284,3 +284,18 @@
   font: 600 var(--fs-micro)/1.2 var(--font-ui);
   pointer-events: none;
 }
+
+.wb-screen.v-badge {
+  position: absolute;
+  bottom: calc(100% + var(--sp-1));
+  left: 0;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.wb-connector[data-link] .wb-connector__label > span {
+  color: var(--on-accent);
+  background: var(--accent);
+  border-color: var(--accent);
+  font-size: var(--fs-sm);
+}

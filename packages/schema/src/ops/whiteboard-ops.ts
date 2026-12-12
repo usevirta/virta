@@ -208,6 +208,7 @@ export function setWhiteboardFields(
   if (!node || !fields) return false;
   const writes: [string, unknown][] = [];
   for (const [key, value] of Object.entries(patch)) {
+    if (key === "shape" && node.has("screen") && value !== "rect") continue;
     const schema = fields[key];
     if (schema === undefined || value === undefined) continue;
     if (!schema.safeParse(value).success || node.get(key) === value) continue;

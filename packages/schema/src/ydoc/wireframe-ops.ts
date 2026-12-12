@@ -2,6 +2,9 @@ import * as Y from "yjs";
 import {
   type Component,
   ComponentAttributeName,
+  ConnectorNode,
+  FlowTrigger,
+  Node,
   WireframeMeta,
   type BoardId,
   NodeId,
@@ -10,7 +13,8 @@ import {
 } from "../doc";
 import { readBoardNodes } from "../ops/board-nodes";
 import { readBreakpointSettings } from "../ops/breakpoint-ops";
-import { boundsOf } from "../ops/geometry";
+import { boundsOf, readNodeBox } from "../ops/geometry";
+import { duplicateNodes, subtree } from "../ops/node-ops";
 import { adoptIntoSections } from "../ops/section-ops";
 import { createShape } from "../ops/whiteboard-ops";
 import { ObjectAccessor, toY, transact } from "./accessors";
@@ -109,6 +113,21 @@ export function isWireframeContainer(node: Y.Map<unknown>): boolean {
   );
 }
 
+function releaseChildren(
+  project: ProjectDocAccessor,
+  boardId: BoardId,
+  id: NodeId,
+  node: Y.Map<unknown>,
+) {
+  if (isWireframeContainer(node)) return;
+  const nodes = project.boards.at(boardId)?.record("nodes");
+  const parentId = NodeId.safeParse(node.get("parentId")).data;
+  for (const childId of nodes?.ids() ?? []) {
+    const child = nodes?.at(childId);
+    if (child?.get("parentId") === id) child.update({ parentId }, "user");
+  }
+}
+
 /** Keep kind and columns atomic so concurrent writes cannot produce a non-grid with columns. */
 export function setShapeLayout(
   project: ProjectDocAccessor,
@@ -131,12 +150,7 @@ export function setShapeLayout(
     if (layout.data) node.set("layout", layout.data);
     else {
       node.delete("layout");
-      if (isWireframeContainer(node)) return;
-      const parentId = NodeId.safeParse(node.get("parentId")).data;
-      for (const childId of nodes.ids()) {
-        const child = nodes.at(childId);
-        if (child?.get("parentId") === id) child.update({ parentId }, "user");
-      }
+      releaseChildren(project, boardId, id, node);
     }
   });
   return true;
@@ -246,5 +260,184 @@ export function setBlockAttribute(node: Y.Map<unknown>, name: string, value: str
   if (value === null) delete attrs[name];
   else attrs[name] = value;
   transact(node.doc, "user", () => node.set("component", { ...ref, attrs }));
+  return true;
+}
+
+export function readScreen(node: Y.Map<unknown> | undefined) {
+  if (node?.get("type") !== "shape" || node.get("shape") !== "rect") return;
+  return ShapeNode.shape.screen.safeParse(node.get("screen")).data;
+}
+
+export function sectionScreens(project: ProjectDocAccessor, boardId: BoardId, section: NodeId) {
+  const nodes = project.boards.at(boardId)?.record("nodes");
+  return (
+    nodes?.ids().flatMap((id) => {
+      const node = nodes.at(id)?.y;
+      if (!node?.has("screen") || wireframeSection(node) !== section) return [];
+      const screen = readScreen(node);
+      return screen ? [{ id, ...screen }] : [];
+    }) ?? []
+  );
+}
+
+/** An ordinary copy or move into another section must not steal an existing screen key. */
+export function disambiguateScreen(project: ProjectDocAccessor, boardId: BoardId, id: NodeId) {
+  const node = project.boards.at(boardId)?.record("nodes")?.at(id)?.y;
+  const screen = readScreen(node);
+  if (!screen || !node) return;
+  const section = wireframeSection(node);
+  if (!section) return;
+  const used = new Set(
+    sectionScreens(project, boardId, section)
+      .filter((item) => item.id !== id && item.breakpointId === screen.breakpointId)
+      .map((item) => item.key),
+  );
+  if (!used.has(screen.key)) return;
+  let n = 2;
+  while (used.has(screen.key + "-" + n)) n++;
+  transact(project.doc, "user", () => node.set("screen", { ...screen, key: screen.key + "-" + n }));
+}
+
+export function setWireframeScreen(
+  project: ProjectDocAccessor,
+  boardId: BoardId,
+  id: NodeId,
+  input: { key: string; breakpointId?: string } | null,
+) {
+  const nodes = project.boards.at(boardId)?.record("nodes");
+  const node = nodes?.at(id)?.y;
+  const section = node && wireframeSection(node);
+  if (
+    !nodes ||
+    !node ||
+    !section ||
+    node.get("type") !== "shape" ||
+    node.get("shape") !== "rect" ||
+    node.has("component")
+  )
+    return false;
+  if (input === null) {
+    if (!node.has("screen")) return false;
+    transact(project.doc, "user", () => {
+      node.delete("screen");
+      releaseChildren(project, boardId, id, node);
+    });
+    return true;
+  }
+  const owner = nodes.at(section)?.y;
+  const breakpointId = input.breakpointId ?? (owner && readWireframe(owner)?.target.breakpointId);
+  const key = input.key.trim();
+  if (
+    !key ||
+    !breakpointId ||
+    !readBreakpointSettings(project).breakpoints.some((bp) => bp.id === breakpointId)
+  )
+    return false;
+  if (
+    sectionScreens(project, boardId, section).some(
+      (other) => other.id !== id && other.key === key && other.breakpointId === breakpointId,
+    )
+  )
+    return false;
+  transact(project.doc, "user", () => node.set("screen", { key, breakpointId }));
+  return true;
+}
+
+/** Keep all references and shared text independent using the board's normal duplication path. */
+export function addScreenBreakpoint(
+  project: ProjectDocAccessor,
+  boardId: BoardId,
+  id: NodeId,
+  breakpointId: string,
+) {
+  const nodes = project.boards.at(boardId)?.record("nodes");
+  const root = ShapeNode.safeParse(nodes?.get(id)).data;
+  const source = nodes?.at(id)?.y;
+  const section = source && wireframeSection(source);
+  const bp = readBreakpointSettings(project).breakpoints.find((item) => item.id === breakpointId);
+  if (!nodes || !section || !root?.screen || root.shape !== "rect" || root.w <= 0 || !bp) return;
+  const key = root.screen.key;
+  const screens = sectionScreens(project, boardId, section);
+  if (screens.some((screen) => screen.key === key && screen.breakpointId === bp.id)) return;
+  for (const member of subtree(project, boardId, [id])) {
+    const original = Node.safeParse(nodes.get(member)).data;
+    if (!original) return;
+  }
+  const scale = bp.width / root.w;
+  let left = root.x + root.w + 64;
+  for (const screen of screens) {
+    const sibling = ShapeNode.safeParse(nodes.get(screen.id)).data;
+    if (sibling && sibling.y < root.y + root.h && sibling.y + sibling.h > root.y)
+      left = Math.max(left, sibling.x + sibling.w + 64);
+  }
+  const scaleX = (x: number) => left + (x - left) * scale;
+  let copy: NodeId | undefined;
+  transact(project.doc, "user", () => {
+    const [created] = duplicateNodes(project, boardId, [id], { x: left - root.x, y: 0 });
+    if (!created) return;
+    copy = created;
+    for (const member of subtree(project, boardId, [created])) {
+      const node = nodes.at(member)?.y;
+      const data = Node.safeParse(nodes.get(member)).data;
+      if (!node || !data) continue;
+      node.set("x", scaleX(data.x));
+      node.set("w", member === created ? bp.width : data.w * scale);
+      if (member === created) node.set("screen", { key, breakpointId });
+      if (data.type === "connector") {
+        for (const end of ["start", "end"] as const)
+          node.set(end, { ...data[end], x: scaleX(data[end].x) });
+      }
+    }
+    const owner = nodes.at(section)?.y;
+    const box = owner && readNodeBox(owner);
+    if (owner && box && left + bp.width > box.x + box.w)
+      owner.set("w", left + bp.width - box.x + 64);
+  });
+  return copy;
+}
+
+export function wireframeLink(connector: Y.Map<unknown>) {
+  const nodes = connector.parent;
+  if (connector.get("type") !== "connector" || !(nodes instanceof Y.Map)) return;
+  const start = ConnectorNode.shape.start.safeParse(connector.get("start")).data?.nodeId;
+  const end = ConnectorNode.shape.end.safeParse(connector.get("end")).data?.nodeId;
+  const from: unknown = start && nodes.get(start);
+  const to: unknown = end && nodes.get(end);
+  if (
+    !(from instanceof Y.Map) ||
+    !(to instanceof Y.Map) ||
+    from.get("type") !== "shape" ||
+    readScreen(from)
+  )
+    return;
+  if (!blockSemantic(from) && !ShapeNode.shape.component.safeParse(from.get("component")).data)
+    return;
+  const target = readScreen(to);
+  const section = wireframeSection(from);
+  if (!target || !section || wireframeSection(to) !== section) return;
+  const seen = new Set<NodeId>();
+  let parent = NodeId.safeParse(from.get("parentId")).data;
+  while (parent && parent !== section && !seen.has(parent)) {
+    seen.add(parent);
+    const ancestor: unknown = nodes.get(parent);
+    if (!(ancestor instanceof Y.Map)) return;
+    const screen = readScreen(ancestor);
+    if (screen) {
+      if (screen.key === target.key) return;
+      return {
+        from: screen.key,
+        to: target.key,
+        trigger: FlowTrigger.safeParse(connector.get("trigger")).data ?? "click",
+      };
+    }
+    parent = NodeId.safeParse(ancestor.get("parentId")).data;
+  }
+  return;
+}
+
+export function setLinkTrigger(connector: Y.Map<unknown>, trigger: FlowTrigger) {
+  if (!connector.doc || !wireframeLink(connector) || !FlowTrigger.safeParse(trigger).success)
+    return false;
+  transact(connector.doc, "user", () => connector.set("trigger", trigger));
   return true;
 }

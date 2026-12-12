@@ -2802,7 +2802,16 @@
       "pagination": "Paginazione",
       "modal": "Finestra modale"
     },
-    "missingComponent": "Componente mancante"
+    "missingComponent": "Componente mancante",
+    "screen": {
+      "key": "Chiave schermata",
+      "mark": "Imposta come schermata",
+      "remove": "Rimuovi schermata",
+      "breakpoint": "Breakpoint",
+      "copy": "Copia in",
+      "add": "Aggiungi breakpoint",
+      "duplicate": "Questa chiave è già in uso per questo breakpoint."
+    }
   },
   "git": {
     "title": "Connessione Git",

@@ -8,7 +8,7 @@ import {
   type NodeId,
   type ProjectDocAccessor,
 } from "../index";
-import { isWireframeContainer, wireframeSection } from "../ydoc/wireframe-ops";
+import { disambiguateScreen, isWireframeContainer, wireframeSection } from "../ydoc/wireframe-ops";
 import { readBoardNodes, type BoardNode } from "./board-nodes";
 import { boundsOf, centerOf, corners, rotatePoint, type Rect } from "./geometry";
 import { blockKeys, createNode } from "./node-ops";
@@ -181,6 +181,7 @@ export function adoptIntoSections(
       if (target?.id === parent?.id) continue;
       node.parentId = target?.id;
       nodes.at(id)?.update({ parentId: target?.id }, "user");
+      if (target) disambiguateScreen(project, boardId, id);
       changed.push(id);
       if (target) raiseAbove(project, boardId, id, target.id, board);
     }

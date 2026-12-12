@@ -1,4 +1,5 @@
 import {
+  wireframeLink,
   attachableBox,
   readConnectorView,
   resolveConnectorEnds,
@@ -9,6 +10,7 @@ import {
 } from "@virta/schema/ops";
 import { useMemo, useSyncExternalStore } from "react";
 import * as Y from "yjs";
+import { useT } from "../../../i18n/hooks";
 import { gesturePreview, type GesturePreview } from "../../nodes/node-preview";
 import { connectorDraft, type ConnectorDraft } from "../connector-draft";
 import { routeConnector, type Route } from "../connector-routing";
@@ -26,6 +28,7 @@ export type ConnectorDrawing = {
   start: Point;
   end: Point;
   label: string;
+  trigger?: string | undefined;
 };
 
 /**
@@ -61,6 +64,7 @@ export function drawConnector(
     start: ends.start.point,
     end: ends.end.point,
     label: labelOf(connector),
+    trigger: wireframeLink(connector)?.trigger,
   };
 }
 
@@ -76,6 +80,7 @@ const sameDrawing = (a: ConnectorDrawing | null, b: ConnectorDrawing | null) =>
   (a !== null &&
     b !== null &&
     a.route.d === b.route.d &&
+    a.trigger === b.trigger &&
     a.label === b.label &&
     a.view.style === b.view.style &&
     a.view.startCap === b.view.startCap &&
@@ -181,25 +186,27 @@ function Cap({
  * coordinates and is inert in prototype mode (drawing only).
  */
 export function Connector({ id, node }: NodeRendererProps) {
+  const t = useT();
   const drawing = useConnectorDrawing(id, node);
   if (!drawing) return null;
-  const { view, route, label } = drawing;
+  const { view, route, label, trigger } = drawing;
+  const stroke = trigger ? "var(--accent)" : view.stroke;
   return (
-    <g className="wb-connector" data-style={view.style}>
+    <g className="wb-connector" data-link={trigger} data-style={view.style}>
       <path
         className="wb-connector__line"
         d={route.d}
-        style={{ stroke: view.stroke }}
+        style={{ stroke }}
         strokeDasharray={view.dashed ? DASH : undefined}
       />
-      <Cap
-        cap={view.startCap}
-        tip={drawing.start}
-        direction={route.startTip}
-        stroke={view.stroke}
+      <Cap cap={view.startCap} tip={drawing.start} direction={route.startTip} stroke={stroke} />
+      <Cap cap={view.endCap} tip={drawing.end} direction={route.endTip} stroke={stroke} />
+      <ConnectorLabel
+        at={route.label}
+        text={
+          trigger ? [t(`prototype.trigger.${trigger}`), label].filter(Boolean).join(" · ") : label
+        }
       />
-      <Cap cap={view.endCap} tip={drawing.end} direction={route.endTip} stroke={view.stroke} />
-      <ConnectorLabel at={route.label} text={label} />
     </g>
   );
 }

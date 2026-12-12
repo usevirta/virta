@@ -11,6 +11,7 @@ import * as Y from "yjs";
 import { z } from "zod";
 import { useYValue } from "../../../collab/useYValue";
 import { ComponentBlock } from "../../../features/wireframe/ComponentBlock";
+import { ScreenLabel } from "../../../features/wireframe/ScreenPanel";
 import { useT, useFormat } from "../../../i18n/hooks";
 import { useLeftPanel } from "../../../panels/left/left-context";
 import { Badge, Icon } from "../../../ui";
@@ -158,6 +159,7 @@ function Labels({
     label = t("blocks.layout.padded", { label, padding: format.number(layout.padding) });
   return (
     <foreignObject width={box.w} height={box.h} pointerEvents="none" overflow="visible">
+      {active && <ScreenLabel project={project} node={node} />}
       {active && <ComponentBlock project={project} node={node} />}
       {type && (
         <Badge className="wb-semantic" data-dormant={active ? undefined : true}>
@@ -188,7 +190,12 @@ export function Shape(props: NodeRendererProps) {
   const view = useYValue(node, () => readShapeView(node), sameShape);
   const labels = useYValue(
     node,
-    () => node.has("component") || node.has("semantic") || node.has("layout") || node.has("repeat"),
+    () =>
+      node.has("screen") ||
+      node.has("component") ||
+      node.has("semantic") ||
+      node.has("layout") ||
+      node.has("repeat"),
   );
   const editing = useNodeTextEdit(id);
   if (!view) return null;

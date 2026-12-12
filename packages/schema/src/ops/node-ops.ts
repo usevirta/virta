@@ -10,7 +10,7 @@ import {
   type NodeId,
   type ProjectDocAccessor,
 } from "../index";
-import { wireframeSection } from "../ydoc/wireframe-ops";
+import { disambiguateScreen, wireframeSection } from "../ydoc/wireframe-ops";
 import { detachConnectorEnds, shiftFreeEnds } from "./connector-ops";
 import { readZOrder, writeZKeys, zKeysFor } from "./z-order";
 
@@ -37,7 +37,7 @@ function isLocked(project: ProjectDocAccessor, boardId: BoardId, id: NodeId): bo
 }
 
 /** The node and everything below it by `parentId` (sections, groups, containers). */
-function subtree(project: ProjectDocAccessor, boardId: BoardId, rootIds: Iterable<NodeId>) {
+export function subtree(project: ProjectDocAccessor, boardId: BoardId, rootIds: Iterable<NodeId>) {
   const nodes = nodesOf(project, boardId);
   const children = new Map<string, NodeId[]>();
   for (const id of nodes?.ids() ?? []) {
@@ -360,6 +360,8 @@ export function duplicateNodes(
   if (created.length === 0) return [];
   transact(project.doc, "user", () => {
     for (const node of created) addNode(project, boardId, node, "user");
+    for (const node of created)
+      if (node.type === "shape" && node.screen) disambiguateScreen(project, boardId, node.id);
   });
   const made = new Set(created.map((node) => node.id));
   return roots.flatMap((id) => copies.get(id) ?? []).filter((id) => made.has(id));
