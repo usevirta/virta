@@ -1,4 +1,5 @@
 export * from "./edits";
+export * from "./page-html";
 export { normalizeVids, isValidVid, setVidEdit, vidsInText } from "./normalize";
 export type { NormalizeVidsOptions, NormalizeVidsResult } from "./normalize";
 export { reconcileVids, RECONCILE_THRESHOLD } from "./reconcile";

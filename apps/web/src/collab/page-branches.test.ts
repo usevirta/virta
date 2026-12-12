@@ -1,12 +1,16 @@
 import {
   addPage,
+  addNode,
+  newId,
   createPageSourceDoc,
   DocId,
   PageId,
   pageSourceDoc,
   projectDoc,
 } from "@virta/schema";
+import { markWireframe } from "@virta/schema/ops";
 import { expect, it, vi } from "vitest";
+import { createWireframeProposal } from "../features/wireframe/wireframe-proposal";
 import { fakeCollab, projectFixture } from "../test/fake-collab";
 import { draftStore } from "./offline";
 import { resolveBranch, type BranchContext } from "./page-branches";
@@ -67,6 +71,7 @@ function setup(status: "held" | "locked" = "held") {
   const resolve = (choice: "mine" | "theirs" | "both") =>
     resolveBranch(context, drafts.getSnapshot()[0]!, choice, source.toJSON(), "Copy");
   return {
+    context,
     resolve,
     drafts,
     local,
@@ -118,3 +123,61 @@ it("publishes a new page under its own lock without modifying the original", asy
   expect(test.source.get("html")).toBe("server");
   test.close();
 });
+
+it.each(["held", "locked"] as const)(
+  "publishes proposals only under a writable lease (%s)",
+  async (status) => {
+    const test = setup(status);
+    try {
+      const { project, context } = test;
+      const board = project.boards.ids()[0]!;
+      const sectionId = addNode(
+        project,
+        board,
+        {
+          id: newId<"NodeId">(),
+          type: "section",
+          role: "default",
+          x: 0,
+          y: 0,
+          w: 300,
+          h: 400,
+          locked: false,
+          rotation: 0,
+          fill: "#fff",
+        },
+        "user",
+      ).id;
+      markWireframe(project, board, sectionId, true);
+      const input = {
+        sectionId,
+        mode: "side-by-side" as const,
+        pages: [{ screenKey: "main", html: "<p>Hello</p>", css: "p{}" }],
+      };
+      const pending = createWireframeProposal(context, input);
+      if (status === "locked") {
+        await expect(pending).rejects.toThrow();
+        expect(project.pages.ids()).toHaveLength(1);
+      } else {
+        const result = await pending;
+        if (result.status !== "created") throw new Error("Missing proposal");
+        const source = pageSourceDoc(test.pool.acquire(test.copy).doc);
+        expect(source.get("html")).toContain("data-vid");
+        expect(source.get("css")).toBe("p{}");
+        const page = project.pages.at(result.pages[0]!.pageId)!;
+        page.set("origin", { ...page.get("origin")!, detached: true }, "user");
+        const request = { ...input, mode: "replace" as const, proposalId: result.proposalId };
+        expect((await createWireframeProposal(context, request)).status).toBe(
+          "confirmation-required",
+        );
+        expect(test.retain).toHaveBeenCalledOnce();
+        await createWireframeProposal(context, { ...request, force: true });
+        expect(page.get("origin")?.detached).toBe(false);
+        expect(context.ops.api.create).toHaveBeenCalledOnce();
+      }
+      expect(test.release).toHaveBeenCalledTimes(test.retain.mock.calls.length);
+    } finally {
+      test.close();
+    }
+  },
+);

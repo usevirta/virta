@@ -15,7 +15,7 @@ import type { Db } from "@virta/schema/db";
 /** Longest text of one board node (sticky, text, shape, connector label) returned as is. */
 export const MAX_NODE_TEXT = 2_000;
 /** Longest field of a page or component source returned as is. */
-export const MAX_SOURCE_CHARS = 512 * 1024;
+export { MAX_SOURCE_CHARS } from "@virta/schema/vid";
 /** Most entries of one list in a structure read (`project.get`, a board resource). */
 export const MAX_STRUCTURE_ITEMS = 500;
 /** Most linked libraries a structure read lists. */

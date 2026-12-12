@@ -1,6 +1,7 @@
 import { SNAPSHOT_ENGINE_UNAVAILABLE } from "@virta/runtime/protocol";
 import { BoardId, can } from "@virta/schema";
 import {
+  readWireframe,
   saveRecordedState,
   frameDataset,
   readPageDatasets,
@@ -20,7 +21,7 @@ import { useTailwindCss } from "../../features/tailwind/useTailwindCss";
 import { useT } from "../../i18n/hooks";
 import { useHoldsPageLock, usePageLockHolder } from "../../locks/usePageLock";
 import { useLeftPanel } from "../../panels/left/left-context";
-import { cx } from "../../ui";
+import { Badge, Icon, Tooltip, cx } from "../../ui";
 import { usePrototype } from "../prototype/prototype-store";
 import { AUTO_HEIGHT_WRITE_DELAY_MS, autoHeightToWrite, writeAutoHeight } from "./auto-height";
 import { ElementOutline, selectedRect } from "./ElementOutline";
@@ -122,6 +123,17 @@ export function FrameNode({ id, box, node, project }: NodeRendererProps) {
   const [state, setState] = useState<FrameHostState>(INITIAL_STATE);
   const panel = useLeftPanel();
   const boardId = BoardId.safeParse(panel?.boardId).data;
+  const origin = pageLabel?.origin;
+  const section =
+    origin &&
+    boardId &&
+    project.boards.at(boardId)?.record("nodes")?.at(origin.wireframeSectionId)?.y;
+  const proposal = useYValue(
+    section ?? null,
+    () => section && readWireframe(section)?.proposals.find((p) => p.id === origin?.proposalId),
+    (a, b) => a?.label === b?.label && a?.status === b?.status,
+  );
+  const adopted = proposal?.status === "adopted";
   const role = panel?.pageOps?.role;
   const editable = !!panel && !panel.readOnly && !!role && can(role, "editProject");
   const { store: modes, mode, element, pick, recorder } = useFrameModeOf(id);
@@ -333,6 +345,28 @@ export function FrameNode({ id, box, node, project }: NodeRendererProps) {
             }
           />
         ) : null}
+        {proposal && (
+          <Tooltip
+            placement="top"
+            content={t(
+              origin?.detached ? "wireframe.proposalDetached" : "wireframe.proposalOrigin",
+            )}
+          >
+            <Badge
+              className="fr-badge"
+              tone={adopted ? "success" : "accent"}
+              tabIndex={0}
+              role="img"
+              aria-label={t("wireframe.proposalLabel", { label: proposal.label })}
+            >
+              <Icon name={adopted ? "checkCircle" : "wireframe"} />
+              <span className="fr-badge__t">
+                {proposal.label}
+                {adopted && ` · ${t("wireframe.status.adopted")}`}
+              </span>
+            </Badge>
+          </Tooltip>
+        )}
         <FrameBadges
           lockedBy={lockedBy}
           errors={state.errors}

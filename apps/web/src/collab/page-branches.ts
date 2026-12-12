@@ -57,15 +57,26 @@ export function replaceSources(doc: Y.Doc, value: PageSource) {
   });
 }
 
-async function write(context: BranchContext, id: string, value: PageSource, reviewed?: PageSource) {
+/** Keep a page synced and locked until all related root changes have been published. */
+export function retainWritablePage(context: Pick<BranchContext, "pool" | "locks">, id: string) {
   const handle = context.pool.acquire(id);
   const lease = context.locks.retain(id);
-  // A grant remembered through a disconnect may have expired while offline.
   if (lease.lock.getSnapshot().status === "held" && handle.connection.getSnapshot().readOnly)
     context.locks.recheck(id);
-  try {
-    await new Promise<void>((resolve, reject) => {
-      let written: Y.Doc | undefined;
+  function writable() {
+    const state = handle.connection.getSnapshot();
+    return (
+      lease.lock.getSnapshot().status === "held" &&
+      !state.readOnly &&
+      state.openable &&
+      state.status === "synced" &&
+      !state.denied &&
+      !state.failure &&
+      !state.rejected
+    );
+  }
+  function synced(expected?: Y.Doc) {
+    return new Promise<Y.Doc>((resolve, reject) => {
       const timer = setTimeout(() => finish(false), 15000);
       const stopLock = lease.lock.subscribe(check);
       const stopDoc = handle.connection.subscribe(check);
@@ -73,7 +84,7 @@ async function write(context: BranchContext, id: string, value: PageSource, revi
         clearTimeout(timer);
         stopLock();
         stopDoc();
-        if (ok) resolve();
+        if (ok) resolve(handle.doc);
         else reject(new Error("Page unavailable"));
       }
       function check() {
@@ -85,27 +96,39 @@ async function write(context: BranchContext, id: string, value: PageSource, revi
           state.rejected ||
           lock === "denied" ||
           lock === "locked" ||
-          lock === "error"
+          lock === "error" ||
+          (expected && (expected !== handle.doc || lock !== "held" || state.readOnly))
         )
           return finish(false);
-        if (written && (written !== handle.doc || lock !== "held" || state.readOnly))
-          return finish(false);
-        if (lock !== "held" || state.readOnly || !state.openable || state.status !== "synced")
-          return;
-        if (!written) {
-          if (reviewed && (!branchPage(context.ops.project, id) || !matches(handle.doc, reviewed)))
-            return finish(false);
-          written = handle.doc;
-          replaceSources(written, value);
-          if (handle.connection.getSnapshot().status !== "synced") return;
-        }
-        finish(matches(handle.doc, value));
+        if (writable()) finish(true);
       }
       check();
     });
+  }
+  return {
+    synced,
+    check(doc: Y.Doc, value: PageSource) {
+      if (doc !== handle.doc || !writable() || !matches(doc, value))
+        throw new Error("Page changed");
+    },
+    release() {
+      lease.release();
+      handle.release();
+    },
+  };
+}
+
+async function write(context: BranchContext, id: string, value: PageSource, reviewed?: PageSource) {
+  const page = retainWritablePage(context, id);
+  try {
+    const doc = await page.synced();
+    if (reviewed && !branchPage(context.ops.project, id)) throw new Error("Page removed");
+    page.check(doc, reviewed ?? pageSourceToJSON(doc));
+    replaceSources(doc, value);
+    await page.synced(doc);
+    page.check(doc, value);
   } finally {
-    lease.release();
-    handle.release();
+    page.release();
   }
 }
 

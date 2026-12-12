@@ -308,6 +308,19 @@
   pointer-events: none;
 }
 
+.wb-connector[data-proposal] .wb-connector__label > span {
+  color: var(--on-accent);
+  background: var(--accent);
+  border-color: var(--accent);
+  font-size: 30px;
+}
+
+.wb-connector[data-proposal="adopted"] .wb-connector__label > span {
+  background: var(--success);
+  border-color: var(--success);
+  color: var(--on-solid);
+}
+
 .wb-connector[data-link] .wb-connector__label > span {
   color: var(--on-accent);
   background: var(--accent);

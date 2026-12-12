@@ -145,6 +145,7 @@ export type ReadHarness = {
   collabClients: AgentCollabClient[];
   /** Read calls counted against the reader credential in the current rate window. */
   readerCalls: () => Promise<number>;
+  wireframeSession: () => ReturnType<AgentSessions["forProject"]>;
   callAsEditor: (name: string, args: unknown) => ReturnType<ToolRegistry["call"]>;
   connect: (token?: string) => Promise<Client>;
   endSessions: () => Promise<void>;
@@ -157,6 +158,7 @@ export const TOKENS = {
   writer: "write-only-token",
   writerWithoutLock: "read-write-token",
   editor: "page-editor-token",
+  wireframe: "wireframe-editor-token",
   /** Claims the workspace for a user who is not (or no longer) a member of it. */
   outsider: "outsider-token",
 } as const;
@@ -599,6 +601,7 @@ export async function startReadHarness(
   // Credentials: agent sessions reference their API token.
   const credentials: Record<string, McpActor> = {};
   for (const [token, scopes] of [
+    [TOKENS.wireframe, ["read", "write", "lock", "wireframe"]],
     [TOKENS.editor, ["read", "write", "lock", "comment"]],
     [TOKENS.reader, ["read"]],
     [TOKENS.writer, ["write"]],
@@ -730,6 +733,7 @@ export async function startReadHarness(
       otherComponent,
       otherLibrary,
     },
+    wireframeSession: () => sessions.forProject(credentials[TOKENS.wireframe]!, project),
     callAsEditor: (name, args) => registry.call(name, args, credentials[TOKENS.editor] ?? null),
     connect: async (token = TOKENS.reader) => {
       const client = new Client({ name: "read-tests", version: "1.0.0" });

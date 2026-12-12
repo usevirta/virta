@@ -41,6 +41,7 @@ export type ConnectorView = {
   endCap: ConnectorCap;
   stroke: string;
   dashed: boolean;
+  proposalId?: string | undefined;
 };
 
 /** A stored end, or null when a peer wrote it badly (the connector is then not drawn). */
@@ -72,6 +73,7 @@ export function readConnectorView(node: Y.Map<unknown>): ConnectorView | null {
     startCap: Cap.catch("none").parse(node.get("startCap")),
     endCap: Cap.catch("arrow").parse(node.get("endCap")),
     stroke: Stroke.parse(node.get("stroke")),
+    proposalId: z.string().optional().catch(undefined).parse(node.get("proposalId")),
     dashed: Dashed.parse(node.get("dashed")),
   };
 }
@@ -192,13 +194,17 @@ export function resolveConnectorEnds(
 
 /**
  * The box of a node a connector end can attach to, read from the board's nodes map: any node
- * with a valid box except connectors, sections and groups. Null otherwise.
+ * with a valid box except connectors, sections and groups. Proposal connectors may start on a section.
  */
-export function attachableBox(nodes: Y.Map<unknown>, nodeId: string): HitBox | null {
+export function attachableBox(
+  nodes: Y.Map<unknown>,
+  nodeId: string,
+  proposalId?: string,
+): HitBox | null {
   const node: unknown = nodes.get(nodeId);
   if (!(node instanceof Y.Map)) return null;
   const box = readNodeBox(node as Y.Map<unknown>);
-  if (!box || !ATTACHABLE.has(box.type)) return null;
+  if (!box || (!ATTACHABLE.has(box.type) && !(proposalId && box.type === "section"))) return null;
   return { x: box.x, y: box.y, w: box.w, h: box.h, rotation: box.rotation };
 }
 
@@ -222,5 +228,5 @@ export function connectorEndsIn(
 ): { view: ConnectorView; start: ResolvedEnd; end: ResolvedEnd } | null {
   const view = readConnectorView(connector);
   if (!view) return null;
-  return { view, ...resolveConnectorEnds(view, (id) => attachableBox(nodes, id)) };
+  return { view, ...resolveConnectorEnds(view, (id) => attachableBox(nodes, id, view.proposalId)) };
 }

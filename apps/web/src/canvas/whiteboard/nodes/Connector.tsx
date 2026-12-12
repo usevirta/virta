@@ -1,5 +1,6 @@
 import {
   wireframeLink,
+  readWireframe,
   attachableBox,
   readConnectorView,
   resolveConnectorEnds,
@@ -28,6 +29,7 @@ export type ConnectorDrawing = {
   start: Point;
   end: Point;
   label: string;
+  proposal?: { label: string; status: string } | undefined;
   trigger?: string | undefined;
 };
 
@@ -46,9 +48,10 @@ export function drawConnector(
   const stored = readConnectorView(connector);
   if (!stored) return null;
   const boxOf = (nodeId: string): HitBox | null => {
-    const live = attachableBox(nodes, nodeId);
+    const live = attachableBox(nodes, nodeId, stored.proposalId);
     return live ? (preview?.to.get(nodeId) ?? live) : null;
   };
+  const section = stored.proposalId && stored.start.nodeId && nodes.get(stored.start.nodeId);
   const from = preview?.from.get(id);
   const to = preview?.to.get(id);
   const shift = (end: ConnectorEnd): ConnectorEnd =>
@@ -63,6 +66,10 @@ export function drawConnector(
     route: routeConnector(view.style, ends.start, ends.end),
     start: ends.start.point,
     end: ends.end.point,
+    proposal:
+      section instanceof Y.Map
+        ? readWireframe(section)?.proposals.find((p) => p.id === stored.proposalId)
+        : undefined,
     label: labelOf(connector),
     trigger: wireframeLink(connector)?.trigger,
   };
@@ -81,6 +88,8 @@ const sameDrawing = (a: ConnectorDrawing | null, b: ConnectorDrawing | null) =>
     b !== null &&
     a.route.d === b.route.d &&
     a.trigger === b.trigger &&
+    a.proposal?.label === b.proposal?.label &&
+    a.proposal?.status === b.proposal?.status &&
     a.label === b.label &&
     a.view.style === b.view.style &&
     a.view.startCap === b.view.startCap &&
@@ -189,22 +198,37 @@ export function Connector({ id, node }: NodeRendererProps) {
   const t = useT();
   const drawing = useConnectorDrawing(id, node);
   if (!drawing) return null;
-  const { view, route, label, trigger } = drawing;
-  const stroke = trigger ? "var(--accent)" : view.stroke;
+  const { view, route, label, trigger, proposal } = drawing;
+  const adopted = proposal?.status === "adopted";
+  const stroke = adopted ? "var(--success)" : trigger || proposal ? "var(--accent)" : view.stroke;
   return (
-    <g className="wb-connector" data-link={trigger} data-style={view.style}>
+    <g
+      className="wb-connector"
+      data-proposal={proposal?.status}
+      data-link={trigger}
+      data-style={view.style}
+    >
       <path
         className="wb-connector__line"
         d={route.d}
         style={{ stroke }}
-        strokeDasharray={view.dashed ? DASH : undefined}
+        strokeDasharray={view.dashed ? (proposal ? "22 14" : DASH) : undefined}
       />
       <Cap cap={view.startCap} tip={drawing.start} direction={route.startTip} stroke={stroke} />
       <Cap cap={view.endCap} tip={drawing.end} direction={route.endTip} stroke={stroke} />
       <ConnectorLabel
         at={route.label}
         text={
-          trigger ? [t(`prototype.trigger.${trigger}`), label].filter(Boolean).join(" · ") : label
+          proposal
+            ? [
+                t("wireframe.proposalLabel", { label: proposal.label }),
+                adopted && t("wireframe.status.adopted"),
+              ]
+                .filter(Boolean)
+                .join(" · ")
+            : trigger
+              ? [t(`prototype.trigger.${trigger}`), label].filter(Boolean).join(" · ")
+              : label
         }
       />
     </g>

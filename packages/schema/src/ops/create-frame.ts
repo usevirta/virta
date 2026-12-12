@@ -53,7 +53,7 @@ export function defaultFrameSize(settings: BreakpointSettings): FrameSize {
   return frameSizeFor(defaultBreakpointOf(settings));
 }
 
-function baseFrame(id: NodeId, pageId: PageId, at: Point, size: FrameSize): FrameNode {
+export function baseFrame(id: NodeId, pageId: PageId, at: Point, size: FrameSize): FrameNode {
   return {
     id,
     type: "frame",

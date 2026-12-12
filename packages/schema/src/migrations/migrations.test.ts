@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
-import { ids, projectFixture } from "../doc/fixtures";
+import { ids, nodeFixtures, projectFixture } from "../doc/fixtures";
 import { BoardId, ComponentId, NodeId, PageId, SnapshotId } from "../doc/ids";
+import { ConnectorNode } from "../doc/nodes";
+import { addNode } from "../index";
 import { reorderNode } from "../ops/node-ops";
+import { BOARD, emptyProject } from "../ops/node-test-utils";
 import { readZOrder } from "../ops/z-order";
 import { transactionOrigin, type DocOrigin } from "../ydoc/accessors";
 import {
@@ -946,5 +949,20 @@ describe("schema migrations", () => {
     const doc = versionZeroDoc();
     migrateDoc(doc);
     expect(canOpen(doc)).toBe(true);
+  });
+
+  it("version 15 keeps connectors written at version 14 unchanged and valid", () => {
+    const project = emptyProject();
+    const connector = ConnectorNode.parse(nodeFixtures.connector);
+    addNode(project, BOARD, connector, "system");
+    project.doc.getMap("meta").set("schemaVersion", 14);
+    const before = projectDocToJSON(project.doc);
+    migrateDoc(project.doc);
+    expect(getSchemaVersion(project.doc)).toBe(15);
+    const after = projectDocToJSON(project.doc);
+    expect(after.boards[BOARD]).toEqual(before.boards[BOARD]);
+    const stored = project.boards.at(BOARD)!.record("nodes")!.get(connector.id);
+    expect(ConnectorNode.parse(stored)).toMatchObject(connector);
+    expect(stored).not.toHaveProperty("proposalId");
   });
 });

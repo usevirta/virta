@@ -146,14 +146,14 @@ describe("project doc with board, frame and page", () => {
     return { doc, fixture };
   }
 
-  it("preserves the full v13 project when migrating to v14 without a default font", () => {
+  it("preserves the full v13 project when migrating to the current version without a default font", () => {
     const { doc, fixture } = populatedProject();
     doc.getMap("meta").set("schemaVersion", 13);
     const legacy = clone(doc);
     migrateDoc(legacy);
     expect(projectDocToJSON(legacy)).toEqual({
       ...fixture,
-      meta: { ...fixture.meta, schemaVersion: 14 },
+      meta: { ...fixture.meta, schemaVersion: CURRENT_SCHEMA_VERSION },
     });
     expect(projectDocToJSON(legacy).meta.settings).not.toHaveProperty("defaultFont");
   });

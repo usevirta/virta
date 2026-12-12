@@ -1,59 +1,24 @@
 import { createHash } from "node:crypto";
 import { Anchor, pageSourceDoc, type PageId, type PageSource } from "@virta/schema";
 import { commentThreads, type Db } from "@virta/schema/db";
-import { ConflictError, OrphanedRefsError, ValidationError } from "@virta/schema/errors";
+import { ConflictError, OrphanedRefsError } from "@virta/schema/errors";
 import { flowOrphanProvider, snapshotOrphanProvider } from "@virta/schema/ops";
 import {
   createOrphanRegistry,
   findOrphanedRefs,
-  applyEdits,
-  collectVidElements,
-  reconcileVids,
-  setVidEdit,
+  invalidSource,
+  reconcilePageHtml,
 } from "@virta/schema/vid";
 import { and, eq, sql } from "drizzle-orm";
 import { found, MAX_SOURCE_CHARS } from "../tools/read/common";
 import type { AgentSession } from "../session/agent-session";
 
+export { invalidSource, reconcilePageHtml };
+
 export function versionHash(source: PageSource): string {
   return createHash("sha256")
     .update(JSON.stringify([source.html, source.css, source.js, source.managedCss]))
     .digest("hex");
-}
-
-export function invalidSource(message: string): ValidationError {
-  return new ValidationError([{ path: ["sources"], code: "invalid_source", message }], message);
-}
-
-/** A rewrite can reuse a previous element's vid. Only the server assigns new ones. */
-export function reconcilePageHtml(
-  previous: string,
-  next: string,
-  generated: readonly string[] = [],
-) {
-  const oldElements = collectVidElements(previous);
-  const elements = collectVidElements(next);
-  // Reconciliation compares ancestry paths. Bound their combined size on both versions.
-  for (const tree of [oldElements, elements]) {
-    if (tree.reduce((count, element) => count + element.depth + 1, 0) > MAX_SOURCE_CHARS)
-      throw invalidSource("HTML structure too large to reconcile");
-  }
-  const known = new Set(oldElements.map((element) => element.attribute?.value));
-  for (const vid of generated) known.add(vid);
-  const edits = elements.flatMap((element) => {
-    if (!element.attribute || known.has(element.attribute.value)) return [];
-    if (!element.editable) throw invalidSource("Cannot replace a vid on a malformed tag");
-    const edit = setVidEdit(element, "invalid");
-    return edit ? [edit] : [];
-  });
-  return reconcileVids(
-    previous,
-    applyEdits(
-      next,
-      edits.sort((a, b) => a.index - b.index),
-    ),
-    { keepValidVids: generated.length > 0 },
-  );
 }
 
 /** Applies a single unified diff at its declared offsets, including end-of-file newline markers. */

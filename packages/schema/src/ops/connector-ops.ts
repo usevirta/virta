@@ -35,10 +35,16 @@ function nodesMap(project: ProjectDocAccessor, boardId: BoardId): Y.Map<unknown>
  * `end` with its `nodeId` kept only when that node exists, can hold an end and is not the node the
  * other end is attached to (`other`): a connector never links a node to itself.
  */
-function cleanEnd(nodes: Y.Map<unknown>, end: ConnectorEnd, other?: string): ConnectorEnd {
+function cleanEnd(
+  nodes: Y.Map<unknown>,
+  end: ConnectorEnd,
+  other?: string,
+  proposalId?: string,
+): ConnectorEnd {
   const point = { x: round(end.x), y: round(end.y) };
   const nodeId = end.nodeId;
-  if (nodeId === undefined || nodeId === other || !attachableBox(nodes, nodeId)) return point;
+  if (nodeId === undefined || nodeId === other || !attachableBox(nodes, nodeId, proposalId))
+    return point;
   return { nodeId, ...point };
 }
 
@@ -62,14 +68,17 @@ export type ConnectorInput = {
   endCap?: ConnectorCap;
   stroke?: string;
   dashed?: boolean;
+  proposalId?: string;
 };
 
 /** Resolve both ends before committing a connector creation or a multi-end edit. */
 export function connectorGeometry(nodes: Y.Map<unknown>, input: ConnectorInput) {
   const style = input.style ?? "straight";
-  const start = cleanEnd(nodes, input.start);
+  const start = cleanEnd(nodes, input.start, undefined, input.proposalId);
   const draft = { start, end: cleanEnd(nodes, input.end, start.nodeId), style };
-  const drawn = resolveConnectorEnds(draft, (nodeId) => attachableBox(nodes, nodeId));
+  const drawn = resolveConnectorEnds(draft, (nodeId) =>
+    attachableBox(nodes, nodeId, input.proposalId),
+  );
   const at = (end: ConnectorEnd, resolved: ResolvedEnd): ConnectorEnd => ({
     ...end,
     x: round(resolved.point.x),
@@ -113,6 +122,7 @@ export function createConnector(
         label: "",
         stroke: input.stroke ?? DEFAULT_CONNECTOR_STROKE,
         dashed: input.dashed ?? false,
+        ...(input.proposalId && { proposalId: input.proposalId }),
       },
       "user",
     ),
@@ -137,7 +147,9 @@ export function setConnectorEnd(
   if (!view) return false;
   const other = view[which === "start" ? "end" : "start"].nodeId;
   const next = { ...view, [which]: cleanEnd(nodes, end, other) };
-  const drawn = resolveConnectorEnds(next, (nodeId) => attachableBox(nodes, nodeId));
+  const drawn = resolveConnectorEnds(next, (nodeId) =>
+    attachableBox(nodes, nodeId, view.proposalId),
+  );
   const stored = { ...next[which], x: round(drawn[which].point.x), y: round(drawn[which].point.y) };
   transact(project.doc, "user", () => {
     connector.set(which, stored);
@@ -166,7 +178,9 @@ export function detachConnectorEnds(nodes: Y.Map<unknown>, removed: ReadonlySet<
       return nodeId !== undefined && removed.has(nodeId);
     });
     if (hit.length === 0) continue;
-    const drawn = resolveConnectorEnds(view, (nodeId) => attachableBox(nodes, nodeId));
+    const drawn = resolveConnectorEnds(view, (nodeId) =>
+      attachableBox(nodes, nodeId, view.proposalId),
+    );
     for (const which of hit) {
       map.set(which, { x: round(drawn[which].point.x), y: round(drawn[which].point.y) });
     }
@@ -188,7 +202,7 @@ export function shiftFreeEnds(
   if (!view) return;
   for (const which of ENDS) {
     const end = view[which];
-    if (end.nodeId !== undefined && attachableBox(nodes, end.nodeId)) continue;
+    if (end.nodeId !== undefined && attachableBox(nodes, end.nodeId, view.proposalId)) continue;
     connector.set(which, { x: round(end.x + dx), y: round(end.y + dy) });
   }
 }

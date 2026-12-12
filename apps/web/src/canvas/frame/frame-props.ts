@@ -55,7 +55,7 @@ export function sameFrameProps(a: FrameProps | null, b: FrameProps | null): bool
   );
 }
 
-const PageLabel = Page.pick({ name: true, kind: true });
+const PageLabel = Page.pick({ name: true, kind: true, origin: true });
 export type PageLabel = z.infer<typeof PageLabel>;
 
 /** Name and kind of the frame's page, for the label; null when the page is missing. */
@@ -69,7 +69,13 @@ export function readPageLabel(
 
 export function samePageLabel(a: PageLabel | null, b: PageLabel | null): boolean {
   if (a === null || b === null) return a === b;
-  return a.name === b.name && a.kind === b.kind;
+  return (
+    a.name === b.name &&
+    a.kind === b.kind &&
+    a.origin?.wireframeSectionId === b.origin?.wireframeSectionId &&
+    a.origin?.proposalId === b.origin?.proposalId &&
+    a.origin?.detached === b.origin?.detached
+  );
 }
 
 /** Name of the snapshot the frame shows; null for the page's default state or a missing one. */

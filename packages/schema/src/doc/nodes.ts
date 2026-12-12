@@ -132,6 +132,7 @@ export const ConnectorNode = NodeBase.extend({
   label: z.string().optional(),
   stroke: z.string(),
   dashed: z.boolean(),
+  proposalId: z.string().optional(),
   trigger: FlowTrigger.optional(),
 });
 export type ConnectorNode = z.infer<typeof ConnectorNode>;

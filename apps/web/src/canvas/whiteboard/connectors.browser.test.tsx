@@ -1,5 +1,13 @@
-import { NodeId, type Node, type ProjectDocAccessor } from "@virta/schema";
-import { deleteNodes, readZOrder, setWhiteboardFields } from "@virta/schema/ops";
+import { DocId, NodeId, type Node, type ProjectDocAccessor } from "@virta/schema";
+import {
+  markWireframe,
+  prepareProposal,
+  planProposalSources,
+  publishProposal,
+  deleteNodes,
+  readZOrder,
+  setWhiteboardFields,
+} from "@virta/schema/ops";
 import { BOARD } from "@virta/schema/ops/test-utils";
 import { beforeEach, describe, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -274,4 +282,43 @@ describe("connector properties", () => {
       .toBe("if yes");
     expect(fields(project, WIRE)).toMatchObject({ label: "if yes" });
   });
+});
+
+it("shows a proposal pill and frame badge and follows section movement", async () => {
+  const { project } = await renderWhiteboard([
+    {
+      id: A,
+      type: "section",
+      role: "default",
+      x: 40,
+      y: 150,
+      w: 220,
+      h: 200,
+      locked: false,
+      rotation: 0,
+      fill: "#fff",
+    },
+  ]);
+  markWireframe(project, BOARD, A, true);
+  const ready = prepareProposal(project, {
+    sectionId: A,
+    mode: "side-by-side",
+    pages: [{ screenKey: "main", html: "<p>Test</p>", css: "" }],
+  });
+  if (ready.status !== "ready") throw new Error("Missing proposal");
+  const sources = planProposalSources(ready, new Map());
+  publishProposal(
+    project,
+    ready,
+    sources,
+    new Map([["main", DocId.parse(crypto.randomUUID())]]),
+    "user",
+  );
+  await expect.element(page.getByText("Proposal A", { exact: true })).toBeVisible();
+  await expect.element(page.getByRole("img", { name: "Proposal A" })).toBeVisible();
+  const wire = () => document.querySelector("[data-proposal] .wb-connector__line");
+  expect(wire()?.getAttribute("stroke-dasharray")).toBe("22 14");
+  const before = wire()?.getAttribute("d");
+  nodes(project)?.at(A)?.set("y", 320, "user");
+  await expect.poll(() => wire()?.getAttribute("d")).not.toBe(before);
 });

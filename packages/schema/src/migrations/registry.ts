@@ -36,6 +36,8 @@ export const MIGRATIONS: readonly Migration[] = [
   migrateToV13,
   // Version 14 allows a default font family. Existing projects keep their inherited fonts.
   () => undefined,
+  // Version 15 adds an optional proposal id to connectors. Existing connectors remain ordinary.
+  () => undefined,
 ];
 
 /** Schema version of a freshly created or fully migrated document (02 §4). */
