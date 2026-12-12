@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger, ServiceUnavailableException } from "@nestjs
 import {
   componentSourceDocId,
   componentSourceToJSON,
+  defaultLibraryChangelog,
   projectDoc,
   readComponents,
   type ComponentSource,
@@ -128,7 +129,8 @@ export class PublishService {
   async publish(
     libraryId: string,
     userId: string,
-    changelog: string,
+    notes: string | undefined,
+    actorKind: "agent" | "user" = "user",
   ): Promise<LibraryVersionDto & { changes: LibraryChange[] }> {
     await this.libraries.resolveForEdit(this.db, libraryId, userId);
     return this.db.transaction(async (tx) => {
@@ -146,6 +148,7 @@ export class PublishService {
       const changes = diffLibrary(before?.state ?? null, draft.state);
       if (changes.length === 0) throw new ConflictError("The draft has no changes to publish");
 
+      const changelog = notes ?? defaultLibraryChangelog(changes).trim();
       const checkpointOf = async (docId: string, cut: Cut, previous: CheckpointRef | undefined) => {
         if (previous && previous.uptoUpdateId === cut.uptoUpdateId) return previous.id;
         const [row] = await tx
@@ -189,7 +192,7 @@ export class PublishService {
         {
           workspaceId: library.workspaceId,
           actorId: userId,
-          actorKind: "user",
+          actorKind,
           action: "library.publish",
           target: libraryId,
           meta: {

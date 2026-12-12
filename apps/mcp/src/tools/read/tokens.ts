@@ -1,6 +1,7 @@
 import { CollectionId, type ProjectDocAccessor, type TokenSet } from "@virta/schema";
 import { cssName, generateStylesCss, generateTokenCss, readTokenSet } from "@virta/tokens";
 import { z } from "zod";
+import { contentTarget, contentOwner, cursorOwner } from "../content-target";
 import { defineTool, type ToolRegistry } from "../registry";
 import {
   capped,
@@ -13,7 +14,6 @@ import {
   MAX_STRUCTURE_ITEMS,
   pageOf,
   paging,
-  ProjectIdInput,
   type Paging,
 } from "./common";
 
@@ -127,17 +127,22 @@ export function registerTokenTools(registry: ToolRegistry): void {
       description:
         "Token variables (with their CSS custom property, type and value per mode), collections with their modes, and text, effect and grid styles. Use var(--…) with the cssName in pages. Variables are paged: pass nextCursor back as cursor; collections and styles come with the first page.",
       input: z.strictObject({
-        projectId: ProjectIdInput,
+        ...contentTarget,
         collectionId: CollectionId.describe("Only the variables of this collection").optional(),
         cursor: CursorInput.optional(),
         limit: limitInput(200, 1000),
       }),
+      draftTarget: true,
       permission: "read",
       annotations: { readOnlyHint: true },
-      handler: async ({ projectId, collectionId, cursor, limit }, { session }) => {
+      handler: async ({ projectId, libraryId, collectionId, cursor, limit }, { session }) => {
         // The cursor is checked before anything is read.
-        const page = paging("tokens", [projectId, collectionId ?? null], { cursor, limit });
-        const project = await (await session(projectId)).project();
+        const page = paging(
+          "tokens",
+          [cursorOwner({ projectId, libraryId }), collectionId ?? null],
+          { cursor, limit },
+        );
+        const project = await (await session(contentOwner({ projectId, libraryId }))).project();
         return jsonResult(tokensPage(project, page, { collectionId }));
       },
     }),

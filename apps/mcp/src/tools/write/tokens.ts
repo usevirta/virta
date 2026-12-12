@@ -14,7 +14,8 @@ import {
 } from "@virta/schema";
 import * as ops from "@virta/tokens";
 import { z } from "zod";
-import { jsonResult, ProjectIdInput } from "../read/common";
+import { contentTarget, contentOwner } from "../content-target";
+import { jsonResult } from "../read/common";
 import { defineTool, type ToolRegistry } from "../registry";
 import { changeProject, checkSize, writeHints } from "./common";
 import { registerTokenTransfer } from "./token-transfer";
@@ -170,12 +171,15 @@ export function registerTokenWrites(registry: ToolRegistry, { db }: { db: Db }) 
       title: "Edit project tokens",
       description:
         "Apply one collection, mode, variable or style operation. Delete actions remove the target. Creation returns the new id.",
+      draftTarget: true,
       permission: "write",
       annotations: writeHints(true),
-      input: z.strictObject({ projectId: ProjectIdInput, operation: Operation }),
-      handler: async ({ projectId, operation }, { session }) =>
+      input: z.strictObject({ ...contentTarget, operation: Operation }),
+      handler: async ({ projectId, libraryId, operation }, { session }) =>
         jsonResult(
-          await changeProject(db, await session(projectId), (root) => apply(root, operation)),
+          await changeProject(db, await session(contentOwner({ projectId, libraryId })), (root) =>
+            apply(root, operation),
+          ),
         ),
     }),
   );

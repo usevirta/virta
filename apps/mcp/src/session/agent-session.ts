@@ -14,6 +14,7 @@ import {
 import {
   agentSessions,
   auditLog,
+  libraries,
   docs,
   projectMembersOverride,
   projects,
@@ -74,13 +75,15 @@ export class SessionEndedError extends ConflictError {
 
 const DEFAULT_IDLE_MS = 5 * 60_000;
 const DEFAULT_HEARTBEAT_MS = 20_000;
-const ProjectId = z.uuid();
+export type SessionTarget =
+  { projectId: string; libraryId?: never } | { libraryId: string; projectId?: never };
+const TargetId = z.uuid();
 
 /** Longest wait for the collab server to grant a lock the session just took. */
 const LOCK_GRANT_WAIT_MS = 5000;
 
 /**
- * One MCP client working in one project for one user (12 · MCP server): an `agent_sessions` row,
+ * One MCP client working in a project or global library for one user (12 · MCP server): an `agent_sessions` row,
  * a collab connection that shows the agent's avatar and carries its writes (recorded with
  * `actor_kind = 'agent'`), and the locks it holds, all under the session's identity.
  */
@@ -100,7 +103,7 @@ export class AgentSession {
 
   constructor(
     readonly id: string,
-    readonly projectId: string,
+    readonly target: SessionTarget,
     readonly workspaceId: string,
     readonly actor: McpActor,
     /** The MCP client session it belongs to, when the client has one (legacy transport). */
@@ -124,6 +127,16 @@ export class AgentSession {
     this.touch();
   }
 
+  get ownerId() {
+    return this.target.libraryId ?? this.target.projectId;
+  }
+  get libraryId() {
+    return this.target.libraryId;
+  }
+  get projectId() {
+    if (!this.target.projectId) throw new ForbiddenError("Project session required");
+    return this.target.projectId;
+  }
   get ended(): boolean {
     return this.closing;
   }
@@ -183,7 +196,7 @@ export class AgentSession {
     }
   }
 
-  /** The project's root document, live, through the typed accessor. */
+  /** The project or library root, live, through the typed accessor. */
   async project(): Promise<ProjectDocAccessor> {
     return projectDoc(await this.doc(this.rootDocId));
   }
@@ -226,7 +239,7 @@ export class AgentSession {
       if (!(error instanceof WriteRefusedError)) throw error;
       const objectId = options.objectId;
       if (objectId === undefined) throw new ForbiddenError("The write was refused");
-      const holder = await this.deps.locks.get(this.projectId, objectId);
+      const holder = await this.deps.locks.get(this.ownerId, objectId);
       if (holder !== null && holder.actorId !== this.id) {
         this.held.delete(objectId);
         throw new LockedError(holder.actorName, holder.since);
@@ -241,14 +254,14 @@ export class AgentSession {
 
   /**
    * Takes an object lock as the agent; `locked` with the holder's name when someone has it.
-   * Needs the `lock` scope and edit permission on the project, both read again now.
+   * Needs the `lock` scope and edit permission on the target, both read again now.
    */
   async lock(objectId: string): Promise<LockGrant> {
     if (this.closing) throw new SessionEndedError();
     await this.assertMayLock();
     if (this.closing) throw new SessionEndedError();
     const pending = this.withWriter(() =>
-      this.deps.locks.acquire(this.projectId, objectId, {
+      this.deps.locks.acquire(this.ownerId, objectId, {
         actorId: this.id,
         actorKind: "agent",
         actorName: this.label,
@@ -263,7 +276,7 @@ export class AgentSession {
     }
     if (this.closing) {
       // The session started ending meanwhile: give the lock back at once.
-      await this.deps.locks.release(this.projectId, objectId, this.id, grant.token);
+      await this.deps.locks.release(this.ownerId, objectId, this.id, grant.token);
       throw new SessionEndedError();
     }
     this.held.set(objectId, grant);
@@ -276,14 +289,18 @@ export class AgentSession {
   private async mayLock(): Promise<"yes" | "no" | "gone"> {
     const live = await findLiveAgentSession(this.deps.db, this.id);
     if (live === null) return "gone";
+    if (live.libraryId) {
+      if (live.libraryId !== this.libraryId) return "gone";
+      return live.scopes.includes("lock") ? "yes" : "no";
+    }
     return can(live.projectRole, "editProject") && live.scopes.includes("lock") ? "yes" : "no";
   }
 
   private async assertMayLock(): Promise<void> {
     const verdict = await this.mayLock();
-    if (verdict === "gone") throw new ForbiddenError("No access to the project");
+    if (verdict === "gone") throw new ForbiddenError("No access to the session target");
     if (verdict === "no") {
-      throw new ForbiddenError("Locking needs the lock scope and edit permission on the project");
+      throw new ForbiddenError("Locking needs the lock scope and edit permission");
     }
   }
 
@@ -292,7 +309,7 @@ export class AgentSession {
     if (!grant) return false;
     this.held.delete(objectId);
     try {
-      return await this.deps.locks.release(this.projectId, objectId, this.id, grant.token);
+      return await this.deps.locks.release(this.ownerId, objectId, this.id, grant.token);
     } catch (error) {
       if (error instanceof LockedError || error instanceof ConflictError) return false;
       throw error;
@@ -319,7 +336,7 @@ export class AgentSession {
       target,
       meta: {
         ...meta,
-        projectId: this.projectId,
+        ...this.target,
         userId: this.actor.userId,
         credentialId: this.actor.credentialId,
         clientName: this.actor.clientName,
@@ -346,7 +363,7 @@ export class AgentSession {
       .update(agentSessions)
       .set({ endedAt: new Date() })
       .where(and(eq(agentSessions.id, this.id), isNull(agentSessions.endedAt)));
-    await this.audit("agent.session_end", this.projectId, { reason });
+    await this.audit("agent.session_end", this.ownerId, { reason });
     this.deps.log({
       level: "info",
       message: "Agent session ended",
@@ -360,7 +377,7 @@ export class AgentSession {
     this.held.clear();
     const results = await Promise.allSettled(
       released.map(([objectId, grant]) =>
-        this.deps.locks.release(this.projectId, objectId, this.id, grant.token),
+        this.deps.locks.release(this.ownerId, objectId, this.id, grant.token),
       ),
     );
     for (const result of results) {
@@ -407,7 +424,7 @@ export class AgentSession {
     }
     for (const [objectId, grant] of [...this.held.entries()]) {
       try {
-        await this.deps.locks.heartbeat(this.projectId, objectId, this.id, grant.token);
+        await this.deps.locks.heartbeat(this.ownerId, objectId, this.id, grant.token);
       } catch (error) {
         // Expired or taken over (an admin's force release): the session no longer holds it.
         this.held.delete(objectId);
@@ -451,7 +468,8 @@ export class AgentSessions {
     this.connect = options.connect ?? ((collab) => AgentCollabClient.connect(collab));
   }
 
-  private async assertAvailable(projectId: string) {
+  private async assertAvailable(projectId: string | undefined) {
+    if (projectId === undefined) return;
     if (await this.options.redis.exists(restoreKeys(this.options.redisPrefix).lock(projectId)))
       throw new ConflictError("Project restore in progress");
   }
@@ -463,26 +481,38 @@ export class AgentSessions {
     mcpSessionId: string | null = null,
     required: readonly McpScope[] = ["read"],
   ) {
-    await this.assertAvailable(projectId);
-    const session = await this.openProject(actor, projectId, mcpSessionId);
+    return this.forTarget(actor, { projectId }, mcpSessionId, required);
+  }
+  async forTarget(
+    actor: McpActor,
+    target: SessionTarget,
+    mcpSessionId: string | null = null,
+    required: readonly McpScope[] = ["read"],
+  ) {
+    if (target.libraryId && !actor.scopes.includes("library")) throw new ForbiddenError();
+    await this.assertAvailable(target.projectId);
+    const session = await this.openTarget(actor, target, mcpSessionId);
     const live = await findLiveAgentSession(this.options.db, session.id);
     if (
       !live ||
       live.userId !== actor.userId ||
       live.workspaceId !== actor.workspaceId ||
-      live.projectId !== projectId ||
+      live.projectId !== (target.projectId ?? null) ||
+      live.libraryId !== (target.libraryId ?? null) ||
       !required.every((scope) => live.scopes.includes(scope))
-    )
+    ) {
+      if (!live) await session.end("access_lost");
       throw new ForbiddenError();
+    }
     return session;
   }
 
-  private async openProject(
+  private async openTarget(
     actor: McpActor,
-    projectId: string,
+    target: SessionTarget,
     mcpSessionId: string | null = null,
   ): Promise<AgentSession> {
-    const key = `${actor.credentialId}:${mcpSessionId ?? "-"}:${projectId}`;
+    const key = `${actor.credentialId}:${mcpSessionId ?? "-"}:${target.libraryId ? "library" : "project"}:${target.libraryId ?? target.projectId}`;
     let pending = this.open.get(key);
     if (pending) {
       const session = await pending.catch(() => null);
@@ -500,10 +530,10 @@ export class AgentSessions {
         }
         await session.end("restore");
       }
-      if (this.open.get(key) !== pending) return this.openProject(actor, projectId, mcpSessionId);
+      if (this.open.get(key) !== pending) return this.openTarget(actor, target, mcpSessionId);
       this.open.delete(key);
     }
-    pending = this.start(actor, projectId, mcpSessionId, key);
+    pending = this.start(actor, target, mcpSessionId, key);
     this.open.set(key, pending);
     pending.catch(() => {
       if (this.open.get(key) === pending) this.open.delete(key);
@@ -535,70 +565,86 @@ export class AgentSessions {
 
   private async start(
     actor: McpActor,
-    projectId: string,
+    target: SessionTarget,
     mcpSessionId: string | null,
     key: string,
   ): Promise<AgentSession> {
     const { db } = this.options;
-    if (!ProjectId.safeParse(projectId).success) throw new NotFoundError("Project not found");
-    const [project] = await db
+    const ownerId = target.libraryId ?? target.projectId;
+    const owner = target.libraryId ? libraries : projects;
+    if (!TargetId.safeParse(ownerId).success)
+      throw new NotFoundError(target.libraryId ? "Library not found" : "Project not found");
+    const [access] = await db
       .select({
-        workspaceId: projects.workspaceId,
+        workspaceId: owner.workspaceId,
+        ...(target.libraryId ? { docId: libraries.docId } : {}),
         workspaceRole: workspaceMembers.role,
         override: projectMembersOverride.role,
         userName: users.name,
       })
-      .from(projects)
+      .from(owner)
       .innerJoin(users, eq(users.id, actor.userId))
       .leftJoin(
         workspaceMembers,
         and(
-          eq(workspaceMembers.workspaceId, projects.workspaceId),
+          eq(workspaceMembers.workspaceId, owner.workspaceId),
           eq(workspaceMembers.userId, actor.userId),
         ),
       )
       .leftJoin(
         projectMembersOverride,
         and(
-          eq(projectMembersOverride.projectId, projects.id),
+          target.libraryId
+            ? isNull(projectMembersOverride.projectId)
+            : eq(projectMembersOverride.projectId, projects.id),
           eq(projectMembersOverride.userId, actor.userId),
         ),
       )
-      .where(eq(projects.id, projectId));
-    if (!project) throw new NotFoundError("Project not found");
-    if (project.workspaceId !== actor.workspaceId) {
-      throw new ForbiddenError("The project is outside the credential's workspace");
+      .where(
+        target.libraryId
+          ? and(eq(libraries.id, ownerId), eq(libraries.scope, "workspace"))
+          : eq(projects.id, ownerId),
+      );
+    if (!access)
+      throw new NotFoundError(target.libraryId ? "Library not found" : "Project not found");
+    if (access.workspaceId !== actor.workspaceId) {
+      throw new ForbiddenError("The target is outside the credential's workspace");
     }
-    const role = resolveProjectRole(project.workspaceRole, null, project.override);
-    if (role === null || !can(role, "view")) throw new ForbiddenError("No access to the project");
+    const role = resolveProjectRole(access.workspaceRole, null, access.override);
+    if (role === null || !can(role, target.libraryId ? "editGlobalLibrary" : "view"))
+      throw new ForbiddenError("No access to the session target");
     const [root] = await db
       .select({ id: docs.id })
       .from(docs)
-      .where(and(eq(docs.ownerId, projectId), eq(docs.kind, "project"), isNull(docs.parentDocId)));
-    if (!root) throw new NotFoundError("Project not found");
+      .where(
+        and(
+          eq(docs.ownerId, ownerId),
+          access.docId ? eq(docs.id, access.docId) : undefined,
+          eq(docs.kind, target.libraryId ? "library" : "project"),
+          isNull(docs.parentDocId),
+        ),
+      );
+    if (!root)
+      throw new NotFoundError(target.libraryId ? "Library not found" : "Project not found");
 
     const secret = generateAgentSessionSecret();
     const [row] = await db.transaction(async (tx) => {
-      await tx
-        .select({ id: projects.id })
-        .from(projects)
-        .where(eq(projects.id, projectId))
-        .for("share");
-      await this.assertAvailable(projectId);
+      await tx.select({ id: owner.id }).from(owner).where(eq(owner.id, ownerId)).for("share");
+      await this.assertAvailable(target.projectId);
       return tx
         .insert(agentSessions)
         .values({
           tokenId: actor.credentialKind === "api_token" ? actor.credentialId : null,
           grantId: actor.credentialKind === "oauth" ? actor.credentialId : null,
           tokenRowId: actor.credentialKind === "oauth" ? (actor.tokenRowId ?? null) : null,
-          projectId,
+          ...target,
           clientName: actor.clientName,
           secretHash: secret.hash,
         })
         .returning({ id: agentSessions.id });
     });
     if (!row) throw new Error("Agent session insert returned no row");
-    const label = agentLabel(actor.clientName, project.userName);
+    const label = agentLabel(actor.clientName, access.userName);
 
     let session: AgentSession | null = null;
     // The connection can be lost before the session object exists.
@@ -632,8 +678,8 @@ export class AgentSessions {
     }
     session = new AgentSession(
       row.id,
-      projectId,
-      project.workspaceId,
+      target,
+      access.workspaceId,
       { ...actor },
       mcpSessionId,
       actor.tokenRowId,
@@ -644,7 +690,7 @@ export class AgentSessions {
       {
         db,
         locks: this.options.locks,
-        assertAvailable: () => this.assertAvailable(projectId),
+        assertAvailable: () => this.assertAvailable(target.projectId),
         idleMs: this.idleMs,
         heartbeatMs: this.heartbeatMs,
         log: this.log,
@@ -658,7 +704,7 @@ export class AgentSessions {
         },
       },
     );
-    await session.audit("agent.session_start", projectId);
+    await session.audit("agent.session_start", ownerId);
     this.log({ level: "info", message: "Agent session started", agentSessionId: row.id });
     if (early.lost !== null) void session.end("connection_lost");
     return session;

@@ -12,7 +12,15 @@ export const writeHints = (destructiveHint: boolean) => ({
 
 export async function assertWrite(db: Db, agent: AgentSession) {
   const live = await findLiveAgentSession(db, agent.id);
-  if (!live || !can(live.projectRole, "editProject") || !live.scopes.includes("write"))
+  if (
+    !live ||
+    live.workspaceId !== agent.workspaceId ||
+    (agent.libraryId
+      ? live.libraryId !== agent.libraryId
+      : live.projectId !== agent.projectId ||
+        !can(live.projectRole, "editProject") ||
+        !live.scopes.includes("write"))
+  )
     throw new ForbiddenError();
   return live;
 }

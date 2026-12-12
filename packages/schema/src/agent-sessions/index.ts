@@ -7,21 +7,23 @@ import {
   oauthTokens,
   projectMembersOverride,
   projects,
+  libraries,
   users,
   workspaceMembers,
   type Db,
 } from "../db";
 import { effectiveScopes, type McpScope } from "../mcp-scopes";
-import { resolveProjectRole, type ProjectRole, type WorkspaceRole } from "../permissions";
+import { can, resolveProjectRole, type ProjectRole, type WorkspaceRole } from "../permissions";
 
 /**
- * Agent sessions (12 · MCP server, 10 · Multiplayer): an MCP client working in one project for
+ * Agent sessions (12 · MCP server, 10 · Multiplayer): an MCP client working in one project or library for
  * one user. The MCP server opens collab connections as the session; the collab server resolves
  * the session again (never trusting the MCP server's word for who the user is or what it may do).
  */
 export type LiveAgentSession = {
   id: string;
   projectId: string;
+  libraryId?: null;
   workspaceId: string;
   userId: string;
   userName: string;
@@ -31,6 +33,11 @@ export type LiveAgentSession = {
   projectRole: ProjectRole;
   /** Granted scopes the user's current role on the project still allows. */
   scopes: McpScope[];
+};
+
+export type LiveLibrarySession = Omit<LiveAgentSession, "projectId" | "libraryId"> & {
+  projectId: null;
+  libraryId: string;
 };
 
 const LABEL_MAX = 120;
@@ -97,19 +104,21 @@ export type FindLiveAgentSessionOptions = {
 
 /**
  * The session if it has not ended, its credential (API token or OAuth grant) is still valid, and
- * its user is still a member of the project's workspace with access to the project; null
+ * its user is still a member of the target workspace with access to the target; null
  * otherwise.
  */
 export async function findLiveAgentSession(
   db: Pick<Db, "select">,
   sessionId: string,
   options: FindLiveAgentSessionOptions = {},
-): Promise<LiveAgentSession | null> {
+): Promise<LiveAgentSession | LiveLibrarySession | null> {
   const now = options.now ?? new Date();
   const [row] = await db
     .select({
       id: agentSessions.id,
       projectId: agentSessions.projectId,
+      libraryId: agentSessions.libraryId,
+      libraryWorkspace: libraries.workspaceId,
       clientName: agentSessions.clientName,
       secretHash: agentSessions.secretHash,
       grantId: agentSessions.grantId,
@@ -135,7 +144,15 @@ export async function findLiveAgentSession(
       },
     })
     .from(agentSessions)
-    .innerJoin(projects, eq(projects.id, agentSessions.projectId))
+    .leftJoin(projects, eq(projects.id, agentSessions.projectId))
+    .leftJoin(
+      libraries,
+      and(
+        eq(libraries.id, agentSessions.libraryId),
+        eq(libraries.scope, "workspace"),
+        isNull(libraries.projectId),
+      ),
+    )
     .leftJoin(apiTokens, eq(apiTokens.id, agentSessions.tokenId))
     .leftJoin(oauthGrants, eq(oauthGrants.id, agentSessions.grantId))
     .leftJoin(oauthTokens, eq(oauthTokens.id, agentSessions.tokenRowId))
@@ -161,7 +178,8 @@ export async function findLiveAgentSession(
             scopes: accessToken.scopes.filter((scope) => grant.scopes.includes(scope)),
           }
         : null;
-  if (credential === null || credential.workspaceId !== row.workspaceId) return null;
+  const workspaceId = row.projectId === null ? row.libraryWorkspace : row.workspaceId;
+  if (!workspaceId || credential === null || credential.workspaceId !== workspaceId) return null;
   const [member] = await db
     .select({
       role: workspaceMembers.role,
@@ -173,28 +191,34 @@ export async function findLiveAgentSession(
     .leftJoin(
       projectMembersOverride,
       and(
-        eq(projectMembersOverride.projectId, row.projectId),
+        row.projectId
+          ? eq(projectMembersOverride.projectId, row.projectId)
+          : isNull(projectMembersOverride.projectId),
         eq(projectMembersOverride.userId, workspaceMembers.userId),
       ),
     )
     .where(
       and(
-        eq(workspaceMembers.workspaceId, row.workspaceId),
+        eq(workspaceMembers.workspaceId, workspaceId),
         eq(workspaceMembers.userId, credential.userId),
       ),
     );
   if (!member) return null;
   const projectRole = resolveProjectRole(member.role, null, member.override);
   if (projectRole === null) return null;
-  return {
+  const scopes = effectiveScopes(credential.scopes, projectRole);
+  const common = {
     id: row.id,
-    projectId: row.projectId,
-    workspaceId: row.workspaceId,
+    workspaceId,
     userId: credential.userId,
     userName: member.userName,
     clientName: row.clientName,
     role: member.role,
     projectRole,
-    scopes: effectiveScopes(credential.scopes, projectRole),
+    scopes,
   };
+  if (row.projectId !== null) return { ...common, projectId: row.projectId, libraryId: null };
+  if (!row.libraryId || !can(member.role, "editGlobalLibrary") || !scopes.includes("library"))
+    return null;
+  return { ...common, projectId: null, libraryId: row.libraryId };
 }

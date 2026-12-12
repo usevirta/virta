@@ -173,3 +173,80 @@ it.each(["view", "comment"])(
     expect(await check(ctx)).toEqual({ ok: false, reason: "forbidden" });
   },
 );
+
+describe("library agent access", () => {
+  const actor = { kind: "agent", agentSessionId: "session", userId: "member" } as const;
+  const context = { actor, sessionId: null, owner: { kind: "library", libraryId: "kit" } as const };
+  function setup() {
+    const token = {
+      userId: "member",
+      workspaceId: "workspace",
+      scopes: ["library"],
+      expiresAt: null,
+      revokedAt: null as Date | null,
+    };
+    const session = {
+      id: "session",
+      projectId: null as string | null,
+      libraryId: "kit" as string | null,
+      libraryWorkspace: "workspace",
+      workspaceId: "workspace",
+      token,
+      grant: null,
+      accessToken: null,
+    };
+    const membership = { role: "editor", override: null, userName: "Member" };
+    const library = { workspaceId: "workspace", projectId: null, workspaceRole: "editor" };
+    const check = async () => {
+      const rows = [session, membership, library];
+      const query = {
+        from: () => query,
+        innerJoin: () => query,
+        leftJoin: () => query,
+        where: () => [rows.shift()],
+      };
+      return createAccessCheck({
+        db: { select: () => query } as unknown as Db,
+        redis: {} as AuthRedis,
+        sessionCookieSecure: true,
+        sessionLifetime: { ttlSeconds: 60, absoluteTtlSeconds: 120 },
+        serviceToken,
+        agentToken,
+      })(context);
+    };
+    return { token, session, membership, library, check };
+  }
+  it.each(["editor", "admin", "viewer", "guest-edit"])(
+    "checks live %s rights and revocation",
+    async (role) => {
+      const { membership, library, token, check } = setup();
+      membership.role = library.workspaceRole = role;
+      expect((await check()).ok).toBe(role === "admin" || role === "editor");
+      token.revokedAt = new Date();
+      expect((await check()).ok).toBe(false);
+    },
+  );
+  it("rechecks the live library role on the next access", async () => {
+    const { membership, library, check } = setup();
+    expect(await check()).toMatchObject({ ok: true, canWrite: true });
+    membership.role = library.workspaceRole = "viewer";
+    expect((await check()).ok).toBe(false);
+  });
+
+  it("rejects other owners, project sessions, workspace mismatch and lost scope", async () => {
+    const { session, token, check } = setup();
+    expect(await check()).toMatchObject({ ok: true, canWrite: true });
+    session.libraryId = "other";
+    expect((await check()).ok).toBe(false);
+    session.libraryId = null;
+    session.projectId = "kit";
+    expect((await check()).ok).toBe(false);
+    session.libraryId = "kit";
+    session.projectId = null;
+    token.workspaceId = "elsewhere";
+    expect((await check()).ok).toBe(false);
+    token.workspaceId = "workspace";
+    token.scopes = ["write", "libraryPublish"];
+    expect((await check()).ok).toBe(false);
+  });
+});

@@ -1,3 +1,4 @@
+import { defaultLibraryChangelog } from "@virta/schema";
 import { useId, useRef, useState } from "react";
 import { isApiError } from "../../app/api-client";
 import { useApi } from "../../app/api-context";
@@ -37,9 +38,9 @@ export function PublishDialog({ library, changes, base, onPublished, onClose }: 
   const changelogId = useId();
   const errorId = useId();
   const changelogRef = useRef<HTMLTextAreaElement>(null);
-  const describe = (change: LibraryChange) =>
-    `${change.kind === "component" ? change.tag : change.name}: ${t(`libraries.change.${change.change}`).toLowerCase()}`;
-  const [changelog, setChangelog] = useState(() => changes.map(describe).join("\n"));
+  const [changelog, setChangelog] = useState(() =>
+    defaultLibraryChangelog(changes, (change) => t(`libraries.change.${change}`)),
+  );
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const next = (base ?? 0) + 1;

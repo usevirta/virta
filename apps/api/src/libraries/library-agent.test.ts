@@ -12,6 +12,8 @@ import {
 } from "@virta/schema";
 import {
   docs,
+  libraries as libraryTable,
+  workspaceMembers,
   users,
   loadDocState,
   libraryVersions,
@@ -89,7 +91,10 @@ function release(tag: string) {
   };
 }
 
-async function setup() {
+async function setup(authoring = false) {
+  const membership = { role: "editor" };
+  const library = { id: libraryId, workspaceId, scope: "workspace", docId: rootDocId };
+  const saveVersion = vi.fn();
   const update = vi.fn<(value: unknown) => void>(),
     remove = vi.fn<(table: unknown) => void>(),
     record = vi.fn();
@@ -97,6 +102,8 @@ async function setup() {
     select: () => ({
       from: (table: unknown) => ({
         where: (where: SQL) => {
+          if (table === workspaceMembers) return [membership];
+          if (table === libraryTable) return Object.assign([library], { for: () => [library] });
           if (table === users) return [{ name: "Editor" }];
           if (table === docs) {
             const sources = [{ id: sourceId, kind: "component" }];
@@ -104,6 +111,7 @@ async function setup() {
           }
           if (table !== libraryVersions)
             return Object.assign([{ libraryId }], { for: () => [{ libraryId }] });
+          if (authoring) return { orderBy: () => ({ limit: () => [] }) };
           const { params } = new PgDialect().sqlToQuery(where);
           const releases = [
             { id: versionId, libraryId, number: 1 },
@@ -114,6 +122,12 @@ async function setup() {
           );
         },
       }),
+    }),
+    insert: (table: unknown) => ({
+      values: (values: unknown) => {
+        if (table === libraryVersions) saveVersion(values);
+        return { returning: () => [{ id: randomUUID(), publishedAt: new Date() }] };
+      },
     }),
     update: () => ({ set: (values: unknown) => ({ where: () => update(values) }) }),
     delete: (table: unknown) => ({ where: () => remove(table) }),
@@ -157,7 +171,7 @@ async function setup() {
       LinksService,
       { provide: DB, useValue: db },
       { provide: ProjectsService, useValue: projects },
-      { provide: LibrariesService, useValue: libraries },
+      authoring ? LibrariesService : { provide: LibrariesService, useValue: libraries },
       { provide: LibraryContentService, useValue: content },
       { provide: AuditService, useValue: { record } },
       ComponentsService,
@@ -167,7 +181,7 @@ async function setup() {
       { provide: REDIS, useValue: {} },
       { provide: AssetUrlsService, useValue: {} },
       { provide: DocFlushService, useValue: { flush: vi.fn() } },
-      { provide: PublishService, useValue: publish },
+      authoring ? PublishService : { provide: PublishService, useValue: publish },
     ],
   })
     .overrideGuard(AgentGuard)
@@ -195,6 +209,9 @@ async function setup() {
   });
   return {
     root,
+    library,
+    membership,
+    saveVersion,
     source,
     persist,
     content,
@@ -211,6 +228,46 @@ async function setup() {
     record,
   };
 }
+
+it.each([
+  [{ libraryId }, "local-card: added"],
+  [{ libraryId, notes: "" }, ""],
+  [{ libraryId, notes: "Initial" }, "Initial"],
+] as const)("publishes the expected changelog for %j", async (input, changelog) => {
+  const { root, controller, saveVersion } = await setup(true);
+  expect(
+    createComponent(
+      projectDoc(root),
+      { id: componentId, name: "Card", tag: "local-card", slots: [] },
+      {},
+      "user",
+    ).ok,
+  ).toBe(true);
+  await controller.publishLibrary({ ...agent, scopes: ["libraryPublish"] }, input);
+  expect(saveVersion).toHaveBeenCalledWith(expect.objectContaining({ changelog }));
+});
+
+it("checks workspace, library scope and the current web editor role before publishing or editing", async () => {
+  const { controller, library, membership, saveVersion, update } = await setup(true);
+  const author = { ...agent, scopes: ["library", "libraryPublish"] } satisfies McpCredential;
+  const publish = () => controller.publishLibrary(author, { libraryId });
+  await expect(publish()).rejects.toMatchObject({ code: "conflict" });
+  for (const [scope, workspace, role] of [
+    ["workspace", workspaceId, "viewer"],
+    ["project", workspaceId, "editor"],
+    ["workspace", randomUUID(), "admin"],
+  ] as const) {
+    membership.role = role;
+    library.scope = scope;
+    library.workspaceId = workspace;
+    await expect(publish()).rejects.toMatchObject({ code: "forbidden" });
+    await expect(
+      controller.updateLibrary(author, { libraryId, name: "Kit" }),
+    ).rejects.toMatchObject({ code: "forbidden" });
+  }
+  expect(saveVersion).not.toHaveBeenCalled();
+  expect(update).not.toHaveBeenCalled();
+});
 
 it("filters linked project counts and withholds draft metadata and sources", async () => {
   const { controller, libraries, publish } = await setup();

@@ -10,6 +10,7 @@
     "./library-writes": "./src/tools/write/library.ts",
     "./comments": "./src/tools/write/comment.ts",
     "./workspace": "./src/tools/read/workspace.ts",
+    "./testing/read-harness": "./src/testing/read-harness.ts",
     "./tools": "./src/tools/registry.ts"
   },
   "scripts": {

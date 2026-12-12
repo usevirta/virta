@@ -82,6 +82,7 @@ function setup(html = "home") {
   };
   const projectId = randomUUID();
   const agent = {
+    workspaceId: actor.workspaceId,
     id: randomUUID(),
     projectId,
     rootDocId: randomUUID(),
@@ -135,6 +136,7 @@ function setup(html = "home") {
     vi.mocked(findLiveAgentSession).mockResolvedValue({
       id: agent.id,
       projectId,
+      libraryId: null,
       workspaceId: actor.workspaceId,
       userId: actor.userId,
       userName: "Editor",

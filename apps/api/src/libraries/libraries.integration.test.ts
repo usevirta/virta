@@ -10,7 +10,8 @@ import { createBearerAuthenticate } from "@virta/mcp/auth";
 import { registerLibraryReads } from "@virta/mcp/library-reads";
 import { registerLibraryWrites } from "@virta/mcp/library-writes";
 import { createServer, MCP_PATH } from "@virta/mcp/server";
-import { ToolRegistry } from "@virta/mcp/tools";
+import { startLibraryTools } from "@virta/mcp/testing/read-harness";
+import { ToolRegistry, type McpActor } from "@virta/mcp/tools";
 import {
   DocId,
   addPage,
@@ -39,6 +40,7 @@ import {
   libraryVersionSources,
   loadDocState,
   projectGuests,
+  workspaceMembers,
   projectLibraryComponentPins,
   projectLibraryLinks,
   type Db,
@@ -56,6 +58,7 @@ import { CONFIG, loadConfig } from "../config/config";
 import { LibrariesService } from "./libraries.service";
 import { seedShadcn } from "./shadcn";
 import type { NestExpressApplication } from "@nestjs/platform-express";
+import type { IncomingMessage } from "node:http";
 
 const root = resolve(import.meta.dirname, "../../../..");
 process.loadEnvFile(resolve(root, existsSync(resolve(root, ".env")) ? ".env" : ".env.example"));
@@ -1360,6 +1363,161 @@ describe("libraries", () => {
     } finally {
       await client.close();
       server.close();
+    }
+  });
+
+  it("authors a live draft through MCP and only exposes pinned publications to projects", async () => {
+    const { editor, viewer, owner, workspaceId, project } = await setup();
+    const resource = "https://mcp.example/mcp";
+    const authenticate = createBearerAuthenticate({
+      resource,
+      clientKey: () => "test",
+      verifier: createCredentialVerifier({
+        db,
+        redis,
+        lookup: (database, secret, now) => findMcpCredential(database, secret, resource, now),
+      }),
+    });
+    const issue = async (userId: string, scopes: string[]) => {
+      const { secret, hash, prefix } = generateApiToken();
+      await db
+        .insert(apiTokens)
+        .values({ userId, workspaceId, hash, prefix, name: "Design", scopes });
+      return authenticate({ headers: { authorization: "Bearer " + secret } } as IncomingMessage);
+    };
+    const author = await issue(editor.id, ["read", "library", "lock", "write"]);
+    const publisher = await issue(owner.id, ["read", "libraryPublish"]);
+    const reader = await issue(viewer.id, ["read", "library", "libraryPublish"]);
+    const editorPublisher = await issue(editor.id, ["libraryPublish"]);
+    const { registry, stop, flush } = await startLibraryTools(db, redis, testUrl, redisUrl, base);
+    const run = async (
+      name: string,
+      args: Record<string, unknown>,
+      actor: McpActor = author,
+      code?: string,
+    ) => {
+      const result = await registry.call(name, args, actor);
+      if (code) expect(result.structuredContent).toMatchObject({ code });
+      else expect(result.isError, JSON.stringify(result.content)).toBeFalsy();
+      return result.structuredContent as Record<string, unknown>;
+    };
+    try {
+      const libraryId = String(
+        (await run("library.create", { name: "Studio", prefix: "studio" }))?.libraryId,
+      );
+      const target = { libraryId };
+      await run("library.update", { ...target, name: "Kit" });
+      await run("library.get", { ...target, draft: true }, reader, "forbidden");
+      await run("library.update", { ...target, name: "Denied" }, publisher, "forbidden");
+      await run("library.publish", target, reader, "forbidden");
+      const componentId = String(
+        (
+          await run("library.addComponent", {
+            ...target,
+            name: "Card",
+            tag: "studio-card",
+            sources: { template: "<slot></slot>" },
+          })
+        )?.componentId,
+      );
+      const master = { ...target, componentId };
+      const red = "article { color: red }",
+        blue = "article { color: blue }";
+      await run("component.update", { ...master, sources: { css: red } });
+      await run("component.updateMeta", { ...master, name: "Panel" });
+      await run("tokens.update", {
+        ...target,
+        operation: { action: "collection.create", name: "Brand" },
+      });
+      expect(await run("tokens.get", target)).toMatchObject({ collections: [{ name: "Brand" }] });
+      await flush();
+      expect(await run("library.get", { ...target, draft: true })).toMatchObject({
+        draft: { prefix: "studio" },
+      });
+      await run("library.publish", target, author, "forbidden");
+      const first = await run("library.publish", { ...target, notes: "" }, publisher);
+      expect(first).toMatchObject({ number: 1 });
+      await run("library.publish", target, publisher, "conflict");
+      const link = { ...target, projectId: project.id };
+      await run("library.link", link);
+      await run("library.pin", { ...link, versionId: first?.versionId });
+      await run("library.delete", target, author, "conflict");
+      const pageId = newId<"PageId">();
+      const sourceDocId = DocId.parse(randomUUID());
+      await db.insert(docs).values({
+        id: sourceDocId,
+        kind: "page",
+        ownerId: project.id,
+        parentDocId: project.rootDocId,
+      });
+      await editStored(project.rootDocId, editor.id, (doc) =>
+        addPage(
+          projectDoc(doc),
+          {
+            id: pageId,
+            sourceDocId,
+            name: "Screen",
+            kind: "screen",
+            deterministic: true,
+            meta: { tags: [] },
+            datasets: {},
+            attachments: [],
+          },
+          "user",
+        ),
+      );
+      await editStored(sourceDocId, editor.id, (doc) =>
+        doc.getText("html").insert(0, '<studio-card data-vid="12345678"></studio-card>'),
+      );
+      const projectMaster = { projectId: project.id, library: libraryId, componentId };
+      await run(
+        "component.update",
+        { ...projectMaster, sources: { css: "" } },
+        author,
+        "forbidden",
+      );
+      await run("component.update", {
+        ...master,
+        sources: { css: blue },
+        instance: { projectId: project.id, pageId, vid: "12345678" },
+        onInstanceEdit: "apply",
+      });
+      await flush();
+      expect(await run("component.get", master)).toMatchObject({ source: { css: blue } });
+      const pinned = { component: { name: "Panel" }, source: { css: red } };
+      expect(await run("component.get", projectMaster)).toMatchObject(pinned);
+      expect(await run("library.publish", target, publisher)).toMatchObject({ number: 2 });
+      expect(await run("library.get", { ...target, include: ["versions"] })).toMatchObject({
+        versions: [
+          { number: 2, changelog: "studio-card: changed" },
+          { number: 1, changelog: "" },
+        ],
+      });
+      expect(await run("component.get", projectMaster)).toMatchObject(pinned);
+      await run("library.pin", { ...link, versionId: null });
+      expect(await run("component.get", projectMaster)).toMatchObject({ source: { css: blue } });
+      const audit = await db
+        .select()
+        .from(auditLog)
+        .where(and(eq(auditLog.target, libraryId), eq(auditLog.action, "library.publish")));
+      expect(audit).toHaveLength(2);
+      await db
+        .update(workspaceMembers)
+        .set({ role: "viewer" })
+        .where(
+          and(
+            eq(workspaceMembers.workspaceId, workspaceId),
+            eq(workspaceMembers.userId, editor.id),
+          ),
+        );
+      await run("component.update", { ...master, sources: { css: red } }, author, "forbidden");
+      await run("library.publish", target, editorPublisher, "forbidden");
+      await run("library.get", { ...target, draft: true }, author, "forbidden");
+      expect(audit.every((row) => row.actorKind === "agent" && row.actorId === owner.id)).toBe(
+        true,
+      );
+    } finally {
+      await stop();
     }
   });
 

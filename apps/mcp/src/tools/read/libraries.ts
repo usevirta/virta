@@ -21,6 +21,7 @@ import { ForbiddenError, NotFoundError, ValidationError } from "@virta/schema/er
 import { and, desc, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import * as Y from "yjs";
 import { MAX_LINKED_LIBRARIES } from "./common";
+import type { AgentSession } from "../../session/agent-session";
 import type { McpActor } from "../registry";
 
 /**
@@ -30,7 +31,9 @@ import type { McpActor } from "../registry";
  */
 
 export type LibraryRef =
-  { kind: "project" } | { kind: "linked"; id: string; name: string; version: number | null };
+  | { kind: "project" }
+  | { kind: "draft"; id: string }
+  | { kind: "linked"; id: string; name: string; version: number | null };
 
 export type LibraryComponent = {
   library: LibraryRef;
@@ -347,6 +350,23 @@ async function linkedComponents(
     else effective.delete(pin.componentId);
   }
   return [...effective.values()];
+}
+
+/** Global draft reads stay on their live root and never follow a project link. */
+export async function sessionComponents(
+  db: Db,
+  root: ProjectDocAccessor,
+  session: AgentSession,
+  library?: string,
+): Promise<LibraryComponent[]> {
+  const { libraryId } = session;
+  if (!libraryId)
+    return libraryComponents(db, root, session.projectId, session.workspaceId, library);
+  if (library && library !== "project" && library !== libraryId) throw new ForbiddenError();
+  return projectComponents(root).map((component) => ({
+    library: { kind: "draft", id: libraryId },
+    component,
+  }));
 }
 
 /**

@@ -16,10 +16,12 @@ export async function readyAsset(
       and(
         eq(assets.id, id),
         eq(assets.workspaceId, agent.workspaceId),
-        eq(assets.projectId, agent.projectId),
+        agent.libraryId
+          ? eq(assets.libraryId, agent.libraryId)
+          : eq(assets.projectId, agent.projectId),
         eq(assets.kind, kind),
         eq(assets.status, "ready"),
       ),
     );
-  return { ...found(row, "Ready project asset"), assetId: AssetId.parse(id) };
+  return { ...found(row, "Ready asset"), assetId: AssetId.parse(id) };
 }

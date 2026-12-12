@@ -1,10 +1,13 @@
-import { compileComponents, expandHtml } from "@virta/components";
+import { compileComponents } from "@virta/components/definition";
+import { expandHtml } from "@virta/components/expand";
 import { detach } from "@virta/render/html-ops";
 import { copyDetachedStyles } from "@virta/render/managed-css";
 import {
+  MAX_INITIAL_SOURCE,
   ComponentId,
   ComponentTag,
   PageId,
+  readComponents,
   Vid,
   componentSourceDoc,
   componentSourceDocId,
@@ -25,9 +28,11 @@ import { readBreakpointSettings } from "@virta/schema/ops";
 import { applyEdits, collectVidElements } from "@virta/schema/vid";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
+import { workspaceApi, type AgentApi } from "../../lib/agent-api";
 import { reconcilePageHtml, writeSource } from "../../lib/page-write";
-import { found, jsonResult, MAX_SOURCE_CHARS, ProjectIdInput } from "../read/common";
-import { libraryComponents, versionSource } from "../read/libraries";
+import { contentTarget, contentOwner } from "../content-target";
+import { found, jsonResult, MAX_SOURCE_CHARS } from "../read/common";
+import { libraryComponents, sessionComponents, versionSource } from "../read/libraries";
 import { assertSourceSize, ownsSource, readSource } from "../read/sources";
 import { defineTool, type ToolRegistry } from "../registry";
 import { assertWrite, changeProject, invalid, writeHints } from "./common";
@@ -95,75 +100,117 @@ async function publish(
   });
 }
 
-export function registerComponentWrites(registry: ToolRegistry, { db }: { db: Db }) {
-  registry.register(
-    defineTool({
-      name: "component.create",
-      title: "Create a component",
-      description: "Create a project master and its locked template, CSS and JavaScript sources.",
-      permission: "write",
-      annotations: writeHints(false),
-      input: z.strictObject({
-        projectId: ProjectIdInput,
-        tag: ComponentTag.max(200),
-        name: z.string().trim().min(1).max(200),
-        sources: Sources.optional(),
+export function registerComponentWrites(registry: ToolRegistry, deps: AgentApi & { db: Db }) {
+  const { db } = deps;
+  const identity = { tag: ComponentTag.max(200), name: z.string().trim().min(1).max(200) };
+  const initial = z.string().max(MAX_INITIAL_SOURCE).optional();
+  for (const tool of ["component.create", "library.addComponent"] as const)
+    registry.register(
+      defineTool({
+        name: tool,
+        title: "Create a component",
+        description:
+          tool === "component.create"
+            ? "Create a project or draft master and initialize its sources."
+            : "Create a global library draft master with initial template, CSS and JavaScript.",
+        draftTarget: true,
+        permission: tool === "component.create" ? "write" : "library",
+        annotations: writeHints(false),
+        input:
+          tool === "component.create"
+            ? z.strictObject({ ...contentTarget, ...identity, sources: Sources.optional() })
+            : z.strictObject({
+                libraryId: z.uuid(),
+                ...identity,
+                sources: z
+                  .strictObject({ template: initial, css: initial, js: initial })
+                  .optional(),
+              }),
+        handler: async (input, ctx) => {
+          const { tag, name, sources, libraryId } = input;
+          const agent = await ctx.session(contentOwner(input));
+          await assertWrite(db, agent);
+          const componentId = newId<"ComponentId">();
+          if (libraryId)
+            return inSequence(agent, async () => {
+              const root = await agent.project();
+              const error = validateComponentTag(
+                tag,
+                root.library.get("prefix"),
+                readComponents(root).map((component) => component.tag),
+              );
+              if (error) throw invalid(error);
+              const source = {
+                template: sources?.template ?? "",
+                css: sources?.css ?? "",
+                js: sources?.js ?? "",
+              };
+              if (Object.values(source).some((value) => value.length > MAX_INITIAL_SOURCE))
+                throw invalid("Component source too large");
+              await workspaceApi(deps, ctx, "library.addComponent", {
+                libraryId,
+                componentId,
+                source,
+              });
+              await changeProject(db, agent, (draft) => {
+                const result = createComponent(
+                  draft,
+                  { id: componentId, tag, name, slots: [{ name: "" }] },
+                  {},
+                  "agent",
+                );
+                if (!result.ok) throw invalid(result.error);
+              });
+              return jsonResult({ componentId });
+            });
+          await inSequence(agent, () =>
+            publish(
+              db,
+              agent,
+              { id: componentId, tag, name },
+              merged({ template: "", css: "", js: "" }, sources ?? {}),
+            ),
+          );
+          return jsonResult({ componentId });
+        },
       }),
-      handler: async ({ projectId, tag, name, sources }, { session }) => {
-        const agent = await session(projectId);
-        await assertWrite(db, agent);
-        const componentId = newId<"ComponentId">();
-        await inSequence(agent, () =>
-          publish(
-            db,
-            agent,
-            { id: componentId, tag, name },
-            merged({ template: "", css: "", js: "" }, sources ?? {}),
-          ),
-        );
-        return jsonResult({ componentId });
-      },
-    }),
-  );
+    );
   registry.register(
     defineTool({
       name: "component.update",
       title: "Edit a component",
       description:
-        "Replace selected master source fields. For an instance choose apply, fork, or detach. For linked-library instances, set library to the library UUID and choose fork or detach. Detach expands the template and its managed styles into the page.",
+        "Replace selected master source fields. For an instance choose apply, fork, or detach. For linked-library instances, set library to the library UUID and choose fork or detach. To apply to a global master, target libraryId and supply instance.projectId. Detach expands the template and its managed styles into the page.",
+      draftTarget: true,
       permission: "write",
       annotations: writeHints(true),
       input: z.strictObject({
-        projectId: ProjectIdInput,
+        ...contentTarget,
         componentId: ComponentId,
         library: z.union([z.literal("project"), z.uuid()]).default("project"),
         sources: Sources,
-        instance: z.strictObject({ pageId: PageId, vid: Vid }).optional(),
+        instance: z
+          .strictObject({ projectId: z.uuid().optional(), pageId: PageId, vid: Vid })
+          .optional(),
         onInstanceEdit: z.enum(["apply", "fork", "detach"]).optional(),
       }),
       handler: async (
-        { projectId, componentId, sources, instance, onInstanceEdit, library },
+        { projectId, libraryId, componentId, sources, instance, onInstanceEdit, library },
         { session },
       ) => {
         if (Boolean(instance) !== Boolean(onInstanceEdit) || !Object.keys(sources).length)
           throw invalid("Supply source fields and an explicit choice for an instance");
-        const agent = await session(projectId);
+        const agent = await session(contentOwner({ projectId, libraryId }));
         await assertWrite(db, agent);
         return inSequence(agent, async () => {
           const project = await agent.project();
-          const entries = await libraryComponents(
-            db,
-            project,
-            projectId,
-            agent.workspaceId,
-            library,
-          );
+          const entries = await sessionComponents(db, project, agent, library);
           const entry = found(
             entries.find((candidate) => candidate.component.id === componentId),
             "Component",
           );
           const master = entry.component;
-          const local = entry.library.kind === "project";
+          const local = entry.library.kind !== "linked";
           if (!local && (!instance || onInstanceEdit === "apply"))
             throw new ForbiddenError("The session cannot edit a global library draft");
           const id = componentSourceDocId(agent.rootDocId, componentId);
@@ -186,6 +233,38 @@ export function registerComponentWrites(registry: ToolRegistry, { db }: { db: Db
               return jsonResult({ componentId });
             });
           if (!instance) return apply();
+          if (libraryId) {
+            if (!instance.projectId || onInstanceEdit !== "apply")
+              throw invalid("Draft instance edits require apply and instance.projectId");
+            const context = await session(instance.projectId);
+            const linked = await context.project();
+            const published = found(
+              (
+                await libraryComponents(
+                  db,
+                  linked,
+                  instance.projectId,
+                  context.workspaceId,
+                  libraryId,
+                )
+              ).find((e) => e.component.id === componentId),
+              "Linked master",
+            );
+            const page = found(linked.pages.get(instance.pageId), "Page");
+            const read = found(
+              await readSource<"html">(db, context, "page", page.sourceDocId),
+              "Page source",
+            );
+            if (read.truncated.length) throw invalid("Page source too large");
+            const hosts = collectVidElements(read.fields.html).filter(
+              (el) => el.attribute?.value === instance.vid,
+            );
+            if (hosts.length !== 1 || hosts[0]?.tagName !== published.component.tag)
+              throw invalid("Instance does not match the master");
+            return apply();
+          }
+          if (instance.projectId && instance.projectId !== projectId)
+            throw invalid("Instance project mismatch");
           const page = found(project.pages.get(instance.pageId), "Page");
           found(
             (await ownsSource(db, agent, "page", page.sourceDocId)) ? page.sourceDocId : null,

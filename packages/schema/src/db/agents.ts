@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { check, index, pgEnum, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { users, workspaces } from "./identity";
+import { libraries } from "./libraries";
 import { projects } from "./projects";
 
 export const apiTokens = pgTable(
@@ -111,9 +112,8 @@ export const agentSessions = pgTable(
     // With a grant: the access token row the session acts with now (rebound on refresh). Its
     // scopes and expiry bound the session; without one the session has no access.
     tokenRowId: uuid("token_row_id").references(() => oauthTokens.id, { onDelete: "set null" }),
-    projectId: uuid("project_id")
-      .notNull()
-      .references(() => projects.id, { onDelete: "cascade" }),
+    libraryId: uuid("library_id").references(() => libraries.id, { onDelete: "cascade" }),
+    projectId: uuid("project_id").references(() => projects.id, { onDelete: "cascade" }),
     clientName: text("client_name").notNull(),
     // SHA-256 (hex) of the session's collab secret, which only the MCP server holds: the session
     // id alone (published in presence) never opens a collab connection. Null: no collab access.
@@ -122,6 +122,8 @@ export const agentSessions = pgTable(
     endedAt: timestamp("ended_at", { withTimezone: true }),
   },
   (t) => [
+    check("agent_sessions_one_target", sql`num_nonnulls(${t.projectId}, ${t.libraryId}) = 1`),
+    index("agent_sessions_library_id_idx").on(t.libraryId),
     check("agent_sessions_one_credential", sql`num_nonnulls(${t.tokenId}, ${t.grantId}) = 1`),
     index("agent_sessions_token_id_idx").on(t.tokenId),
     index("agent_sessions_grant_id_idx").on(t.grantId),

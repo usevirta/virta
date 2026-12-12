@@ -647,48 +647,12 @@ export async function startReadHarness(
     clientName: "Studio client",
   };
 
-  const config = loadConfig({
-    ...process.env,
-    NODE_ENV: "test",
-    DATABASE_URL: testUrl.toString(),
-    REDIS_URL: redisUrl.toString(),
-    WEB_URL,
-    SESSION_COOKIE_SECURE: "false",
-    COLLAB_SERVICE_TOKEN: SERVICE_TOKEN,
-    COLLAB_AGENT_TOKEN: AGENT_TOKEN,
-  });
-  const testLocks = await startTestLocks(redis);
-  const testAccess = await startTestAccess(redis, { config, db, locks: testLocks.locks });
-  const persistence = createPersistence({
-    db,
-    flushIntervalMs: 50,
-    flushMaxUpdates: 100,
-    log: () => undefined,
-  });
-  const collab: CollabServer = createCollabServer({
-    config,
+  const { collabClients, sessions, testLocks, limiter, stop } = await startToolSessions(
     db,
     redis,
-    locks: testLocks.locks,
-    access: testAccess.access,
-    extensions: [persistence],
-    refuseOnArrival: (data) => persistence.refusal(data),
-  });
-  const { port: collabPort } = await collab.listen(0, "127.0.0.1");
-  const collabClients: AgentCollabClient[] = [];
-  const sessions = new AgentSessions({
-    db,
-    locks: testLocks.registry,
-    redis,
-    redisPrefix: config.REDIS_KEY_PREFIX,
-    collab: { url: `ws://127.0.0.1:${String(collabPort)}`, agentToken: AGENT_TOKEN },
-    connect: async (options) => {
-      const client = await AgentCollabClient.connect(options);
-      collabClients.push(client);
-      return client;
-    },
-  });
-  const limiter = new CallRateLimiter(redis, () => undefined);
+    testUrl.toString(),
+    redisUrl.toString(),
+  );
   const api = { db, apiUrl: "https://assets.test", request: apiRequest };
   const registry = registerResources(
     registerReadTools(new ToolRegistry({ sessions, limiter }), api),
@@ -700,7 +664,7 @@ export async function startReadHarness(
   registerNodeWrites(registry, { db });
   registerFrameWrites(registry, { db });
   registerFlowWrites(registry, { db });
-  registerComponentWrites(registry, { db });
+  registerComponentWrites(registry, api);
   registerTokenWrites(registry, { db });
   registerAssetTools(registry, api);
   registerLibraryWrites(registry, api);
@@ -777,10 +741,7 @@ export async function startReadHarness(
     close: async () => {
       await Promise.allSettled(clients.map((client) => client.close()));
       await new Promise((done) => server.close(done));
-      await sessions.closeAll();
-      await collab.close();
-      await testAccess.stop();
-      await testLocks.stop();
+      await stop();
       await db.$client.end();
       await redis.flushdb();
       redis.disconnect();
@@ -788,4 +749,80 @@ export async function startReadHarness(
       await admin.end();
     },
   };
+}
+
+async function startToolSessions(db: Db, redis: Redis, testUrl: string, redisUrl: string) {
+  const config = loadConfig({
+    ...process.env,
+    NODE_ENV: "test",
+    DATABASE_URL: testUrl,
+    REDIS_URL: redisUrl,
+    WEB_URL,
+    SESSION_COOKIE_SECURE: "false",
+    COLLAB_SERVICE_TOKEN: SERVICE_TOKEN,
+    COLLAB_AGENT_TOKEN: AGENT_TOKEN,
+  });
+  const testLocks = await startTestLocks(redis);
+  const testAccess = await startTestAccess(redis, { config, db, locks: testLocks.locks });
+  const persistence = createPersistence({
+    db,
+    flushIntervalMs: 50,
+    flushMaxUpdates: 100,
+    log: () => undefined,
+  });
+  const collab: CollabServer = createCollabServer({
+    config,
+    db,
+    redis,
+    locks: testLocks.locks,
+    access: testAccess.access,
+    extensions: [persistence],
+    refuseOnArrival: (data) => persistence.refusal(data),
+  });
+  const { port: collabPort } = await collab.listen(0, "127.0.0.1");
+  const collabClients: AgentCollabClient[] = [];
+  const sessions = new AgentSessions({
+    db,
+    locks: testLocks.registry,
+    redis,
+    redisPrefix: config.REDIS_KEY_PREFIX,
+    collab: { url: `ws://127.0.0.1:${String(collabPort)}`, agentToken: AGENT_TOKEN },
+    connect: async (options) => {
+      const client = await AgentCollabClient.connect(options);
+      collabClients.push(client);
+      return client;
+    },
+  });
+  const limiter = new CallRateLimiter(redis, () => undefined);
+
+  return {
+    sessions,
+    collabClients,
+    testLocks,
+    limiter,
+    flush: () => persistence.flushAll(),
+    stop: async () => {
+      await sessions.closeAll();
+      await collab.close();
+      await testAccess.stop();
+      await testLocks.stop();
+    },
+  };
+}
+
+export async function startLibraryTools(
+  db: Db,
+  redis: Redis,
+  testUrl: string,
+  redisUrl: string,
+  apiUrl: string,
+) {
+  const stack = await startToolSessions(db, redis, testUrl, redisUrl);
+  const api = { db, apiUrl };
+  const registry = registerReadTools(new ToolRegistry(stack), api);
+  registerComponentWrites(registry, api);
+  registerAssetTools(registry, api);
+  registerTokenWrites(registry, api);
+  registerLibraryWrites(registry, api);
+  return { registry, flush: stack.flush, stop: stack.stop };
 }

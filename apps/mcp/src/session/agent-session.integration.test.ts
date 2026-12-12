@@ -34,6 +34,7 @@ import {
   createDb,
   docs,
   docUpdates,
+  libraries,
   oauthGrants,
   oauthTokens,
   projectMembersOverride,
@@ -56,7 +57,9 @@ import * as Y from "yjs";
 import { z } from "zod";
 import { createBearerAuthenticate } from "../auth";
 import { registerPageReads } from "../tools/read/page";
+import { registerTokenTools } from "../tools/read/tokens";
 import { defineTool, ToolRegistry, type McpActor } from "../tools/registry";
+import { registerTokenWrites } from "../tools/write/tokens";
 import { registerVersionWrites } from "../tools/write/version";
 import { AgentSessions } from "./agent-session";
 import { AgentCollabClient, type AgentCollabOptions } from "./collab-client";
@@ -268,11 +271,11 @@ describe("agent sessions as multiplayer actors", () => {
     return row?.endedAt !== null;
   };
 
-  /** Opens the project document with a raw provider token: "synced" or the refusal reason. */
-  async function tryToken(token: string): Promise<string> {
+  /** Opens a document with a raw provider token: "synced" or the refusal reason. */
+  async function tryToken(token: string, docId: string = ids.projectDoc): Promise<string> {
     const provider = new HocuspocusProvider({
       websocketProvider: new HocuspocusProviderWebsocket({ url, WebSocketPolyfill: WebSocket }),
-      name: documentName(ids.projectDoc),
+      name: documentName(docId),
       document: new Y.Doc(),
       token,
     });
@@ -645,6 +648,105 @@ describe("agent sessions as multiplayer actors", () => {
     expect(await isEnded(a)).toBe(true);
     expect(await isEnded(b)).toBe(false);
     expect(sessionIdOf(await call("client-a"))).not.toBe(a);
+    await sessions.closeAll();
+  });
+
+  it("denies private project and foreign workspace drafts in MCP and collab", async () => {
+    const sessions = makeSessions();
+    const registry = new ToolRegistry({ sessions });
+    registerTokenTools(registry);
+    registerTokenWrites(registry, { db });
+    const { actor: who, grantId, tokenRowId } = await oauthCredential(["read", "library"]);
+    const other = randomUUID();
+    const projectId = randomUUID();
+    const foreign = randomUUID();
+    await db.insert(users).values({ id: other, email: other + "@example.com", name: "Owner" });
+    await db
+      .insert(workspaceMembers)
+      .values({ workspaceId: ids.workspace, userId: other, role: "admin" });
+    await db.insert(projects).values({
+      id: projectId,
+      workspaceId: ids.workspace,
+      name: "Private",
+      slug: "private",
+      createdBy: other,
+    });
+    await db.insert(workspaces).values({ id: foreign, name: "Other", slug: "other" });
+    // The user can edit in both workspaces, but this grant belongs to only one.
+    await db
+      .insert(workspaceMembers)
+      .values({ workspaceId: foreign, userId: ids.user, role: "editor" });
+    for (const [scope, workspaceId, code] of [
+      ["project", ids.workspace, "not_found"],
+      ["workspace", foreign, "forbidden"],
+    ] as const) {
+      const libraryId = randomUUID();
+      const docId = randomUUID();
+      await db.insert(docs).values({ id: docId, kind: "library", ownerId: libraryId });
+      await db.insert(libraries).values({
+        id: libraryId,
+        scope,
+        workspaceId,
+        projectId: scope === "project" ? projectId : null,
+        name: "Kit",
+        docId,
+      });
+      expect(errorCode(await registry.call("tokens.get", { libraryId }, who))).toBe(code);
+      const operation = { action: "collection.create", name: "Brand" };
+      expect(errorCode(await registry.call("tokens.update", { libraryId, operation }, who))).toBe(
+        code,
+      );
+
+      const sessionId = randomUUID();
+      const { secret, hash } = generateAgentSessionSecret();
+      await db.insert(agentSessions).values({
+        id: sessionId,
+        libraryId,
+        grantId,
+        tokenRowId,
+        clientName: "Studio",
+        secretHash: hash,
+      });
+      const token = agentCollabToken({ sessionId, sessionSecret: secret, agentToken: AGENT_TOKEN });
+      expect(await tryToken(token, docId)).toBe("unauthenticated");
+    }
+    await sessions.closeAll();
+  });
+
+  it("enforces one target and releases library locks on grant revocation", async () => {
+    const sessions = makeSessions(60000, { heartbeatMs: 100 });
+    const { actor: who, grantId } = await oauthCredential(["read", "library", "lock"]);
+    const libraryId = ids.project;
+    const docId = randomUUID();
+    const objectId = randomUUID();
+    await db.insert(docs).values({ id: docId, kind: "library", ownerId: libraryId });
+    await db.insert(libraries).values({
+      id: libraryId,
+      scope: "workspace",
+      workspaceId: ids.workspace,
+      docId,
+      name: "Kit",
+      prefix: "kit",
+    });
+    const row = { grantId, clientName: "Studio" };
+    await expect(db.insert(agentSessions).values(row)).rejects.toThrow();
+    await expect(
+      db.insert(agentSessions).values({ ...row, projectId: ids.project, libraryId }),
+    ).rejects.toThrow();
+    const project = await sessions.forProject(who, ids.project);
+    const draft = await sessions.forTarget(who, { libraryId });
+    expect(draft.id).not.toBe(project.id);
+    expect(draft.rootDocId).toBe(docId);
+    await draft.lock(objectId);
+    expect(await testLocks.registry.get(libraryId, objectId)).toMatchObject({
+      actorKind: "agent",
+      actorId: draft.id,
+    });
+    await db.update(oauthGrants).set({ revokedAt: new Date() }).where(eq(oauthGrants.id, grantId));
+    await waitFor(
+      async () => (await testLocks.registry.get(libraryId, objectId)) === null,
+      "revoked library lock",
+    );
     await sessions.closeAll();
   });
 

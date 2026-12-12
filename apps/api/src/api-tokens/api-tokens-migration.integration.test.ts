@@ -28,6 +28,7 @@ function migrationsBefore(tag: string): string {
     entries: { tag: string }[];
   };
   const index = journal.entries.findIndex((entry) => entry.tag === tag);
+  if (index < 0) throw new Error(`Unknown migration ${tag}`);
   journal.entries = journal.entries.slice(0, index);
   writeFileSync(journalPath, JSON.stringify(journal));
   return dir;
@@ -43,6 +44,8 @@ describe("api token prefix migration", () => {
   const project = randomUUID();
   const token = randomUUID();
   const session = randomUUID();
+  const active = randomUUID();
+  const secretHash = "a".repeat(64);
   // A token in the shape a pre-prefix row could have: its digest is all the table holds.
   const legacySecret = `vrt_${"L".repeat(43)}`;
 
@@ -81,6 +84,17 @@ describe("api token prefix migration", () => {
        VALUES ($1, $2, $3, 'cli', now())`,
       [session, token, project],
     );
+    const beforeLibrarySessions = migrationsBefore("0025_agent_library_sessions");
+    try {
+      await migrate(db, { migrationsFolder: beforeLibrarySessions });
+    } finally {
+      rmSync(beforeLibrarySessions, { recursive: true });
+    }
+    await query(
+      `INSERT INTO agent_sessions (id, token_id, project_id, client_name, secret_hash)
+       VALUES ($1, $2, $3, 'Studio', $4)`,
+      [active, token, project, secretHash],
+    );
     execFileSync("pnpm", ["db:migrate"], {
       cwd: root,
       env: { ...process.env, DATABASE_URL: testUrl },
@@ -93,12 +107,26 @@ describe("api token prefix migration", () => {
     await admin.end();
   });
 
+  it("preserves active and ended project sessions across migration 0025", async () => {
+    const { rows } = await query(
+      `SELECT id, token_id, project_id, library_id, client_name, secret_hash, ended_at IS NULL AS active
+       FROM agent_sessions ORDER BY ended_at NULLS LAST`,
+    );
+    const target = { token_id: token, project_id: project, library_id: null };
+    expect(rows).toEqual([
+      { ...target, id: session, client_name: "cli", secret_hash: null, active: false },
+      { ...target, id: active, client_name: "Studio", secret_hash: secretHash, active: true },
+    ]);
+  });
+
   it("keeps existing tokens and their agent sessions", async () => {
     const tokens = await query<{ id: string; prefix: string | null; revoked_at: Date | null }>(
       "SELECT id, prefix, revoked_at FROM api_tokens",
     );
     expect(tokens.rows).toEqual([{ id: token, prefix: null, revoked_at: null }]);
-    const sessions = await query<{ id: string }>("SELECT id FROM agent_sessions");
+    const sessions = await query<{ id: string }>("SELECT id FROM agent_sessions WHERE id = $1", [
+      session,
+    ]);
     expect(sessions.rows).toEqual([{ id: session }]);
   });
 
@@ -116,6 +144,6 @@ describe("api token prefix migration", () => {
       [token],
     );
     expect(tokens.rows).toEqual([{ revoked: true }]);
-    expect((await query("SELECT id FROM agent_sessions")).rows).toHaveLength(1);
+    expect((await query("SELECT id FROM agent_sessions")).rows).toHaveLength(2);
   });
 });

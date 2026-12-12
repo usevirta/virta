@@ -87,7 +87,7 @@ function bootstrap() {
   registerNodeWrites(registry, { db });
   registerFrameWrites(registry, { db });
   registerFlowWrites(registry, { db });
-  registerComponentWrites(registry, { db });
+  registerComponentWrites(registry, api);
   registerTokenWrites(registry, { db });
   registerAssetTools(registry, api);
   registerLibraryWrites(registry, api);

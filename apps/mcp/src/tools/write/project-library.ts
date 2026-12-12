@@ -29,14 +29,15 @@ import { ConflictError } from "@virta/schema/errors";
 import * as Y from "yjs";
 import { z } from "zod";
 import { workspaceApi, type AgentApi } from "../../lib/agent-api";
-import { found, jsonResult, ProjectIdInput } from "../read/common";
+import { contentTarget, contentOwner } from "../content-target";
+import { found, jsonResult } from "../read/common";
 import { defineTool, type ToolRegistry } from "../registry";
 import { assertWrite, changeProject, checkSize, invalid, writeHints } from "./common";
 import { inSequence, whileLocked } from "./page";
 import type { Db } from "@virta/schema/db";
 
 export const Metadata = z.strictObject({
-  projectId: ProjectIdInput,
+  ...contentTarget,
   componentId: ComponentId,
   name: z.string().trim().min(1).max(200).optional(),
   description: z.string().nullable().optional(),
@@ -184,13 +185,14 @@ export function registerProjectLibrary(registry: ToolRegistry, deps: AgentApi & 
       name: "component.updateMeta",
       title: "Edit component metadata",
       description:
-        "Edit a project master. Supplied lists replace their order and membership. Include item IDs to keep existing items.",
+        "Edit a project or draft master. Supplied lists replace their order and membership. Include item IDs to keep existing items.",
+      draftTarget: true,
       permission: "write",
-      annotations: writeHints(false),
+      annotations: writeHints(true),
       input: Metadata,
       handler: async (input, { session }) =>
         jsonResult(
-          await changeProject(deps.db, await session(input.projectId), (root) =>
+          await changeProject(deps.db, await session(contentOwner(input)), (root) =>
             editMetadata(root, input),
           ),
         ),
@@ -200,12 +202,17 @@ export function registerProjectLibrary(registry: ToolRegistry, deps: AgentApi & 
     defineTool({
       name: "component.delete",
       title: "Delete a component",
-      description: "Delete a project master. force leaves live instances unresolved.",
+      description: "Delete a project or draft master. force leaves live instances unresolved.",
+      draftTarget: true,
       permission: ["write", "lock"],
       annotations: writeHints(true),
-      input: agentInputs["component.count"].extend({ force: z.boolean().optional() }),
+      input: z.strictObject({
+        ...contentTarget,
+        componentId: ComponentId,
+        force: z.boolean().optional(),
+      }),
       handler: async ({ force, ...input }, ctx) => {
-        const agent = await ctx.session(input.projectId);
+        const agent = await ctx.session(contentOwner(input));
         await assertWrite(deps.db, agent);
         return inSequence(agent, () =>
           whileLocked(agent, componentSourceDocId(agent.rootDocId, input.componentId), async () => {
@@ -213,7 +220,12 @@ export function registerProjectLibrary(registry: ToolRegistry, deps: AgentApi & 
               readComponent(await agent.project(), input.componentId),
               "Component",
             ).tag;
-            const { instances } = await workspaceApi(deps, ctx, "component.count", input);
+            const { instances } = input.projectId
+              ? await workspaceApi(deps, ctx, "component.count", {
+                  projectId: input.projectId,
+                  componentId: input.componentId,
+                })
+              : { instances: 0 };
             if (instances && !force) return jsonResult({ deleted: false, instances });
             await changeProject(deps.db, agent, (root) => {
               if (readComponent(root, input.componentId)?.tag !== tag)

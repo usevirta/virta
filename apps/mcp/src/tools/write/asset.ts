@@ -9,6 +9,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { agentApi, type AgentApi } from "../../lib/agent-api";
 import { downloadAsset, MAX_UPLOAD_BYTES } from "../../lib/asset-download";
+import { contentTarget, contentOwner } from "../content-target";
 import { found, jsonResult, ProjectIdInput } from "../read/common";
 import { defineTool, type ToolRegistry } from "../registry";
 import { checkSize, assertWrite, changeProject, invalid, writeHints } from "./common";
@@ -65,7 +66,7 @@ export function registerAssetTools(registry: ToolRegistry, deps: AgentApi & { db
       signal,
       "request",
       {
-        projectId: agent.projectId,
+        ...(agent.libraryId ? { libraryId: agent.libraryId } : { projectId: agent.projectId }),
         kind,
         mime,
         name,
@@ -102,15 +103,16 @@ export function registerAssetTools(registry: ToolRegistry, deps: AgentApi & { db
       title: "Set a font face",
       description:
         "Add or edit a ready font by asset ID. A null assetId removes a unique family, weight and style match.",
+      draftTarget: true,
       permission: "write",
       annotations: writeHints(true),
       input: z.strictObject({
-        projectId: ProjectIdInput,
+        ...contentTarget,
         ...FontFace.omit({ order: true }).shape,
         assetId: AssetId.nullable(),
       }),
-      handler: async ({ projectId, assetId, ...face }, { session }) => {
-        const agent = await session(projectId);
+      handler: async ({ projectId, libraryId, assetId, ...face }, { session }) => {
+        const agent = await session(contentOwner({ projectId, libraryId }));
         await assertWrite(db, agent);
         if (assetId) await readyAsset(db, agent, assetId, "font");
         return jsonResult(
@@ -139,15 +141,16 @@ export function registerAssetTools(registry: ToolRegistry, deps: AgentApi & { db
       title: "Import SVG icons",
       description:
         "Upload named SVG source strings and publish the icon set after worker sanitization.",
+      draftTarget: true,
       permission: "write",
       annotations: writeHints(false),
       input: z.strictObject({
-        projectId: ProjectIdInput,
+        ...contentTarget,
         name: z.string().trim().min(1).max(128),
         svgs: IconSources,
       }),
-      handler: async ({ projectId, name, svgs }, { session, signal }) => {
-        const agent = await session(projectId);
+      handler: async ({ projectId, libraryId, name, svgs }, { session, signal }) => {
+        const agent = await session(contentOwner({ projectId, libraryId }));
         await assertWrite(db, agent);
         checkSize(svgs);
         const icons = new Map<string, AssetId>();
@@ -170,7 +173,7 @@ export function registerAssetTools(registry: ToolRegistry, deps: AgentApi & { db
             .from(assets)
             .where(
               and(
-                eq(assets.projectId, projectId),
+                libraryId ? eq(assets.libraryId, libraryId) : eq(assets.projectId, agent.projectId),
                 eq(assets.workspaceId, agent.workspaceId),
                 eq(assets.kind, "icon"),
                 eq(assets.mime, "image/svg+xml"),

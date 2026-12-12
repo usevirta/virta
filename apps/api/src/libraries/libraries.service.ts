@@ -135,6 +135,7 @@ export class LibrariesService {
     input: { name: string; prefix: string },
     starter?: readonly { component: Component; source: ComponentSource }[],
     skipExisting = false,
+    actorKind: "agent" | "user" = "user",
   ): Promise<LibraryDto> {
     const prefix = LibraryPrefix.parse(input.prefix);
     return this.db.transaction(async (tx) => {
@@ -194,7 +195,7 @@ export class LibrariesService {
         {
           workspaceId,
           actorId: userId,
-          actorKind: "user",
+          actorKind,
           action: "library.create",
           target: id,
           meta: { name: input.name, prefix },
@@ -205,7 +206,12 @@ export class LibrariesService {
     });
   }
 
-  async rename(libraryId: string, userId: string, name: string): Promise<LibraryDto> {
+  async rename(
+    libraryId: string,
+    userId: string,
+    name: string,
+    actorKind: "agent" | "user" = "user",
+  ): Promise<LibraryDto> {
     return this.db.transaction(async (tx) => {
       const { library, role } = await this.resolveForEdit(tx, libraryId, userId);
       const [row] = await tx
@@ -218,7 +224,7 @@ export class LibrariesService {
         {
           workspaceId: library.workspaceId,
           actorId: userId,
-          actorKind: "user",
+          actorKind,
           action: "library.rename",
           target: libraryId,
           meta: { from: library.name, to: name },
@@ -233,7 +239,11 @@ export class LibrariesService {
    * Deletes a library nobody links, with its versions and its documents (the draft and the
    * component sources under it). A linked library is a `conflict`: projects must unlink first.
    */
-  async delete(libraryId: string, userId: string): Promise<void> {
+  async delete(
+    libraryId: string,
+    userId: string,
+    actorKind: "agent" | "user" = "user",
+  ): Promise<void> {
     await this.db.transaction(async (tx) => {
       const { library } = await this.resolveForEdit(tx, libraryId, userId);
       // Locks the row: a link created meanwhile waits for the delete, then fails on the key.
@@ -255,7 +265,7 @@ export class LibrariesService {
         {
           workspaceId: library.workspaceId,
           actorId: userId,
-          actorKind: "user",
+          actorKind,
           action: "library.delete",
           target: libraryId,
           meta: { name: library.name, prefix: library.prefix },

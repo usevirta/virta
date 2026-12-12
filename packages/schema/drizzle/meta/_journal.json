@@ -169,6 +169,13 @@
       "when": 1797100226441,
       "tag": "0024_git_auto_sync",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797107186689,
+      "tag": "0025_agent_library_sessions",
+      "breakpoints": true
     }
   ]
 }

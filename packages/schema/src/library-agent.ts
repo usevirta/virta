@@ -1,10 +1,29 @@
 import { z } from "zod";
 import { ComponentId } from "./doc/ids";
-import { Component, ComponentSource, CopyPrefix } from "./doc/library";
+import {
+  Component,
+  ComponentSource,
+  CopyPrefix,
+  LibraryPrefix,
+  MAX_INITIAL_SOURCE,
+} from "./doc/library";
 
 const library = z.strictObject({ libraryId: z.uuid() });
 const target = library.extend({ projectId: z.uuid() });
+const name = z.string().trim().min(1).max(120);
+const initial = z.string().max(MAX_INITIAL_SOURCE);
 export const libraryInputs = {
+  "library.create": z.strictObject({
+    name,
+    prefix: z.string().trim().toLowerCase().max(32).pipe(LibraryPrefix),
+  }),
+  "library.update": library.extend({ name }),
+  "library.delete": library,
+  "library.addComponent": library.extend({
+    componentId: ComponentId,
+    source: z.strictObject({ template: initial, css: initial, js: initial }).optional(),
+  }),
+  "library.publish": library.extend({ notes: z.string().trim().max(5000).optional() }),
   "library.list": z.strictObject({}),
   "library.get": library.extend({
     include: z
@@ -62,6 +81,15 @@ const link = position.extend({
   updates: count,
 });
 export const libraryOutputs = {
+  "library.create": library,
+  "library.update": summary.extend({ prefix: z.string(), createdAt: z.iso.datetime() }),
+  "library.delete": z.strictObject({ deleted: z.literal(true) }),
+  "library.addComponent": z.strictObject({ sourceDocId: z.uuid() }),
+  "library.publish": z.strictObject({
+    versionId: z.uuid(),
+    number: count,
+    changes: z.array(z.union([token, component])),
+  }),
   "library.list": z.strictObject({ libraries: z.array(summary) }),
   "library.get": summary.extend({
     prefix: z.string(),

@@ -52,6 +52,82 @@ export class AgentLibraryController {
     };
   }
 
+  private async requireEditor(agent: McpCredential, libraryId: string) {
+    const { library } = await this.libraries.resolveForEdit(this.db, libraryId, agent.userId);
+    if (library.workspaceId !== agent.workspaceId) throw new ForbiddenError();
+  }
+
+  @Post("library.create")
+  @AgentScope("library")
+  async createLibrary(
+    @CurrentAgent() agent: McpCredential,
+    @Body(new ZodValidationPipe(agentInputs["library.create"])) input: Input<"library.create">,
+  ) {
+    const row = await this.libraries.create(
+      agent.workspaceId,
+      agent.userId,
+      input,
+      undefined,
+      false,
+      "agent",
+    );
+    return { libraryId: row.id };
+  }
+
+  @Post("library.update")
+  @AgentScope("library")
+  async updateLibrary(
+    @CurrentAgent() agent: McpCredential,
+    @Body(new ZodValidationPipe(agentInputs["library.update"])) input: Input<"library.update">,
+  ) {
+    await this.requireEditor(agent, input.libraryId);
+    await this.libraries.rename(input.libraryId, agent.userId, input.name, "agent");
+    return this.get(agent, { libraryId: input.libraryId });
+  }
+
+  @Post("library.delete")
+  @AgentScope("library")
+  async deleteLibrary(
+    @CurrentAgent() agent: McpCredential,
+    @Body(new ZodValidationPipe(agentInputs["library.delete"])) input: Input<"library.delete">,
+  ) {
+    await this.requireEditor(agent, input.libraryId);
+    await this.libraries.delete(input.libraryId, agent.userId, "agent");
+    return { deleted: true };
+  }
+
+  @Post("library.addComponent")
+  @AgentScope("library")
+  async addComponent(
+    @CurrentAgent() agent: McpCredential,
+    @Body(new ZodValidationPipe(agentInputs["library.addComponent"]))
+    input: Input<"library.addComponent">,
+  ) {
+    await this.requireEditor(agent, input.libraryId);
+    return this.libraries.createComponentSource(
+      input.libraryId,
+      input.componentId,
+      agent.userId,
+      input.source,
+    );
+  }
+
+  @Post("library.publish")
+  @AgentScope("libraryPublish")
+  async publishLibrary(
+    @CurrentAgent() agent: McpCredential,
+    @Body(new ZodValidationPipe(agentInputs["library.publish"])) input: Input<"library.publish">,
+  ) {
+    await this.requireEditor(agent, input.libraryId);
+    const { id, number, changes } = await this.publish.publish(
+      input.libraryId,
+      agent.userId,
+      input.notes,
+      "agent",
+    );
+    return { versionId: id, number, changes };
+  }
+
   @Post("library.list")
   @AgentScope("read")
   async list(

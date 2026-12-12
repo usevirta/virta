@@ -13,7 +13,7 @@ import {
   validationError,
 } from "../errors";
 import { callKindOf, type CallRateLimiter } from "../session/rate-limit";
-import type { AgentSession, AgentSessions } from "../session/agent-session";
+import type { AgentSession, AgentSessions, SessionTarget } from "../session/agent-session";
 import type {
   CallToolResult,
   McpServer,
@@ -48,7 +48,7 @@ export type ToolContext = {
    * The caller's agent session in a project, started on first use: reads and writes of project
    * documents and locks go through it, so the agent is a multiplayer actor.
    */
-  session: (projectId: string) => Promise<AgentSession>;
+  session: (projectId: string | SessionTarget) => Promise<AgentSession>;
 };
 
 export type ToolRegistryOptions = {
@@ -67,6 +67,7 @@ export type ToolDefinition<S extends z.ZodObject = z.ZodObject> = {
   input: S;
   /** Scope the credential must grant. The user's role on the target is checked by the handler. */
   permission: McpScope | readonly [McpScope, ...McpScope[]];
+  draftTarget?: boolean | "explicit";
   annotations?: ToolAnnotations;
   /** Throw a `DomainError` to fail with a structured payload; any other throw is `internal`. */
   handler: (input: z.output<S>, ctx: ToolContext) => Promise<CallToolResult>;
@@ -109,7 +110,22 @@ export function defineTool<S extends z.ZodObject>(
   return definition;
 }
 
-function requiredScopes({ permission }: ToolDefinition): readonly McpScope[] {
+function requiredScopes(
+  { permission, draftTarget }: ToolDefinition,
+  args: unknown,
+): readonly McpScope[] {
+  if (
+    draftTarget &&
+    typeof args === "object" &&
+    args &&
+    "libraryId" in args &&
+    args.libraryId !== undefined &&
+    (draftTarget === true || ("draft" in args && args.draft === true))
+  )
+    return typeof permission !== "string" && permission.includes("lock")
+      ? ["library", "lock"]
+      : ["library"];
+
   return typeof permission === "string" ? [permission] : permission;
 }
 
@@ -150,7 +166,10 @@ export class ToolRegistry {
    */
   missingScope(message: unknown, scopes: readonly McpScope[]): McpScope | null {
     for (const entry of Array.isArray(message) ? message : [message]) {
-      const { method, params } = (entry ?? {}) as { method?: unknown; params?: { name?: unknown } };
+      const { method, params } = (entry ?? {}) as {
+        method?: unknown;
+        params?: { name?: unknown; arguments?: unknown };
+      };
       if (
         this.resources.size > 0 &&
         (method === "resources/read" || method === "resources/list") &&
@@ -161,7 +180,9 @@ export class ToolRegistry {
       if (method !== "tools/call" || typeof params?.name !== "string") continue;
       const definition = this.tools.get(params.name);
       if (definition) {
-        const missing = requiredScopes(definition).find((scope) => !scopes.includes(scope));
+        const missing = requiredScopes(definition, params.arguments).find(
+          (scope) => !scopes.includes(scope),
+        );
         if (missing) return missing;
       }
     }
@@ -179,7 +200,7 @@ export class ToolRegistry {
     actor: McpActor | null,
   ): { ok: true; actor: McpActor; input: unknown } | { ok: false; result: CallToolResult } {
     if (!actor) return { ok: false, result: toolError(new UnauthenticatedError()) };
-    const missing = requiredScopes(definition).find((scope) => !actor.scopes.includes(scope));
+    const missing = requiredScopes(definition, args).find((scope) => !actor.scopes.includes(scope));
     if (missing) {
       return {
         ok: false,
@@ -353,12 +374,14 @@ export class ToolRegistry {
 
   private openSession(
     actor: McpActor,
-    projectId: string,
+    projectId: string | SessionTarget,
     mcpSessionId: string | null,
     required: readonly McpScope[] = ["read"],
   ): Promise<AgentSession> {
     const { sessions } = this.options;
     if (!sessions) throw new ConflictError(AGENT_SESSIONS_DISABLED);
+    if (typeof projectId !== "string")
+      return sessions.forTarget(actor, projectId, mcpSessionId, required);
     return sessions.forProject(actor, projectId, mcpSessionId, required);
   }
 
@@ -374,16 +397,23 @@ export class ToolRegistry {
     mcpSessionId: string | null,
   ): Promise<CallToolResult> {
     const { limiter } = this.options;
-    const required = requiredScopes(definition);
+    const required = requiredScopes(definition, input);
     const kind = callKindOf(required);
     const call: { session: AgentSession | null } = { session: null };
     let result: CallToolResult;
     try {
       await limiter?.credential(actor.credentialId, kind);
-      const session = async (projectId: string) => {
-        const opened = await this.openSession(actor, projectId, mcpSessionId, required);
+      const session = async (projectId: string | SessionTarget) => {
+        const contextOnly =
+          definition.draftTarget && required.includes("library") && typeof projectId === "string";
+        const opened = await this.openSession(
+          actor,
+          projectId,
+          mcpSessionId,
+          contextOnly ? ["read"] : required,
+        );
         if (call.session !== opened) await limiter?.session(opened.id, actor.credentialId, kind);
-        call.session = opened;
+        if (!contextOnly) call.session = opened;
         return opened;
       };
       // `input` is the output of `definition.input`, checked by `admit` or by the SDK.

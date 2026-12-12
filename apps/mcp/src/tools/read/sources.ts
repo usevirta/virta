@@ -57,7 +57,7 @@ export async function ownsSource(
       and(
         eq(docs.id, docId),
         eq(docs.kind, kind),
-        eq(docs.ownerId, session.projectId),
+        eq(docs.ownerId, session.libraryId ?? session.projectId),
         eq(docs.parentDocId, session.rootDocId),
       ),
     );

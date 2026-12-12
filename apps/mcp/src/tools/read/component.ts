@@ -1,18 +1,10 @@
 import { ComponentId, componentSourceDocId, type Component } from "@virta/schema";
 import { type Db } from "@virta/schema/db";
 import { z } from "zod";
+import { contentTarget, contentOwner, cursorOwner } from "../content-target";
 import { defineTool, type ToolRegistry } from "../registry";
-import {
-  CursorInput,
-  found,
-  jsonResult,
-  limitInput,
-  pageOf,
-  paging,
-  ProjectIdInput,
-  type Paging,
-} from "./common";
-import { libraryComponents, versionSource, type LibraryComponent } from "./libraries";
+import { CursorInput, found, jsonResult, limitInput, pageOf, paging, type Paging } from "./common";
+import { sessionComponents, versionSource, type LibraryComponent } from "./libraries";
 import { clipSource, readSource } from "./sources";
 import type { AgentSession } from "../../session/agent-session";
 
@@ -61,9 +53,7 @@ export async function componentPage(
 ) {
   const project = await session.project();
   const needle = filters.query?.toLowerCase();
-  const matching = (
-    await libraryComponents(db, project, session.projectId, session.workspaceId, filters.library)
-  ).filter(
+  const matching = (await sessionComponents(db, project, session, filters.library)).filter(
     (entry) =>
       needle === undefined ||
       entry.component.tag.includes(needle) ||
@@ -91,14 +81,14 @@ export async function componentDetail(
 ) {
   const project = await session.project();
   const entry = found(
-    (await libraryComponents(db, project, session.projectId, session.workspaceId, library)).find(
+    (await sessionComponents(db, project, session, library)).find(
       (candidate) => candidate.component.id === componentId,
     ),
     "Component",
   );
   const component: Component = entry.component;
   let source: { fields: Record<string, string>; truncated: string[] } | null = null;
-  if (entry.library.kind === "project") {
+  if (entry.library.kind !== "linked") {
     source = await readSource<"template" | "css" | "js">(
       db,
       session,
@@ -125,19 +115,29 @@ export function registerComponentTools(registry: ToolRegistry, deps: { db: Db })
       description:
         "Components the project can use: its own library and the linked libraries (at the version the project reads), with tag, props, slots and variants. Filter by library or text; paged: pass nextCursor back as cursor.",
       input: z.strictObject({
-        projectId: ProjectIdInput,
+        ...contentTarget,
         library: LibraryInput.optional(),
         query: z.string().min(1).max(200).describe("Matches tag, name or category").optional(),
         cursor: CursorInput.optional(),
         limit: limitInput(100, 500),
       }),
+      draftTarget: true,
       permission: "read",
       annotations: { readOnlyHint: true },
-      handler: async ({ projectId, library, query, cursor, limit }, { session }) => {
+      handler: async ({ projectId, libraryId, library, query, cursor, limit }, { session }) => {
         // The cursor is checked before anything is read.
-        const page = componentPaging(projectId, { library, query }, { cursor, limit });
+        const page = componentPaging(
+          cursorOwner({ projectId, libraryId }),
+          { library, query },
+          { cursor, limit },
+        );
         return jsonResult(
-          await componentPage(deps.db, await session(projectId), page, { library, query }),
+          await componentPage(
+            deps.db,
+            await session(contentOwner({ projectId, libraryId })),
+            page,
+            { library, query },
+          ),
         );
       },
     }),
@@ -149,14 +149,22 @@ export function registerComponentTools(registry: ToolRegistry, deps: { db: Db })
       description:
         "One component: props, slots, variant axes and, for the project's own components, its template, CSS and JS.",
       input: z.strictObject({
-        projectId: ProjectIdInput,
+        ...contentTarget,
         componentId: ComponentId.describe("Component id"),
         library: LibraryInput.default("project"),
       }),
+      draftTarget: true,
       permission: "read",
       annotations: { readOnlyHint: true },
-      handler: async ({ projectId, componentId, library }, { session }) =>
-        jsonResult(await componentDetail(deps.db, await session(projectId), componentId, library)),
+      handler: async ({ projectId, libraryId, componentId, library }, { session }) =>
+        jsonResult(
+          await componentDetail(
+            deps.db,
+            await session(contentOwner({ projectId, libraryId })),
+            componentId,
+            library,
+          ),
+        ),
     }),
   );
 }

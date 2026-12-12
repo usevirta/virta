@@ -78,6 +78,23 @@ export const CopyPrefix = z
 export const MAX_INITIAL_SOURCE = 100_000;
 export type LibraryPrefix = z.infer<typeof LibraryPrefix>;
 
+type ChangeKind = "added" | "changed" | "removed";
+type ChangelogEntry = { change: ChangeKind } & (
+  { kind: "component"; tag: string } | { kind: "token"; name: string }
+);
+
+export function defaultLibraryChangelog(
+  changes: readonly ChangelogEntry[],
+  label: (change: ChangeKind) => string = (change) => change,
+): string {
+  return changes
+    .map(
+      (entry) =>
+        `${entry.kind === "component" ? entry.tag : entry.name}: ${label(entry.change).toLowerCase()}`,
+    )
+    .join("\n");
+}
+
 /**
  * Props, slots and variant axes are stored keyed by a stable item id (schema version 6), each
  * item a shared map with a fractional `order` key, so concurrent edits merge field by field and

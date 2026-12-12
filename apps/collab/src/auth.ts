@@ -310,9 +310,8 @@ export function createAccessCheck(deps: AuthDeps): AccessCheck {
 }
 
 /**
- * Access of an agent session to a document owner: the session must be live and belong to the
- * owner's project; the user's role applies, narrowed by the scopes (`read` to open, `write` to
- * change anything).
+ * A live session opens only its own target. Global drafts require library edit rights even
+ * for reads, while project connections can be read-only.
  */
 async function agentAccess(
   db: Db,
@@ -329,17 +328,30 @@ async function agentAccess(
     secret === undefined ? {} : { secret },
   );
   if (session === null) return { ok: false, reason: "unauthenticated" };
-  if (owner.kind !== "project" || owner.projectId !== session.projectId) {
+  if (
+    owner.kind === "project"
+      ? owner.projectId !== session.projectId
+      : owner.libraryId !== session.libraryId
+  ) {
     return { ok: false, reason: "forbidden" };
   }
   const access = await accessTo(db, owner, session.userId);
-  if (access === null || !can(access.role, "view") || !session.scopes.includes("read")) {
+  if (
+    access === null ||
+    access.scope.workspaceId !== session.workspaceId ||
+    !can(access.role, "view") ||
+    !session.scopes.includes("read") ||
+    (owner.kind === "library" &&
+      (access.scope.projectId !== null ||
+        !can(access.role, "editGlobalLibrary") ||
+        !session.scopes.includes("library")))
+  ) {
     return { ok: false, reason: "forbidden" };
   }
   return {
     ok: true,
     role: access.role,
-    canWrite: access.canWrite && session.scopes.includes("write"),
+    canWrite: access.canWrite && (owner.kind === "library" || session.scopes.includes("write")),
     scope: access.scope,
     userId: session.userId,
   };
@@ -352,7 +364,7 @@ type AuthenticatePayload = Pick<
 
 /**
  * Builds the `onAuthenticate` hook. An agent token (the MCP server's agent credential, an agent
- * session's id and that session's secret) opens the session's project documents as the agent,
+ * session's id and that session's secret) opens the session's documents as the agent,
  * with its user's access narrowed by the scopes; the agent credential alone opens nothing, and
  * the service token is never accepted in an agent token. Share sessions are read-only and
  * restricted to their project. Outside these paths and service auth, the session cookie must
@@ -398,7 +410,13 @@ export function createAuthenticator(deps: AuthDeps) {
         throw new ConnectionDenied("unauthenticated");
       }
       const resolved = await resolveDoc(deps.db, docId);
-      if (resolved === null) throw new ConnectionDenied("forbidden");
+      if (
+        resolved === null ||
+        (resolved.owner.kind === "library" &&
+          resolved.kind !== "library" &&
+          resolved.kind !== "component")
+      )
+        throw new ConnectionDenied("forbidden");
       const agent = await agentAccess(
         deps.db,
         agentToken.sessionId,
