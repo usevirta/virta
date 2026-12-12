@@ -231,7 +231,16 @@ export interface StopRecordingMessage extends Envelope {
   frameId: string;
 }
 
+export type PrototypeBinding = {
+  flowId: string;
+  vid: string;
+  trigger: "click" | "hover" | "press" | "submit" | "keydown" | "after-delay";
+  key?: string;
+  delayMs?: number;
+};
+
 export type HostMessage =
+  | (Envelope & { type: "setPrototype"; frameId: string; flows: PrototypeBinding[] | null })
   | InitMessage
   | PingMessage
   | RequestRectsMessage
@@ -431,6 +440,9 @@ export interface RecordingMessage extends Envelope {
 }
 
 export type FrameMessage =
+  | (Envelope & { type: "flow:trigger"; frameId: string; flowId: string })
+  | (Envelope & { type: "flow:end"; frameId: string; flowId: string })
+  | (Envelope & { type: "flow:linkWarning"; frameId: string; vid: string | null })
   | ReadyMessage
   | PongMessage
   | ErrorMessage

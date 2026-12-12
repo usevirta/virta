@@ -12,6 +12,7 @@ import {
   type FrameDocumentInput,
   type FrameHost,
   type FrameHostState,
+  type FrameHostOptions,
   type InspectTarget,
   type SelectedElement,
 } from "./FrameHost";
@@ -21,7 +22,7 @@ import type { FrameEnv } from "./frame-env";
 import type { FrameMode, FrameModeState } from "./frame-mode";
 import type { ThumbnailSlot } from "./thumbnail-cache";
 import type { FrameSnapshot } from "@virta/render/parts";
-import type { Page, ProjectDocAccessor } from "@virta/schema";
+import type { Flow, NodeId, Page, ProjectDocAccessor } from "@virta/schema";
 
 /**
  * The asset references of each component definition, collected once per definition object:
@@ -79,6 +80,8 @@ type Props = {
   onThumbnail?: (slot: ThumbnailSlot, image: string, input: FrameDocumentInput) => void;
   /** How the frame is used (03 · Frame modes); `board` by default. */
   mode?: FrameMode;
+  prototype?: { frameId: NodeId; flows: readonly Flow[] };
+  onPrototypeEvent?: FrameHostOptions["onPrototypeEvent"];
   /** In edit mode, the point (document pixels) whose element should be selected. */
   pick?: FrameModeState["pick"];
   onElementSelected?: (element: SelectedElement) => void;
@@ -114,6 +117,8 @@ export function FrameView({
   thumbnailSlot = null,
   onThumbnail,
   mode = "board",
+  prototype,
+  onPrototypeEvent,
   pick = null,
   onElementSelected,
   onEscape,
@@ -140,8 +145,10 @@ export function FrameView({
   const onStateRef = useRef(onState);
   const onThumbnailRef = useRef(onThumbnail);
   const onElementSelectedRef = useRef(onElementSelected);
+  const prototypeEventRef = useRef(onPrototypeEvent);
   const onEscapeRef = useRef(onEscape);
   useEffect(() => {
+    prototypeEventRef.current = onPrototypeEvent;
     onStateRef.current = onState;
     onThumbnailRef.current = onThumbnail;
     onElementSelectedRef.current = onElementSelected;
@@ -158,6 +165,7 @@ export function FrameView({
       onThumbnail: (image, input, target) => {
         onThumbnailRef.current?.(target.slot, image, input);
       },
+      onPrototypeEvent: (event) => prototypeEventRef.current?.(event),
       onElementSelected: (element) => {
         onElementSelectedRef.current?.(element);
       },
@@ -176,6 +184,17 @@ export function FrameView({
     };
   }, [env]);
 
+  const prototypeFlows = prototype?.flows;
+  const prototypeFrameId = prototype?.frameId;
+  useEffect(() => {
+    host?.setPrototype(
+      prototypeFlows
+        ? prototypeFlows
+            .filter((f) => f.from.frameId === prototypeFrameId)
+            .map((f) => ({ flowId: f.id, vid: f.from.vid, trigger: f.trigger, ...f.triggerParams }))
+        : null,
+    );
+  }, [host, prototypeFrameId, prototypeFlows]);
   const captureTarget = useMemo(
     () => (thumbnailSlot ? { slot: thumbnailSlot, width, height, documentId: sourceDocId } : null),
     [thumbnailSlot, width, height, sourceDocId],
@@ -277,12 +296,12 @@ export function FrameView({
   return (
     <iframe
       ref={iframeRef}
-      className={cx("fr-iframe", mode !== "board" && "fr-iframe--active")}
+      className={cx("fr-iframe", (prototype || mode !== "board") && "fr-iframe--active")}
       title={title}
       sandbox={FRAME_SANDBOX}
       referrerPolicy={FRAME_REFERRER_POLICY}
-      tabIndex={mode === "board" ? -1 : 0}
-      inert={mode === "board"}
+      tabIndex={!prototype && mode === "board" ? -1 : 0}
+      inert={!prototype && mode === "board"}
       style={{ width, height }}
     />
   );

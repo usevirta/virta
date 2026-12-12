@@ -11,6 +11,7 @@ import {
   type FrameErrorKind,
   type FrameMessage,
   type FrameMode,
+  type PrototypeBinding,
   type SnapshotRepair,
   type VidRect,
 } from "@virta/runtime/protocol";
@@ -219,6 +220,9 @@ export type FrameHostOptions<Target extends CaptureTarget = CaptureTarget> = {
   /** An element was clicked (or picked with `selectAt`) in edit mode. */
   onElementSelected?: (element: SelectedElement) => void;
   /** Escape was pressed inside the frame while it had the keys (interaction or edit mode). */
+  onPrototypeEvent?: (
+    event: Extract<FrameMessage, { type: "flow:trigger" | "flow:end" | "flow:linkWarning" }>,
+  ) => void;
   onEscape?: () => void;
   reloadDelayMs?: number;
   navigationCheckMs?: number;
@@ -248,6 +252,7 @@ export type FrameHost<Target extends CaptureTarget = CaptureTarget> = {
    * How the frame is used (03 · Frame modes); kept across reloads. Edit mode keeps the rect map in
    * the state current.
    */
+  setPrototype: (flows: PrototypeBinding[] | null) => void;
   setMode: (mode: FrameMode) => void;
   /** Keeps the rect map current in every mode (prototype arrows), not only in edit mode. */
   setTrackRects: (track: boolean) => void;
@@ -384,6 +389,7 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
   onThumbnail,
   onElementSelected,
   onEscape,
+  onPrototypeEvent,
   reloadDelayMs = RELOAD_DEBOUNCE_MS,
   navigationCheckMs = NAVIGATION_CHECK_MS,
   createFrameId = randomFrameId,
@@ -394,6 +400,7 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
 
   let state = INITIAL_STATE;
   const listeners = new Set<() => void>();
+  let prototypeFlows: PrototypeBinding[] | null = null;
   let frameId: string | null = null;
   let latest: FrameDocumentInput | null = null;
   let latestDocumentId = "";
@@ -716,6 +723,7 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
     const target = iframe.contentWindow;
     if (!target) return;
     postToFrame(target, hostMessage(frameId, { type: "init" }));
+    if (prototypeFlows) post({ type: "setPrototype", flows: prototypeFlows });
     if (mode !== "board" || trackRects) sendMode();
     // Sheets edited between composing the document and its runtime starting.
     for (const [id, css] of Object.entries(wantedSheets)) {
@@ -841,6 +849,20 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
           onElementSelected?.({ vid: message.vid, rect: message.rect, tag: message.tag });
         }
         return;
+      case "flow:trigger":
+      case "flow:end":
+        if (
+          prototypeFlows?.some(
+            (f) =>
+              f.flowId === message.flowId &&
+              (message.type === "flow:trigger" || f.trigger === "hover" || f.trigger === "press"),
+          )
+        )
+          onPrototypeEvent?.(message);
+        return;
+      case "flow:linkWarning":
+        if (prototypeFlows) onPrototypeEvent?.(message);
+        return;
       case "escape":
         if (mode !== "board") onEscape?.();
         return;
@@ -950,6 +972,11 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
       if (disposed || target === captureTarget) return;
       captureTarget = target;
       requestCapture();
+    },
+    setPrototype(flows) {
+      if (disposed || flows === prototypeFlows) return;
+      prototypeFlows = flows;
+      post({ type: "setPrototype", flows });
     },
     setMode(next) {
       if (disposed || next === mode) return;

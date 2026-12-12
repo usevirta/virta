@@ -102,7 +102,10 @@ const target = (name: string, documentId = ""): Target => {
 };
 
 function setup(
-  options: Pick<FrameHostOptions<Target>, "onThumbnail" | "onElementSelected" | "onEscape"> = {},
+  options: Pick<
+    FrameHostOptions<Target>,
+    "onThumbnail" | "onElementSelected" | "onEscape" | "onPrototypeEvent"
+  > = {},
 ) {
   const frame = fakeFrame();
   let ids = 0;
@@ -145,6 +148,27 @@ describe("FrameHost", () => {
     expect(sandbox).toBe(FRAME_SANDBOX);
     expect(sandbox.split(/\s+/)).not.toContain("allow-same-origin");
     expect(FRAME_SANDBOX.split(/\s+/)).toEqual(["allow-scripts", "allow-forms"]);
+  });
+
+  it("accepts only configured flow ids on the current prototype channel", () => {
+    const callback = vi.fn();
+    const { host, frame } = setup({ onPrototypeEvent: callback });
+    host.update(source());
+    const flows = [{ flowId: "flow00000001", vid: "button01", trigger: "click" }] as const;
+    host.setPrototype([...flows]);
+    frame.fromFrame({ type: "ready", frameId: null });
+    expect(frame.posted.at(-1)).toMatchObject({ type: "setPrototype", flows });
+    const message = { type: "flow:trigger", frameId: "id-1", flowId: "flow00000001" };
+    frame.fromFrame({ ...message, frameId: "stale" });
+    frame.fromFrame({ ...message, flowId: "flow00000002" });
+    frame.fromFrame({ ...message, url: "https://example.com" });
+    frame.fromFrame({ ...message, type: "flow:end" });
+    expect(callback).not.toHaveBeenCalled();
+    frame.fromFrame(message);
+    expect(callback).toHaveBeenCalledTimes(1);
+    host.setPrototype(null);
+    frame.fromFrame(message);
+    expect(callback).toHaveBeenCalledTimes(1);
   });
 
   it("sets no-referrer on the iframe", () => {

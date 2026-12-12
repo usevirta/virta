@@ -9,6 +9,7 @@ import { installErrorReporting } from "./errors";
 import { createHtmlAttributes } from "./html-attrs";
 import { getElementInfo } from "./inspect";
 import { createSizeReporter, observeLayout } from "./measure";
+import { createPrototype } from "./prototype";
 import { createSelection, isFrameMode } from "./select";
 import { replaceSheet } from "./sheets";
 import { snapshotEngine, startSnapshot } from "./snapshot";
@@ -35,6 +36,8 @@ function start(win: Window & { [STARTED]?: true }): void {
   });
 
   const post = channel.post.bind(channel);
+  const configurePrototype = createPrototype(win, post);
+  channel.on("setPrototype", (message) => configurePrototype(message.flows));
   const capture = createCapture(win, post);
   // Started last, once the runtime's own clocks are bound (see the end of `start`).
   let replayed: Promise<void> = Promise.resolve();

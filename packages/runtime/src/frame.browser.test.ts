@@ -452,3 +452,86 @@ describe("thumbnails", () => {
     expect(ofType(h.messages, "thumbnail")).toEqual([]);
   });
 });
+
+it("runs page handlers before flow notifications, blocks internal navigation, and fires a delay once", async () => {
+  const h =
+    mountFrame(`<button data-vid="button01">Go</button><a data-vid="link0001" href="next.html#away">Next</a>
+    <a id="fragment" href="#section">Section</a>
+  <script>
+    document.querySelector("button").onclick=()=>parent.postMessage("page click","*");
+    document.querySelector("#fragment").onclick=e=>{
+      parent.postMessage({fragmentPrevented:e.defaultPrevented},"*");
+      e.preventDefault();
+    };
+    onmessage=e=>{if(e.data==="exercise"){document.querySelector("button").click();document.querySelector("a").click();document.querySelector("#fragment").click();}};
+  </script>`);
+  const order: string[] = [];
+  const listen = (e: MessageEvent) => {
+    if (e.source === h.iframe.contentWindow) {
+      if (e.data === "page click") order.push("page");
+      if (
+        (e.data as { type?: string }).type === "flow:trigger" &&
+        (e.data as { flowId?: string }).flowId === "click0000001"
+      )
+        order.push("flow");
+    }
+  };
+  window.addEventListener("message", listen);
+  cleanups.push(() => window.removeEventListener("message", listen));
+  await vi.waitFor(() => expect(lastSize(h)).toBeDefined());
+  const flows = [
+    { flowId: "click0000001", vid: "button01", trigger: "click" },
+    { flowId: "delay0000001", vid: "button01", trigger: "after-delay", delayMs: 100 },
+  ] as const;
+  h.send("frame-1", { type: "setPrototype", flows: [...flows] });
+  h.toPage("exercise");
+  await vi.waitFor(() => expect(order).toEqual(["page", "flow"]));
+  expect(h.pageData).toContainEqual({ fragmentPrevented: false });
+  await vi.waitFor(() =>
+    expect(ofType(h.messages, "flow:linkWarning")).toMatchObject([{ vid: "link0001" }]),
+  );
+  await vi.waitFor(() => expect(ofType(h.messages, "flow:trigger")).toHaveLength(2));
+  h.send("frame-1", { type: "setPrototype", flows: [...flows] });
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  expect(ofType(h.messages, "flow:trigger")).toHaveLength(2);
+});
+
+it("pairs hover and press lifetimes and filters submit and key events", async () => {
+  const h = mountFrame(`<form data-vid="form0001"><button data-vid="button01">Go</button></form>
+    <script>
+      onmessage=e=>{
+        if(e.data!=="exercise")return;
+        const button=document.querySelector("button");
+        for (const type of ["pointerover","pointerdown","pointerup","pointerout"])
+          button.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerId:1}));
+        for(const key of ["Escape","Enter"])button.dispatchEvent(new KeyboardEvent("keydown",{bubbles:true,key}));
+        const submit=new Event("submit",{bubbles:true,cancelable:true});
+        document.querySelector("form").dispatchEvent(submit);
+        parent.postMessage(submit.defaultPrevented,"*");
+      };
+    </script>`);
+  await vi.waitFor(() => expect(lastSize(h)).toBeDefined());
+  h.send("frame-1", {
+    type: "setPrototype",
+    flows: [
+      { vid: "button01", flowId: "hover0000001", trigger: "hover" },
+      { vid: "button01", flowId: "press0000001", trigger: "press" },
+      { vid: "button01", flowId: "key000000001", trigger: "keydown", key: "Enter" },
+      { vid: "form0001", flowId: "form00000001", trigger: "submit" },
+    ],
+  });
+  h.toPage("exercise");
+  await vi.waitFor(() =>
+    expect(ofType(h.messages, "flow:trigger").map((m) => m.flowId)).toEqual([
+      "hover0000001",
+      "press0000001",
+      "key000000001",
+      "form00000001",
+    ]),
+  );
+  expect(ofType(h.messages, "flow:end").map((m) => m.flowId)).toEqual([
+    "press0000001",
+    "hover0000001",
+  ]);
+  expect(h.pageData).toContain(true);
+});

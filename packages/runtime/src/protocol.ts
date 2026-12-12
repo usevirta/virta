@@ -1,3 +1,4 @@
+export { isInternalLink } from "./internal-link";
 /**
  * Host side of the frame protocol (`@virta/runtime/protocol`): zod schemas for messages coming
  * from frames and helpers to build messages for them. Importing it has no side effects and it is
@@ -71,6 +72,7 @@ export {
   utf8Length,
 } from "./messages";
 export type {
+  PrototypeBinding,
   CaptureMessage,
   FrameMode,
   GetElementInfoMessage,
@@ -428,6 +430,27 @@ export const RecordingMessage = z.object({
 export type RecordingMessage = z.infer<typeof RecordingMessage>;
 
 export const FrameMessage = z.discriminatedUnion("type", [
+  z.strictObject({
+    ...envelope,
+    type: z.literal("flow:trigger"),
+    frameId: FrameId,
+    flowId: z.string().regex(/^[A-Za-z0-9_-]{12}$/),
+  }),
+  z.strictObject({
+    ...envelope,
+    type: z.literal("flow:end"),
+    frameId: FrameId,
+    flowId: z.string().regex(/^[A-Za-z0-9_-]{12}$/),
+  }),
+  z.strictObject({
+    ...envelope,
+    type: z.literal("flow:linkWarning"),
+    frameId: FrameId,
+    vid: z
+      .string()
+      .regex(/^[0-9a-z]{8}$/)
+      .nullable(),
+  }),
   ReadyMessage,
   PongMessage,
   ErrorMessage,
