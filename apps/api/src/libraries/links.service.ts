@@ -8,14 +8,14 @@ import {
   type Db,
 } from "@virta/schema/db";
 import { ConflictError, ForbiddenError, NotFoundError } from "@virta/schema/errors";
-import { and, asc, desc, eq, gt } from "drizzle-orm";
+import { and, desc, eq, gt } from "drizzle-orm";
 import { AuditService } from "../audit/audit.service";
 import { ComponentsService } from "../components/components.service";
 import { DB } from "../db/db.module";
 import { ProjectsService } from "../projects/projects.service";
 import { LibrariesService } from "./libraries.service";
-import { LibraryContentService, type VersionComponent } from "./library-content";
-import { diffLibrary, type LibraryChange, type LibraryState } from "./library-diff";
+import { LibraryContentService, type LinkRow, versionComponentDto } from "./library-content";
+import { diffLibrary, type LibraryChange } from "./library-diff";
 
 type Executor = Pick<Db, "select">;
 
@@ -69,24 +69,6 @@ export type LinkedLibraryDto = {
   tokens: unknown;
 };
 
-type LinkRow = {
-  libraryId: string;
-  name: string;
-  prefix: string | null;
-  pinnedVersionId: string | null;
-};
-
-type Effective = {
-  components: Map<string, VersionComponent>;
-  tokens: unknown;
-  state: LibraryState;
-};
-
-const dto = (entry: VersionComponent): LinkedComponentDto => ({
-  ...entry.component,
-  ...entry.source,
-});
-
 /**
  * Links of workspace libraries to projects (07 · Global library, M5-12). A project links a library
  * of its workspace at its latest published version and keeps reading it there, read-only, until it
@@ -108,7 +90,7 @@ export class LinksService {
   /** The libraries the project links, for anyone who can view it. */
   async list(projectId: string, userId: string): Promise<LinkDto[]> {
     await this.projects.resolve(this.db, projectId, userId);
-    const rows = await this.links(this.db, projectId);
+    const rows = await this.content.links(this.db, projectId);
     const result: LinkDto[] = [];
     for (const row of rows) result.push(await this.toDto(this.db, projectId, row));
     return result;
@@ -133,7 +115,7 @@ export class LinksService {
         .where(eq(libraries.id, libraryId))
         .for("share");
       if (!locked) throw new NotFoundError("Library not found");
-      const latest = await this.latest(tx, libraryId);
+      const latest = await this.content.latest(tx, libraryId);
       if (!latest) throw new ConflictError("The library has no published version yet");
       const [inserted] = await tx
         .insert(projectLibraryLinks)
@@ -229,9 +211,9 @@ export class LinksService {
     return this.db.transaction(async (tx) => {
       const { project } = await this.resolveForEdit(tx, projectId, userId);
       const link = await this.lockLink(tx, projectId, libraryId);
-      const latest = await this.latest(tx, libraryId);
+      const latest = await this.content.latest(tx, libraryId);
       if (!latest) throw new ConflictError("The library has no published version yet");
-      const before = await this.effective(tx, projectId, link);
+      const before = await this.content.effective(tx, projectId, link);
       const latestContent = await this.content.content(latest.id);
       const known =
         before?.state.components.has(componentId) === true ||
@@ -248,7 +230,7 @@ export class LinksService {
           ],
           set: { versionId: latest.id },
         });
-      const after = await this.effective(tx, projectId, link);
+      const after = await this.content.effective(tx, projectId, link);
       const remaining = after ? diffLibrary(after.state, latestContent.state) : [];
       let pinnedVersionId = link.pinnedVersionId;
       if (remaining.length === 0) {
@@ -268,9 +250,9 @@ export class LinksService {
   async updates(projectId: string, userId: string, libraryId: string): Promise<LinkUpdatesDto> {
     await this.projects.resolve(this.db, projectId, userId);
     const link = await this.findLink(this.db, projectId, libraryId);
-    const latest = await this.latest(this.db, libraryId);
+    const latest = await this.content.latest(this.db, libraryId);
     const pinned = await this.pinned(this.db, link, latest);
-    const effective = await this.effective(this.db, projectId, link);
+    const effective = await this.content.effective(this.db, projectId, link);
     if (!latest || !effective) return { pinned, latest, versions: [], changes: [] };
     const target = await this.content.content(latest.id);
     const versions = await this.db
@@ -294,8 +276,8 @@ export class LinksService {
       const after = target.components.get(change.id);
       return {
         ...change,
-        before: before ? dto(before) : null,
-        after: after ? dto(after) : null,
+        before: before ? versionComponentDto(before) : null,
+        after: after ? versionComponentDto(after) : null,
       };
     });
     return {
@@ -309,19 +291,7 @@ export class LinksService {
   /** Content of every linked library at the versions the project reads it at, for rendering. */
   async linked(projectId: string, userId: string): Promise<LinkedLibraryDto[]> {
     await this.projects.resolve(this.db, projectId, userId);
-    const rows = await this.links(this.db, projectId);
-    const result: LinkedLibraryDto[] = [];
-    for (const row of rows) {
-      const effective = await this.effective(this.db, projectId, row);
-      result.push({
-        libraryId: row.libraryId,
-        name: row.name,
-        prefix: row.prefix ?? "",
-        components: effective ? [...effective.components.values()].map(dto) : [],
-        tokens: effective?.tokens ?? {},
-      });
-    }
-    return result;
+    return this.content.linked(projectId);
   }
 
   /**
@@ -335,7 +305,7 @@ export class LinksService {
   ): Promise<{ instances: number }> {
     const { rootDocId } = await this.projects.resolve(this.db, projectId, userId);
     const link = await this.findLink(this.db, projectId, libraryId);
-    const effective = await this.effective(this.db, projectId, link);
+    const effective = await this.content.effective(this.db, projectId, link);
     const tags = effective
       ? [...effective.components.values()].map((entry) => entry.component.tag)
       : [];
@@ -350,27 +320,13 @@ export class LinksService {
     return resolved;
   }
 
-  private links(executor: Executor, projectId: string): Promise<LinkRow[]> {
-    return executor
-      .select({
-        libraryId: projectLibraryLinks.libraryId,
-        name: libraries.name,
-        prefix: libraries.prefix,
-        pinnedVersionId: projectLibraryLinks.pinnedVersionId,
-      })
-      .from(projectLibraryLinks)
-      .innerJoin(libraries, eq(libraries.id, projectLibraryLinks.libraryId))
-      .where(eq(projectLibraryLinks.projectId, projectId))
-      .orderBy(asc(libraries.name), asc(libraries.id));
-  }
-
   /** The link of the project to `libraryId`; `not_found` when there is none. */
   private async findLink(
     executor: Executor,
     projectId: string,
     libraryId: string,
   ): Promise<LinkRow> {
-    const rows = await this.links(executor, projectId);
+    const rows = await this.content.links(executor, projectId);
     const row = rows.find((entry) => entry.libraryId === libraryId);
     if (!row) throw new NotFoundError("The library is not linked");
     return row;
@@ -437,21 +393,6 @@ export class LinksService {
     );
   }
 
-  private async latest(executor: Executor, libraryId: string): Promise<LinkVersionDto | null> {
-    const [row] = await executor
-      .select({
-        id: libraryVersions.id,
-        number: libraryVersions.number,
-        changelog: libraryVersions.changelog,
-        publishedAt: libraryVersions.publishedAt,
-      })
-      .from(libraryVersions)
-      .where(eq(libraryVersions.libraryId, libraryId))
-      .orderBy(desc(libraryVersions.number))
-      .limit(1);
-    return row ? { ...row, publishedAt: row.publishedAt.toISOString() } : null;
-  }
-
   /** The link's version; the latest one for a link that follows it (no version pinned). */
   private async pinned(
     executor: Executor,
@@ -468,30 +409,12 @@ export class LinksService {
     return row ?? null;
   }
 
-  private componentPins(executor: Executor, projectId: string, libraryId: string) {
-    return executor
-      .select({
-        componentId: projectLibraryComponentPins.componentId,
-        versionId: projectLibraryComponentPins.versionId,
-        number: libraryVersions.number,
-      })
-      .from(projectLibraryComponentPins)
-      .innerJoin(libraryVersions, eq(libraryVersions.id, projectLibraryComponentPins.versionId))
-      .where(
-        and(
-          eq(projectLibraryComponentPins.projectId, projectId),
-          eq(projectLibraryComponentPins.libraryId, libraryId),
-        ),
-      )
-      .orderBy(asc(projectLibraryComponentPins.componentId));
-  }
-
   /** Effective tag by component id while the link and its per-component pins are locked. */
   async tagsForReplacement(tx: Executor, projectId: string, libraryId: string, budget: number) {
     const link = await this.lockLink(tx, projectId, libraryId);
-    const baseId = link.pinnedVersionId ?? (await this.latest(tx, libraryId))?.id;
+    const baseId = link.pinnedVersionId ?? (await this.content.latest(tx, libraryId))?.id;
     if (!baseId) throw new ConflictError("No version linked");
-    const pins = await this.componentPins(tx, projectId, libraryId);
+    const pins = await this.content.componentPins(tx, projectId, libraryId);
     const versions = new Map<string, Map<string, string>>();
     for (const id of new Set([baseId, ...pins.map((p) => p.versionId)])) {
       const { tags, bytes } = await this.content.tags(tx, id, budget);
@@ -507,43 +430,11 @@ export class LinksService {
     return result;
   }
 
-  /**
-   * What the project reads of a linked library: each component at its own pin when it has one,
-   * at the link's version otherwise, and the tokens at the link's version. Null when the library
-   * has no version to read.
-   */
-  private async effective(
-    executor: Executor,
-    projectId: string,
-    link: LinkRow,
-  ): Promise<Effective | null> {
-    const versionId =
-      link.pinnedVersionId ?? (await this.latest(executor, link.libraryId))?.id ?? null;
-    if (versionId === null) return null;
-    const base = await this.content.content(versionId);
-    const components = new Map(base.components);
-    const state: LibraryState = {
-      components: new Map(base.state.components),
-      tokens: base.state.tokens,
-    };
-    const pins = await this.componentPins(executor, projectId, link.libraryId);
-    for (const pin of pins) {
-      const pinned = await this.content.content(pin.versionId);
-      const component = pinned.components.get(pin.componentId);
-      const entry = pinned.state.components.get(pin.componentId);
-      if (component) components.set(pin.componentId, component);
-      else components.delete(pin.componentId);
-      if (entry) state.components.set(pin.componentId, entry);
-      else state.components.delete(pin.componentId);
-    }
-    return { components, tokens: base.tokens, state };
-  }
-
   private async toDto(executor: Executor, projectId: string, row: LinkRow): Promise<LinkDto> {
-    const latest = await this.latest(executor, row.libraryId);
+    const latest = await this.content.latest(executor, row.libraryId);
     const pinned = await this.pinned(executor, row, latest);
-    const pins = await this.componentPins(executor, projectId, row.libraryId);
-    const effective = await this.effective(executor, projectId, row);
+    const pins = await this.content.componentPins(executor, projectId, row.libraryId);
+    const effective = await this.content.effective(executor, projectId, row);
     const updates =
       latest && effective
         ? diffLibrary(effective.state, (await this.content.content(latest.id)).state).length

@@ -1,27 +1,27 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { IncomingMessage, ServerResponse } from "node:http";
+import { Socket } from "node:net";
+import { describe, expect, it, vi } from "vitest";
 import { createServer } from "./server";
-import type { AddressInfo } from "node:net";
 
 describe("health endpoint", () => {
-  const server = createServer();
-
-  afterEach(() => {
-    server.close();
-  });
-
-  async function baseUrl(): Promise<string> {
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  function request(url: string) {
+    const req = new IncomingMessage(new Socket());
+    req.url = url;
+    req.method = "GET";
+    const res = new ServerResponse(req);
+    const end = vi.spyOn(res, "end");
+    createServer().emit("request", req, res);
+    expect(res.writableEnded).toBe(true);
+    return { status: res.statusCode, body: String(end.mock.calls[0]?.[0]) };
   }
 
-  it("answers 200 on /health", async () => {
-    const res = await fetch(`${await baseUrl()}/health`);
+  it("answers 200 on /health", () => {
+    const res = request("/health");
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ status: "ok" });
+    expect(JSON.parse(res.body)).toEqual({ status: "ok" });
   });
 
-  it("answers 404 elsewhere", async () => {
-    const res = await fetch(`${await baseUrl()}/nope`);
-    expect(res.status).toBe(404);
+  it("answers 404 elsewhere", () => {
+    expect(request("/nope").status).toBe(404);
   });
 });

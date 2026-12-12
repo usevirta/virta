@@ -197,12 +197,18 @@ services:
       start_period: 5s
 
   worker:
+    security_opt:
+      - seccomp=./apps/worker/chromium-seccomp.json
+    shm_size: "1gb"
     profiles: [app]
     build:
       context: .
       dockerfile: apps/worker/Dockerfile
     environment:
       <<: *app-env
+      RENDER_ORIGIN_URL: http://render-origin:3005
+      RENDER_SIGNING_KEY_ID: ${RENDER_SIGNING_KEY_ID:-k1}
+      RENDER_SIGNING_SECRET: ${RENDER_SIGNING_SECRET:-}
       WORKER_PORT: "3004"
       WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-4}
       WORKER_SHUTDOWN_TIMEOUT_MS: ${WORKER_SHUTDOWN_TIMEOUT_MS:-30000}

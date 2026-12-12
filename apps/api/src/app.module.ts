@@ -23,6 +23,7 @@ import { PagesModule } from "./pages/pages.module";
 import { ProjectsModule } from "./projects/projects.module";
 import { RedisModule } from "./redis/redis.module";
 import { StorageModule } from "./storage/storage.module";
+import { ThumbnailsModule } from "./thumbnails/thumbnails.module";
 import { UsersModule } from "./users/users.module";
 import { VersionsModule } from "./versions/versions.module";
 import { WorkspacesModule } from "./workspaces/workspaces.module";
@@ -46,6 +47,7 @@ import { WorkspacesModule } from "./workspaces/workspaces.module";
     ProjectsModule,
     PagesModule,
     VersionsModule,
+    ThumbnailsModule,
     AssetsModule,
     CommentsModule,
     ComponentsModule,

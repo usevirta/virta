@@ -4,28 +4,38 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsx watch --env-file-if-exists=../../.env src/main.ts",
-    "build": "tsdown",
+    "dev": "pnpm build:engine && tsx watch --env-file-if-exists=../../.env src/main.ts",
+    "build": "tsdown && pnpm build:engine",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "build:engine": "esbuild ../../packages/components/src/frame.ts --bundle --platform=browser --target=es2022 --minify --outfile=dist/component-engine.js"
   },
   "devDependencies": {
     "@types/css-tree": "^3.2.0",
     "parse5": "^8.1.1",
-    "tsx": "^4.23.15"
+    "tsx": "^4.23.15",
+    "esbuild": "0.28.2",
+    "@virta/components": "workspace:*"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1146.0",
     "@aws-sdk/s3-request-presigner": "3.1146.0",
     "@virta/export": "workspace:*",
+    "@virta/render": "workspace:*",
     "@virta/schema": "workspace:*",
+    "@virta/tokens": "workspace:*",
     "bullmq": "^6.3.11",
     "css-tree": "^3.2.1",
     "drizzle-orm": "^0.45.3",
     "ioredis": "^6.0.0",
+    "playwright": "1.63.0",
     "saxes": "^6.0.0",
     "sharp": "^0.35.6",
     "yjs": "^13.6.33",
-    "zod": "^4.6.5"
+    "zod": "^4.6.5",
+    "tailwindcss": "4.3.5"
+  },
+  "imports": {
+    "#component-engine": "./dist/component-engine.js"
   }
 }

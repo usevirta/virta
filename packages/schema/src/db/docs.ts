@@ -7,6 +7,8 @@ import {
   integer,
   pgEnum,
   pgTable,
+  primaryKey,
+  text,
   timestamp,
   uniqueIndex,
   uuid,
@@ -67,4 +69,29 @@ export const docCheckpoints = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("doc_checkpoints_doc_id_upto_update_id_idx").on(t.docId, t.uptoUpdateId)],
+);
+
+/** One current private preview per frame. The root and source are also invalidation keys. */
+export const frameThumbnails = pgTable(
+  "frame_thumbnails",
+  {
+    rootDocId: uuid("root_doc_id")
+      .notNull()
+      .references(() => docs.id, { onDelete: "cascade" }),
+    frameId: text("frame_id").notNull(),
+    sourceDocId: uuid("source_doc_id")
+      .notNull()
+      .references(() => docs.id, { onDelete: "cascade" }),
+    objectKey: text("object_key"),
+    renderError: text("render_error"),
+    failedAt: timestamp("failed_at", { withTimezone: true }),
+    failureCount: integer("failure_count").notNull().default(0),
+    componentDocIds: uuid("component_doc_ids").array().notNull().default([]),
+  },
+  (t) => [
+    primaryKey({ columns: [t.rootDocId, t.frameId] }),
+    index("frame_thumbnails_object_idx").on(t.objectKey),
+    index("frame_thumbnails_components_idx").using("gin", t.componentDocIds),
+    index("frame_thumbnails_source_idx").on(t.sourceDocId),
+  ],
 );

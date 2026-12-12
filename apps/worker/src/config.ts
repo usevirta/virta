@@ -1,9 +1,17 @@
 import { smtpEnvShape } from "@virta/schema/mail";
+import { SIGNING_KEY_ID_PATTERN, MIN_SIGNING_SECRET_LENGTH } from "@virta/schema/signing";
 import { storageEnvShape } from "@virta/schema/storage";
 import { z } from "zod";
 
 const EnvSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  RENDER_ORIGIN_URL: z.url({ protocol: /^https?$/ }).default("http://localhost:3105"),
+  RENDER_SIGNING_KEY_ID: z.string().regex(SIGNING_KEY_ID_PATTERN).default("k1"),
+  RENDER_SIGNING_SECRET: z.preprocess(
+    (v) => (v === "" ? undefined : v),
+    z.string().min(MIN_SIGNING_SECRET_LENGTH).optional(),
+  ),
+  VIRTA_DEV_SIGNING_KEY: z.preprocess((v) => (v === "" ? undefined : v), z.stringbool().optional()),
   WORKER_PORT: z.coerce.number().int().min(0).max(65535).default(3104),
   DATABASE_URL: z.string().min(1),
   REDIS_URL: z.string().min(1),

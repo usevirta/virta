@@ -311,6 +311,12 @@ export function EditorRoute({
       ),
     [activeId, project.id],
   );
+  useEffect(() => {
+    if (!activeId || !thumbnailScope) return;
+    void api
+      .send("POST", `/projects/${thumbnailScope.projectId}/boards/${activeId}/thumbnails`)
+      .catch(() => undefined);
+  }, [api, activeId, thumbnailScope]);
   const bounds = useMemo(
     () => ({
       content: () => {

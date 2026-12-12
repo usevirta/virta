@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { parseDocumentName } from "@virta/schema";
-import { createDb } from "@virta/schema/db";
+import { frameThumbnails, createDb } from "@virta/schema/db";
 import {
   DOC_FLUSH_FAIL_CLOSED_AFTER_MS,
   DOC_FLUSH_HEARTBEAT_MS,
@@ -10,6 +10,9 @@ import {
 } from "@virta/schema/doc-flush";
 import { DocFlushClient } from "@virta/schema/doc-flush/client";
 import { LockRegistry, startLockSweeper } from "@virta/schema/lock-registry";
+import { QUEUE_NAMES, frameThumbnailPayload, thumbnailJobOptions } from "@virta/schema/queues";
+import { Queue } from "bullmq";
+import { and, eq, or, inArray, arrayContains } from "drizzle-orm";
 import { Redis } from "ioredis";
 import { AccessRevalidation } from "./access-revalidation";
 import { authDepsFrom, createAccessCheck } from "./auth";
@@ -26,9 +29,11 @@ import {
 import { ProjectEventRelay } from "./project-events";
 import { createCollabServer } from "./server";
 import { shutdown } from "./shutdown";
+import { ThumbnailChanges } from "./thumbnail-changes";
 import { AutomaticVersions } from "./versions/auto";
 import { ProjectVersions } from "./versions/capture";
 import { startRestoreResponder } from "./versions/restore";
+import type * as Y from "yjs";
 
 function fail(error: unknown): never {
   const message =
@@ -51,6 +56,33 @@ async function bootstrap() {
     );
   });
 
+  const thumbnails = new Queue(QUEUE_NAMES.frameThumbnail, { connection: redis });
+  thumbnails.on("error", (error) =>
+    writeLog({ level: "warn", message: "Thumbnail queue error", error: error.message }),
+  );
+  const changes = new ThumbnailChanges();
+  async function scheduleThumbnails(docId: string, document: Y.Doc, caughtUp: boolean) {
+    const ids = changes.flush(document, caughtUp);
+    if (ids?.length === 0) return;
+    const rows = await db
+      .select({ rootDocId: frameThumbnails.rootDocId, frameId: frameThumbnails.frameId })
+      .from(frameThumbnails)
+      .where(
+        ids
+          ? and(eq(frameThumbnails.rootDocId, docId), inArray(frameThumbnails.frameId, ids))
+          : or(
+              eq(frameThumbnails.sourceDocId, docId),
+              arrayContains(frameThumbnails.componentDocIds, [docId]),
+            ),
+      );
+    if (rows.length)
+      await thumbnails.addBulk(
+        rows.map((row) => {
+          const data = frameThumbnailPayload.parse(row);
+          return { name: QUEUE_NAMES.frameThumbnail, data, opts: thumbnailJobOptions(data) };
+        }),
+      );
+  }
   const compactionQueue = createCompactionQueue(redis);
   const compaction = createCompactionScheduler({
     enqueue: (docId) => compactionQueue.enqueue(docId),
@@ -68,7 +100,16 @@ async function bootstrap() {
 
   const persistence = createPersistence({
     db,
-    onPersisted: (docId, count) => {
+    onLoaded: (document) => changes.load(document),
+    onPersisted: (docId, count, document, caughtUp) => {
+      void scheduleThumbnails(docId, document, caughtUp).catch((error: unknown) =>
+        writeLog({
+          level: "warn",
+          message: "Thumbnail invalidation failed",
+          docId,
+          error: String(error),
+        }),
+      );
       compaction.recordPersisted(docId, count);
     },
     flushIntervalMs: config.COLLAB_PERSIST_FLUSH_INTERVAL_MS,
@@ -207,6 +248,7 @@ async function bootstrap() {
         stopSweeper();
         await Promise.allSettled([
           compactionQueue.close(),
+          thumbnails.close(),
           Promise.allSettled([
             locks.stop(),
             access.stop(),

@@ -571,9 +571,15 @@ importers:
       '@virta/export':
         specifier: workspace:*
         version: link:../../packages/export
+      '@virta/render':
+        specifier: workspace:*
+        version: link:../../packages/render
       '@virta/schema':
         specifier: workspace:*
         version: link:../../packages/schema
+      '@virta/tokens':
+        specifier: workspace:*
+        version: link:../../packages/tokens
       bullmq:
         specifier: ^6.3.11
         version: 6.3.11(ioredis@6.0.0(supports-color@10.2.2))(pg@8.23.1)
@@ -586,12 +592,18 @@ importers:
       ioredis:
         specifier: ^6.0.0
         version: 6.0.0(supports-color@10.2.2)
+      playwright:
+        specifier: 1.63.0
+        version: 1.63.0
       saxes:
         specifier: ^6.0.0
         version: 6.0.0
       sharp:
         specifier: ^0.35.6
         version: 0.35.6(@types/node@26.6.4)
+      tailwindcss:
+        specifier: 4.3.5
+        version: 4.3.5
       yjs:
         specifier: ^13.6.33
         version: 13.6.33
@@ -602,6 +614,12 @@ importers:
       '@types/css-tree':
         specifier: ^3.2.0
         version: 3.2.0
+      '@virta/components':
+        specifier: workspace:*
+        version: link:../../packages/components
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
       parse5:
         specifier: ^8.1.1
         version: 8.1.1
@@ -658,6 +676,9 @@ importers:
       postcss:
         specifier: 8.5.28
         version: 8.5.28
+      tailwindcss:
+        specifier: 4.3.5
+        version: 4.3.5
     devDependencies:
       '@vitest/browser-playwright':
         specifier: ^5.0.3

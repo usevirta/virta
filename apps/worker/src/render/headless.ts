@@ -1,0 +1,157 @@
+import { EDITOR_CSP } from "@virta/render/csp";
+import { chromium } from "playwright";
+
+export type CaptureInput = {
+  html: string;
+  width: number;
+  height: number;
+  autoHeight: boolean;
+  resources: ReadonlySet<string>;
+};
+
+export function viewportDimension(value: number): number {
+  return Math.max(1, Math.min(4096, Math.round(value)));
+}
+
+function launchBrowser() {
+  return chromium.launch({
+    env: {
+      HOME: process.env["HOME"] ?? "/tmp",
+      PATH: "/usr/local/bin:/usr/bin:/bin",
+      LANG: "C.UTF-8",
+    },
+    chromiumSandbox: true,
+    executablePath: process.env["CHROMIUM_EXECUTABLE_PATH"],
+    timeout: 10_000,
+    proxy: { server: "http://127.0.0.1:9", bypass: "<-loopback>" },
+    args: [
+      "--disable-dev-shm-usage",
+      // Full Chromium isolates sandboxed iframes in their own process, where Playwright misses
+      // their subresource requests and the runtime script is never routed.
+      "--disable-features=IsolateSandboxedIframes",
+      "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+    ],
+  });
+}
+
+export async function checkChromium() {
+  const browser = await launchBrowser();
+  try {
+    await browser.newPage();
+  } finally {
+    await browser.close();
+  }
+}
+
+/** The browser has no direct network route. The host supplies only named render resources. */
+export async function captureFrame(input: CaptureInput) {
+  const browser = await launchBrowser();
+  const deadline = setTimeout(() => {
+    void browser.close().catch(() => undefined);
+  }, 25_000);
+  try {
+    const context = await browser.newContext({
+      viewport: { width: viewportDimension(input.width), height: viewportDimension(input.height) },
+      serviceWorkers: "block",
+      acceptDownloads: false,
+    });
+    context.setDefaultTimeout(12_000);
+    await context.routeWebSocket("**/*", (socket) => socket.close());
+    let remainingBytes = 64 * 1024 * 1024;
+    let requests = 0;
+    await context.route("**/*", async (route) => {
+      const req = route.request();
+      if (
+        ++requests > 256 ||
+        req.method() !== "GET" ||
+        req.isNavigationRequest() ||
+        !input.resources.has(req.url())
+      ) {
+        await route.abort();
+        return;
+      }
+      try {
+        const response = await fetch(req.url(), {
+          redirect: "error",
+          signal: AbortSignal.timeout(6000),
+        });
+        if (!response.ok || !response.body) throw new Error("Render resource unavailable");
+        const reader = response.body.getReader();
+        const chunks: Uint8Array[] = [];
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          remainingBytes -= value.byteLength;
+          if (remainingBytes < 0) {
+            await reader.cancel();
+            throw new Error("Thumbnail resource budget exceeded");
+          }
+          chunks.push(value);
+        }
+        await route.fulfill({
+          body: Buffer.concat(chunks),
+          headers: {
+            "access-control-allow-origin": "*",
+            "content-type": response.headers.get("content-type") ?? "application/octet-stream",
+          },
+        });
+      } catch {
+        await route.abort().catch(() => undefined);
+      }
+    });
+    const page = await context.newPage();
+    await page.setContent(`<meta http-equiv="Content-Security-Policy" content="${EDITOR_CSP}">`);
+    await page.evaluate(
+      ({ html }) => {
+        document.body.style.margin = "0";
+        const frame = document.createElement("iframe");
+        frame.setAttribute("sandbox", "allow-scripts");
+        frame.style.cssText = "border:0;width:100vw;height:100vh;display:block";
+        const state = document.documentElement.dataset;
+        window.addEventListener("message", (event: MessageEvent) => {
+          if (event.source !== frame.contentWindow) return;
+          const message = event.data as {
+            channel?: string;
+            v?: number;
+            type?: string;
+            frameId?: string;
+            height?: number;
+          };
+          if (!message || message.channel !== "virta" || message.v !== 1) return;
+          if (message.type === "ready")
+            frame.contentWindow?.postMessage(
+              { channel: "virta", v: 1, type: "init", frameId: "preview" },
+              "*",
+            );
+          if (message.frameId !== "preview") return;
+          if (
+            message.type === "size" &&
+            typeof message.height === "number" &&
+            Number.isFinite(message.height)
+          )
+            state.height = String(message.height);
+        });
+        frame.addEventListener("load", () => {
+          state.loaded = "true";
+        });
+        frame.srcdoc = html;
+        document.body.append(frame);
+      },
+      { html: input.html },
+    );
+    await page.waitForFunction(
+      () => !!document.documentElement.dataset.height && !!document.documentElement.dataset.loaded,
+    );
+    const result = await page.evaluate(() => ({ ...document.documentElement.dataset }));
+    if (input.autoHeight)
+      await page.setViewportSize({
+        width: viewportDimension(input.width),
+        height: viewportDimension(Number(result.height)),
+      });
+    const png = await page.screenshot({ type: "png", timeout: 5000 });
+    return { png, error: null };
+  } finally {
+    clearTimeout(deadline);
+    await browser.close();
+  }
+}

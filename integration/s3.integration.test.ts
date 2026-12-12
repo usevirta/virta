@@ -1,12 +1,18 @@
 import {
   DeleteObjectCommand,
   GetObjectCommand,
+  GetBucketLifecycleConfigurationCommand,
   HeadBucketCommand,
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
 import { beforeAll, describe, expect, it } from "vitest";
-import { bootstrap, configureBucketCors, editorOrigins } from "../scripts/dev-bootstrap";
+import {
+  bootstrap,
+  configureBucketCors,
+  configureThumbnailRetention,
+  editorOrigins,
+} from "../scripts/dev-bootstrap";
 import { loadEnv } from "./env";
 
 const env = loadEnv();
@@ -26,6 +32,23 @@ describe("garage S3 API", () => {
     bootstrap();
     bootstrap();
     await configureBucketCors(env);
+  });
+
+  it("leaves no active thumbnail expiry rule", async () => {
+    await configureThumbnailRetention(client, bucket);
+    await configureThumbnailRetention(client, bucket);
+    const result = await client
+      .send(new GetBucketLifecycleConfigurationCommand({ Bucket: bucket }))
+      .catch((error: unknown) => {
+        if (error instanceof Error && error.name === "NoSuchLifecycleConfiguration")
+          return { Rules: [] };
+        throw error;
+      });
+    expect(
+      result.Rules?.some(
+        (rule) => rule.ID === "virta-frame-thumbnails" && rule.Status === "Enabled",
+      ),
+    ).toBeFalsy();
   });
 
   it("finds the virta-assets bucket", async () => {

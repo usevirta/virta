@@ -16,7 +16,8 @@
     "./email-lint": "./src/email-lint.ts",
     "./tailwind-classes": "./src/tailwind-classes/index.ts",
     "./managed-css": "./src/managed-css/index.ts",
-    "./html-ops": "./src/html-ops/index.ts"
+    "./html-ops": "./src/html-ops/index.ts",
+    "./tailwind": "./src/tailwind/index.ts"
   },
   "scripts": {
     "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
@@ -28,7 +29,8 @@
   "dependencies": {
     "@virta/schema": "workspace:*",
     "parse5": "8.0.1",
-    "postcss": "8.5.28"
+    "postcss": "8.5.28",
+    "tailwindcss": "4.3.5"
   },
   "devDependencies": {
     "@vitest/browser-playwright": "^5.0.3",

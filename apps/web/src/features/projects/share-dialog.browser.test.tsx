@@ -99,7 +99,9 @@ describe("share dialog", () => {
     await dialog.getByRole("textbox", { name: "Guest email address" }).fill("nope");
     await dialog.getByRole("button", { name: "Invite" }).click();
     await expect.element(dialog.getByText("“nope” is not a valid email address.")).toBeVisible();
-    expect(calls.some((call) => call.method === "POST")).toBe(false);
+    expect(calls.some((call) => call.method === "POST" && !call.url.endsWith("/thumbnails"))).toBe(
+      false,
+    );
 
     await dialog
       .getByRole("textbox", { name: "Guest email address" })
@@ -110,7 +112,7 @@ describe("share dialog", () => {
     await expect.element(dialog.getByText("Can see the board and the prototype")).toBeVisible();
     await dialog.getByRole("button", { name: "Invite" }).click();
     await expect.element(page.getByText("Invitation sent to client@northwind.io")).toBeVisible();
-    const post = calls.find((call) => call.method === "POST");
+    const post = calls.find((call) => call.method === "POST" && !call.url.endsWith("/thumbnails"));
     expect(post?.body).toEqual({ email: "client@northwind.io", permission: "view" });
   });
 

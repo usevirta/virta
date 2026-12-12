@@ -53,6 +53,7 @@ import {
   useThumbnailScope,
   type ThumbnailSlot,
 } from "./thumbnail-cache";
+import { useServerThumbnail } from "./useServerThumbnail";
 import { useFrameTokenAttributes, useTokenSheet } from "./useTokenSheet";
 import { useFrameVirtualization } from "./virtualizer";
 import type {
@@ -242,7 +243,10 @@ export function FrameNode({ id, box, node, project }: NodeRendererProps) {
   }, [recorder, holdsLock, snapshotResult, snapshotId, replay, project]);
 
   // Loaded and kept in memory only while it is what the frame shows on screen.
-  const thumbnail = useFrameThumbnail(visible && !live ? slot : null);
+  const visibleSlot = visible && !live ? slot : null;
+  const localThumbnail = useFrameThumbnail(visibleSlot);
+  const serverThumbnail = useServerThumbnail(localThumbnail ? null : visibleSlot, id);
+  const thumbnail = localThumbnail ?? serverThumbnail;
 
   // Only the lock holder stores the measured height (auto-height.ts).
   const heightToWrite = auto && holdsLock ? autoHeightToWrite(state.height, box.h) : null;

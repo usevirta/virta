@@ -64,8 +64,9 @@ export type PersistenceOptions = {
    * it is refused, and so is every later one of any document until they have drained to half.
    */
   maxBufferedBytes?: number;
+  onLoaded?: (document: Document) => void;
   /** Called after each batch of updates of a document has been written to Postgres. */
-  onPersisted?: (docId: string, count: number) => void;
+  onPersisted?: (docId: string, count: number, document: Document, caughtUp: boolean) => void;
   /** Storage of documents and updates; defaults to Postgres through `db`. */
   store?: DocStore;
   /** Structured log sink; defaults to JSON lines on stderr. */
@@ -294,7 +295,12 @@ export function createPersistence(options: PersistenceOptions): Persistence {
       batcher: new Batcher<PendingUpdate>({
         write: async (updates) => {
           await store.append(docId, updates);
-          options.onPersisted?.(docId, updates.length);
+          options.onPersisted?.(
+            docId,
+            updates.length,
+            document,
+            buffer.persisted + updates.length === buffer.pushed,
+          );
           buffer.persisted += updates.length;
           countBytes(-updates.reduce((sum, { update }) => sum + update.byteLength, 0));
           for (const [connection, last] of buffer.waiting) {
@@ -413,6 +419,7 @@ export function createPersistence(options: PersistenceOptions): Persistence {
     // written back. Unlike `onChange` (a later microtask), the listener runs inside the
     // transaction, so a connection learns its edit is unsaved before it gets the answer.
     afterLoadDocument({ document }) {
+      options.onLoaded?.(document);
       document.on("update", (update: Uint8Array, origin: unknown) => {
         if (origin !== PERSISTED_COPY) record(document, update, origin);
       });

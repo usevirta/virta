@@ -90,7 +90,9 @@ describe("API tokens", () => {
     await dialog.getByRole("button", { name: "Create token" }).click();
     await dialog.getByRole("button", { name: "Create token" }).click();
     await expect.element(page.getByText("Give the token a name first")).toBeVisible();
-    expect(calls.some((call) => call.method === "POST")).toBe(false);
+    expect(calls.some((call) => call.method === "POST" && !call.url.endsWith("/thumbnails"))).toBe(
+      false,
+    );
 
     await dialog.getByRole("textbox", { name: "Name" }).fill("Claude Code on laptop");
     await dialog.getByRole("combobox", { name: "Expires" }).selectOptions("90");
@@ -102,7 +104,9 @@ describe("API tokens", () => {
     await dialog.getByRole("checkbox", { name: "Edit pages" }).click();
     await dialog.getByRole("button", { name: "Create token" }).click();
     await expect.element(dialog.getByText(SECRET)).toBeVisible();
-    expect(calls.find((call) => call.method === "POST")?.body).toEqual({
+    expect(
+      calls.find((call) => call.method === "POST" && !call.url.endsWith("/thumbnails"))?.body,
+    ).toEqual({
       name: "Claude Code on laptop",
       scopes: ["read", "write"],
       expiresInDays: 90,

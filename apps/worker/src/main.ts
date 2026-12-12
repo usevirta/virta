@@ -1,20 +1,26 @@
 import { createDb } from "@virta/schema/db";
+import { PublishedLibraries } from "@virta/schema/library-content";
 import { sendMail } from "@virta/schema/mail";
-import { QUEUE_NAMES } from "@virta/schema/queues";
+import { frameThumbnailPayload, QUEUE_NAMES } from "@virta/schema/queues";
+import { DEVELOPMENT_SIGNING_SECRET, signingKeyIssues } from "@virta/schema/signing";
 import { ObjectStorage } from "@virta/schema/storage";
+import { Worker } from "bullmq";
 import { Redis } from "ioredis";
 import sharp from "sharp";
 import { ConfigError, loadConfig } from "./config";
 import { runCommentDigest, startCommentDigest } from "./jobs/comment-digest";
 import { createCompactionStore } from "./jobs/compact-doc";
+import { frameThumbnail } from "./jobs/frame-thumbnail";
 import {
   effectiveImageLimits,
   generateImageVariants,
   imageJobConcurrency,
 } from "./jobs/image-variants";
 import { sanitizeSvgAsset } from "./jobs/sanitize-svg";
+import { startThumbnailSweep } from "./jobs/sweep-thumbnails";
 import { startVersionThinning } from "./jobs/thin-versions";
 import { createAssetWorker, createCompactDocWorker, stopWorker, writeLog } from "./queues";
+import { checkChromium } from "./render/headless";
 import { createServer } from "./server";
 
 function fail(error: unknown): never {
@@ -46,11 +52,57 @@ async function bootstrap() {
   });
   // Decoded images stay out of libvips' operation cache: memory is released after each job.
   sharp.cache(false);
+  const libraries = new PublishedLibraries(db);
+  const thumbnailsEnabled = await checkChromium().then(
+    () => true,
+    (error: unknown) => {
+      writeLog({
+        level: "error",
+        message:
+          "Thumbnails disabled: sandboxed Chromium startup failed. Check seccomp, user namespaces and the browser installation.",
+        error: String(error),
+      });
+      return false;
+    },
+  );
+  const thumbnailWorker = thumbnailsEnabled
+    ? new Worker(
+        QUEUE_NAMES.frameThumbnail,
+        async (job) => {
+          const issues = signingKeyIssues({
+            production: config.NODE_ENV === "production",
+            devKey: config.VIRTA_DEV_SIGNING_KEY === true,
+            secrets: [["RENDER_SIGNING_SECRET", config.RENDER_SIGNING_SECRET]],
+          });
+          if (issues.length) throw new Error(issues[0]?.message);
+          await frameThumbnail(
+            db,
+            storage,
+            new URL(config.RENDER_ORIGIN_URL).origin,
+            {
+              kid: config.RENDER_SIGNING_KEY_ID,
+              secret: config.RENDER_SIGNING_SECRET ?? DEVELOPMENT_SIGNING_SECRET,
+            },
+            frameThumbnailPayload.parse(job.data),
+            libraries,
+          );
+        },
+        { connection: redis, concurrency: 1 },
+      )
+    : undefined;
+  thumbnailWorker?.on("error", (error) =>
+    writeLog({ level: "warn", message: "Thumbnail queue error", error: error.message }),
+  );
+  thumbnailWorker?.on("failed", (job) =>
+    writeLog({ level: "warn", message: "Thumbnail failed", jobId: job?.id }),
+  );
   const workers = [
     await startVersionThinning(db, redis),
+    await startThumbnailSweep(db, storage, redis),
     await startCommentDigest(redis, () =>
       runCommentDigest(db, config.WEB_URL, (mail) => sendMail(config, mail)),
     ),
+    ...(thumbnailWorker ? [thumbnailWorker] : []),
     createCompactDocWorker({
       connection: redis,
       store: createCompactionStore(db),

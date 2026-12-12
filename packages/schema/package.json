@@ -36,7 +36,9 @@
     "./ui-prefs": "./src/ui-prefs/index.ts",
     "./vid": "./src/vid/index.ts",
     "./comment-settings": "./src/comment-settings.ts",
-    "./mail": "./src/mail/index.ts"
+    "./mail": "./src/mail/index.ts",
+    "./library-content": "./src/library-content/index.ts",
+    "./library-state": "./src/library-content/library-state.ts"
   },
   "scripts": {
     "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",

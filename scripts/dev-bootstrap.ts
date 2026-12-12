@@ -2,7 +2,13 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { PutBucketCorsCommand, S3Client } from "@aws-sdk/client-s3";
+import {
+  GetBucketLifecycleConfigurationCommand,
+  PutBucketLifecycleConfigurationCommand,
+  PutBucketCorsCommand,
+  S3Client,
+  type LifecycleRule,
+} from "@aws-sdk/client-s3";
 
 const root = resolve(fileURLToPath(import.meta.url), "../..");
 const ANSI = new RegExp(String.raw`\u001b\[[0-9;]*m`, "g");
@@ -105,11 +111,7 @@ export function editorOrigins(env: NodeJS.ProcessEnv = process.env): string[] {
   return [...new Set(origins)];
 }
 
-/**
- * Lets the editor upload assets straight to the bucket with presigned PUTs (09 · Storage). Only
- * the headers a presigned upload carries are allowed.
- */
-export async function configureBucketCors(env: NodeJS.ProcessEnv = process.env): Promise<void> {
+function bucketClient(env: NodeJS.ProcessEnv) {
   const config = configFromEnv(env);
   const client = new S3Client({
     endpoint: env["S3_ENDPOINT"],
@@ -117,10 +119,19 @@ export async function configureBucketCors(env: NodeJS.ProcessEnv = process.env):
     forcePathStyle: env["S3_FORCE_PATH_STYLE"] === "true",
     credentials: { accessKeyId: config.accessKeyId, secretAccessKey: config.secretAccessKey },
   });
+  return { client, bucket: config.bucket };
+}
+
+/**
+ * Lets the editor upload assets straight to the bucket with presigned PUTs (09 · Storage). Only
+ * the headers a presigned upload carries are allowed.
+ */
+export async function configureBucketCors(env: NodeJS.ProcessEnv = process.env): Promise<void> {
+  const { client, bucket } = bucketClient(env);
   try {
     await client.send(
       new PutBucketCorsCommand({
-        Bucket: config.bucket,
+        Bucket: bucket,
         CORSConfiguration: {
           // One rule per origin: Garage answers with the whole origin list of the matching rule,
           // and browsers accept a single origin only.
@@ -139,10 +150,40 @@ export async function configureBucketCors(env: NodeJS.ProcessEnv = process.env):
   }
 }
 
+/** Retire the legacy expiry rule. The worker now checks database references. */
+export async function configureThumbnailRetention(client: S3Client, bucket: string) {
+  let rules: LifecycleRule[];
+  try {
+    const current = await client.send(
+      new GetBucketLifecycleConfigurationCommand({ Bucket: bucket }),
+    );
+    rules = current.Rules ?? [];
+  } catch (error) {
+    if (!(error instanceof Error && error.name === "NoSuchLifecycleConfiguration")) throw error;
+    rules = [];
+  }
+  const id = "virta-frame-thumbnails";
+  if (!rules.some((rule) => rule.ID === id && rule.Status === "Enabled")) return;
+  await client.send(
+    new PutBucketLifecycleConfigurationCommand({
+      Bucket: bucket,
+      LifecycleConfiguration: {
+        Rules: rules.map((rule) => (rule.ID === id ? { ...rule, Status: "Disabled" } : rule)),
+      },
+    }),
+  );
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const envFile = resolve(root, ".env");
   if (existsSync(envFile)) process.loadEnvFile(envFile);
   bootstrap();
   await configureBucketCors();
+  const { client, bucket } = bucketClient(process.env);
+  try {
+    await configureThumbnailRetention(client, bucket);
+  } finally {
+    client.destroy();
+  }
   process.stdout.write(`Garage ready: bucket ${process.env["S3_BUCKET"] ?? ""}\n`);
 }

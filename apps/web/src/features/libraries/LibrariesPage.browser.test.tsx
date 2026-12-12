@@ -110,7 +110,9 @@ describe("libraries manager", () => {
     await expect.element(create.getByText("Tags look like acme-button.")).toBeVisible();
     await create.getByRole("button", { name: "Create library" }).click();
     await expect.element(create).not.toBeInTheDocument();
-    expect(calls.find((call) => call.method === "POST")?.body).toEqual({
+    expect(
+      calls.find((call) => call.method === "POST" && !call.url.endsWith("/thumbnails"))?.body,
+    ).toEqual({
       name: "Acme UI",
       prefix: "acme",
     });
@@ -252,7 +254,9 @@ describe("libraries manager", () => {
     await changelog.fill("Badge, and a denser card.");
     await publish.getByRole("button", { name: "Publish", exact: true }).click();
     await expect.element(publish).not.toBeInTheDocument();
-    expect(calls.find((call) => call.method === "POST")?.body).toEqual({
+    expect(
+      calls.find((call) => call.method === "POST" && !call.url.endsWith("/thumbnails"))?.body,
+    ).toEqual({
       changelog: "Badge, and a denser card.",
     });
     await expect.element(page.getByText("Acme UI v3 published")).toBeVisible();
@@ -372,7 +376,9 @@ describe("libraries manager", () => {
     const dialog = await openLibraries();
     await expect.element(dialog.getByText("Not linked to Checkout")).toBeVisible();
     await dialog.getByRole("button", { name: "Link at v2" }).click();
-    expect(calls.find((call) => call.method === "POST")?.body).toEqual({ libraryId: LIB });
+    expect(
+      calls.find((call) => call.method === "POST" && !call.url.endsWith("/thumbnails"))?.body,
+    ).toEqual({ libraryId: LIB });
     await expect.element(dialog.getByText("Linked to Checkout")).toBeVisible();
     await expect
       .element(dialog.getByText("Up to date on v2. No newer version has been published."))

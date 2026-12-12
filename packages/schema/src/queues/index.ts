@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { NodeId } from "../doc/ids";
 
 /**
  * Queue definitions shared by the producers (api, collab) and the consumer (worker). This module
@@ -6,6 +7,8 @@ import { z } from "zod";
  * the apps).
  */
 export const QUEUE_NAMES = {
+  frameThumbnail: "frame-thumbnail",
+  sweepThumbnails: "sweep-thumbnails",
   compactDoc: "compact-doc",
   thinVersions: "thin-versions",
   assetVariants: "asset-variants",
@@ -28,7 +31,9 @@ export type AssetJobPayload = z.infer<typeof assetJobPayloadSchema>;
 
 /** Payload type per queue. */
 export type QueuePayloads = {
+  [QUEUE_NAMES.sweepThumbnails]: Record<string, never>;
   [QUEUE_NAMES.thinVersions]: Record<string, never>;
+  [QUEUE_NAMES.frameThumbnail]: FrameThumbnailPayload;
   [QUEUE_NAMES.compactDoc]: CompactDocPayload;
   [QUEUE_NAMES.assetVariants]: AssetJobPayload;
   [QUEUE_NAMES.assetSanitizeSvg]: AssetJobPayload;
@@ -72,3 +77,27 @@ export const ASSET_JOB_OPTIONS = {
   attempts: 5,
   backoff: { type: "exponential", delay: 2000 },
 } as const;
+
+export const frameThumbnailPayload = z.object({ rootDocId: z.uuid(), frameId: NodeId });
+export type FrameThumbnailPayload = z.infer<typeof frameThumbnailPayload>;
+
+export function thumbnailJobOptions({ rootDocId, frameId }: FrameThumbnailPayload) {
+  return {
+    ...COMPACT_DOC_JOB_OPTIONS,
+    // Keep the first deadline fixed under continuous edits. The job reads persisted state.
+    delay: 2500,
+    deduplication: { id: rootDocId + "_" + frameId, replace: false, keepLastIfActive: true },
+  };
+}
+
+export function thumbnailCoolingDown(
+  row: { failedAt: Date | null; failureCount: number; renderError?: string | null } | undefined,
+  now = Date.now(),
+) {
+  if (!row?.failedAt || !row.failureCount) return false;
+  const delay =
+    row.renderError === "snapshot_timeout" && row.failureCount >= 3
+      ? 3_600_000
+      : Math.min(3_600_000, 30_000 * 2 ** (row.failureCount - 1));
+  return now < row.failedAt.getTime() + delay;
+}

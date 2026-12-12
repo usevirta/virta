@@ -1,4 +1,5 @@
 import { describe, expect, inject, it, vi } from "vitest";
+import { apiClient } from "../../app/api-client";
 import { createCameraStore } from "../camera";
 import { CameraContext } from "../camera-hooks";
 import {
@@ -107,6 +108,30 @@ describe("FrameNode", () => {
     // Further down, past the overflow, the frame is unloaded.
     camera.setCamera({ x: 0, y: -1700, zoom: 1 });
     await expect.poll(iframe).toBeNull();
+  });
+
+  it("loads the server preview for a visible frame never opened live", async () => {
+    const camera = createCameraStore();
+    camera.setViewport({ width: 1440, height: 900 });
+    camera.setCamera({ x: 0, y: 0, zoom: 0.2 });
+    const url = "https://storage.example/thumbs/test/hash.png";
+    const get = vi.spyOn(apiClient, "json").mockResolvedValue({ url, revision: "hash" });
+    try {
+      const { card, iframe, collab } = await renderFrame(
+        { viewport: { width: 317, height: 201 } },
+        (_project, nodes) => <CameraContext value={camera}>{nodes}</CameraContext>,
+      );
+      await expect.poll(() => card()?.querySelector("img.fr-thumb")?.getAttribute("src")).toBe(url);
+      expect(iframe()).toBeNull();
+      expect(collab.subdoc(SOURCE)).toBeUndefined();
+      expect(get).toHaveBeenCalledWith(
+        "GET",
+        `/projects/${TEST_SCOPE.projectId}/frames/${FRAME}/thumbnail`,
+        expect.anything(),
+      );
+    } finally {
+      get.mockRestore();
+    }
   });
 
   it("shows the captured thumbnail once the iframe is unloaded", async () => {
