@@ -291,3 +291,34 @@ describe("startSnapshot", () => {
     expect(posted[0]).toMatchObject({ type: "snapshotError", actionIndex: null, repairs: [] });
   });
 });
+
+it.each([false, true])(
+  "waits for load and replay before flow:ready (snapshot %s)",
+  async (replay) => {
+    // Deliver configuration synchronously during parsing so even a fast load cannot win the race.
+    const send = (body: HostMessageBody) =>
+      `dispatchEvent(new MessageEvent("message", { source: parent, origin: ${JSON.stringify(location.origin)}, data: ${JSON.stringify(hostMessage(FRAME_ID, body))} }));`;
+    const frame = mount(
+      `<button data-vid="button01">Go</button>
+    <script>
+      ${send({ type: "init" })}
+      ${send({ type: "setPrototype", flows: [] })}
+      addEventListener("load", () => { ${send({ type: "ping", seq: 1 })} }, { capture: true });
+    </script>`,
+      replay
+        ? {
+            seed: "snap0001",
+            deterministic: false,
+            actions: [{ t: "click", target: { vid: "button01" } }],
+          }
+        : undefined,
+    );
+    await vi.waitFor(() => expect(frame.messages.some((m) => m.type === "flow:ready")).toBe(true));
+    await vi.waitFor(() => expect(frame.messages.some((m) => m.type === "pong")).toBe(true));
+    const types = frame.messages.map((m) => m.type);
+    // flow:ready is posted once, and only after the snapshot replay has finished.
+    expect(types.filter((type) => type === "flow:ready")).toHaveLength(1);
+    if (replay) expect(types.indexOf("snapshotReady")).toBeLessThan(types.indexOf("flow:ready"));
+    else expect(types).not.toContain("snapshotReady");
+  },
+);

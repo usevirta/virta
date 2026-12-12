@@ -157,3 +157,13 @@ it("respects disabled outside dismissal and closes the overlay with Back", async
   await expect.poll(() => frames().length).toBe(1);
   expect(frames()[0]).toBe(base);
 });
+
+it("preloads the incoming screen and removes the outgoing iframe after push", async () => {
+  const old = await enter("push");
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    await expect.poll(() => old.closest(".pv-layer")?.getAnimations().length).toBe(1);
+    expect(frames()).toHaveLength(2);
+  }
+  await expect.poll(() => old.isConnected).toBe(false);
+  expect(frames()).toHaveLength(1);
+});

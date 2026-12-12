@@ -440,6 +440,7 @@ export interface RecordingMessage extends Envelope {
 }
 
 export type FrameMessage =
+  | (Envelope & { type: "flow:ready"; frameId: string })
   | (Envelope & { type: "flow:key"; frameId: string; key: "ArrowLeft" | "Escape" | "r" })
   | (Envelope & { type: "flow:trigger"; frameId: string; flowId: string })
   | (Envelope & { type: "flow:end"; frameId: string; flowId: string })

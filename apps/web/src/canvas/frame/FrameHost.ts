@@ -224,7 +224,7 @@ export type FrameHostOptions<Target extends CaptureTarget = CaptureTarget> = {
   onPrototypeEvent?: (
     event: Extract<
       FrameMessage,
-      { type: "flow:key" | "flow:trigger" | "flow:end" | "flow:linkWarning" }
+      { type: "flow:ready" | "flow:key" | "flow:trigger" | "flow:end" | "flow:linkWarning" }
     >,
   ) => void;
   onEscape?: () => void;
@@ -866,6 +866,7 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
         )
           onPrototypeEvent?.(message);
         return;
+      case "flow:ready":
       case "flow:key":
       case "flow:linkWarning":
         if (prototypeFlows) onPrototypeEvent?.(message);

@@ -41,7 +41,17 @@ function start(win: Window & { [STARTED]?: true }): void {
 
   const post = channel.post.bind(channel);
   const configurePrototype = createPrototype(win, post);
-  channel.on("setPrototype", (message) => configurePrototype(message.flows));
+  const loaded = new Promise<void>((resolve) => {
+    if (win.document.readyState === "complete") resolve();
+    else win.addEventListener("load", () => resolve(), { once: true });
+  });
+  // Replay can dispatch synthetic clicks. Bind only once the destination state is applied.
+  channel.on("setPrototype", ({ flows }) => {
+    void replayed.then(() => {
+      configurePrototype(flows);
+      if (Array.isArray(flows)) void loaded.then(() => post({ type: "flow:ready" }));
+    });
+  });
   const capture = createCapture(win, post);
   // Started last, once the runtime's own clocks are bound (see the end of `start`).
   let replayed: Promise<void> = Promise.resolve();

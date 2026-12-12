@@ -431,6 +431,7 @@ export const RecordingMessage = z.object({
 export type RecordingMessage = z.infer<typeof RecordingMessage>;
 
 export const FrameMessage = z.discriminatedUnion("type", [
+  z.strictObject({ ...envelope, type: z.literal("flow:ready"), frameId: FrameId }),
   z.strictObject({
     ...envelope,
     type: z.literal("flow:key"),

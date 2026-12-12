@@ -1,14 +1,15 @@
 import { viewerShortcut } from "@virta/runtime/protocol";
 import { readBoardNodes, readFlows, readStartingPoints } from "@virta/schema/ops";
-import { useEffect, useReducer, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
 import { useFrameEnv } from "../../canvas/frame/frame-env";
 import { readFrameProps } from "../../canvas/frame/frame-props";
 import { frameTitle } from "../../canvas/prototype/flow-labels";
 import { useYValue } from "../../collab/useYValue";
 import { useT } from "../../i18n/hooks";
-import { Button, Icon } from "../../ui";
-import { begin, externalUrl, navigate } from "./navigator";
+import { Button, Icon, useReducedMotion } from "../../ui";
+import { begin, externalUrl } from "./navigator";
 import { Screen, type Device } from "./Screen";
+import { playback, playTransition, type Playback } from "./transitions";
 import { ViewerHints, ViewerMenu } from "./ViewerMenu";
 import type { FrameEnv } from "../../canvas/frame/frame-env";
 import type { BoardId, ProjectDocAccessor, StartingPoint, NodeId, Flow } from "@virta/schema";
@@ -97,13 +98,35 @@ function Player({
   startId: string;
 }) {
   const t = useT("common");
-  const [state, dispatch] = useReducer(navigate, initial, begin);
+  const [{ state, transition }, dispatch] = useReducer(playback, initial, (id): Playback => ({
+    state: begin(id),
+  }));
+  const reduced = useReducedMotion();
   const [selected, select] = useState(startId);
   const [presenting, present] = useState(false);
   const stage = useRef<HTMLDivElement>(null);
   const [size, resize] = useState({ width: 0, height: 0 });
   const top = state.layers.at(-1);
   const base = devices.find((d) => d.id === state.layers[0]?.id);
+  useLayoutEffect(() => {
+    if (!transition) return;
+    const controller = new AbortController();
+    const finish = () => {
+      if (!controller.signal.aborted) dispatch({ done: state.serial });
+    };
+    const incoming = stage.current?.querySelector<HTMLElement>("[data-incoming]");
+    const outgoing = stage.current?.querySelector<HTMLElement>("[data-outgoing]") ?? null;
+    // Do not strand the controls if a document never finishes loading.
+    const timeout = window.setTimeout(finish, transition.ready ? 62000 : 15000);
+    if (transition.ready && incoming)
+      void playTransition(incoming, outgoing, transition.flow, reduced, controller.signal).then(
+        finish,
+      );
+    return () => {
+      controller.abort();
+      window.clearTimeout(timeout);
+    };
+  }, [transition, state.serial, reduced]);
   const point =
     points.find((p) => p.id === selected && p.frameId === state.start) ??
     points.find((p) => p.frameId === state.start);
@@ -146,11 +169,12 @@ function Player({
   useEffect(() => {
     const current = stage.current?.querySelector<HTMLIFrameElement>("[data-current] iframe");
     current?.focus({ preventScroll: true });
-  }, [top?.key]);
+  }, [top?.key, transition]);
   const scale = base ? Math.min(1, size.width / base.width, size.height / base.height) : 1;
   const held = state.held;
-  const layers = held
-    ? [...held.previous, ...state.layers.filter((l) => !held.previous.includes(l))]
+  const previous = transition?.from.layers ?? held?.previous;
+  const layers = previous
+    ? [...previous, ...state.layers.filter((l) => !previous.includes(l))]
     : state.layers;
   return (
     <main className="pv" data-theme-scope="dark" aria-label={t("viewer.title")}>
@@ -184,7 +208,10 @@ function Player({
               const device = devices.find((d) => d.id === layer.id);
               if (!device) return null;
               const current = layer === top;
-              const interactive = held ? held.previous.at(-1) === layer : current;
+              const interactive = held ? held.previous.at(-1) === layer : current && !transition;
+              const incoming = current && !!transition;
+              const outgoing =
+                transition?.from.layers.at(-1) === layer && !state.layers.includes(layer);
               const fit = layer.position
                 ? Math.min(
                     1,
@@ -196,6 +223,9 @@ function Player({
                 <div
                   key={layer.key}
                   className="pv-layer"
+                  data-incoming={incoming ? "" : undefined}
+                  data-outgoing={outgoing ? "" : undefined}
+                  style={{ opacity: incoming && !transition?.ready ? 0 : undefined }}
                   data-position={layer.position}
                   data-current={interactive ? "" : undefined}
                   inert={!interactive}
@@ -215,14 +245,15 @@ function Player({
                     <Screen
                       {...{ project, device, env, flows }}
                       onEvent={(event) => {
-                        if (!interactive) return;
+                        if (event.type === "flow:ready") return dispatch({ ready: layer.key });
+                        if (!interactive && !(incoming && event.type === "flow:trigger")) return;
                         if (event.type === "flow:key") return key(event.key);
                         if (event.type === "flow:end") return dispatch({ end: event.flowId });
                         if (event.type !== "flow:trigger" || held) return;
                         const flow = flows.find(
                           (f) => f.id === event.flowId && f.from.frameId === layer.id,
                         );
-                        if (!flow) return;
+                        if (!flow || (incoming && flow.trigger !== "after-delay")) return;
                         const target = flow.to;
                         if ("frameId" in target) {
                           if (!devices.some((d) => d.id === target.frameId)) return;
