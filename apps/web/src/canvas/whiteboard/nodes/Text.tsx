@@ -1,6 +1,7 @@
 import { DEFAULT_FONT_SIZE, readNodeText } from "@virta/schema/ops";
 import { z } from "zod";
 import { useYValue } from "../../../collab/useYValue";
+import { PlaceholderText, WireframeOwner } from "../PlaceholderText";
 import { useNodeTextEdit } from "../text-edit";
 import type { NodeRendererProps } from "../../nodes/registry";
 import type * as Y from "yjs";
@@ -30,7 +31,15 @@ export function Text({ id, box, node }: NodeRendererProps) {
   return (
     <foreignObject width={box.w} height={box.h} overflow="visible">
       <div className="wb-text" style={{ fontSize: view.fontSize, textAlign: view.align }}>
-        {editing ? null : view.text}
+        {editing ? null : view.text.includes("{{") ? (
+          <WireframeOwner node={node}>
+            {(section) =>
+              section ? <PlaceholderText section={section} text={view.text} /> : view.text
+            }
+          </WireframeOwner>
+        ) : (
+          view.text
+        )}
       </div>
     </foreignObject>
   );

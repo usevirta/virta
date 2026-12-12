@@ -225,10 +225,6 @@ const LABEL_SELECTOR = ".nd-flabel__main, .fr-badge, .nd-section__chip";
 const SECTION_CHIP_SELECTOR = ".nd-section__chip";
 const BADGE_SELECTOR = ".fr-badge";
 
-function onBadge(clientX: number, clientY: number): boolean {
-  return document.elementsFromPoint(clientX, clientY).some((el) => el.matches(BADGE_SELECTOR));
-}
-
 function capture(target: Element, event: ReactPointerEvent): void {
   try {
     target.setPointerCapture(event.pointerId);
@@ -266,6 +262,15 @@ export function SelectionLayer({
   const [marquee, setMarquee] = useState<Rect | null>(null);
   const [guides, setGuides] = useState<SnapGuides | null>(null);
   const [hover, setHover] = useState<NodeId | null>(null);
+  // The selection surface owns pointer gestures even over a sample tooltip.
+  const [sample, setSample] = useState<Element>();
+  useEffect(() => {
+    if (!sample || !enabled) return;
+    sample.dispatchEvent(new Event("sample-enter"));
+    return () => {
+      sample.dispatchEvent(new Event("sample-leave"));
+    };
+  }, [sample, enabled]);
   /** The pointer is over an interactive frame badge: the surface lets events through to it. */
   const [through, setThrough] = useState(false);
   const [canvasRevision, setCanvasRevision] = useState(0);
@@ -642,7 +647,9 @@ export function SelectionLayer({
     const current = gesture.current;
     if (!current) {
       if (!enabled) return;
-      setThrough(onBadge(event.clientX, event.clientY));
+      const elementsAtPointer = document.elementsFromPoint(event.clientX, event.clientY);
+      setThrough(elementsAtPointer.some((el) => el.matches(BADGE_SELECTOR)));
+      setSample(elementsAtPointer.find((el) => el.matches(".wb-placeholder[data-sample]")));
       const hit = nodeAt(event.clientX, event.clientY);
       const next = hit === null ? null : pickTarget(indexRef.current, hit, selectedRef.current);
       setHover((previous) => (previous === next ? previous : next));
@@ -896,6 +903,7 @@ export function SelectionLayer({
       ref={surfaceRef}
       className={through ? "sel sel--through" : "sel"}
       style={hole ? { clipPath: hole } : undefined}
+      onPointerDownCapture={() => setSample(undefined)}
       onPointerDown={onSurfacePointerDown}
       onDoubleClick={onSurfaceDoubleClick}
       onContextMenu={onSurfaceContextMenu}
@@ -903,6 +911,7 @@ export function SelectionLayer({
       onPointerUp={onPointerUp}
       onPointerCancel={cancel}
       onPointerLeave={() => {
+        setSample(undefined);
         setHover(null);
       }}
     >

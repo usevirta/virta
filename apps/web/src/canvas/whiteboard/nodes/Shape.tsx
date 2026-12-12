@@ -1,4 +1,4 @@
-import { NodeId, ShapeNode, WireframeLayout } from "@virta/schema";
+import { ShapeNode, WireframeLayout } from "@virta/schema";
 import {
   blockSemantic,
   DEFAULT_RADIUS,
@@ -7,18 +7,19 @@ import {
   SHAPE_KINDS,
 } from "@virta/schema/ops";
 import { useSyncExternalStore } from "react";
-import * as Y from "yjs";
 import { z } from "zod";
 import { useYValue } from "../../../collab/useYValue";
 import { ComponentBlock } from "../../../features/wireframe/ComponentBlock";
 import { ScreenLabel } from "../../../features/wireframe/ScreenPanel";
 import { useT, useFormat } from "../../../i18n/hooks";
 import { useLeftPanel } from "../../../panels/left/left-context";
-import { Badge, Icon } from "../../../ui";
+import { Badge, cx, Icon } from "../../../ui";
+import { PlaceholderText, WireframeOwner } from "../PlaceholderText";
 import { isPolygon, polygonPath, shapeInk, shapeTextPadding } from "../shape-path";
 import { useNodeTextEdit } from "../text-edit";
 import type { NodeRendererProps } from "../../nodes/registry";
 import type { ShapeKind } from "@virta/schema/ops";
+import type * as Y from "yjs";
 
 const Kind = z.enum(SHAPE_KINDS).catch("rect");
 const Paint = z.string().max(200).catch("#FFFFFF");
@@ -97,27 +98,10 @@ function Outline({ view, w, h }: { view: ShapeView; w: number; h: number }) {
   );
 }
 
-/** Subscribe only to the ancestor chain, so a group move or a section role change updates the chip. */
-function BlockLabels({
-  node,
-  shape,
-  visited = [],
-}: {
-  node: Y.Map<unknown>;
-  shape: NodeRendererProps;
-  visited?: Y.Map<unknown>[];
-}) {
-  const parentId = useYValue(node, () => NodeId.safeParse(node.get("parentId")).data);
-  const owner = node.parent;
-  const parent: unknown = owner instanceof Y.Map && parentId ? owner.get(parentId) : null;
-  const section = useYValue(parent instanceof Y.Map ? parent : null, () =>
-    parent instanceof Y.Map && parent.get("type") === "section"
-      ? parent.get("role") === "wireframe"
-      : null,
-  );
-  if (section === null && parent instanceof Y.Map && !visited.includes(parent))
-    return <BlockLabels node={parent} shape={shape} visited={[...visited, node]} />;
-  return <Labels shape={shape} active={!!section} />;
+export function blockTextClass(node: Y.Map<unknown>) {
+  const semantic = blockSemantic(node);
+  if (semantic === "heading") return "wb-heading";
+  return semantic || node.has("component") ? "wb-block" : "";
 }
 
 const layoutIcons = {
@@ -188,6 +172,7 @@ function Labels({
 export function Shape(props: NodeRendererProps) {
   const { id, box, node } = props;
   const view = useYValue(node, () => readShapeView(node), sameShape);
+  const block = useYValue(node, () => blockTextClass(node));
   const labels = useYValue(
     node,
     () =>
@@ -199,23 +184,32 @@ export function Shape(props: NodeRendererProps) {
   );
   const editing = useNodeTextEdit(id);
   if (!view) return null;
-  return (
+  const content = (section: Y.Map<unknown> | null) => (
     <>
-      <Outline view={view} w={box.w} h={box.h} />
       {view.text && !editing ? (
         <foreignObject width={box.w} height={box.h}>
           <div
-            className="wb-shape__text"
+            className={cx("wb-shape__text", block)}
             style={{
               color: shapeInk(view.fill),
               padding: shapeTextPadding(view.shape, box.w, box.h),
             }}
           >
-            {view.text}
+            {section && block && view.text.includes("{{") ? (
+              <PlaceholderText section={section} text={view.text} />
+            ) : (
+              view.text
+            )}
           </div>
         </foreignObject>
       ) : null}
-      {labels ? <BlockLabels node={node} shape={props} /> : null}
+      {labels ? <Labels shape={props} active={!!section} /> : null}
+    </>
+  );
+  return (
+    <>
+      <Outline view={view} w={box.w} h={box.h} />
+      {labels ? <WireframeOwner node={node}>{content}</WireframeOwner> : content(null)}
     </>
   );
 }

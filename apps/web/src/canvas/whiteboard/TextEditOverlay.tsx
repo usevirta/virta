@@ -6,7 +6,7 @@ import { cx } from "../../ui";
 import { useCamera, useCameraStore } from "../camera-hooks";
 import { boardToScreen } from "../coords";
 import { readNodeBox, sameBox, type NodeBox } from "../nodes/node-box";
-import { readShapeView } from "./nodes/Shape";
+import { blockTextClass, readShapeView } from "./nodes/Shape";
 import { readTextView } from "./nodes/Text";
 import { shapeInk, shapeTextPadding } from "./shape-path";
 import { bindTextarea } from "./text-binding";
@@ -44,7 +44,7 @@ function editStyle(node: Y.Map<unknown>, box: NodeBox): TextEditStyle | null {
     case "shape": {
       const view = readShapeView(node);
       return {
-        className: "wb-edit--shape",
+        className: cx("wb-edit--shape", blockTextClass(node)),
         style: {
           color: shapeInk(view.fill),
           padding: shapeTextPadding(view.shape, box.w, box.h),
