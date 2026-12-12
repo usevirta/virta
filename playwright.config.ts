@@ -28,6 +28,8 @@ export default defineConfig({
             INVITE_USER_LIMIT: "100000",
             INVITE_WORKSPACE_LIMIT: "100000",
             OAUTH_START_IP_LIMIT: "100000",
+            // Shortened so the lock expiry can be waited for (heartbeats come every 20 s).
+            LOCK_TTL_SECONDS: process.env["E2E_LOCK_TTL_SECONDS"] ?? "30",
           },
           url: `http://localhost:${process.env["API_PORT"] ?? "3101"}/health`,
           reuseExistingServer: false,
