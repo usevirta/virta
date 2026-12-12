@@ -13,9 +13,11 @@ import {
 import { z } from "zod";
 import { CurrentUser } from "../auth/current-user";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
+import { ShareAccess } from "../share-links/share-context";
 import { CommentsService } from "./comments.service";
 import { ThreadInput, ThreadRoute, Route, Filters, Status } from "./contracts";
 
+@ShareAccess()
 @Controller("projects/:projectId/threads")
 export class ThreadsController {
   constructor(@Inject(CommentsService) private readonly comments: CommentsService) {}

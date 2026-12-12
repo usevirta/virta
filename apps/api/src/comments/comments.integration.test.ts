@@ -8,21 +8,24 @@ import { generateAgentSessionSecret } from "@virta/schema/agent-sessions";
 import {
   agentSessions,
   apiTokens,
-  auditLog,
   projectVersions,
   applyStoredDoc,
+  auditLog,
   createDb,
   commentMail,
   docCheckpoints,
   loadDocState,
   migrateDb,
   projectGuests,
+  shareLinks,
+  shareKey,
   users,
   workspaceMembers,
   type Db,
 } from "@virta/schema/db";
 import { deliverCommentMail, type OutgoingMail } from "@virta/schema/mail";
 import { parseProjectEventEnvelope, PROJECT_EVENTS_CHANNEL } from "@virta/schema/project-events";
+import { hashToken } from "@virta/schema/session";
 import { and, eq } from "drizzle-orm";
 import { Redis } from "ioredis";
 import postgres from "postgres";
@@ -33,6 +36,8 @@ import { SessionService } from "../auth/session.service";
 import { configureHttp } from "../common/http";
 import { CONFIG, loadConfig } from "../config/config";
 import { ProjectsService } from "../projects/projects.service";
+import { REDIS } from "../redis/redis.module";
+import { ShareLinksService } from "../share-links/share-links.service";
 import { WorkspacesService } from "../workspaces/workspaces.service";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 
@@ -346,6 +351,132 @@ describe("project comment threads", () => {
     expect(mails[0]?.text).toContain("2 da leggere");
     expect(mails[0]?.text).toContain(unread.id);
     expect(mails[0]?.text).not.toContain(seen.id);
+  });
+  it("limits share sessions to their project and permission and rechecks revocation and expiry", async () => {
+    const route = "/projects/" + projectId + "/share-links";
+    const password = "shared secret";
+    const anonymous = { ...outsider, cookie: "" };
+    const create = async (permission: string, allowAnonymous = false) => {
+      const response = await call(owner, "POST", route, {
+        permission,
+        password,
+        allowAnonymous,
+        prototype: { boardId, frameId },
+        days: 1,
+      });
+      expect(response.status).toBe(201);
+      return (await response.json()) as { id: string; token: string };
+    };
+    const open = (token: string, secret = password, user = anonymous) =>
+      call(user, "POST", "/share-links/open", { token, password: secret, name: "Reviewer" });
+    const scoped = (session: string, endpoint = path, content: unknown = body) =>
+      fetch(base + endpoint, {
+        method: "POST",
+        headers: {
+          origin: webUrl,
+          "content-type": "application/json",
+          "x-virta-share": session,
+          cookie: owner.cookie,
+        },
+        body: JSON.stringify({ anchor: { kind: "board", boardId, x: 0, y: 0 }, body: content }),
+      });
+    expect((await call(guest, "POST", route, { permission: "view" })).status).toBe(403);
+    for (const prototype of [{ boardId: "missing00001" }, { boardId, frameId: "missing00002" }]) {
+      const response = await call(owner, "POST", route, { permission: "view", prototype });
+      expect(response.status).toBe(400);
+      expect(await response.text()).toContain("invalid_target");
+    }
+    const redis = app.get<Redis>(REDIS);
+    const view = await create("view");
+    const [stored] = await db.select().from(shareLinks).where(eq(shareLinks.id, view.id));
+    expect(stored?.tokenHash).toBe(hashToken(view.token));
+    expect(stored?.passwordHash).not.toContain(password);
+    expect(await (await call(owner, "GET", route)).text()).not.toContain(view.token);
+    expect((await open(view.token, "wrong")).status).toBe(403);
+    expect((await open(view.token, "wrong")).status).toBe(403);
+    const session = async (token: string, user = anonymous) =>
+      ((await (await open(token, password, user)).json()) as { session: string }).session;
+    const opened = (await (await open(view.token)).json()) as { session: string };
+    expect(opened).toMatchObject({ projectId, boardId, frameId });
+    const read = opened.session;
+    const project = () =>
+      fetch(base + "/projects/" + projectId, { headers: { "x-virta-share": read } });
+    await redis.expire(shareKey(read), 15);
+    expect(await (await project()).json()).toMatchObject({ id: projectId, role: "guest-view" });
+    expect(await redis.ttl(shareKey(read))).toBeGreaterThan(3500);
+    expect((await scoped(read)).status).toBe(403);
+    expect((await call(owner, "DELETE", route + "/" + view.id)).status).toBe(204);
+    expect((await open(view.token)).status).toBe(403);
+    expect((await project()).status).toBe(401);
+    const audit = await db.select().from(auditLog).where(eq(auditLog.target, view.id));
+    expect(audit.map((row) => row.action).sort()).toEqual([
+      "share.create",
+      "share.denied",
+      "share.denied",
+      "share.open",
+      "share.revoke",
+    ]);
+    expect(
+      audit
+        .filter((row) => row.action === "share.denied")
+        .map((row) => row.meta["reason"])
+        .sort(),
+    ).toEqual(["revoked", "wrong_password"]);
+    expect(JSON.stringify(audit)).not.toContain(view.token);
+    expect(JSON.stringify(audit)).not.toContain(password);
+    expect((await scoped(read)).status).toBe(401);
+    const comment = await create("comment");
+    expect(await (await open(comment.token)).json()).toMatchObject({ signIn: true });
+    const write = await session(comment.token, outsider);
+    const mention = (userId: string) =>
+      scoped(write, path, { nodes: [{ type: "mention", userId }] });
+    expect((await mention(reader.id)).status).toBe(201);
+    expect((await mention(outsider.id)).status).toBe(400);
+    expect((await scoped(write, "/projects/" + randomUUID() + "/threads")).status).toBe(403);
+    expect((await scoped(write, route)).status).toBe(403);
+    await db
+      .update(shareLinks)
+      .set({ expiresAt: new Date(0) })
+      .where(eq(shareLinks.id, comment.id));
+    expect((await open(comment.token)).status).toBe(403);
+    expect((await scoped(write)).status).toBe(401);
+    const named = await create("comment", true);
+    const first = await open(named.token);
+    const cookie = first.headers.get("set-cookie")?.split(";")[0] ?? "";
+    expect(cookie).toMatch(/^virta_guest=/);
+    const identity = (await first.json()) as { userId: string; session: string };
+    expect(await db.select().from(users).where(eq(users.id, identity.userId))).toHaveLength(0);
+    const posted = await scoped(identity.session);
+    expect(posted.status).toBe(201);
+    const thread = (await posted.json()) as { id: string };
+    expect(await (await call(owner, "GET", path + "/" + thread.id)).json()).toMatchObject({
+      comments: [{ authorId: identity.userId, authorName: "Reviewer", guest: true }],
+    });
+    expect(
+      await (await open(named.token, password, { ...anonymous, cookie })).json(),
+    ).toMatchObject({ userId: identity.userId });
+    const orphan = randomUUID();
+    await db
+      .insert(users)
+      .values({ id: orphan, name: "Unused", email: "share:" + orphan, createdAt: new Date(0) });
+    await db
+      .update(users)
+      .set({ createdAt: new Date(0) })
+      .where(eq(users.id, identity.userId));
+    await app.get(ShareLinksService).sweepGuests();
+    expect(await db.select().from(users).where(eq(users.id, orphan))).toHaveLength(0);
+    expect(await db.select().from(users).where(eq(users.id, identity.userId))).toHaveLength(1);
+    for (let i = 0; i < 6; i++) expect((await open(named.token, "wrong")).status).toBe(403);
+    expect((await open(named.token, "wrong")).status).toBe(429);
+    const locked = await create("view");
+    const key = "share-failures:" + locked.id;
+    for (let i = 0; i < 29; i++) await redis.zadd(key, Date.now(), String(i));
+    expect((await open(locked.token, "wrong")).status).toBe(403);
+    const blocked = await open(locked.token);
+    expect(blocked.status).toBe(429);
+    expect(Number(blocked.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect(await redis.ttl(key)).toBeGreaterThan(0);
+    expect((await call(outsider, "GET", path)).status).toBe(403);
   });
   it("enforces project permissions and validates bodies, anchors and filter values", async () => {
     const anchor = { kind: "board", boardId, x: 0, y: 0 };

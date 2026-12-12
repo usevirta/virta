@@ -52,6 +52,7 @@ function routes(role: string, extra: Record<string, unknown> = {}) {
     "GET /auth/me": jsonResponse(ADA),
     "GET /workspaces": jsonResponse([workspace(role)]),
     [`GET /projects/${PID}`]: jsonResponse(project(role)),
+    [`GET /projects/${PID}/share-links`]: jsonResponse([]),
     [`GET /projects/${PID}/guests`]: jsonResponse([LENA]),
     [`GET /workspaces/${WS}/members`]: jsonResponse(MEMBERS),
     [`GET /projects/${PID}/overrides`]: jsonResponse([]),
@@ -71,6 +72,90 @@ beforeEach(async () => {
 });
 
 describe("share dialog", () => {
+  it("labels anonymous authors alongside their names in project threads", async () => {
+    const path = "/projects/" + PID + "/threads";
+    await renderApp(
+      "/p/" + PID,
+      routes("admin", {
+        ["GET " + path]: jsonResponse([{ id: WS }]),
+        ["GET " + path + "/" + WS]: jsonResponse({
+          comments: [
+            {
+              id: PID,
+              authorName: "Lena",
+              guest: true,
+              body: { nodes: [{ type: "text", text: "Looks good" }] },
+            },
+          ],
+        }),
+      }),
+    );
+    await page.getByRole("button", { name: "Main menu" }).click();
+    await page.getByRole("menuitem", { name: "Project comments" }).click();
+    const article = page.getByRole("dialog", { name: "Project comments" }).getByRole("article");
+    await expect.element(article.getByText("Lena", { exact: true })).toBeVisible();
+    await expect.element(article.getByText("Guest", { exact: true })).toBeVisible();
+    await expect.element(article.getByText("Looks good")).toBeVisible();
+  });
+  it("makes the project scope of a prototype start clear in the link list", async () => {
+    await renderApp(
+      "/p/" + PID,
+      routes("admin", {
+        ["GET /projects/" + PID + "/share-links"]: jsonResponse([
+          {
+            id: WS,
+            permission: "comment",
+            protected: false,
+            allowAnonymous: true,
+            prototype: true,
+            expiresAt: null,
+          },
+        ]),
+      }),
+    );
+    const dialog = await openShare();
+    await expect
+      .element(dialog.getByText("Comment across the whole project"))
+      .toHaveClass("v-badge--accent");
+    await expect.element(dialog.getByText("Opens in prototype")).toBeVisible();
+  });
+  it("creates a password-protected view link, shows it once and revokes it", async () => {
+    const route = "/projects/" + PID + "/share-links";
+    const { calls } = await renderApp(
+      "/p/" + PID,
+      routes("admin", {
+        ["POST " + route]: jsonResponse({
+          id: WS,
+          permission: "view",
+          protected: true,
+          allowAnonymous: false,
+          prototype: false,
+          expiresAt: null,
+          token: "x".repeat(43),
+        }),
+        ["DELETE " + route + "/" + WS]: new Response(null, { status: 204 }),
+      }),
+    );
+    const dialog = await openShare();
+    await dialog.getByRole("button", { name: "New link" }).click();
+    await dialog.getByRole("switch", { name: "Password" }).click();
+    await expect.element(dialog.getByText(/permissions apply to the whole project/)).toBeVisible();
+    const password = dialog.getByPlaceholder("At least 8 characters");
+    await password.fill("short");
+    await expect.element(dialog.getByRole("button", { name: "Create link" })).toBeDisabled();
+    await password.fill("long secret");
+    await dialog.getByRole("button", { name: "Create link" }).click();
+    await expect.element(dialog.getByRole("button", { name: "Copy", exact: true })).toBeVisible();
+    expect(
+      calls.find((c) => c.method === "POST" && !c.url.endsWith("/thumbnails"))?.body,
+    ).toMatchObject({
+      permission: "view",
+      password: "long secret",
+    });
+    await expect.element(dialog.getByText("View whole project")).toBeVisible();
+    await dialog.getByRole("button", { name: "Revoke" }).click();
+    await expect.element(dialog.getByText(/No share links yet/)).toBeVisible();
+  });
   it("lists who has access and invites a guest with a permission", async () => {
     const invited = {
       ...LENA,

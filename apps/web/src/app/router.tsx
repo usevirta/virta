@@ -4,6 +4,7 @@ import { LoginPage } from "../features/auth/LoginPage";
 import { OAuthConsentRoute } from "../features/oauth/ConsentScreen";
 import { ProjectPage } from "../features/projects/ProjectPage";
 import { PrototypeRoute } from "../features/prototype/PrototypeRoute";
+import { ShareLinkGate } from "../features/share/ShareLinkGate";
 import { MembersModal } from "../features/workspaces/MembersModal";
 import { RootRedirect } from "../features/workspaces/RootRedirect";
 import { WorkspaceHomePage } from "../features/workspaces/WorkspaceHomePage";
@@ -13,6 +14,7 @@ import { AppLayout } from "./layout/AppLayout";
 
 export const LOGIN_PATH = "/login";
 const OAUTH_CONSENT_PATH = "/oauth/consent";
+const SHARE_ROUTE = "s/*";
 const WORKSPACE_ROUTE = "w/:slug";
 const MEMBERS_ROUTE = "members";
 const SETTINGS_ROUTE = "settings";
@@ -48,6 +50,7 @@ function PublicOnlyRoute() {
 export function AppRoutes() {
   return (
     <Routes>
+      <Route path={SHARE_ROUTE} element={<ShareLinkGate />} />
       <Route path={LOGIN_PATH} element={<PublicOnlyRoute />} />
       <Route path={OAUTH_CONSENT_PATH} element={<OAuthConsentRoute />} />
       <Route element={<ProtectedRoute />}>

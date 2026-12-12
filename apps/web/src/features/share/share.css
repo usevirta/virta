@@ -1,0 +1,28 @@
+.sl-row,
+.sl-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+.sl-meta {
+  justify-content: flex-start;
+  gap: var(--sp-1);
+  margin-top: var(--sp-1);
+}
+.sl-form {
+  display: grid;
+  gap: var(--sp-3);
+  padding: var(--sp-3);
+  margin-block: var(--sp-2);
+  border: var(--bw) solid var(--line);
+  border-radius: var(--r-md);
+}
+.sl-form .sl-row:last-child {
+  justify-content: flex-end;
+}
+.sl-form .sl-expiry {
+  width: auto;
+  max-width: 100%;
+}

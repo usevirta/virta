@@ -82,8 +82,9 @@ describe("createCollabConnection", () => {
   const docId = "7c1d2a52-6a0e-4c0b-9d5c-2f6f7b1c9e11";
   const address = `doc:${docId}`;
 
-  async function connected() {
+  async function connected(options: { token?: string; userId?: string } = {}) {
     const connection = createCollabConnection("ws://collab.test", docId, {
+      ...options,
       WebSocketPolyfill: FakeSocket as unknown as typeof WebSocket,
     });
     await vi.waitFor(() => {
@@ -115,6 +116,24 @@ describe("createCollabConnection", () => {
 
   afterEach(() => {
     FakeSocket.last = null;
+  });
+
+  it("uses the share token for root and source without opening an account replica", async () => {
+    const token = "share:" + "s".repeat(43);
+    const { connection, socket } = await connected({ token, userId: "alice" });
+    try {
+      expect(connection.pending).toBeUndefined();
+      const id = crypto.randomUUID();
+      connection.openSubdoc(id);
+      await vi.waitFor(() => {
+        const frames = socket.sent.map((frame) => new TextDecoder().decode(frame));
+        for (const key of [address, "doc:" + id])
+          expect(frames.some((frame) => frame.includes(key) && frame.includes(token))).toBe(true);
+        expect(frames.some((frame) => frame.includes("user:alice"))).toBe(false);
+      });
+    } finally {
+      connection.destroy();
+    }
   });
 
   it("answers reconnect sync from the clean transport before the lease is confirmed", async () => {

@@ -196,15 +196,15 @@ function openDocument(
   socket: FramedSocket,
   docId: string,
   checkOpenable: ((doc: Y.Doc) => boolean) | null,
+  token: string,
   onEvent?: (event: ProjectClientEvent) => void,
   cache?: OfflineStore,
-  userId?: string,
 ) {
   const doc = new Y.Doc();
   const provider = new HocuspocusProvider({
     websocketProvider: socket,
+    token,
     name: documentName(docId),
-    token: userId ? "user:" + userId : "",
     document: doc,
   });
   const meta = checkOpenable === null ? null : doc.getMap("meta");
@@ -368,8 +368,16 @@ function openDocument(
 export function createCollabConnection(
   url: string,
   rootDocId: string,
-  options: { userId?: string; locks?: PageLocks; WebSocketPolyfill?: typeof WebSocket } = {},
+  options: {
+    userId?: string;
+    token?: string;
+    locks?: PageLocks;
+    WebSocketPolyfill?: typeof WebSocket;
+  } = {},
 ): CollabConnection {
+  // A scoped share must never load or save the account's offline replica.
+  const userId = options.token === undefined ? options.userId : undefined;
+  const token = options.token ?? (userId ? "user:" + userId : "");
   const socket = new FramedSocket({
     url,
     WebSocketPolyfill: options.WebSocketPolyfill ?? globalThis.WebSocket,
@@ -381,8 +389,8 @@ export function createCollabConnection(
   });
   const listeners = new Set<() => void>();
   let failed = false;
-  const cache = options.userId
-    ? offlineStore(options.userId, rootDocId, () => {
+  const cache = userId
+    ? offlineStore(userId, rootDocId, () => {
         if (!failed) {
           failed = true;
           refresh();
@@ -395,11 +403,11 @@ export function createCollabConnection(
     socket,
     rootDocId,
     canOpen,
+    token,
     (event) => {
       for (const listener of [...eventListeners]) listener(event);
     },
     cache,
-    options.userId,
   );
   const subdocs = new Set<DocConnection>();
   let snapshot = root.getSnapshot();
@@ -440,7 +448,7 @@ export function createCollabConnection(
       if (destroyed) throw new Error("The collab connection is closed");
       const connection = sourceReplica(
         docId,
-        openDocument(socket, docId, null, undefined, undefined, options.userId),
+        openDocument(socket, docId, null, token),
         drafts,
         cache,
         options.locks,

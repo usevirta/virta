@@ -2,6 +2,7 @@ import { agentCollabToken, generateAgentSessionSecret } from "@virta/schema/agen
 import { describe, expect, it } from "vitest";
 import {
   ConnectionDenied,
+  createAccessCheck,
   createAuthenticator,
   isAllowedOrigin,
   isServiceToken,
@@ -83,6 +84,23 @@ describe("authenticate", () => {
     expect(await denial(authenticate(payload({ token: "user:alice" })))).toBe("unauthenticated");
   });
 
+  it("rejects an offline replica belonging to a different account than the cookie", async () => {
+    const userId = "22222222-2222-4222-8222-222222222222";
+    const connect = createAuthenticator({
+      db: {} as Db,
+      redis: {
+        getex: () =>
+          Promise.resolve(JSON.stringify({ userId, createdAt: new Date().toISOString() })),
+      } as unknown as AuthRedis,
+      sessionCookieSecure: true,
+      sessionLifetime: { ttlSeconds: 60, absoluteTtlSeconds: 120 },
+      serviceToken,
+      agentToken,
+    });
+    const cookie = "__Host-virta_session=x";
+    expect(await denial(connect(payload({ cookie, token: "user:alice" })))).toBe("unauthenticated");
+  });
+
   it("rejects a wrong service token without falling back to the cookie", async () => {
     expect(
       await denial(authenticate(payload({ token: "wrong", cookie: "__Host-virta_session=x" }))),
@@ -102,3 +120,56 @@ describe("authenticate", () => {
     expect(await denial(authenticate(payload({ token: agentToken })))).toBe("unauthenticated");
   });
 });
+
+it.each(["view", "comment"])(
+  "keeps a %s share read-only through rechecks and denies another owner",
+  async (permission) => {
+    const token = "share:" + "s".repeat(43);
+    const projectId = "p";
+    let ownerId = projectId;
+    let revoked = false;
+    const query = {
+      from: () => query,
+      innerJoin: () => ({
+        where: () =>
+          revoked ? [] : [{ projectId, workspaceId: "workspace", permission, expiresAt: null }],
+      }),
+      where: () => [{ kind: "project", ownerId, parentDocId: null }],
+    };
+    const readGrant = () =>
+      Promise.resolve(
+        JSON.stringify({
+          linkId: "11111111-1111-4111-8111-111111111111",
+          userId: "22222222-2222-4222-8222-222222222222",
+          loginKey: null,
+        }),
+      );
+    const renewals: number[] = [];
+    const deps = {
+      db: { select: () => query } as unknown as Db,
+      redis: {
+        getex(_key: string, _mode: string, seconds: number) {
+          renewals.push(seconds);
+          return readGrant();
+        },
+        get: readGrant,
+      } as unknown as AuthRedis,
+      sessionCookieSecure: true,
+      sessionLifetime: { ttlSeconds: 60, absoluteTtlSeconds: 120 },
+      serviceToken,
+      agentToken,
+    };
+    const connect = createAuthenticator(deps);
+    const request = payload({ token });
+    const ctx = await connect(request);
+    expect(request.connectionConfig.readOnly).toBe(true);
+    expect(ctx).toMatchObject({ role: "guest-" + permission, canWrite: false });
+    const check = createAccessCheck(deps);
+    expect(await check(ctx)).toMatchObject({ ok: true, canWrite: false });
+    expect(renewals).toEqual([3600]);
+    ownerId = "another";
+    expect(await denial(connect(payload({ token })))).toBe("forbidden");
+    revoked = true;
+    expect(await check(ctx)).toEqual({ ok: false, reason: "forbidden" });
+  },
+);

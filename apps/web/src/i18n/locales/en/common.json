@@ -2018,7 +2018,8 @@
         "new": "Created <{{tag}}> and swapped this instance",
         "openEditor": "Open editor",
         "dropped": "Detached. The change could not be carried over to the detached element."
-      }
+      },
+      "masterLocked": "{{name}} is editing the master: it cannot be changed now."
     }
   },
   "assets": {
@@ -2769,5 +2770,46 @@
     "cancel": "Cancel",
     "save": "Save settings",
     "install": "Install GitHub App"
+  },
+  "links": {
+    "scope": "View and comment permissions apply to the whole project. Prototype only sets the starting screen.",
+    "viewProject": "View whole project",
+    "commentProject": "Comment across the whole project",
+    "startsPrototype": "Opens in prototype",
+    "minimum": "At least 8 characters",
+    "locked": "Too many attempts. Access is temporarily locked. Try again in {{seconds}} seconds.",
+    "sessionExpired": "Your session expired. Reopen the link to continue.",
+    "threads": "Project comments",
+    "noThreads": "No comments yet.",
+    "guest": "Guest",
+    "image": "Image",
+    "thread": "Thread {{number}}",
+    "copied": "Link copied",
+    "copyFailed": "Could not copy the link",
+    "title": "Share links",
+    "new": "New link",
+    "permission": "Permission",
+    "view": "View",
+    "comment": "Comment",
+    "require": "Require sign-in to comment",
+    "opens": "Starting screen",
+    "project": "Project editor",
+    "prototype": "Prototype",
+    "password": "Password",
+    "expiry": "Expiry",
+    "never": "Never",
+    "day": "In 1 day",
+    "days": "In {{days}} days",
+    "create": "Create link",
+    "empty": "No share links yet. Links can be view or comment only, and can have a password and an expiry date.",
+    "once": "Copy before closing. This link is shown only once.",
+    "expired": "Expired",
+    "copy": "Copy",
+    "revoke": "Revoke",
+    "open": "Open shared project",
+    "signIn": "Sign in in a new tab, then return here to open the project.",
+    "login": "Sign in",
+    "name": "Your name",
+    "unavailable": "This link is invalid, expired or revoked."
   }
 }

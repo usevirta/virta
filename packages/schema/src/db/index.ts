@@ -7,3 +7,4 @@ export * from "./agents";
 export * from "./notifications";
 export * from "./audit";
 export * from "./version-list";
+export * from "./share-session";

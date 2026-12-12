@@ -22,6 +22,7 @@ import { RateLimiter } from "../auth/rate-limiter";
 import { DB } from "../db/db.module";
 import { ProjectsService } from "../projects/projects.service";
 import { REDIS } from "../redis/redis.module";
+import { currentShare } from "../share-links/share-context";
 import { CommentNotifications } from "./comment-notifications";
 import type { ThreadInput, ThreadRoute, CommentRoute, Filters } from "./contracts";
 import type { Tx } from "../workspaces/access";
@@ -161,8 +162,13 @@ export class CommentsService {
     await this.access(this.db, route.projectId, userId, false);
     const thread = await this.thread(this.db, route);
     const rows = await this.db
-      .select()
+      .select({
+        comment: comments,
+        authorName: users.name,
+        guest: sql<boolean>`${users.email} = 'share:' || ${users.id}::text`,
+      })
       .from(comments)
+      .innerJoin(users, eq(users.id, comments.authorId))
       .where(eq(comments.threadId, thread.id))
       .orderBy(comments.createdAt, comments.id);
     const all = await this.db
@@ -170,10 +176,10 @@ export class CommentsService {
       .from(reactions)
       .innerJoin(comments, eq(comments.id, reactions.commentId))
       .where(and(eq(comments.threadId, thread.id), isNull(comments.deletedAt)));
-    const participants = new Set(rows.map((row) => row.authorId));
-    for (const row of rows)
-      if (!row.deletedAt) {
-        for (const id of mentionedUsers(row.body as CommentBody)) participants.add(id);
+    const participants = new Set(rows.map(({ comment }) => comment.authorId));
+    for (const { comment } of rows)
+      if (!comment.deletedAt) {
+        for (const id of mentionedUsers(comment.body as CommentBody)) participants.add(id);
       }
     const people = await this.db
       .select({ id: users.id, name: users.name })
@@ -182,8 +188,10 @@ export class CommentsService {
     return {
       people,
       ...thread,
-      comments: rows.map((row) => ({
+      comments: rows.map(({ comment: row, authorName, guest }) => ({
         ...row,
+        authorName,
+        guest,
         body: row.deletedAt ? null : row.body,
         reactions: all.filter((r) => r.reaction.commentId === row.id).map((r) => r.reaction),
       })),
@@ -198,7 +206,7 @@ export class CommentsService {
   ) {
     for (const userId of mentionedUsers(body)) {
       try {
-        await this.projects.resolve(tx, project.id, userId);
+        await this.projects.memberRoleForProject(tx, project, userId);
       } catch (error) {
         if (!(error instanceof ForbiddenError)) throw error;
         throw new ValidationError([
@@ -221,6 +229,16 @@ export class CommentsService {
     if (values.length) await tx.insert(mentions).values(values);
   }
 
+  // Materialize the anonymous author only when a comment action needs a foreign key.
+  private async ensureGuest(tx: Tx, userId: string) {
+    const name = currentShare()?.guestName;
+    if (name)
+      await tx
+        .insert(users)
+        .values({ id: userId, email: "share:" + userId, name })
+        .onConflictDoNothing();
+  }
+
   async post(
     projectId: string,
     userId: string,
@@ -230,6 +248,7 @@ export class CommentsService {
     const result = await this.db.transaction(async (tx) => {
       const { project } = await this.access(tx, projectId, userId, true);
       await this.validateBody(tx, project, userId, input.body);
+      await this.ensureGuest(tx, userId);
       const thread =
         "anchor" in input
           ? (
@@ -276,6 +295,7 @@ export class CommentsService {
       await this.access(tx, route.projectId, userId, true);
       const thread = await this.thread(tx, route, true);
       if (thread.status === status) return thread;
+      if (status === "resolved") await this.ensureGuest(tx, userId);
       return (
         await tx
           .update(threads)
@@ -300,6 +320,8 @@ export class CommentsService {
     await this.db.transaction(async (tx) => {
       await this.access(tx, route.projectId, userId, false);
       await this.thread(tx, route, true);
+      if (currentShare()?.role === "guest-view") return;
+      await this.ensureGuest(tx, userId);
       await tx
         .insert(reads)
         .values({ threadId: route.threadId, userId, lastReadAt: sql`clock_timestamp()` })
@@ -334,8 +356,10 @@ export class CommentsService {
       if (!comment) throw new NotFoundError("Comment not found");
       if (action.kind === "reaction") {
         const key = { commentId: comment.id, userId, emoji: action.emoji };
-        if (action.add) await tx.insert(reactions).values(key).onConflictDoNothing();
-        else
+        if (action.add) {
+          await this.ensureGuest(tx, userId);
+          await tx.insert(reactions).values(key).onConflictDoNothing();
+        } else
           await tx
             .delete(reactions)
             .where(

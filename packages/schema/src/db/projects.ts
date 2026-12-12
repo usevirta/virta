@@ -1,4 +1,5 @@
 import {
+  boolean,
   index,
   pgEnum,
   pgTable,
@@ -84,6 +85,9 @@ export const shareLinks = pgTable(
       .references(() => projects.id, { onDelete: "cascade" }),
     permission: shareLinkPermission("permission").notNull(),
     tokenHash: text("token_hash").notNull().unique(),
+    allowAnonymous: boolean("allow_anonymous").notNull().default(false),
+    prototypeBoard: text("prototype_board"),
+    prototypeFrame: text("prototype_frame"),
     passwordHash: text("password_hash"),
     expiresAt: timestamp("expires_at", { withTimezone: true }),
     createdBy: uuid("created_by")

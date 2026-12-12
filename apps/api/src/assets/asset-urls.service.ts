@@ -14,6 +14,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { CONFIG, type Config } from "../config/config";
 import { DB } from "../db/db.module";
 import { ProjectsService } from "../projects/projects.service";
+import { currentShare } from "../share-links/share-context";
 import { AssetsService } from "./assets.service";
 import type { AssetVariant } from "@virta/schema/storage/keys";
 
@@ -162,7 +163,7 @@ export class AssetUrlsService {
       row.libraryProjectId === project.id ||
       // A workspace library this project links; any other only through its own read check.
       (row.libraryId !== null && row.libraryProjectId === null && row.linked !== null) ||
-      (await this.assets.canView(row, userId))
+      (!currentShare() && (await this.assets.canView(row, userId)))
     );
   }
 

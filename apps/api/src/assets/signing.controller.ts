@@ -3,6 +3,7 @@ import { ASSET_ALIAS_PATTERN, ASSET_VARIANTS } from "@virta/schema/storage/keys"
 import { z } from "zod";
 import { CurrentUser } from "../auth/current-user";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
+import { ShareAccess } from "../share-links/share-context";
 import { AssetUrlsService, type AssetUrlsDto, type AssetUrlsInput } from "./asset-urls.service";
 
 /** Largest batch one request may sign: a frame rarely references more than a few dozen assets. */
@@ -23,6 +24,7 @@ export const AssetUrlsBody = z
     path: ["ids"],
   });
 
+@ShareAccess()
 @Controller("projects/:id/asset-urls")
 export class SigningController {
   constructor(@Inject(AssetUrlsService) private readonly urls: AssetUrlsService) {}

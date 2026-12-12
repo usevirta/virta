@@ -11,9 +11,11 @@ import {
 } from "@nestjs/common";
 import { CurrentUser } from "../auth/current-user";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
+import { ShareAccess } from "../share-links/share-context";
 import { CommentsService } from "./comments.service";
 import { CommentInput, CommentRoute, ReactionRoute, ThreadRoute } from "./contracts";
 import type { z } from "zod";
+@ShareAccess()
 @Controller("projects/:projectId/threads/:threadId/comments")
 export class CommentsController {
   constructor(@Inject(CommentsService) private readonly comments: CommentsService) {}

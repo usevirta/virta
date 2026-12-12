@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { can, parseDocumentName, resolveProjectRole, type ProjectRole } from "@virta/schema";
 import { findLiveAgentSession, parseAgentCollabToken } from "@virta/schema/agent-sessions";
 import {
+  resolveShare,
   docs,
   libraries,
   projectGuests,
@@ -290,6 +291,15 @@ export function createAccessCheck(deps: AuthDeps): AccessCheck {
       const agent = await agentAccess(deps.db, actor.agentSessionId, owner);
       return agent.ok ? { ok: true, role: agent.role, canWrite: agent.canWrite } : agent;
     }
+    if (sessionId?.startsWith("share:")) {
+      const grant = await resolveShare(deps.db, deps.redis, sessionId, false);
+      return grant &&
+        grant.userId === actor.userId &&
+        owner.kind === "project" &&
+        grant.projectId === owner.projectId
+        ? { ok: true, role: grant.role, canWrite: false }
+        : { ok: false, reason: "forbidden" };
+    }
     const userId =
       sessionId === null ? null : await peekSession(deps.redis, sessionId, deps.sessionLifetime);
     if (userId !== actor.userId) return { ok: false, reason: "unauthenticated" };
@@ -344,10 +354,10 @@ type AuthenticatePayload = Pick<
  * Builds the `onAuthenticate` hook. An agent token (the MCP server's agent credential, an agent
  * session's id and that session's secret) opens the session's project documents as the agent,
  * with its user's access narrowed by the scopes; the agent credential alone opens nothing, and
- * the service token is never accepted in an agent token. Any other non-empty
- * provider token must be the service token; otherwise the session cookie must resolve to a user
- * who can view the document's owner. Users
- * without the write permission get a read-only connection: the server acknowledges but never
+ * the service token is never accepted in an agent token. Share sessions are read-only and
+ * restricted to their project. Outside these paths and service auth, the session cookie must
+ * resolve to a user who can view the owner and matches any supplied account hint.
+ * Users without write permission get a read-only connection: the server acknowledges but never
  * applies their updates, so clients do not diverge.
  *
  * Lock enforcement (lock-enforcement.ts) narrows this further: page and component source
@@ -362,6 +372,24 @@ export function createAuthenticator(deps: AuthDeps) {
 
     let actor: Actor;
     let sessionId: string | null = null;
+    if (payload.token.startsWith("share:")) {
+      const grant = await resolveShare(deps.db, deps.redis, payload.token);
+      if (!grant) throw new ConnectionDenied("forbidden");
+      const resolved = await resolveDoc(deps.db, docId);
+      if (resolved?.owner.kind !== "project" || resolved.owner.projectId !== grant.projectId)
+        throw new ConnectionDenied("forbidden");
+      payload.connectionConfig.readOnly = true;
+      return {
+        actor: { kind: "user", userId: grant.userId },
+        docId,
+        docKind: resolved.kind,
+        owner: resolved.owner,
+        role: grant.role,
+        canWrite: false,
+        sessionId: payload.token,
+        scope: { workspaceId: grant.workspaceId, projectId: grant.projectId },
+      };
+    }
     const agentToken = parseAgentCollabToken(payload.token);
     if (agentToken !== null) {
       // Only the MCP server holds the agent credential, and only it knows the session's secret

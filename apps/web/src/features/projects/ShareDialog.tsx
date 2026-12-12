@@ -28,6 +28,7 @@ import {
   type AvatarColor,
 } from "../../ui";
 import { useUser } from "../auth/auth-context";
+import { ShareLinks } from "../share/ShareLinks";
 import { workspacePath } from "../workspaces/workspace-paths";
 import { MemberListSchema, type Member, type Workspace } from "../workspaces/workspace-schemas";
 import {
@@ -56,10 +57,12 @@ function isGuestPermission(value: string): value is GuestPermission {
  * access. Admins and editors manage guests; everyone else sees the list read-only.
  */
 export function ShareDialog({
+  target,
   project,
   workspace,
   onClose,
 }: {
+  target: { boardId: string; frameId?: string } | null;
   project: Project;
   workspace: Workspace;
   onClose: () => void;
@@ -206,6 +209,7 @@ export function ShareDialog({
           workspace={workspace}
           members={members.resource.status === "ready" ? members.resource.data : null}
         />
+        {allowed && <ShareLinks projectId={project.id} target={target} />}
       </div>
     </Modal>
   );

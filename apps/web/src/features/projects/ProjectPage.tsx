@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { AppLayout } from "../../app/layout/AppLayout";
 import { useApiResource } from "../../app/use-api-resource";
@@ -10,10 +10,12 @@ import { useAuth } from "../auth/auth-context";
 import { EditorRoute } from "../editor/EditorRoute";
 import { LIBRARIES_PANEL } from "../libraries/LibrariesPage";
 import { AGENTS_ACCESS_PANEL } from "../settings/ApiTokens";
+import { ShareNavigation } from "../share/share-navigation";
 import { NameModal } from "../workspaces/NameModal";
 import { workspacePath } from "../workspaces/workspace-paths";
 import { useWorkspaces } from "../workspaces/workspaces-context";
 import { PROJECT_NAME_MAX, ProjectSchema } from "./project-schemas";
+import { ProjectThreads } from "./ProjectThreads";
 import { ShareDialog } from "./ShareDialog";
 import { canManageProject, useProjectActions } from "./use-project-actions";
 import "./projects.css";
@@ -29,16 +31,20 @@ export function ProjectPage() {
   const navigate = useNavigate();
   const errorMessage = useErrorMessage();
   const { workspaces } = useWorkspaces();
+  const share = useContext(ShareNavigation);
   const { signOut, state } = useAuth();
   const { resource, reload } = useApiResource(
     projectId ? `/projects/${projectId}` : null,
     ProjectSchema,
-    state.status === "authenticated" ? state.user.id : undefined,
+    !share && state.status === "authenticated" ? state.user.id : undefined,
   );
   const actions = useProjectActions(reload);
 
+  const [threads, showThreads] = useState(false);
   const [renaming, setRenaming] = useState(false);
-  const [sharing, setSharing] = useState(false);
+  const [sharing, setSharing] = useState<{ boardId: string; frameId?: string } | null | false>(
+    false,
+  );
 
   if (resource.status === "loading") {
     return (
@@ -175,19 +181,27 @@ export function ProjectPage() {
           },
         ]
       : [],
-    account: [
-      {
-        label: t("layout.signOut"),
-        icon: "logout",
-        onSelect: () => {
-          report(signOut());
-        },
-      },
-    ],
+    account: share
+      ? []
+      : [
+          {
+            label: t("layout.signOut"),
+            icon: "logout",
+            onSelect: () => {
+              report(signOut());
+            },
+          },
+        ],
   };
 
+  menu.project.push({
+    label: t("links.threads"),
+    icon: "comment",
+    onSelect: () => showThreads(true),
+  });
   return (
     <>
+      {threads && <ProjectThreads projectId={project.id} onClose={() => showThreads(false)} />}
       <EditorRoute
         project={project}
         onLeave={leave}
@@ -199,15 +213,16 @@ export function ProjectPage() {
           // Guests are not workspace members: the workspace (and sharing) is not theirs to see.
           ...(workspace
             ? {
-                onShare: () => {
-                  setSharing(true);
+                onShare: (target) => {
+                  setSharing(target);
                 },
               }
             : {}),
         }}
       />
-      {sharing && workspace ? (
+      {sharing !== false && workspace ? (
         <ShareDialog
+          target={sharing}
           project={project}
           workspace={workspace}
           onClose={() => {

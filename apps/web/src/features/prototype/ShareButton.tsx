@@ -1,9 +1,12 @@
+import { useContext } from "react";
 import { useT } from "../../i18n/hooks";
 import { Button, Icon, useToast } from "../../ui";
+import { ShareNavigation } from "../share/share-navigation";
 
 export function ShareButton({ path, block = false }: { path: string | null; block?: boolean }) {
   const t = useT("common");
   const toast = useToast();
+  if (useContext(ShareNavigation)) return null;
   async function copy() {
     if (!path) return;
     try {

@@ -1,4 +1,5 @@
 import { BoardId, can } from "@virta/schema";
+import { useContext } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { useApi } from "../../app/api-context";
 import { useApiResource } from "../../app/use-api-resource";
@@ -15,6 +16,7 @@ import {
 } from "../imports/import-allowlist";
 import { LinkedLibrariesLoader } from "../libraries/LinkedLibrariesLoader";
 import { ProjectSchema, projectPath, type Project } from "../projects/project-schemas";
+import { ShareNavigation } from "../share/share-navigation";
 import { PrototypeViewer } from "./PrototypeViewer";
 
 export function PrototypeRoute() {
@@ -42,6 +44,7 @@ export function PrototypeRoute() {
 }
 
 function Connected({ project, boardId }: { project: Project; boardId: BoardId }) {
+  const share = useContext(ShareNavigation);
   const doc = useProjectDoc(project.rootDocId);
   const { id: userId } = useUser();
   const assets = useProjectAssetUrls(useApi(), {
@@ -50,7 +53,7 @@ function Connected({ project, boardId }: { project: Project; boardId: BoardId })
     workspaceId: project.workspaceId,
   });
   const { resource } = useApiResource(
-    importOriginsPath(project.workspaceId),
+    share ? null : importOriginsPath(project.workspaceId),
     ImportOriginsResponse,
   );
   const t = useT("common");
@@ -79,6 +82,7 @@ function Connected({ project, boardId }: { project: Project; boardId: BoardId })
               frame={frame}
               start={start}
               close={() => {
+                if (share) return share(projectPath(project.id));
                 void navigate(projectPath(project.id), { replace: true });
               }}
             />

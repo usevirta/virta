@@ -99,6 +99,7 @@ import {
   notificationsSocketUrl,
 } from "../notifications/useNotifications";
 import { prototypePath } from "../prototype/prototype-link";
+import { ShareNavigation } from "../share/share-navigation";
 import { TOKENS_PANEL, TOKENS_SHORTCUT } from "../tokens/tokens-panel";
 import { useServerOffset } from "../workshop/clock";
 import { WorkshopLayer, WorkshopMenu } from "../workshop/Voting";
@@ -118,7 +119,9 @@ type Props = {
   /** Leaves the project (back to its workspace). */
   onLeave: () => void;
   /** Workspace crumb, the app's main menu sections (workspace, project, account) and Share. */
-  chrome?: Pick<ShellProps, "workspace" | "menu" | "onShare">;
+  chrome?: Pick<ShellProps, "workspace" | "menu"> & {
+    onShare?: (target: { boardId: string; frameId?: string } | null) => void;
+  };
   /** How long the first sync may take before the editor offers a retry. */
   connectTimeoutMs?: number;
 };
@@ -136,6 +139,7 @@ export function EditorRoute({
   connectTimeoutMs = CONNECT_TIMEOUT_MS,
 }: Props) {
   const t = useT("common");
+  const share = useContext(ShareNavigation);
   const api = useApi();
   const offset = useServerOffset(api);
   const [attempt, setAttempt] = useState(0);
@@ -175,7 +179,12 @@ export function EditorRoute({
     () => createPageLocks({ api: createLockApi(api, project.id), selfId }),
     [api, project.id, selfId],
   );
-  const doc = useProjectDoc(project.rootDocId, attempt, selfId ?? undefined, locks);
+  const doc = useProjectDoc(
+    project.rootDocId,
+    attempt,
+    share ? undefined : (selfId ?? undefined),
+    locks,
+  );
   const editable = can(project.role, "editProject") && !doc.readOnly;
   const synced = doc.status === "synced";
   const history = useMemo(
@@ -224,14 +233,15 @@ export function EditorRoute({
     [api, project.id, project.role],
   );
   useEffect(() => {
+    if (share) return;
     projectAssets.start();
     return () => {
       projectAssets.stop();
     };
-  }, [projectAssets]);
+  }, [projectAssets, share]);
   // The workspace's import origin allowlist: what the frames' CSP may grant external imports.
   const { resource: allowlistResource } = useApiResource(
-    importOriginsPath(project.workspaceId),
+    share ? null : importOriginsPath(project.workspaceId),
     ImportOriginsResponse,
   );
   const allowlistRules =
@@ -250,21 +260,22 @@ export function EditorRoute({
     [projectEvents, projectAssets],
   );
   useEffect(() => {
+    if (share) return;
     locks.start();
     return () => {
       locks.stop();
     };
-  }, [locks]);
+  }, [locks, share]);
   // In-app notifications of the signed-in user, live while the editor is open.
   const notifications = useMemo(
     () =>
-      selfId === null
+      selfId === null || share
         ? null
         : createNotificationsStore({
             api,
             socketUrl: notificationsSocketUrl(api, window.location),
           }),
-    [api, selfId],
+    [api, selfId, share],
   );
   useEffect(() => {
     notifications?.start();
@@ -308,6 +319,7 @@ export function EditorRoute({
       createPrototypeStore(
         activeId
           ? (target) => {
+              if (share) return share(prototypePath(project.id, activeId, target));
               window.open(
                 prototypePath(project.id, activeId, target),
                 "_blank",
@@ -316,7 +328,7 @@ export function EditorRoute({
             }
           : null,
       ),
-    [activeId, project.id],
+    [activeId, project.id, share],
   );
   useEffect(() => {
     if (!activeId || !thumbnailScope) return;
@@ -581,7 +593,18 @@ export function EditorRoute({
                       }
                       workspace={chrome?.workspace ?? null}
                       menu={menu}
-                      {...(chrome?.onShare ? { onShare: chrome.onShare } : {})}
+                      {...(chrome?.onShare
+                        ? {
+                            onShare: () => {
+                              const frameId = [...selection.getSnapshot()][0];
+                              chrome.onShare?.(
+                                activeId
+                                  ? { boardId: activeId, ...(frameId ? { frameId } : {}) }
+                                  : null,
+                              );
+                            },
+                          }
+                        : {})}
                       projectName={project.name}
                       boards={ready ? boards : []}
                       boardId={currentBoard?.id ?? null}
@@ -743,7 +766,7 @@ export function EditorRoute({
                             }
                           >
                             {currentBoard ? (
-                              <ThumbnailScopeContext value={thumbnailScope}>
+                              <ThumbnailScopeContext value={share ? null : thumbnailScope}>
                                 {/* Frames share element measurements between arrows and pins. */}
                                 <PrototypeContext value={prototype}>
                                   <CommentFrames value={comments.context}>

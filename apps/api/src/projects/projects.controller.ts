@@ -2,6 +2,7 @@ import { Body, Controller, Get, HttpCode, Inject, Param, Patch, Post, Query } fr
 import { z } from "zod";
 import { CurrentUser } from "../auth/current-user";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
+import { ShareAccess } from "../share-links/share-context";
 import { SlugSchema } from "../workspaces/slug";
 import { ProjectsService, type ProjectDto } from "./projects.service";
 
@@ -39,6 +40,7 @@ export class ProjectsController {
     return this.projects.list(workspaceId, userId, query.archived === "true");
   }
 
+  @ShareAccess()
   @Get("projects/:id")
   get(
     @Param("id", new ZodValidationPipe(IdParam)) id: string,

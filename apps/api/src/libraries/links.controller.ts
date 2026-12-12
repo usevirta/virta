@@ -3,6 +3,7 @@ import { CopyPrefix, ComponentId } from "@virta/schema";
 import { z } from "zod";
 import { CurrentUser } from "../auth/current-user";
 import { ZodValidationPipe } from "../common/zod-validation.pipe";
+import { ShareAccess } from "../share-links/share-context";
 import { CopyService, type CopyOptions } from "./copy.service";
 import {
   LinksService,
@@ -60,6 +61,7 @@ export class LinksController {
   }
 
   /** Content of the linked libraries at the versions the project reads them at. */
+  @ShareAccess()
   @Get("content")
   content(
     @Param("id", new ZodValidationPipe(IdParam)) projectId: string,

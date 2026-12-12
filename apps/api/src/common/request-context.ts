@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { Logger, type NestMiddleware } from "@nestjs/common";
+import { shareContext } from "../share-links/share-context";
 import type { NextFunction, Request, Response } from "express";
 
 const SAFE_ID = /^[\w.-]{1,64}$/;
@@ -33,6 +34,6 @@ export class RequestContextMiddleware implements NestMiddleware {
         durationMs: Number((process.hrtime.bigint() - started) / 1_000n) / 1000,
       });
     });
-    next();
+    shareContext.run({}, next);
   }
 }

@@ -2059,7 +2059,8 @@
         "new": "Creato <{{tag}}> e sostituita questa istanza",
         "openEditor": "Apri editor",
         "dropped": "Istanza staccata. Non è stato possibile riportare la modifica sull'elemento staccato."
-      }
+      },
+      "masterLocked": "{{name}} sta modificando il master: ora non si può cambiare."
     }
   },
   "assets": {
@@ -2829,5 +2830,46 @@
     "cancel": "Annulla",
     "save": "Salva impostazioni",
     "install": "Installa GitHub App"
+  },
+  "links": {
+    "scope": "I permessi di visualizzazione e commento valgono per tutto il progetto. Prototipo imposta solo la schermata iniziale.",
+    "viewProject": "Visualizzazione dell’intero progetto",
+    "commentProject": "Commenti su tutto il progetto",
+    "startsPrototype": "Si apre nel prototipo",
+    "minimum": "Almeno 8 caratteri",
+    "locked": "Troppi tentativi. Accesso temporaneamente bloccato. Riprova tra {{seconds}} secondi.",
+    "sessionExpired": "La sessione è scaduta. Riapri il link per continuare.",
+    "threads": "Commenti del progetto",
+    "noThreads": "Nessun commento.",
+    "guest": "Ospite",
+    "image": "Immagine",
+    "thread": "Discussione {{number}}",
+    "copied": "Link copiato",
+    "copyFailed": "Impossibile copiare il link",
+    "title": "Link di condivisione",
+    "new": "Nuovo link",
+    "permission": "Permesso",
+    "view": "Visualizzazione",
+    "comment": "Commento",
+    "require": "Richiedi l’accesso per commentare",
+    "opens": "Schermata iniziale",
+    "project": "Editor del progetto",
+    "prototype": "Prototipo",
+    "password": "Password",
+    "expiry": "Scadenza",
+    "never": "Mai",
+    "day": "Tra 1 giorno",
+    "days": "Tra {{days}} giorni",
+    "create": "Crea link",
+    "empty": "Nessun link ancora. I link consentono solo di visualizzare o commentare e possono avere una password e una scadenza.",
+    "once": "Copia il link prima di chiudere. Verrà mostrato solo questa volta.",
+    "expired": "Scaduto",
+    "copy": "Copia",
+    "revoke": "Revoca",
+    "open": "Apri progetto condiviso",
+    "signIn": "Accedi in una nuova scheda, poi torna qui per aprire il progetto.",
+    "login": "Accedi",
+    "name": "Il tuo nome",
+    "unavailable": "Il link non è valido, è scaduto o è stato revocato."
   }
 }

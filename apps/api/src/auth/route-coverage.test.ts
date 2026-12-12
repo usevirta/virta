@@ -48,6 +48,7 @@ const PUBLIC_ROUTES = [
   "POST /oauth/register",
   "POST /oauth/revoke",
   "POST /oauth/token",
+  "POST /share-links/open",
 ];
 
 const ID = "6f9619ff-8b86-4011-b42d-00c04fc96401";

@@ -67,7 +67,7 @@ export type SessionLifetime = {
 
 const SessionRecord = z.object({ userId: z.uuid(), createdAt: z.string() });
 
-const sessionKey = (sessionId: string) => `session:${hashToken(sessionId)}`;
+export const sessionKey = (sessionId: string) => `session:${hashToken(sessionId)}`;
 
 /** Stores a new session for `userId` and returns its opaque id (the cookie value). */
 export async function createSession(

@@ -26,6 +26,7 @@ import * as Y from "yjs";
 import { AccessEventsService } from "../access/access-events.service";
 import { AuditService } from "../audit/audit.service";
 import { DB } from "../db/db.module";
+import { currentShare } from "../share-links/share-context";
 import { lockWorkspaceAsMember, memberRole, type Tx } from "../workspaces/access";
 import { slugify, withRandomSuffix } from "../workspaces/slug";
 
@@ -261,6 +262,32 @@ export class ProjectsService {
     const query = executor.select().from(projects).where(eq(projects.id, projectId));
     const [project] = await (lock ? query.for("update") : query);
     if (!project) throw new ForbiddenError("No access to this project");
+    const grant = currentShare();
+    if (grant) {
+      if (grant.projectId !== projectId || grant.userId !== userId || project.archivedAt)
+        throw new ForbiddenError("Share access denied");
+      const [root] = await executor
+        .select({ id: docs.id })
+        .from(docs)
+        .where(and(eq(docs.ownerId, projectId), eq(docs.kind, "project")));
+      if (!root) throw new ForbiddenError("Share access denied");
+      return { project, role: grant.role, rootDocId: root.id };
+    }
+    const role = await this.memberRoleForProject(executor, project, userId);
+    const [root] = await executor
+      .select({ id: docs.id })
+      .from(docs)
+      .where(and(eq(docs.ownerId, projectId), eq(docs.kind, "project")));
+    if (!root) throw new Error(`Project ${projectId} has no root document`);
+    return { project, role, rootDocId: root.id };
+  }
+
+  async memberRoleForProject(
+    executor: Pick<Db, "select">,
+    project: { id: string; workspaceId: string },
+    userId: string,
+  ) {
+    const projectId = project.id;
     const [workspaceRole, [guest], [override]] = await Promise.all([
       memberRole(executor, project.workspaceId, userId),
       executor
@@ -283,12 +310,7 @@ export class ProjectsService {
       override?.role ?? null,
     );
     if (role === null) throw new ForbiddenError("No access to this project");
-    const [root] = await executor
-      .select({ id: docs.id })
-      .from(docs)
-      .where(and(eq(docs.ownerId, projectId), eq(docs.kind, "project")));
-    if (!root) throw new Error(`Project ${projectId} has no root document`);
-    return { project, role, rootDocId: root.id };
+    return role;
   }
 
   private buildInitialDoc(): Y.Doc {
