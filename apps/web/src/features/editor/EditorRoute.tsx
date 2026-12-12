@@ -612,7 +612,7 @@ export function EditorRoute({
                       tools={
                         showBoard ? (
                           <>
-                            <Toolbar store={tools} />
+                            <Toolbar store={tools} camera={camera} />
                             {currentBoard && <WorkshopMenu />}
                           </>
                         ) : null

@@ -66,7 +66,7 @@ function Editor({ project, selection, tools, edits, awareness, camera, readOnly 
       projectName={PROJECT}
       boards={BOARDS}
       boardId={BOARD}
-      tools={<Toolbar store={tools} />}
+      tools={<Toolbar store={tools} camera={camera} />}
     >
       <Viewport
         camera={camera}

@@ -1,0 +1,27 @@
+.wf-templates {
+  display: grid;
+  padding: 20px;
+  gap: var(--sp-2);
+}
+.wf-template.v-btn {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  height: auto;
+  border-radius: var(--r-sm);
+  padding: 14px;
+  gap: 12px;
+  text-align: left;
+  white-space: normal;
+}
+.wf-template .ic:first-child {
+  color: var(--accent);
+  width: 20px;
+  height: 20px;
+}
+.wf-template__screens {
+  display: block;
+  margin-top: var(--sp-1);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-weight: 400;
+}
