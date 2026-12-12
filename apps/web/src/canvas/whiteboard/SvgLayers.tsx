@@ -4,6 +4,8 @@ import { readNodeBox, sameBox, type NodeBox } from "../nodes/node-box";
 import { NODE_PREVIEW_EVENT, type NodePreview } from "../nodes/node-preview";
 import { splitLayers } from "./layers";
 import { Connector } from "./nodes/Connector";
+import { Freehand } from "./nodes/Freehand";
+import { Image } from "./nodes/Image";
 import { Shape } from "./nodes/Shape";
 import { Sticky } from "./nodes/Sticky";
 import { Text } from "./nodes/Text";
@@ -17,6 +19,8 @@ const svgRenderers: Partial<Record<NodeType, NodeRenderer>> = {
   sticky: Sticky,
   text: Text,
   shape: Shape,
+  freehand: Freehand,
+  image: Image,
   connector: Connector,
 };
 

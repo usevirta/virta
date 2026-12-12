@@ -19,6 +19,17 @@ const item = (id: string, x: number, y: number, w: number, h: number, rotation =
 });
 
 describe("hit testing", () => {
+  it("widens only the thin axes of straight freehand strokes, even after rotation", () => {
+    const horizontal = { ...item("pen", 0, 0, 80, 1), type: "freehand" };
+    const vertical = { ...item("pen", 0, 0, 1, 80), type: "freehand" };
+    expect(hitTest([horizontal], { x: 40, y: -3.5 })).toBe("pen");
+    expect(hitTest([horizontal], { x: 40, y: 4.5 })).toBe("pen");
+    expect(hitTest([horizontal], { x: 81, y: 0 })).toBeNull();
+    expect(hitTest([vertical], { x: -3, y: 40 })).toBe("pen");
+    expect(hitTest([{ ...horizontal, rotation: 90 }], { x: 43, y: 10 })).toBe("pen");
+    expect(hitTest([{ ...horizontal, type: "shape" }], { x: 40, y: 3 })).toBeNull();
+  });
+
   it("rotates corners around the center", () => {
     const [nw, ne] = corners({ x: 0, y: 0, w: 100, h: 20, rotation: 90 });
     expect(nw.x).toBeCloseTo(60);

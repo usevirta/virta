@@ -255,3 +255,20 @@
   background: var(--text);
   color: var(--raised);
 }
+
+.wb-image {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: var(--sp-3);
+  background: var(--sunken);
+  box-shadow: var(--frame-shadow);
+}
+
+.wb-image img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}

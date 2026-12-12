@@ -20,6 +20,7 @@ import { useState } from "react";
 import { initialsOf } from "../../app/layout/initials";
 import { sectionFill } from "../../canvas/containers/Section";
 import { useAuthor } from "../../canvas/whiteboard/author";
+import { readPen } from "../../canvas/whiteboard/nodes/Freehand";
 import { readShapeView, type ShapeView } from "../../canvas/whiteboard/nodes/Shape";
 import { stickyFill } from "../../canvas/whiteboard/nodes/Sticky";
 import { readTextView } from "../../canvas/whiteboard/nodes/Text";
@@ -463,6 +464,46 @@ export function SectionProperties({ project, boardId, nodeId, readOnly = false }
         boardId={boardId}
         nodeId={nodeId}
         readOnly={readOnly}
+      />
+    </Section>
+  );
+}
+
+export function FreehandProperties({ project, boardId, nodeId, readOnly = false }: Props) {
+  const t = useT("common");
+  const node = nodeOf(project, boardId, nodeId);
+  const view = useYValue(
+    node,
+    () => (node ? readPen(node) : null),
+    (a, b) => a?.stroke === b?.stroke && a?.width === b?.width,
+  );
+  if (!view) return null;
+  const set = (patch: { stroke?: string; width?: number }) => {
+    if (!readOnly) setWhiteboardFields(project, boardId, nodeId, patch);
+  };
+  return (
+    <Section title={t("canvas.tools.pen")} aria-label={t("canvas.tools.pen")}>
+      <SwatchPicker
+        aria-label={t("whiteboard.shape.stroke")}
+        disabled={readOnly}
+        value={view.stroke}
+        options={SHAPE_STROKES.map(([name, color]) => ({
+          value: color,
+          color,
+          label: t(`whiteboard.shape.colors.${name}`),
+        }))}
+        onValueChange={(stroke) => {
+          set({ stroke });
+        }}
+      />
+      <NumberField
+        px
+        label={t("whiteboard.shape.strokeWidth")}
+        value={view.width}
+        disabled={readOnly}
+        onCommit={(width) => {
+          if (width !== null) set({ width });
+        }}
       />
     </Section>
   );

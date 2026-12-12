@@ -55,7 +55,7 @@ describe("NodeLayer", () => {
     expect(renders.get("frame0000001")).toBeGreaterThan(before.get("frame0000001") ?? 0);
   });
 
-  it("falls back to a placeholder for node types without a renderer", async () => {
+  it("renders freehand strokes with their own renderer instead of a placeholder", async () => {
     const project = projectWith([
       {
         id: id("freehand0001"),
@@ -72,6 +72,9 @@ describe("NodeLayer", () => {
       },
     ]);
     await render(<NodeLayer project={project} boardId={BOARD} />);
-    expect(document.querySelector("[data-placeholder-type=freehand]")).not.toBeNull();
+    await expect
+      .poll(() => document.querySelector('[data-node-type="freehand"] path'))
+      .not.toBeNull();
+    expect(document.querySelector("[data-placeholder-type]")).toBeNull();
   });
 });

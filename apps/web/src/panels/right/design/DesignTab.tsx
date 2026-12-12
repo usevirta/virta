@@ -21,6 +21,7 @@ import {
   ConnectorProperties,
   SectionProperties,
   ShapeProperties,
+  FreehandProperties,
   StickyProperties,
   TextProperties,
 } from "../WhiteboardProperties";
@@ -127,13 +128,15 @@ export function DesignTab() {
         ? TextProperties
         : type === "shape"
           ? ShapeProperties
-          : type === "connector"
-            ? ConnectorProperties
-            : type === "section"
-              ? SectionProperties
-              : type === "group"
-                ? GroupProperties
-                : null;
+          : type === "freehand"
+            ? FreehandProperties
+            : type === "connector"
+              ? ConnectorProperties
+              : type === "section"
+                ? SectionProperties
+                : type === "group"
+                  ? GroupProperties
+                  : null;
   if (panel && boardId.success && only !== undefined && Whiteboard) {
     return (
       <Whiteboard

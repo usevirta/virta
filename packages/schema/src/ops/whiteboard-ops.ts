@@ -152,6 +152,7 @@ export function isWhiteboardType(type: unknown): type is WhiteboardType {
 
 /** Editable fields of whiteboard nodes without a text edited in place. */
 const STYLE_FIELDS = {
+  freehand: { stroke: z.string().regex(/^#[\da-f]{6}$/i), width: z.number().positive().max(1000) },
   connector: {
     style: z.enum(CONNECTOR_STYLES),
     startCap: z.enum(CONNECTOR_CAPS),
@@ -164,6 +165,7 @@ const STYLE_FIELDS = {
 
 const fieldsOf = (type: unknown): Record<string, z.ZodType> | null => {
   if (isWhiteboardType(type)) return FIELDS[type];
+  if (type === "freehand") return STYLE_FIELDS.freehand;
   if (type === "connector") return STYLE_FIELDS.connector;
   if (type === "section") return STYLE_FIELDS.section;
   return null;
@@ -176,6 +178,7 @@ export type WhiteboardPatch = Partial<{
   shape: ShapeKind;
   fill: string;
   stroke: string;
+  width: number;
   strokeWidth: number;
   radius: number;
   style: ConnectorStyle;

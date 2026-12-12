@@ -4,19 +4,23 @@ import type { Point, Rect } from "../coords";
 /** An item to hit test: its box, or its own test when the box is too coarse (a connector line). */
 export type HitItem<Id extends string = string> = {
   id: Id;
+  type?: string;
   hit?: (point: Point) => boolean;
 } & HitBox;
 
 export { centerOf, corners, rotatePoint, type HitBox };
 
 /** Whether a board point is inside the (rotated) box; `slop` widens it, in board units. */
-export function containsPoint(box: HitBox, point: Point, slop = 0): boolean {
+export function containsPoint(box: HitBox & { type?: string }, point: Point, slop = 0): boolean {
   const local = rotatePoint(point, centerOf(box), -box.rotation);
+  const minimum = box.type === "freehand" ? 8 : 0;
+  const padX = slop + Math.max(0, minimum - box.w) / 2;
+  const padY = slop + Math.max(0, minimum - box.h) / 2;
   return (
-    local.x >= box.x - slop &&
-    local.x <= box.x + box.w + slop &&
-    local.y >= box.y - slop &&
-    local.y <= box.y + box.h + slop
+    local.x >= box.x - padX &&
+    local.x <= box.x + box.w + padX &&
+    local.y >= box.y - padY &&
+    local.y <= box.y + box.h + padY
   );
 }
 

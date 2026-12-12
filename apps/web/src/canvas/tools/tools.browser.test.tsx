@@ -140,11 +140,11 @@ describe("toolbar", () => {
     await expect.element(toolButton("Move")).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("keeps the tools without a behaviour yet disabled", async () => {
+  it("enables every whiteboard tool", async () => {
     await setup();
-    for (const name of ["Freehand"]) {
-      await expect.element(toolButton(name)).toBeDisabled();
-    }
+    await expect.element(toolButton("Wireframe block")).toBeEnabled();
+    await expect.element(toolButton("Freehand")).toBeEnabled();
+    await expect.element(toolButton("Image")).toBeEnabled();
     await expect.element(toolButton("Hand")).toBeEnabled();
     await expect.element(toolButton("Frame (new page)")).toBeEnabled();
     await expect.element(toolButton("Section")).toBeEnabled();
@@ -163,10 +163,14 @@ describe("toolbar", () => {
     expect(tools.getSnapshot()).toBe("hand");
   });
 
-  it("goes back to the select tool on Esc, and ignores keys of tools that are not ready", async () => {
+  it("switches every tool by its key and goes back to the select tool on Esc", async () => {
     const { tools } = await setup();
+    key("KeyW");
+    expect(tools.getSnapshot()).toBe("wire");
     key("KeyP");
-    expect(tools.getSnapshot()).toBe("select");
+    expect(tools.getSnapshot()).toBe("pen");
+    key("KeyM");
+    expect(tools.getSnapshot()).toBe("image");
     key("KeyC");
     expect(tools.getSnapshot()).toBe("comment");
     key("KeyF");

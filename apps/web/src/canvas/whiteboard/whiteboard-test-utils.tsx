@@ -6,6 +6,7 @@ import { Awareness } from "y-protocols/awareness";
 import * as Y from "yjs";
 import { createPeerStore, usePresencePeers } from "../../collab/presence";
 import { RemoteSelections } from "../../collab/ui/RemoteSelections";
+import { ProjectAssetsContext, type ProjectAssets } from "../../panels/left/assets/assets-store";
 import { LeftPanelContext, type LeftPanelValue } from "../../panels/left/left-context";
 // Registers the Design tab of the inspector.
 import "../../panels/right/design/DesignTab";
@@ -78,6 +79,7 @@ function Editor({ project, selection, tools, edits, awareness, camera, readOnly 
               onEditText={(id) => editNodeText(project, BOARD, edits, id)}
             />
             <WhiteboardToolLayer
+              readOnly={readOnly}
               project={project}
               boardId={BOARD}
               selection={selection}
@@ -103,6 +105,7 @@ function Editor({ project, selection, tools, edits, awareness, camera, readOnly 
 export async function renderWhiteboard(
   nodes: Node[] = [],
   options: {
+    assets?: ProjectAssets;
     mode?: "classic" | "focus";
     theme?: "light" | "dark";
     readOnly?: boolean;
@@ -137,15 +140,17 @@ export async function renderWhiteboard(
             <TextLockContext value={{ peers: createPeerStore(awareness), publisher }}>
               <TextEditContext value={edits}>
                 <LeftPanelContext value={left}>
-                  <Editor
-                    project={project}
-                    selection={selection}
-                    tools={tools}
-                    edits={edits}
-                    awareness={awareness}
-                    camera={camera}
-                    readOnly={readOnly}
-                  />
+                  <ProjectAssetsContext value={options.assets ?? null}>
+                    <Editor
+                      project={project}
+                      selection={selection}
+                      tools={tools}
+                      edits={edits}
+                      awareness={awareness}
+                      camera={camera}
+                      readOnly={readOnly}
+                    />
+                  </ProjectAssetsContext>
                 </LeftPanelContext>
               </TextEditContext>
             </TextLockContext>

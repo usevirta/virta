@@ -1,5 +1,8 @@
+import { newId } from "@virta/schema";
 import {
   setShapeSemantic,
+  createNode,
+  SHAPE_DEFAULTS,
   createConnector,
   readBoardNodes,
   type BoardNode,
@@ -13,7 +16,9 @@ import { placeInSection } from "../containers/group-ops";
 import { boardToScreen, clientToScreen, screenToBoard, type Point, type Rect } from "../coords";
 import { useSelfUserId } from "../whiteboard/author";
 import { attachableAt } from "../whiteboard/connector-routing";
+import { smoothPath, strokeGeometry } from "../whiteboard/freehand";
 import { ConnectorPreview, CONNECTOR_DRAG_THRESHOLD } from "./connector-tool";
+import { ImageTool } from "./ImageTool";
 import { nextSectionName, placeSection, sectionToolRect } from "./section-tool";
 import { placeShape, shapeToolRect } from "./shape-tool";
 import { placeSticky } from "./sticky-tool";
@@ -31,6 +36,7 @@ type Props = {
   tools: ToolStore;
   edits: TextEditStore;
   /** The active tool when it is one this layer handles and the user can edit; null otherwise. */
+  readOnly?: boolean;
   tool: ToolId | null;
 };
 
@@ -41,6 +47,8 @@ const isShapeTool = (tool: ToolId | null): tool is ShapeKind & ToolId =>
 
 /** The whiteboard tools this layer handles. */
 export const WHITEBOARD_TOOLS: ReadonlySet<ToolId> = new Set([
+  "pen",
+  "image",
   "sticky",
   "text",
   "connector",
@@ -56,6 +64,7 @@ type Press = {
   end: Point;
   square: boolean;
   /** Connector tool: the board's nodes when the press began and the ones under each end. */
+  samples?: Point[];
   nodes?: readonly BoardNode[];
   from?: BoardNode | null;
   to?: BoardNode | null;
@@ -70,7 +79,15 @@ type Press = {
  * placed inside a section becomes its child. The new node is selected and the tool goes back to
  * select, as in the mock.
  */
-export function WhiteboardToolLayer({ project, boardId, selection, tools, edits, tool }: Props) {
+export function WhiteboardToolLayer({
+  project,
+  boardId,
+  selection,
+  tools,
+  edits,
+  tool,
+  readOnly,
+}: Props) {
   const camera = useCameraStore();
   const cam = useCamera(camera);
   const [surface, setSurface] = useState<HTMLDivElement | null>(null);
@@ -79,6 +96,8 @@ export function WhiteboardToolLayer({ project, boardId, selection, tools, edits,
   const press = useRef<Press | null>(null);
   const [preview, setPreview] = useState<Rect | null>(null);
   const [wire, setWire] = useState<Press | null>(null);
+  const [path, setPath] = useState("");
+  const [point, setPoint] = useState<Point | null>(null);
   const author = useSelfUserId();
   const t = useT("common");
 
@@ -86,6 +105,8 @@ export function WhiteboardToolLayer({ project, boardId, selection, tools, edits,
   const [wasTool, setWasTool] = useState(tool);
   if (wasTool !== tool) {
     setWasTool(tool);
+    setPoint(null);
+    setPath("");
     setPreview(null);
     setWire(null);
   }
@@ -116,6 +137,7 @@ export function WhiteboardToolLayer({ project, boardId, selection, tools, edits,
     if (tool === null || event.button !== 0 || press.current) return;
     const point = toBoard(event);
     press.current = { id: event.pointerId, tool, start: point, end: point, square: event.shiftKey };
+    if (tool === "pen") press.current.samples = [point];
     if (tool === "connector") {
       const nodes = readBoardNodes(project, boardId);
       press.current = { ...press.current, nodes, from: attachableAt(nodes, point), to: null };
@@ -129,6 +151,16 @@ export function WhiteboardToolLayer({ project, boardId, selection, tools, edits,
 
   const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     const current = press.current;
+    if (current?.id === event.pointerId && tool === "pen" && current.samples) {
+      const sample = toBoard(event);
+      const previous = current.samples.at(-1)!;
+      if (Math.hypot(previous.x - sample.x, previous.y - sample.y) * cam.zoom < 0.5) return;
+      if (current.samples.length >= 9999)
+        current.samples = current.samples.filter((_, index) => index % 2 === 0);
+      current.samples.push(sample);
+      setPath(smoothPath(current.samples.flatMap((p) => [p.x, p.y])));
+      return;
+    }
     if (current?.id === event.pointerId && tool === "connector") {
       const end = toBoard(event);
       press.current = {
@@ -146,12 +178,32 @@ export function WhiteboardToolLayer({ project, boardId, selection, tools, edits,
 
   const onPointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
     const current = press.current;
+    if (current?.id !== event.pointerId) return;
     press.current = null;
-    if (current?.id !== event.pointerId || current.tool !== tool || tool === null) return;
+    if (current.tool !== tool || tool === null) return;
     const gesture = { ...current, end: toBoard(event), square: event.shiftKey };
     setPreview(null);
     setWire(null);
     const zoom = camera.getSnapshot().zoom;
+    if (tool === "image") {
+      setPoint(gesture.start);
+      return;
+    }
+    if (tool === "pen" && gesture.samples) {
+      setPath("");
+      const geometry = strokeGeometry([...gesture.samples, gesture.end], zoom);
+      const place = () =>
+        createNode(project, boardId, {
+          id: newId<"NodeId">(),
+          type: "freehand",
+          rotation: 0,
+          locked: false,
+          stroke: SHAPE_DEFAULTS.rect.stroke,
+          ...geometry,
+        });
+      finish(placeInSection(project, boardId, place).id, false);
+      return;
+    }
     if (tool === "sticky") {
       const place = () => placeSticky(project, boardId, gesture.start, author);
       finish(placeInSection(project, boardId, place).id, true);
@@ -193,29 +245,58 @@ export function WhiteboardToolLayer({ project, boardId, selection, tools, edits,
   };
 
   return (
-    <div
-      ref={setSurface}
-      className={cx("ftl", tool !== null && "ftl--active")}
-      data-tool-layer="whiteboard"
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={onPointerUp}
-      onPointerCancel={() => {
-        press.current = null;
-        setPreview(null);
-        setWire(null);
-      }}
-    >
-      {preview ? <div className="ftl-box" aria-hidden="true" style={screenRect(preview)} /> : null}
-      {wire ? (
-        <ConnectorPreview
-          start={wire.start}
-          end={wire.end}
-          from={wire.from ?? null}
-          to={wire.to ?? null}
-          camera={cam}
-        />
-      ) : null}
-    </div>
+    <>
+      <ImageTool
+        readOnly={!!readOnly}
+        project={project}
+        boardId={boardId}
+        selection={selection}
+        surface={surface}
+        point={point}
+        close={() => {
+          setPoint(null);
+          tools.reset();
+        }}
+      />
+      <div
+        ref={setSurface}
+        className={cx("ftl", tool !== null && "ftl--active")}
+        data-tool-layer="whiteboard"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={() => {
+          press.current = null;
+          setPath("");
+          setPreview(null);
+          setWire(null);
+        }}
+      >
+        {path ? (
+          <svg width="100%" height="100%" aria-hidden="true">
+            <path
+              transform={`translate(${boardToScreen({ x: 0, y: 0 }, cam).x} ${boardToScreen({ x: 0, y: 0 }, cam).y}) scale(${cam.zoom})`}
+              d={path}
+              fill="none"
+              stroke={SHAPE_DEFAULTS.rect.stroke}
+              strokeWidth={Math.max(3, 4 / cam.zoom)}
+              strokeLinecap="round"
+            />
+          </svg>
+        ) : null}
+        {preview ? (
+          <div className="ftl-box" aria-hidden="true" style={screenRect(preview)} />
+        ) : null}
+        {wire ? (
+          <ConnectorPreview
+            start={wire.start}
+            end={wire.end}
+            from={wire.from ?? null}
+            to={wire.to ?? null}
+            camera={cam}
+          />
+        ) : null}
+      </div>
+    </>
   );
 }
