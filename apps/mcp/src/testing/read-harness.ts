@@ -356,7 +356,7 @@ function libraryDoc(tags: string[]): { doc: Y.Doc; ids: string[] } {
 
 export async function startReadHarness(
   redisDb: number,
-  assetRequest: typeof fetch = fetch,
+  apiRequest: typeof fetch = fetch,
 ): Promise<ReadHarness> {
   process.loadEnvFile(resolve(root, existsSync(resolve(root, ".env")) ? ".env" : ".env.example"));
   const adminUrl = process.env["DATABASE_URL"] ?? "";
@@ -660,8 +660,9 @@ export async function startReadHarness(
     },
   });
   const limiter = new CallRateLimiter(redis, () => undefined);
+  const api = { db, apiUrl: "https://assets.test", request: apiRequest };
   const registry = registerResources(
-    registerReadTools(new ToolRegistry({ sessions, limiter }), { db }),
+    registerReadTools(new ToolRegistry({ sessions, limiter }), api),
     { db },
   );
   registerNodeWrites(registry, { db });
@@ -669,7 +670,7 @@ export async function startReadHarness(
   registerFlowWrites(registry, { db });
   registerComponentWrites(registry, { db });
   registerTokenWrites(registry, { db });
-  registerAssetTools(registry, { db, apiUrl: "https://assets.test", request: assetRequest });
+  registerAssetTools(registry, api);
   registerPageTools(registry, { db });
   const server: Server = createServer({
     registry,

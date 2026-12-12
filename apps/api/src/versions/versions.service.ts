@@ -1,9 +1,15 @@
 import { Inject, Injectable, PayloadTooLargeException } from "@nestjs/common";
 import { can } from "@virta/schema";
-import { projectVersions as versions, users, loadDocState, type Db } from "@virta/schema/db";
+import {
+  projectVersions as versions,
+  listProjectVersions,
+  type VersionQuery,
+  loadDocState,
+  type Db,
+} from "@virta/schema/db";
 import { ProjectVersions } from "@virta/schema/db/project-versions";
 import { ForbiddenError, NotFoundError } from "@virta/schema/errors";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { Subject } from "rxjs";
 import { AuditService } from "../audit/audit.service";
 import { RateLimiter } from "../auth/rate-limiter";
@@ -13,12 +19,7 @@ import { ProjectsService } from "../projects/projects.service";
 import { versionDifferences } from "./version-differences";
 
 type VersionInput = { name: string; description?: string | undefined };
-export type VersionQuery = {
-  limit: number;
-  kind?: "named" | "auto" | undefined;
-  cursor?: { time: string; id: string } | undefined;
-};
-
+export type { VersionQuery } from "@virta/schema/db";
 @Injectable()
 export class VersionsService {
   private readonly snapshots: ProjectVersions;
@@ -119,31 +120,7 @@ export class VersionsService {
 
   async list(projectId: string, userId: string, { kind, limit, cursor }: VersionQuery) {
     await this.projects.resolve(this.db, projectId, userId);
-    const rows = await this.db
-      .select({
-        id: versions.id,
-        kind: versions.kind,
-        name: versions.name,
-        description: versions.description,
-        author: users.name,
-        createdAt: versions.createdAt,
-        time: sql<string>`to_char(${versions.createdAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
-      })
-      .from(versions)
-      .leftJoin(users, eq(users.id, versions.createdBy))
-      .where(
-        and(
-          eq(versions.projectId, projectId),
-          kind && eq(versions.kind, kind),
-          cursor &&
-            sql`(${versions.createdAt},${versions.id}) < (${cursor.time}::timestamptz,${cursor.id}::uuid)`,
-        ),
-      )
-      .orderBy(desc(versions.createdAt), desc(versions.id))
-      .limit(limit + 1);
-    const items = rows.slice(0, limit);
-    const last = items.at(-1);
-    return { items, nextCursor: rows.length > limit && last ? last.time + "~" + last.id : null };
+    return listProjectVersions(this.db, projectId, { kind, limit, cursor });
   }
 
   async state(projectId: string, id: string, userId: string) {

@@ -1,8 +1,11 @@
 import { createHmac, hkdfSync, randomBytes, timingSafeEqual } from "node:crypto";
-import { NotFoundError, ValidationError } from "@virta/schema/errors";
+import { findLiveAgentSession } from "@virta/schema/agent-sessions";
+import { ForbiddenError, NotFoundError, ValidationError } from "@virta/schema/errors";
 import { z } from "zod";
+import type { AgentSession } from "../../session/agent-session";
 import type { ResourceContents } from "../registry";
 import type { CallToolResult } from "@modelcontextprotocol/server";
+import type { Db } from "@virta/schema/db";
 
 /*
  * Bounds of what one read returns, so a large project never produces an unbounded response:
@@ -196,4 +199,15 @@ export function jsonContents(uri: URL, data: unknown): ResourceContents {
 export function found<T>(value: T | null | undefined, what: string): T {
   if (value === null || value === undefined) throw new NotFoundError(`${what} not found`);
   return value;
+}
+
+/** A cached session can outlive a role change. Check current access before querying project data. */
+export async function assertRead(db: Db, agent: AgentSession) {
+  const live = await findLiveAgentSession(db, agent.id);
+  if (
+    !live?.scopes.includes("read") ||
+    live.projectId !== agent.projectId ||
+    live.workspaceId !== agent.workspaceId
+  )
+    throw new ForbiddenError();
 }

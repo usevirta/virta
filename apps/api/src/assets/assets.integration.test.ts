@@ -348,7 +348,18 @@ describe("assets", () => {
       .update(apiTokens)
       .set({ scopes: ["read"] })
       .where(eq(apiTokens.id, tokenId));
-    expect((await invoke("urls", { ids: [asset.id] })).status).toBe(200);
+    await db.update(assets).set({ status: "ready" }).where(eq(assets.id, asset.id));
+    const signed = await invoke("urls", { ids: [asset.id] });
+    expect(signed.status).toBe(200);
+    const { ids } = (await signed.json()) as {
+      ids: Record<string, { url: string; expiresAt: string }>;
+    };
+    const link = ids[asset.id];
+    if (!link) throw new Error("Missing signed URL");
+    const query = new URL(link.url).searchParams;
+    expect(query.get("sig")).toBeTruthy();
+    expect(Number(query.get("exp")) * 1000).toBe(Date.parse(link.expiresAt));
+    expect(Date.parse(link.expiresAt)).toBeGreaterThan(Date.now());
     expect((await invoke("request", file(bytes, { projectId }))).status).toBe(403);
     await db.update(agentSessions).set({ endedAt: new Date() }).where(eq(agentSessions.id, id));
     expect((await invoke("urls", { ids: [asset.id] })).status).toBe(403);

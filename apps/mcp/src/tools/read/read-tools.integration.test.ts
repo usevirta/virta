@@ -1,5 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { projectMembersOverride, projects } from "@virta/schema/db";
+import { BoardId } from "@virta/schema";
+import {
+  comments,
+  commentThreads,
+  docCheckpoints,
+  projectVersions,
+  projectMembersOverride,
+  projects,
+} from "@virta/schema/db";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -62,6 +70,8 @@ describe("MCP read tools", () => {
       "asset.list",
       "asset.upload",
       "board.get",
+      "comment.get",
+      "comment.list",
       "component.create",
       "component.get",
       "component.list",
@@ -77,6 +87,7 @@ describe("MCP read tools", () => {
       "node.update",
       "page.attach",
       "page.create",
+      "page.get",
       "page.lock",
       "page.unlock",
       "page.update",
@@ -86,6 +97,7 @@ describe("MCP read tools", () => {
       "snapshot.list",
       "tokens.get",
       "tokens.update",
+      "version.list",
     ]);
     const writes: Record<string, { destructiveHint: boolean; idempotentHint: boolean }> = {
       "asset.upload": { destructiveHint: false, idempotentHint: false },
@@ -117,6 +129,87 @@ describe("MCP read tools", () => {
     expect(unknown).toMatchObject({ code: "validation" });
   });
 
+  it("page.get preserves live vids and the update base hash", async () => {
+    const { project: projectId, page: pageId, pageHtml } = harness.seeded;
+    expect(await ok("page.get", { projectId, pageId })).toMatchObject({
+      html: pageHtml,
+      baseHash: expect.any(String) as string,
+      truncated: [],
+    });
+  });
+  it("comment.list and comment.get return anchors and page visible replies", async () => {
+    const {
+      db,
+      seeded: { project: projectId, user, board },
+    } = harness;
+    const threadId = randomUUID();
+    const anchor = { kind: "board" as const, boardId: board, x: 5, y: 2 };
+    await db.insert(commentThreads).values({
+      id: threadId,
+      projectId,
+      boardId: board,
+      createdBy: user,
+      anchor: { ...anchor, boardId: BoardId.parse(board) },
+    });
+    const body = { nodes: [{ type: "text", text: "Note" }] };
+    await db.insert(comments).values(
+      Array.from({ length: 7 }, (_, i) => ({
+        threadId,
+        authorId: user,
+        authorKind: "agent" as const,
+        body: i === 0 ? { private: true } : body,
+        deletedAt: i === 0 ? new Date() : null,
+      })),
+    );
+    const list = await ok("comment.list", { projectId, boardId: board });
+    expect(list).toMatchObject({
+      threads: [
+        {
+          id: threadId,
+          anchor,
+          comments: Array(5).fill({ authorKind: "agent", body }) as unknown[],
+        },
+      ],
+    });
+    const cursor = (list["threads"] as { nextCursor: string }[])[0]?.nextCursor;
+    expect(cursor).toBeTruthy();
+    expect(await ok("comment.get", { projectId, threadId, cursor })).toMatchObject({
+      anchor,
+      comments: [{ body }],
+      nextCursor: null,
+    });
+    expect(
+      await failure("comment.get", { projectId, threadId: randomUUID(), cursor }),
+    ).toMatchObject({ code: "validation" });
+  });
+  it("version.list pages named versions with descriptions and scopes cursors to kind", async () => {
+    const {
+      db,
+      seeded: { project: projectId, projectDoc, user },
+    } = harness;
+    const [checkpoint] = await db
+      .select()
+      .from(docCheckpoints)
+      .where(eq(docCheckpoints.docId, projectDoc));
+    if (!checkpoint) throw new Error("Missing checkpoint");
+    await db.insert(projectVersions).values(
+      ["a", "b"].map((name) => ({
+        projectId,
+        checkpointId: checkpoint.id,
+        kind: "named" as const,
+        name,
+        description: "Review",
+        createdBy: user,
+      })),
+    );
+    const args = { projectId, kind: "named", limit: 1 };
+    const first = await ok("version.list", args);
+    expect(first).toMatchObject({ versions: [{ description: "Review" }] });
+    expect((await all("version.list", args, "versions")).pages).toBe(2);
+    expect(
+      await failure("version.list", { ...args, kind: "auto", cursor: first.nextCursor }),
+    ).toMatchObject({ code: "validation" });
+  });
   it("project.list pages through the workspace's projects, archived ones on request", async () => {
     const { db, seeded } = harness;
     await db.insert(projects).values([

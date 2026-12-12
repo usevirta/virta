@@ -261,9 +261,19 @@ describe("project library tools", () => {
     expect(await call("asset.upload", upload)).toMatchObject({ uri: `asset://${assetId}` });
     expect(requests).toEqual(["request", "put", "confirm"]);
     expect(await call("asset.list", {}, reader)).toMatchObject({
-      assets: expect.arrayContaining([expect.objectContaining({ id: assetId })]) as unknown[],
+      assets: expect.arrayContaining([
+        expect.objectContaining({
+          id: assetId,
+          url: "https://render.test/a",
+          expiresAt: "2030-01-01T00:00:00Z",
+        }),
+      ]) as unknown[],
     });
-    expect(await call("asset.get", { assetId }, reader)).toMatchObject({ name: "data" });
+    expect(await call("asset.get", { assetId }, reader)).toMatchObject({
+      name: "data",
+      url: "https://render.test/a",
+      expiresAt: "2030-01-01T00:00:00Z",
+    });
     expect(await call("page.attach", { pageId: h.seeded.page, assetId })).toEqual({
       pageId: h.seeded.page,
       assetId,

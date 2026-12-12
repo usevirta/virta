@@ -68,13 +68,14 @@ function bootstrap() {
   });
   // Every instance shares this secret, so a cursor issued by one is accepted by the others.
   if (config.COLLAB_AGENT_TOKEN) configureCursorKey(config.COLLAB_AGENT_TOKEN);
-  registerReadTools(registry, { db });
+  const api = { db, apiUrl: config.MCP_INTERNAL_API_URL ?? config.API_URL };
+  registerReadTools(registry, api);
   registerNodeWrites(registry, { db });
   registerFrameWrites(registry, { db });
   registerFlowWrites(registry, { db });
   registerComponentWrites(registry, { db });
   registerTokenWrites(registry, { db });
-  registerAssetTools(registry, { db, apiUrl: config.MCP_INTERNAL_API_URL ?? config.API_URL });
+  registerAssetTools(registry, api);
   registerPageTools(registry, { db });
   registerResources(registry, { db });
   const server = createServer({
