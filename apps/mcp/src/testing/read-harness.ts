@@ -75,6 +75,7 @@ import { registerPageStructure } from "../tools/write/page-structure";
 import { registerProjectWrites } from "../tools/write/project";
 import { registerTokenWrites } from "../tools/write/tokens";
 import { registerVersionWrites } from "../tools/write/version";
+import { registerWireframeWrites } from "../tools/write/wireframe";
 import type { LockRegistry } from "@virta/schema/lock-registry";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -702,6 +703,7 @@ export async function startReadHarness(
   registerExport(registry, api);
   registerGit(registry, api);
   registerVersionWrites(registry, api);
+  registerWireframeWrites(registry, { db });
   registerCommentWrites(registry, api);
   registerPageStructure(registry, db);
   registerPageTools(registry, { db });

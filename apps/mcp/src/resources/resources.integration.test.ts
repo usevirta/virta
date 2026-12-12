@@ -132,7 +132,9 @@ Use project.list and project.get to find imports, boards and pages. Inspect boar
 
 Create a version in Virta before large changes. page.create and page.update need write scope and project edit permission. Writing sources also needs lock scope. page.update takes a temporary lock. For a sequence, use page.lock, keep the same session active for renewal, then call page.unlock. A locked result identifies the holder. For a patch, pass the page's baseHash and a unified diff per changed source field. On conflict, read the page again.
 
-Preserve existing data-vid attributes. Leave new elements without vids so the server can assign them. Review orphaned_refs before retrying with force. Editing a generated page detaches it from its wireframe. Preserve data-wf block IDs, component attributes and placeholders. Use media queries for breakpoint differences.
+Preserve existing data-vid attributes. Leave new elements without vids so the server can assign them. Review orphaned_refs before retrying with force. Editing a generated page detaches it from its wireframe.
+
+Read wireframe.read before wireframe.generate (wireframe, write and lock scopes). Send one page per screen key, using @media for breakpoint differences. Preserve {{placeholders}} and use the exact library tag and attributes for component blocks. Put data-wf="<blockId>" on each link source element. Generation converts markers to flows, strips the attributes and reports unlinkedConnectorIds. Use side-by-side to keep existing work. For replace, supply proposalId and review detached edits before using force.
 
 Use var(--…) for tokenized values and report values the tokens do not cover. Inspect modes and styles with tokens.get. Prefer available components and inspect their contracts with component.list and component.get. Reference assets as asset://<id> or asset://@<alias>.
 
