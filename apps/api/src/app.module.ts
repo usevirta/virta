@@ -10,6 +10,7 @@ import { RequestContextMiddleware } from "./common/request-context";
 import { ComponentsModule } from "./components/components.module";
 import { ConfigModule } from "./config/config.module";
 import { DbModule } from "./db/db.module";
+import { FigmaImportController } from "./figma/figma-import.controller";
 import { HealthModule } from "./health/health.module";
 import { I18nModule } from "./i18n/i18n.module";
 import { LibrariesModule } from "./libraries/libraries.module";
@@ -48,6 +49,7 @@ import { WorkspacesModule } from "./workspaces/workspaces.module";
     LocksModule,
     NotificationsModule,
   ],
+  controllers: [FigmaImportController],
   providers: [{ provide: APP_FILTER, useClass: DomainExceptionFilter }],
 })
 export class AppModule implements NestModule {

@@ -11,5 +11,10 @@
   "oauth_failed": "L'accesso con quel provider non è andato a buon fine. Riprova.",
   "oauth_denied": "L'accesso è stato annullato presso il provider.",
   "oauth_email_unverified": "Il tuo account presso quel provider non ha un indirizzo email verificato. Verificalo lì, oppure accedi con un link via email.",
-  "network": "Non riusciamo a raggiungere il server. Controlla la connessione e riprova."
+  "network": "Non riusciamo a raggiungere il server. Controlla la connessione e riprova.",
+  "figma_token_denied": "Figma ha negato l’accesso. Verifica il token e i permessi per leggere le variabili del file.",
+  "figma_file_missing": "Figma non ha trovato il file. Verifica l’URL o la chiave.",
+  "figma_rate_limited": "È stato raggiunto il limite di richieste di Figma. Riprova più tardi.",
+  "figma_unavailable": "Impossibile caricare le variabili da Figma. Riprova più tardi.",
+  "figma_too_large": "Le variabili Figma superano il limite di importazione di 5 MiB."
 }

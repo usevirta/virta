@@ -11,5 +11,10 @@
   "oauth_failed": "Sign-in with that provider didn't complete. Please try again.",
   "oauth_denied": "Sign-in was cancelled at the provider.",
   "oauth_email_unverified": "Your account with that provider has no verified email address. Verify it there, or sign in with an email link.",
-  "network": "We couldn't reach the server. Check your connection and try again."
+  "network": "We couldn't reach the server. Check your connection and try again.",
+  "figma_token_denied": "Figma denied access. Check your token and its access to file variables.",
+  "figma_file_missing": "Figma could not find this file. Check its URL or key.",
+  "figma_rate_limited": "Figma’s request limit was reached. Try again later.",
+  "figma_unavailable": "Could not load variables from Figma. Try again later.",
+  "figma_too_large": "The Figma variables exceed the 5 MiB import limit."
 }

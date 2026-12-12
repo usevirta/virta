@@ -3,12 +3,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import figmaFixture from "../../../../../packages/tokens/src/figma/fixtures/variables-local.json?raw";
+import { createApiClient } from "../../app/api-client";
+import { ApiProvider } from "../../app/api-context";
 import { setLocale } from "../../i18n";
 import { ThemeProvider } from "../../ui";
 import { tokenFixture } from "./test-fixture";
 import { TokensEditorView } from "./TokensEditor";
 
-async function setup(options: { readOnly?: boolean; empty?: boolean } = {}) {
+async function setup(options: { readOnly?: boolean; empty?: boolean; fetch?: typeof fetch } = {}) {
   const fixture = tokenFixture();
   if (options.empty) {
     for (const id of Object.keys(readTokenSet(fixture.project).tokens.collections)) {
@@ -16,11 +18,17 @@ async function setup(options: { readOnly?: boolean; empty?: boolean } = {}) {
     }
   }
   await render(
-    <ThemeProvider>
-      <div style={{ height: 700, display: "flex" }}>
-        <TokensEditorView project={fixture.project} readOnly={options.readOnly ?? false} />
-      </div>
-    </ThemeProvider>,
+    <ApiProvider client={createApiClient({ baseUrl: "/api", fetch: options.fetch })}>
+      <ThemeProvider>
+        <div style={{ height: 700, display: "flex" }}>
+          <TokensEditorView
+            projectId="project-id"
+            project={fixture.project}
+            readOnly={options.readOnly ?? false}
+          />
+        </div>
+      </ThemeProvider>
+    </ApiProvider>,
   );
   return fixture;
 }
@@ -31,8 +39,11 @@ async function openImport(item: string) {
 }
 
 function upload(name: string, content: string, label = "JSON file") {
+  // The source tab panel shares the input's accessible name, so pick the input itself.
+  const labelled = page.getByLabelText(label, { exact: true });
+  const input = labelled.elements().find((element) => element instanceof HTMLInputElement);
   return userEvent.upload(
-    page.getByLabelText(label),
+    input ?? labelled.first(),
     new File([content], name, { type: "application/json" }),
   );
 }
@@ -143,10 +154,46 @@ describe("Figma import", () => {
     await expect.element(page.getByText(/MADE_UP_SCOPE/)).toBeVisible();
   });
 
-  it("reserves a tab for fetching from a Figma URL", async () => {
-    await setup();
+  it("loads a URL into preview, clears the credential and applies only on confirmation", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(new Response(figmaFixture));
+    const fixture = await setup({ empty: true, fetch });
     await openImport("Import from Figma…");
-    await expect.element(page.getByRole("tab", { name: "Figma URL" })).toBeDisabled();
+    await page.getByRole("tab", { name: "Figma URL" }).click();
+    await page.getByLabelText("Figma file URL or key").fill("Example123");
+    await page.getByLabelText("Personal access token").fill("test-token");
+    await page.getByRole("button", { name: "Load variables" }).click();
+    await expect.element(page.getByText("Collections 2 · Modes 3 · Variables 6")).toBeVisible();
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringContaining("/projects/project-id/figma/variables"),
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ file: "Example123", token: "test-token" }),
+      }),
+    );
+    await expect.element(page.getByLabelText("Personal access token")).toHaveValue("");
+    expect(names(fixture)).toEqual([]);
+    await page.getByRole("button", { name: "Import", exact: true }).click();
+    await expect.poll(() => names(fixture)).toEqual(["Primitives", "Theme"]);
+  });
+  it("shows a localized access error and keeps Apply disabled", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
+      Response.json(
+        {
+          error: { code: "figma_token_denied", message: "Figma denied access" },
+        },
+        { status: 403 },
+      ),
+    );
+    await setup({ fetch });
+    await openImport("Import from Figma…");
+    await page.getByRole("tab", { name: "Figma URL" }).click();
+    await page.getByLabelText("Figma file URL or key").fill("Example123");
+    await page.getByLabelText("Personal access token").fill("test-token");
+    await page.getByRole("button", { name: "Load variables" }).click();
+    await expect
+      .element(page.getByRole("alert"))
+      .toHaveTextContent("Figma denied access. Check your token and its access to file variables.");
+    await expect.element(page.getByRole("button", { name: "Import", exact: true })).toBeDisabled();
   });
 });
 

@@ -23,23 +23,19 @@ import {
   Select,
   Tab,
   TabList,
+  TabPanel,
   Tabs,
   type MenuEntry,
 } from "../../ui";
 import { useEditor } from "./editor-context";
+import { FigmaUrlSource } from "./FigmaUrlSource";
 import { ImportIssues, ImportPreview } from "./ImportPreview";
 import type { Collection, CollectionId, TokenSet } from "@virta/schema";
 
 type Kind = "dtcg" | "figma";
 
-/**
- * Where a Figma import reads its JSON from. Only the file exists today; the M3-11 tab that
- * fetches the variables from a Figma URL with a personal token adds its entry here and its
- * panel in `FigmaSource`.
- */
-const FIGMA_SOURCES = [{ id: "file" }] as const;
-
 const NEW_COLLECTION = "" as const;
+const FIGMA_FILE = "figma-variables.json";
 const EXPORT_FILE = "tokens.json";
 const FILE_TAB = "file";
 const URL_TAB = "url";
@@ -73,11 +69,19 @@ function countOf(result: ImportResult) {
   };
 }
 
-function ImportDialog({ kind, onClose }: { kind: Kind; onClose: () => void }) {
+function ImportDialog({
+  kind,
+  projectId,
+  onClose,
+}: {
+  projectId: string | undefined;
+  kind: Kind;
+  onClose: () => void;
+}) {
   const t = useT("tokens");
   const { project, tokens, run, fail } = useEditor();
   const input = useRef<HTMLInputElement>(null);
-  const [file, setFile] = useState<{ name: string; text: string } | null>(null);
+  const [file, setFile] = useState<{ name: string; content: unknown } | null>(null);
   const [target, setTarget] = useState<CollectionId | typeof NEW_COLLECTION>(NEW_COLLECTION);
   const [newName, setNewName] = useState("");
   const [policy, setPolicy] = useState<ConflictPolicy>("skip");
@@ -88,8 +92,8 @@ function ImportDialog({ kind, onClose }: { kind: Kind; onClose: () => void }) {
   const modeName = target === NEW_COLLECTION ? undefined : defaultMode?.name;
   const result = useMemo<ImportResult | null>(() => {
     if (!file) return null;
-    if (kind === "figma") return importFigmaVariables(file.text, file.name);
-    return importDtcg([{ name: file.name, content: file.text }], {
+    if (kind === "figma") return importFigmaVariables(file.content, file.name);
+    return importDtcg([{ name: file.name, content: file.content }], {
       collectionName: targetName,
       modeName,
     });
@@ -110,10 +114,13 @@ function ImportDialog({ kind, onClose }: { kind: Kind; onClose: () => void }) {
     (e) => e.status === "added" || e.status === "changed",
   ).length;
 
+  const sourceVersion = useRef(0);
   const pick = async (picked: File | undefined) => {
     if (!picked) return;
+    const version = ++sourceVersion.current;
     const text = await picked.text();
-    setFile({ name: picked.name, text });
+    if (version !== sourceVersion.current) return;
+    setFile({ name: picked.name, content: text });
     setNewName(uniqueCollectionName(tokens, picked.name.replace(/\.[^.]*$/, "") || "Imported"));
   };
 
@@ -177,18 +184,32 @@ function ImportDialog({ kind, onClose }: { kind: Kind; onClose: () => void }) {
     >
       <div className="tk-imp">
         {kind === "figma" ? (
-          <Tabs defaultValue={FILE_TAB}>
+          <Tabs
+            defaultValue={FILE_TAB}
+            onValueChange={() => {
+              sourceVersion.current++;
+              setFile(null);
+            }}
+          >
             <TabList aria-label={t("import.figma.source")}>
-              {FIGMA_SOURCES.map((source) => (
-                <Tab key={source.id} value={source.id}>
-                  {t(`import.figma.sources.${source.id}`)}
-                </Tab>
-              ))}
-              <Tab value={URL_TAB} disabled>
+              <Tab value={FILE_TAB}>{t("import.figma.sources.file")}</Tab>
+              <Tab value={URL_TAB} disabled={!projectId}>
                 {t("import.figma.sources.url")}
               </Tab>
             </TabList>
-            <div className="tk-imp__source">{picker}</div>
+            <TabPanel value={FILE_TAB} className="tk-imp__source">
+              {picker}
+            </TabPanel>
+            <TabPanel value={URL_TAB} className="tk-imp__source">
+              {projectId && (
+                <FigmaUrlSource
+                  projectId={projectId}
+                  onPreview={(content) =>
+                    setFile(content === null ? null : { name: FIGMA_FILE, content })
+                  }
+                />
+              )}
+            </TabPanel>
           </Tabs>
         ) : (
           picker
@@ -265,7 +286,13 @@ function ImportDialog({ kind, onClose }: { kind: Kind; onClose: () => void }) {
 }
 
 /** The "Import / export" menu of the editor: DTCG and Figma import (editors only) and DTCG export. */
-export function ImportExportMenu({ collection }: { collection: Collection | undefined }) {
+export function ImportExportMenu({
+  projectId,
+  collection,
+}: {
+  projectId: string | undefined;
+  collection: Collection | undefined;
+}) {
   const t = useT("tokens");
   const { tokens, readOnly } = useEditor();
   const [dialog, setDialog] = useState<Kind | null>(null);
@@ -324,6 +351,7 @@ export function ImportExportMenu({ collection }: { collection: Collection | unde
       />
       {dialog && !readOnly ? (
         <ImportDialog
+          projectId={projectId}
           kind={dialog}
           onClose={() => {
             setDialog(null);

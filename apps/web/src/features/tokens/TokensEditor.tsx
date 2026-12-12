@@ -67,7 +67,7 @@ import { useTokenSet } from "./use-token-set";
 import { VariableRow } from "./VariableRow";
 import "./tokens.css";
 
-type Props = { project: ProjectDocAccessor; readOnly: boolean };
+type Props = { projectId?: string; project: ProjectDocAccessor; readOnly: boolean };
 
 const VIEWS = ["variables", "text", "effects", "grid"] as const;
 type View = (typeof VIEWS)[number];
@@ -190,7 +190,7 @@ function ModeHeader({
 }
 
 /** The variables table: collections, modes as columns, rows grouped by path, inline editing. */
-export function TokensEditorView({ project, readOnly }: Props) {
+export function TokensEditorView({ projectId, project, readOnly }: Props) {
   const t = useT("tokens");
   const tokens = useTokenSet(project);
   // Linked libraries' tokens (M5-14): read-only here, and alias targets of project variables.
@@ -361,7 +361,7 @@ export function TokensEditorView({ project, readOnly }: Props) {
           {t("readOnly")}
         </Badge>
       ) : null}
-      <ImportExportMenu collection={collection} />
+      <ImportExportMenu projectId={projectId} collection={collection} />
     </div>
   );
 
@@ -592,7 +592,13 @@ function TokensEditor() {
   const panel = useLeftPanel();
   if (!panel) return null;
   const readOnly = panel.readOnly || !can(panel.pageOps.role, "editProject");
-  return <TokensEditorView project={panel.project} readOnly={readOnly} />;
+  return (
+    <TokensEditorView
+      projectId={panel.pageOps.projectId}
+      project={panel.project}
+      readOnly={readOnly}
+    />
+  );
 }
 
 definePanel({

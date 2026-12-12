@@ -13,9 +13,15 @@ import {
   type DomainErrorCode,
   type ErrorBody,
 } from "@virta/schema/errors";
+import { redactUrl } from "./request-context";
 import type { Request, Response } from "express";
 
 const STATUS_BY_CODE: Record<DomainErrorCode, number> = {
+  figma_token_denied: HttpStatus.FORBIDDEN,
+  figma_file_missing: HttpStatus.NOT_FOUND,
+  figma_rate_limited: HttpStatus.TOO_MANY_REQUESTS,
+  figma_unavailable: HttpStatus.BAD_GATEWAY,
+  figma_too_large: HttpStatus.PAYLOAD_TOO_LARGE,
   unauthenticated: HttpStatus.UNAUTHORIZED,
   forbidden: HttpStatus.FORBIDDEN,
   not_found: HttpStatus.NOT_FOUND,
@@ -74,6 +80,11 @@ export class DomainExceptionFilter implements ExceptionFilter {
     const request = http.getRequest<Request & { id?: string }>();
     const response = http.getResponse<Response>();
     const { status, body } = toErrorResponse(exception);
+    // Malformed JSON can be rejected before the controller, with a body excerpt in the message.
+    const figmaImport = /\/figma\/variables\/?$/i.test(request.url.split("?")[0] ?? "");
+    if (figmaImport && !(exception instanceof DomainError)) {
+      body.error.message = status >= 500 ? "Internal server error" : "Invalid request";
+    }
     const unavailable = exception instanceof ServiceUnavailableException;
 
     if (status >= 500 && !unavailable) {
@@ -82,8 +93,10 @@ export class DomainExceptionFilter implements ExceptionFilter {
         msg: "unhandled error",
         requestId: request.id,
         method: request.method,
-        url: request.url,
-        err: { name: err.name, message: err.message, stack: err.stack },
+        url: redactUrl(request.url),
+        err: figmaImport
+          ? { message: body.error.message }
+          : { name: err.name, message: err.message, stack: err.stack },
       });
     }
     if (exception instanceof RateLimitedError) {

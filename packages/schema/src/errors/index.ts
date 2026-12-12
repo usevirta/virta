@@ -7,6 +7,11 @@ export const DOMAIN_ERROR_CODES = [
   "locked",
   "orphaned_refs",
   "rate_limited",
+  "figma_token_denied",
+  "figma_file_missing",
+  "figma_rate_limited",
+  "figma_unavailable",
+  "figma_too_large",
 ] as const;
 
 export type DomainErrorCode = (typeof DOMAIN_ERROR_CODES)[number];
