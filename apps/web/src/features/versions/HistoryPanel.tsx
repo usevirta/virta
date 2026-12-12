@@ -15,13 +15,12 @@ import {
   Icon,
   Menu,
   Modal,
+  Segmented,
   Spacer,
   Stack,
   Text,
 } from "../../ui";
 import { SaveVersionDialog } from "./SaveVersionDialog";
-
-import "./versions.css";
 
 const item = z.object({
   id: z.uuid(),
@@ -38,6 +37,7 @@ export type HistoryParams = {
   editable: boolean;
   synced: boolean;
   save?: boolean;
+  preview: (id: string, name: string) => void;
 };
 function Timeline({
   params,
@@ -105,6 +105,10 @@ function Timeline({
                 {v.description && <Text tone="muted">{v.description}</Text>}
               </Stack>
               <HStack className="version-actions">
+                <Button size="sm" variant="ghost" onClick={() => params.preview(v.id, label)}>
+                  <Icon name="eye" />
+                  {t("versions.preview")}
+                </Button>
                 {params.editable && v.kind === "named" && (
                   <Menu
                     trigger={
@@ -178,6 +182,7 @@ function Timeline({
 }
 export function HistoryPanel({ params }: PanelProps<HistoryParams>) {
   const t = useT(),
+    [filter, setFilter] = useState<"all" | "named">("all"),
     [epoch, setEpoch] = useState(0),
     [saving, setSaving] = useState(params?.save ?? false);
   if (!params) return null;
@@ -185,6 +190,15 @@ export function HistoryPanel({ params }: PanelProps<HistoryParams>) {
   return (
     <Stack className="version-history">
       <HStack>
+        <Segmented
+          aria-label={t("versions.history")}
+          value={filter}
+          onValueChange={setFilter}
+          options={[
+            { value: "all", label: t("versions.all") },
+            { value: "named", label: t("versions.named") },
+          ]}
+        />
         <Spacer />
         {params.editable && (
           <Button variant="primary" onClick={() => setSaving(true)}>
@@ -194,10 +208,10 @@ export function HistoryPanel({ params }: PanelProps<HistoryParams>) {
         )}
       </HStack>
       <Timeline
-        key={epoch}
+        key={filter + epoch}
         params={params}
         path={path}
-        filter="named"
+        filter={filter}
         refresh={() => setEpoch((n) => n + 1)}
       />
       {saving && params.editable && (

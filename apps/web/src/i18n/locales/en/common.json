@@ -1,5 +1,6 @@
 {
   "versions": {
+    "waitForSync": "Wait for your edits to finish syncing before opening a preview.",
     "autosaving": "Autosaving",
     "manage": "Manage {{name}}",
     "history": "Version history",
@@ -11,9 +12,15 @@
     "auto": "Automatic version",
     "system": "System",
     "unknown": "Former member",
+    "preview": "Preview",
     "delete": "Delete version",
     "empty": "No versions yet",
-    "more": "Load more"
+    "more": "Load more",
+    "all": "All versions",
+    "named": "Named",
+    "board": "Board",
+    "readonly": "Read-only preview",
+    "exit": "Exit preview"
   },
   "app": {
     "name": "Virta"

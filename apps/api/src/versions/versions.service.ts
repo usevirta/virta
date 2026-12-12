@@ -137,4 +137,14 @@ export class VersionsService {
     return { items, nextCursor: rows.length > limit && last ? last.time + "~" + last.id : null };
   }
 
+  async state(projectId: string, id: string, userId: string) {
+    await this.projects.resolve(this.db, projectId, userId);
+    const { root, sources } = await this.snapshots.loadProjectVersion(projectId, id);
+    return {
+      root: { id: root.docId, state: Buffer.from(root.state).toString("base64") },
+      sources: Object.fromEntries(
+        [...sources].map(([key, state]) => [key, Buffer.from(state).toString("base64")]),
+      ),
+    };
+  }
 }

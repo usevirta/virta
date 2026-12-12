@@ -180,6 +180,7 @@ describe("pages", () => {
       path + "?limit=1&cursor=" + encodeURIComponent(firstPage.nextCursor),
     );
     expect(await secondPage.json()).toMatchObject({ items: [{ id }], nextCursor: null });
+    expect((await call(viewer.cookie, "GET", path + "/" + id + "/state")).status).toBe(200);
     expect((await call(editor.cookie, "DELETE", path + "/" + newest.id)).status).toBe(204);
     expect((await call(viewer.cookie, "PATCH", path + "/" + id, { name: "New" })).status).toBe(403);
     expect((await call(editor.cookie, "PATCH", path + "/" + id, { name: "Approved" })).status).toBe(

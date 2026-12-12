@@ -1,5 +1,6 @@
 {
   "versions": {
+    "waitForSync": "Attendi la sincronizzazione delle modifiche prima di aprire l’anteprima.",
     "autosaving": "Salvataggio automatico",
     "manage": "Gestisci {{name}}",
     "history": "Cronologia versioni",
@@ -11,9 +12,15 @@
     "auto": "Versione automatica",
     "system": "Sistema",
     "unknown": "Ex membro",
+    "preview": "Anteprima",
     "delete": "Elimina versione",
     "empty": "Nessuna versione",
-    "more": "Carica altre"
+    "more": "Carica altre",
+    "all": "Tutte le versioni",
+    "named": "Con nome",
+    "board": "Lavagna",
+    "readonly": "Anteprima in sola lettura",
+    "exit": "Esci dall’anteprima"
   },
   "app": {
     "name": "Virta"

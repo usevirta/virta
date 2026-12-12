@@ -96,6 +96,7 @@ import {
 } from "../notifications/useNotifications";
 import { TOKENS_PANEL, TOKENS_SHORTCUT } from "../tokens/tokens-panel";
 import "../versions/HistoryPanel";
+import { VersionPreview, type PreviewTarget } from "../versions/VersionPreview";
 import { sameBoards } from "./boards";
 import { EditorContexts } from "./EditorContexts";
 import { useFileDropGuard } from "./file-drop-guard";
@@ -123,12 +124,29 @@ const NO_BOARDS: BoardSummary[] = [];
 export const CONNECT_TIMEOUT_MS = 15_000;
 
 /** Opens the project's collab document inside the editor shell. */
-export function EditorRoute({
+export function EditorRoute(props: Props) {
+  const [target, setTarget] = useState<PreviewTarget | null>(null);
+  const preview = useCallback((id: string, name: string) => setTarget({ id, name }), []);
+  const path = "/projects/" + props.project.id + "/versions";
+  if (target)
+    return (
+      <VersionPreview
+        target={target}
+        project={props.project}
+        path={path}
+        exit={() => setTarget(null)}
+      />
+    );
+  return <LiveEditor {...props} preview={preview} />;
+}
+
+function LiveEditor({
+  preview,
   project,
   onLeave,
   chrome,
   connectTimeoutMs = CONNECT_TIMEOUT_MS,
-}: Props) {
+}: Props & { preview: (id: string, name: string) => void }) {
   const t = useT("common");
   const api = useApi();
   const [attempt, setAttempt] = useState(0);
@@ -162,6 +180,32 @@ export function EditorRoute({
       openPanel(TOKENS_PANEL);
     },
   });
+  // Opening the offline preview closes the live socket. Read the current status at the click,
+  // including page editors still held by the subdocument pool's grace period.
+  const currentDoc = useRef(doc);
+  useEffect(() => {
+    currentDoc.current = doc;
+  }, [doc]);
+  const previewWhenSaved = useCallback(
+    (id: string, name: string) => {
+      const live = currentDoc.current,
+        pool = live.subdocs;
+      const pending = pool?.openDocIds().some((sourceId) => {
+        const handle = pool.acquire(sourceId);
+        try {
+          return handle.connection.getSnapshot().status !== "synced";
+        } finally {
+          handle.release();
+        }
+      });
+      if (live.status !== "synced" || pending) {
+        toast({ message: t("versions.waitForSync"), icon: "clock" });
+        return;
+      }
+      preview(id, name);
+    },
+    [preview, toast, t],
+  );
   const openHistory = useCallback(
     (save = false) =>
       openPanel("versions.history", {
@@ -169,8 +213,9 @@ export function EditorRoute({
         editable: can(project.role, "editProject") && !doc.readOnly,
         synced: doc.status === "synced",
         save,
+        preview: previewWhenSaved,
       }),
-    [project.id, project.role, doc.readOnly, doc.status],
+    [project.id, project.role, doc.readOnly, doc.status, previewWhenSaved],
   );
   useShortcut({
     id: "versions.save",

@@ -1,3 +1,19 @@
+.version-preview {
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  overflow-wrap: anywhere;
+  padding: var(--sp-4);
+  background: var(--chrome);
+}
+.version-scene {
+  position: relative;
+  transform-origin: top left;
+}
+.version-board {
+  height: min(30dvh, 16rem);
+  background-color: var(--canvas);
+  overflow: auto;
+}
 .version-history {
   padding: var(--sp-4);
 }
@@ -28,4 +44,25 @@
 .version-actions {
   margin-inline-start: auto;
   flex-wrap: wrap;
+}
+
+.version-preview-bar {
+  flex-wrap: wrap;
+}
+.version-comparison {
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+.version-comparison > .v-stack {
+  flex: 1 1 10rem;
+  min-width: 0;
+  max-height: 38dvh;
+  overflow: auto;
+}
+.version-comparison > .v-stack:first-child {
+  flex-grow: 2;
+}
+.version-difference {
+  padding-block: var(--sp-2);
+  gap: var(--sp-1);
 }
