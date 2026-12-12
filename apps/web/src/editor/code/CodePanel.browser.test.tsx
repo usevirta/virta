@@ -217,10 +217,17 @@ describe("CodePanel", () => {
     editors()[0]?.setPosition({ lineNumber: 1, column: 27 });
     await userEvent.keyboard("<p>x</p>");
     await expect.poll(() => source().getText("html").toJSON()).toContain("<p>x</p>");
+    // Typing `<` asks for HTML completions: they settle before the tab switch disposes the model.
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => document.querySelector(".suggest-widget.visible")).toBeNull();
     await screen.getByRole("tab", { name: "CSS" }).click();
     await expect
       .poll(() => source().getText("html").toJSON())
       .toMatch(/^<main data-vid="mainmain"><p data-vid="[0-9a-z]{8}">x<\/p>/);
+    for (const editor of editors()) {
+      editor.trigger("test", "hideSuggestWidget", null);
+      editor.dispose();
+    }
   });
 
   it("formats the active tab with Prettier on command, keeping every vid", async () => {

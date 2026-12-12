@@ -230,6 +230,8 @@ export function CodeEditor({
       setEditor(null);
       for (const disposable of [...actions, ...focus]) disposable.dispose();
       binding.destroy();
+      // A completion still pending would read the disposed model: cancel it first.
+      instance.trigger("unmount", "hideSuggestWidget", null);
       instance.dispose();
       model.dispose();
     };
