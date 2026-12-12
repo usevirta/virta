@@ -2,6 +2,7 @@ import { componentSourceDoc, pageSourceDoc } from "@virta/schema";
 import { docCheckpoints, docs, docUpdates, type Db } from "@virta/schema/db";
 import { ValidationError } from "@virta/schema/errors";
 import { and, desc, eq, gt, sql } from "drizzle-orm";
+import { versionHash } from "../../lib/page-write";
 import { clip, MAX_SOURCE_CHARS } from "./common";
 
 /** Largest stored source document (checkpoint and later updates) a read opens. */
@@ -18,7 +19,24 @@ export async function readSource<F extends string>(
   session: AgentSession,
   kind: "page" | "component",
   docId: string,
-): Promise<{ fields: Record<F, string>; truncated: F[] } | null> {
+): Promise<{ fields: Record<F, string>; truncated: F[]; baseHash?: string } | null> {
+  if (!(await ownsSource(db, session, kind, docId))) return null;
+  await assertSourceSize(db, kind, docId);
+  return session.read(docId, (doc) => {
+    if (kind === "page") {
+      const source = pageSourceDoc(doc).toJSON();
+      return { ...clipSource(source as Record<F, string>), baseHash: versionHash(source) };
+    }
+    return clipSource(componentSourceDoc(doc).toJSON() as Record<F, string>);
+  });
+}
+
+export async function ownsSource(
+  db: Db,
+  session: AgentSession,
+  kind: "page" | "component",
+  docId: string,
+): Promise<boolean> {
   const [row] = await db
     .select({ id: docs.id })
     .from(docs)
@@ -30,8 +48,15 @@ export async function readSource<F extends string>(
         eq(docs.parentDocId, session.rootDocId),
       ),
     );
-  if (!row) return null;
-  if ((await storedBytes(db, row.id)) > MAX_SOURCE_DOC_BYTES) {
+  return row !== undefined;
+}
+
+export async function assertSourceSize(
+  db: Db,
+  kind: "page" | "component",
+  docId: string,
+): Promise<void> {
+  if ((await storedBytes(db, docId)) > MAX_SOURCE_DOC_BYTES) {
     throw new ValidationError(
       [
         {
@@ -43,16 +68,6 @@ export async function readSource<F extends string>(
       "Source too large",
     );
   }
-  // Opened for this read only: the session does not keep every source it ever read.
-  const raw = await session.read(
-    row.id,
-    (doc) =>
-      (kind === "page" ? pageSourceDoc(doc) : componentSourceDoc(doc)).toJSON() as Record<
-        F,
-        string
-      >,
-  );
-  return clipSource(raw);
 }
 
 /**

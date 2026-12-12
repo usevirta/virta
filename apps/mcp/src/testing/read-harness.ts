@@ -58,6 +58,8 @@ import { CallRateLimiter } from "../session/rate-limit";
 import { registerReadTools } from "../tools/read";
 import { MAX_SOURCE_DOC_BYTES } from "../tools/read/sources";
 import { ToolRegistry, type McpActor } from "../tools/registry";
+import { registerPageTools } from "../tools/write/page";
+import type { LockRegistry } from "@virta/schema/lock-registry";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 
@@ -101,6 +103,7 @@ export type Seeded = {
   library: string;
   libraryComponents: { v1: string; v2: string };
   otherProject: string;
+  otherBoard: string;
   otherLibrary: string;
   longText: string;
 };
@@ -121,6 +124,7 @@ export const libraryTemplate = (n: number) =>
   `<article class="card v${String(n)}"><slot></slot></article>`;
 
 export type ReadHarness = {
+  locks: LockRegistry;
   db: Db;
   seeded: Seeded;
   /** The collab connections of the agent sessions started so far. */
@@ -128,6 +132,7 @@ export type ReadHarness = {
   /** Read calls counted against the reader credential in the current rate window. */
   readerCalls: () => Promise<number>;
   connect: (token?: string) => Promise<Client>;
+  endSessions: () => Promise<void>;
   close: () => Promise<void>;
 };
 
@@ -135,6 +140,8 @@ export type ReadHarness = {
 export const TOKENS = {
   reader: "reader-token",
   writer: "write-only-token",
+  writerWithoutLock: "read-write-token",
+  editor: "page-editor-token",
   /** Claims the workspace for a user who is not (or no longer) a member of it. */
   outsider: "outsider-token",
 } as const;
@@ -170,6 +177,13 @@ function buildProject(
     project,
     {
       id: page,
+      origin: {
+        wireframeSectionId: NodeId.parse(newId()),
+        proposalId: "first",
+        screenKey: "home",
+        generatedAt: "2026-01-01T00:00:00Z",
+        detached: false,
+      },
       name: "Home",
       sourceDocId: DocId.parse(pageSourceDocId),
       meta: { title: "Welcome", tags: [] },
@@ -458,11 +472,29 @@ export async function startReadHarness(redisDb: number): Promise<ReadHarness> {
       "system",
     ),
   );
-  await insertState(
-    db,
-    otherProjectDocId,
-    createProjectDoc({ settings, libraryPrefix: "sec" }, "system"),
+  const otherDoc = createProjectDoc({ settings, libraryPrefix: "sec" }, "system");
+  const other = projectDoc(otherDoc);
+  const otherBoard = newId<"BoardId">();
+  addBoard(
+    other,
+    { id: otherBoard, name: "Private", order: 0, nodes: {}, flows: {}, startingPoints: {} },
+    "system",
   );
+  const { collectionId, modeId } = createCollection(other, { name: "Private" }, "system");
+  createVariable(
+    other,
+    collectionId,
+    { name: "private/ink", type: "color", values: { [modeId]: "#222222" } },
+    "system",
+  );
+  const privateComponent = createComponent(
+    other,
+    { id: newId<"ComponentId">(), tag: "sec-private", name: "Private" },
+    {},
+    "system",
+  );
+  if (!privateComponent.ok) throw new Error(privateComponent.error);
+  await insertState(db, otherProjectDocId, otherDoc);
 
   // A global library published twice; the project stays on version 1.
   const library = randomUUID();
@@ -542,15 +574,17 @@ export async function startReadHarness(redisDb: number): Promise<ReadHarness> {
   // Credentials: agent sessions reference their API token.
   const credentials: Record<string, McpActor> = {};
   for (const [token, scopes] of [
+    [TOKENS.editor, ["read", "write", "lock"]],
     [TOKENS.reader, ["read"]],
     [TOKENS.writer, ["write"]],
+    [TOKENS.writerWithoutLock, ["read", "write"]],
   ] as [string, McpScope[]][]) {
     const id = randomUUID();
     await db.insert(apiTokens).values({
       id,
       userId: user,
       workspaceId: workspace,
-      name: "Claude",
+      name: "Studio client",
       scopes,
       hash: `hash-${id}`,
     });
@@ -560,7 +594,7 @@ export async function startReadHarness(redisDb: number): Promise<ReadHarness> {
       scopes,
       credentialId: id,
       credentialKind: "api_token",
-      clientName: "Claude",
+      clientName: "Studio client",
     };
   }
 
@@ -568,10 +602,10 @@ export async function startReadHarness(redisDb: number): Promise<ReadHarness> {
   credentials[TOKENS.outsider] = {
     userId: randomUUID(),
     workspaceId: workspace,
-    scopes: ["read"],
+    scopes: ["read", "write"],
     credentialId: randomUUID(),
     credentialKind: "api_token",
-    clientName: "Claude",
+    clientName: "Studio client",
   };
 
   const config = loadConfig({
@@ -618,6 +652,7 @@ export async function startReadHarness(redisDb: number): Promise<ReadHarness> {
     registerReadTools(new ToolRegistry({ sessions, limiter }), { db }),
     { db },
   );
+  registerPageTools(registry, { db });
   const server: Server = createServer({
     registry,
     authenticate: (req) => {
@@ -632,6 +667,7 @@ export async function startReadHarness(redisDb: number): Promise<ReadHarness> {
   return {
     db,
     collabClients,
+    locks: testLocks.registry,
     readerCalls: async () =>
       Number(
         (await redis.get(
@@ -652,6 +688,7 @@ export async function startReadHarness(redisDb: number): Promise<ReadHarness> {
       library,
       libraryComponents: { v1: v1.ids[0] ?? "", v2: v2.ids[1] ?? "" },
       otherProject,
+      otherBoard,
       otherLibrary,
     },
     connect: async (token = TOKENS.reader) => {
@@ -664,6 +701,7 @@ export async function startReadHarness(redisDb: number): Promise<ReadHarness> {
       clients.push(client);
       return client;
     },
+    endSessions: () => sessions.closeAll(),
     close: async () => {
       await Promise.allSettled(clients.map((client) => client.close()));
       await new Promise((done) => server.close(done));

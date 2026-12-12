@@ -55,22 +55,35 @@ describe("MCP read tools", () => {
     await harness.close();
   });
 
-  it("lists the read tools with strict input schemas", async () => {
+  it("lists the tools with strict input schemas and operation annotations", async () => {
     const { tools } = await client.listTools();
     expect(tools.map((tool) => tool.name).sort()).toEqual([
       "board.get",
       "component.get",
       "component.list",
       "flow.list",
+      "page.create",
+      "page.lock",
+      "page.unlock",
+      "page.update",
       "project.get",
       "project.list",
       "snapshot.get",
       "snapshot.list",
       "tokens.get",
     ]);
+    const writes: Record<string, { destructiveHint: boolean; idempotentHint: boolean }> = {
+      "page.create": { destructiveHint: false, idempotentHint: false },
+      "page.update": { destructiveHint: true, idempotentHint: false },
+      "page.lock": { destructiveHint: false, idempotentHint: true },
+      "page.unlock": { destructiveHint: false, idempotentHint: true },
+    };
     for (const tool of tools) {
       expect(tool.inputSchema, tool.name).toMatchObject({ additionalProperties: false });
-      expect(tool.annotations, tool.name).toMatchObject({ readOnlyHint: true });
+      const write = writes[tool.name];
+      expect(tool.annotations, tool.name).toMatchObject(
+        write ? { readOnlyHint: false, ...write } : { readOnlyHint: true },
+      );
     }
     const unknown = await failure("project.get", { projectId: harness.seeded.project, extra: 1 });
     expect(unknown).toMatchObject({ code: "validation" });

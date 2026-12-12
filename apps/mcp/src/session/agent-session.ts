@@ -79,8 +79,8 @@ export class AgentSession {
   private readonly held = new Map<string, LockGrant>();
   /** Documents opened with `doc`, kept open for the session. */
   private readonly kept = new Set<string>();
-  /** Reads in progress per document (`read`); it closes when the last one ends. */
-  private readonly reading = new Map<string, number>();
+  /** Reads and writes in progress per document; it closes when the last one ends. */
+  private readonly using = new Map<string, number>();
   /** Acquisitions in flight; the end waits for them and releases what they got. */
   private readonly acquiring = new Set<Promise<unknown>>();
   private idleTimer: NodeJS.Timeout | null = null;
@@ -154,15 +154,19 @@ export class AgentSession {
    * still on it or it was opened with `doc` (kept for the session).
    */
   async read<T>(docId: string, read: (doc: Y.Doc) => T): Promise<T> {
-    this.reading.set(docId, (this.reading.get(docId) ?? 0) + 1);
+    return this.usingDocument(docId, async () => read(await this.collab.open(docId)));
+  }
+
+  private async usingDocument<T>(docId: string, operation: () => Promise<T>): Promise<T> {
+    this.using.set(docId, (this.using.get(docId) ?? 0) + 1);
     try {
-      return read(await this.collab.open(docId));
+      return await operation();
     } finally {
-      const left = (this.reading.get(docId) ?? 1) - 1;
+      const left = (this.using.get(docId) ?? 1) - 1;
       if (left > 0) {
-        this.reading.set(docId, left);
+        this.using.set(docId, left);
       } else {
-        this.reading.delete(docId);
+        this.using.delete(docId);
         if (!this.kept.has(docId)) this.collab.release(docId);
       }
     }
@@ -186,7 +190,7 @@ export class AgentSession {
   ): Promise<void> {
     if (this.closing) throw new SessionEndedError();
     try {
-      await this.collab.transact(docId, change);
+      await this.usingDocument(docId, () => this.collab.transact(docId, change));
     } catch (error) {
       if (!(error instanceof WriteRefusedError)) throw error;
       const objectId = options.objectId;
@@ -250,12 +254,18 @@ export class AgentSession {
     }
   }
 
-  async unlock(objectId: string): Promise<void> {
+  async unlock(objectId: string): Promise<boolean> {
     const grant = this.held.get(objectId);
-    if (!grant) return;
+    if (!grant) return false;
     this.held.delete(objectId);
-    await this.deps.locks.release(this.projectId, objectId, this.id, grant.token);
-    this.stopHeartbeatIfIdle();
+    try {
+      return await this.deps.locks.release(this.projectId, objectId, this.id, grant.token);
+    } catch (error) {
+      if (error instanceof LockedError || error instanceof ConflictError) return false;
+      throw error;
+    } finally {
+      this.stopHeartbeatIfIdle();
+    }
   }
 
   heldLocks(): string[] {

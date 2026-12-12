@@ -13,6 +13,7 @@ import { CallRateLimiter } from "./session/rate-limit";
 import { registerReadTools } from "./tools/read";
 import { configureCursorKey } from "./tools/read/common";
 import { ToolRegistry } from "./tools/registry";
+import { registerPageTools } from "./tools/write/page";
 import type { IncomingMessage } from "node:http";
 
 function fail(error: unknown): never {
@@ -62,6 +63,7 @@ function bootstrap() {
   // Every instance shares this secret, so a cursor issued by one is accepted by the others.
   if (config.COLLAB_AGENT_TOKEN) configureCursorKey(config.COLLAB_AGENT_TOKEN);
   registerReadTools(registry, { db });
+  registerPageTools(registry, { db });
   registerResources(registry, { db });
   const server = createServer({
     registry,

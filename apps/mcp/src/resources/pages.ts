@@ -34,6 +34,7 @@ export function registerPageResources(registry: ToolRegistry, deps: { db: Db }):
           meta: page.meta,
           attachments: page.attachments,
           ...source.fields,
+          baseHash: source.baseHash,
           truncated: source.truncated,
         });
       },
