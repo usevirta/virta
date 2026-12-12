@@ -41,14 +41,19 @@ export function createDocStore(db: Db): DocStore {
 
     async append(docId, updates) {
       if (updates.length === 0) return;
-      // Rows of one multi-row INSERT take their bigserial ids in VALUES order.
-      await db
-        .insert(docUpdates)
-        .values(updates.map(({ update, actor }) => ({ docId, update, ...actor })));
+      // Allocate update ids only after the previous writer commits. A checkpoint cut by
+      // bigserial id must never skip a slower batch on a different collab instance.
+      await db.transaction(async (tx) => {
+        await tx.select({ id: docs.id }).from(docs).where(eq(docs.id, docId)).for("no key update");
+        await tx
+          .insert(docUpdates)
+          .values(updates.map(({ update, actor }) => ({ docId, update, ...actor })));
+      });
     },
 
     async recordMigration(docId, migration, schemaVersion) {
       await db.transaction(async (tx) => {
+        await tx.select({ id: docs.id }).from(docs).where(eq(docs.id, docId)).for("no key update");
         if (migration) {
           await tx
             .insert(docUpdates)

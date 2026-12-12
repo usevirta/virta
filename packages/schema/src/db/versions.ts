@@ -1,4 +1,4 @@
-import { index, pgEnum, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { index, pgEnum, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { docCheckpoints } from "./docs";
 import { users } from "./identity";
 import { projects } from "./projects";
@@ -26,5 +26,22 @@ export const projectVersions = pgTable(
     index("project_versions_project_id_created_at_idx").on(t.projectId, t.createdAt),
     index("project_versions_checkpoint_id_idx").on(t.checkpointId),
     index("project_versions_created_by_idx").on(t.createdBy),
+  ],
+);
+
+export const projectVersionSources = pgTable(
+  "project_version_sources",
+  {
+    versionId: uuid("version_id")
+      .notNull()
+      .references(() => projectVersions.id, { onDelete: "cascade" }),
+    docId: uuid("doc_id").notNull(),
+    checkpointId: uuid("checkpoint_id")
+      .notNull()
+      .references(() => docCheckpoints.id),
+  },
+  (t) => [
+    primaryKey({ columns: [t.versionId, t.docId] }),
+    index("project_version_sources_checkpoint_id_idx").on(t.checkpointId),
   ],
 );
