@@ -14,14 +14,15 @@ const entity = object({});
  * edited in place (token modes, effects of an effect style, breakpoints) are
  * Y.Arrays of Y.Maps, so a rename or a field edit never replaces the item
  * (schema versions 2 and 3); small nested values replaced as a whole
- * (viewport, connector ends, wireframe meta, timer, imports) are
+ * (viewport, connector ends, timer, imports) are
  * plain values; props, slots and variant axes of a component are records of maps ordered by a
  * fractional key (schema version 6), and so are the meta tags of a page (schema version 7). The
  * `text` of sticky, text and shape nodes and the `label` of
  * connectors are Y.Texts, so collaborators typing in the same note merge
  * character by character.
  */
-export const NodeYShape = object({ text, label: text });
+export const WireframeYShape = object({ proposals: list });
+export const NodeYShape = object({ text, label: text, wireframe: WireframeYShape });
 export const BoardYShape = object({
   nodes: record(NodeYShape),
   flows: record(entity),

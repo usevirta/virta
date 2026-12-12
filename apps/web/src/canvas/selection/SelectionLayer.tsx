@@ -1,5 +1,9 @@
+import { markWireframe } from "@virta/schema/ops";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useYValue } from "../../collab/useYValue";
+import { openBrief } from "../../features/wireframe/WireframePanel";
+import { useT } from "../../i18n/hooks";
+import { openBoardMenu } from "../../shell/context-menu";
 import { useShell } from "../../shell/shell-context";
 import { isEditableTarget, type Shortcut } from "../../shortcuts/registry";
 import { useShortcuts } from "../../shortcuts/useShortcut";
@@ -263,6 +267,7 @@ export function SelectionLayer({
   const [through, setThrough] = useState(false);
   const [canvasRevision, setCanvasRevision] = useState(0);
 
+  const t = useT();
   const board = project.boards.at(boardId);
   // Connector routes for hit testing, computed on demand and dropped on any change to the board's
   // nodes (a style, cap or attached node change reroutes without changing any box).
@@ -496,7 +501,7 @@ export function SelectionLayer({
   };
 
   const onSurfaceContextMenu = (event: ReactMouseEvent<HTMLDivElement>) => {
-    if (!enabled || !onContextMenu) return;
+    if (!enabled) return;
     const hit = nodeAt(event.clientX, event.clientY);
     const target = hit === null ? null : pickTarget(indexRef.current, hit, store.getSnapshot());
     if (target === null) return;
@@ -505,7 +510,27 @@ export function SelectionLayer({
     if (current?.kind === "move" && !current.moved) finish(null);
     if (!store.has(target)) store.set([target]);
     setHover(null);
-    if (onContextMenu(target, { x: event.clientX, y: event.clientY })) event.preventDefault();
+    const point = { x: event.clientX, y: event.clientY };
+    const node = board?.record("nodes")?.at(target)?.y;
+    if (node?.get("type") === "section" && (!readOnly || node.get("role") === "wireframe")) {
+      const marked = node.get("role") === "wireframe";
+      openBoardMenu(
+        [
+          {
+            label: marked ? t("wireframe.title") : t("wireframe.mark"),
+            icon: "wireframe",
+            onSelect: () => {
+              if (!marked && !readOnly) markWireframe(project, boardId, target, true);
+              openBrief({ boardId, nodeId: target });
+            },
+          },
+        ],
+        point,
+      );
+      event.preventDefault();
+      return;
+    }
+    if (onContextMenu?.(target, point)) event.preventDefault();
   };
 
   const onSurfaceDoubleClick = (event: ReactMouseEvent<HTMLDivElement>) => {

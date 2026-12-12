@@ -1,0 +1,339 @@
+import {
+  LibraryId,
+  PageKind,
+  WireframeMeta,
+  type BoardId,
+  type NodeId,
+  type ProjectDocAccessor,
+} from "@virta/schema";
+import {
+  markWireframe,
+  readBreakpointSettings,
+  readWireframe,
+  sameBreakpointSettings,
+  wireframeDatasetFits,
+  updateWireframe,
+} from "@virta/schema/ops";
+import { useState } from "react";
+import { useLinkedLibraries } from "../../canvas/frame/linked-libraries";
+import { useTokenSheet } from "../../canvas/frame/useTokenSheet";
+import { useYValue } from "../../collab/useYValue";
+import { useT } from "../../i18n/hooks";
+import { useLeftPanel } from "../../panels/left/left-context";
+import { definePanel, openPanel } from "../../shell/panels/registry";
+import { Badge, Button, Checkbox, Icon, Prop, Segmented, Select, Textarea, Toggle } from "../../ui";
+import "./wireframe.css";
+
+type Target = { boardId: BoardId; nodeId: NodeId };
+type Props = Target & { project: ProjectDocAccessor; readOnly: boolean };
+export const openBrief = (target: Target) => openPanel("wireframe.section", target);
+
+function toggle<T>(values: T[], id: T) {
+  return values.includes(id) ? values.filter((value) => value !== id) : [...values, id];
+}
+
+function Dataset({
+  value,
+  disabled,
+  save,
+}: {
+  value: WireframeMeta["dataset"];
+  disabled: boolean;
+  save: (value: WireframeMeta["dataset"]) => void;
+}) {
+  const t = useT();
+  const [draft, setDraft] = useState<string | null>(null);
+  const [error, setError] = useState<"invalid" | "tooLarge" | null>(null);
+  const label = t("wireframe.dataset");
+  return (
+    <div className="wf-field">
+      <span>{label}</span>
+      <Textarea
+        aria-label={label}
+        className="wf-json"
+        rows={5}
+        spellCheck={false}
+        readOnly={disabled}
+        aria-invalid={!!error}
+        value={draft ?? JSON.stringify(value ?? {}, null, 2)}
+        onChange={(event) => {
+          const text = event.target.value;
+          setDraft(text);
+          try {
+            const parsed = WireframeMeta.shape.dataset.parse(
+              text.trim() ? JSON.parse(text) : undefined,
+            );
+            if (parsed && !wireframeDatasetFits(parsed)) {
+              setError("tooLarge");
+              return;
+            }
+            save(parsed);
+            setError(null);
+          } catch {
+            setError("invalid");
+          }
+        }}
+        onBlur={() => {
+          if (!error) setDraft(null);
+        }}
+      />
+      {error ? (
+        <span role="status">
+          {error === "tooLarge" ? t("wireframe.tooLarge") : t("wireframe.invalid")}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+function Proposals({
+  project,
+  boardId,
+  proposals,
+  close,
+}: {
+  project: ProjectDocAccessor;
+  boardId: BoardId;
+  proposals: WireframeMeta["proposals"];
+  close: () => void;
+}) {
+  const t = useT();
+  const panel = useLeftPanel();
+  const nodes = project.boards.at(boardId)?.record("nodes");
+  const frames = useYValue(
+    proposals.length ? (nodes?.y ?? null) : null,
+    () => {
+      const result: { id: NodeId; pageId: string; width: number }[] = [];
+      for (const id of nodes?.ids() ?? []) {
+        const node = nodes?.at(id)?.y;
+        if (node?.get("type") !== "frame") continue;
+        const pageId = node.get("pageId"),
+          width = node.get("w");
+        if (typeof pageId === "string" && typeof width === "number")
+          result.push({ id, pageId, width });
+      }
+      return result;
+    },
+    (a, b) =>
+      a.length === b.length &&
+      a.every(
+        (entry, i) =>
+          entry.id === b[i]?.id && entry.pageId === b[i]?.pageId && entry.width === b[i]?.width,
+      ),
+  );
+  return (
+    <div className="wf-field">
+      <strong>{t("wireframe.proposals")}</strong>
+      {!proposals.length ? t("wireframe.empty") : null}
+      {proposals.map((proposal) => (
+        <div className="wf-row" key={proposal.id}>
+          <b>{proposal.label}</b>
+          <Badge>{t(`wireframe.status.${proposal.status}`)}</Badge>
+          {proposal.pages.map((page) => {
+            const matches = frames?.filter((frame) => frame.pageId === page.pageId);
+            return matches?.length ? (
+              matches.map((frame) => (
+                <Button
+                  key={frame.id}
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    close();
+                    if (panel?.reveal) panel.reveal({ boardId, nodeId: frame.id });
+                    else panel?.selection.set([frame.id]);
+                  }}
+                >
+                  <Icon name="frame" size="sm" />
+                  {page.screenKey} {frame.width}
+                </Button>
+              ))
+            ) : (
+              <span key={page.pageId}>{page.screenKey}</span>
+            );
+          })}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function WireframePanel({
+  project,
+  boardId,
+  nodeId,
+  readOnly,
+  close,
+}: Props & { close?: () => void }) {
+  const t = useT();
+  const node = project.boards.at(boardId)?.record("nodes")?.at(nodeId)?.y ?? null;
+  const enabled = useYValue(node, () => node?.get("role") === "wireframe");
+  const meta = useYValue(
+    node,
+    () => (node ? readWireframe(node) : undefined),
+    (a, b) => JSON.stringify(a) === JSON.stringify(b),
+  );
+  const name = useYValue(node, () => node?.get("name"));
+  const settings = useYValue(
+    project.meta.y,
+    () => readBreakpointSettings(project),
+    sameBreakpointSettings,
+  );
+  const { tokens } = useTokenSheet(project);
+  const linked = useLinkedLibraries(project);
+  const collections = Object.values(tokens.collections);
+  const selected = meta?.tokenCollections ?? collections.map((c) => c.id);
+  const save = (patch: Parameters<typeof updateWireframe>[3]) =>
+    !readOnly && updateWireframe(project, boardId, nodeId, patch);
+  const label = t("wireframe.section");
+  if (!node || !settings) return null;
+  return (
+    <div className={close ? "wf-stack wf-drawer" : "wf-stack"}>
+      {close ? (
+        <Badge tone="accent">
+          <Icon name="wireframe" size="sm" />
+          {typeof name === "string" ? name : label}
+        </Badge>
+      ) : null}
+      <Prop label={label}>
+        <Toggle
+          label={label}
+          checked={!!enabled}
+          disabled={readOnly}
+          onChange={(event) => markWireframe(project, boardId, nodeId, event.target.checked)}
+        />
+      </Prop>
+      {enabled && meta ? (
+        <>
+          <div className="wf-field">
+            <span>{t("wireframe.target")}</span>
+            <Select
+              aria-label={t("wireframe.target")}
+              value={meta.target.breakpointId}
+              disabled={readOnly}
+              onChange={(event) => save({ target: { breakpointId: event.target.value } })}
+            >
+              {!settings.breakpoints.some((bp) => bp.id === meta.target.breakpointId) ? (
+                <option disabled value={meta.target.breakpointId}>
+                  {t("wireframe.missing")}
+                </option>
+              ) : null}
+              {settings.breakpoints.map((bp) => (
+                <option key={bp.id} value={bp.id}>
+                  {bp.name} · {bp.width}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div className="wf-field">
+            <span>{t("wireframe.kind")}</span>
+            <Segmented
+              block
+              aria-label={t("wireframe.kind")}
+              disabled={readOnly}
+              value={meta.pageKind}
+              options={PageKind.options.map((value) => ({
+                value,
+                label: t(`wireframe.kinds.${value}`),
+              }))}
+              onValueChange={(pageKind) => save({ pageKind })}
+            />
+          </div>
+          <div className="wf-field">
+            <span>{t("wireframe.brief")}</span>
+            <Textarea
+              aria-label={t("wireframe.brief")}
+              rows={close ? 6 : 3}
+              placeholder={t("wireframe.hint")}
+              readOnly={readOnly}
+              value={meta.brief}
+              onChange={(event) => save({ brief: event.target.value })}
+            />
+          </div>
+          {close ? (
+            <>
+              <div className="wf-field">
+                <span>{t("wireframe.collections")}</span>
+                <div className="wf-row">
+                  <Checkbox
+                    disabled={readOnly}
+                    checked={meta.tokenCollections === undefined}
+                    onChange={(event) =>
+                      save({ tokenCollections: event.target.checked ? undefined : [] })
+                    }
+                  >
+                    {t("wireframe.all")}
+                  </Checkbox>
+                  {collections.map((c) => (
+                    <Checkbox
+                      key={c.id}
+                      disabled={readOnly}
+                      checked={selected.includes(c.id)}
+                      onChange={() => save({ tokenCollections: toggle(selected, c.id) })}
+                    >
+                      {c.name}
+                    </Checkbox>
+                  ))}
+                </div>
+              </div>
+              <div className="wf-field">
+                <span>{t("wireframe.libraries")}</span>
+                <div className="wf-row">
+                  {!linked.tokens.length ? t("wireframe.noLibraries") : null}
+                  {linked.tokens.map((lib) => {
+                    const id = LibraryId.safeParse(lib.libraryId).data;
+                    return id ? (
+                      <Checkbox
+                        key={id}
+                        disabled={readOnly}
+                        checked={meta.libraries?.includes(id) ?? false}
+                        onChange={() => save({ libraries: toggle(meta.libraries ?? [], id) })}
+                      >
+                        {lib.name}
+                      </Checkbox>
+                    ) : null;
+                  })}
+                </div>
+              </div>
+              <Dataset
+                value={meta.dataset}
+                disabled={readOnly}
+                save={(dataset) => save({ dataset })}
+              />
+              <Proposals
+                project={project}
+                boardId={boardId}
+                proposals={meta.proposals}
+                close={close}
+              />
+            </>
+          ) : (
+            <Button block onClick={() => openBrief({ boardId, nodeId })}>
+              <Icon name="wireframe" />
+              {t("wireframe.title")}
+            </Button>
+          )}
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+definePanel<Target>({
+  id: "wireframe.section",
+  titleKey: "wireframe.title",
+  icon: "wireframe",
+  placement: "drawer",
+  size: "lg",
+  component: function BriefDrawer({ params, close }) {
+    const panel = useLeftPanel();
+    return panel && params ? (
+      <WireframePanel
+        key={params.nodeId}
+        {...params}
+        project={panel.project}
+        readOnly={panel.readOnly}
+        close={close}
+      />
+    ) : null;
+  },
+});

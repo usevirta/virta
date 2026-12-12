@@ -24,6 +24,7 @@ import { readShapeView, type ShapeView } from "../../canvas/whiteboard/nodes/Sha
 import { stickyFill } from "../../canvas/whiteboard/nodes/Sticky";
 import { readTextView } from "../../canvas/whiteboard/nodes/Text";
 import { useYValue } from "../../collab/useYValue";
+import { WireframePanel } from "../../features/wireframe/WireframePanel";
 import { useT } from "../../i18n/hooks";
 import { Avatar, Icon, Input, Prop, Section, Segmented, SwatchPicker, Toggle } from "../../ui";
 import { NodeTextField } from "./NodeTextField";
@@ -451,6 +452,13 @@ export function SectionProperties({ project, boardId, nodeId, readOnly = false }
         onValueChange={(value) => {
           setWhiteboardFields(project, boardId, nodeId, { fill: value });
         }}
+      />
+      <WireframePanel
+        key={nodeId}
+        project={project}
+        boardId={boardId}
+        nodeId={nodeId}
+        readOnly={readOnly}
       />
     </Section>
   );

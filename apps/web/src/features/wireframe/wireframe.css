@@ -1,0 +1,37 @@
+.wf-stack,
+.wf-field {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  font-size: var(--fs-sm);
+}
+.wf-stack {
+  margin-top: 12px;
+}
+.wf-drawer {
+  margin: 0;
+  gap: 18px;
+  padding: 20px;
+}
+.wf-drawer > .v-badge {
+  align-self: flex-start;
+}
+.wf-field {
+  gap: 6px;
+}
+.wf-field > span:first-child {
+  font-weight: 600;
+}
+.wf-field [role="status"] {
+  color: var(--danger);
+}
+.wf-json {
+  font: var(--fs-code)/1.5 var(--font-mono);
+}
+.wf-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}

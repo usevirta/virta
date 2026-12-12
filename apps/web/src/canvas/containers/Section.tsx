@@ -15,14 +15,19 @@ import "./containers.css";
  */
 export const SECTION_RENAME_EVENT = "virta:section-rename";
 
-type SectionView = { name: string; fill: SectionColor };
+type SectionView = { wireframe: boolean; name: string; fill: SectionColor };
 
 function readSection(node: Y.Map<unknown>): SectionView {
   const name: unknown = node.get("name");
-  return { name: typeof name === "string" ? name : "", fill: sectionColorOf(node.get("fill")) };
+  return {
+    wireframe: node.get("role") === "wireframe",
+    name: typeof name === "string" ? name : "",
+    fill: sectionColorOf(node.get("fill")),
+  };
 }
 
-const sameSection = (a: SectionView, b: SectionView) => a.name === b.name && a.fill === b.fill;
+const sameSection = (a: SectionView, b: SectionView) =>
+  a.name === b.name && a.fill === b.fill && a.wireframe === b.wireframe;
 
 /** The section color as a CSS value (fixed palette, the same in both themes). */
 export const sectionFill = (color: SectionColor) => `var(--section-${color})`;
@@ -62,12 +67,13 @@ export function Section({ id, node, project }: NodeRendererProps) {
     <div
       ref={ref}
       className="nd-section"
+      data-wireframe={view.wireframe || undefined}
       data-color={view.fill}
       style={{ "--sec": sectionFill(view.fill) } as CSSProperties}
     >
       <div className="nd-section__title">
         <span className="nd-section__chip">
-          <Icon name="section" size="sm" />
+          <Icon name={view.wireframe ? "wireframe" : "section"} size="sm" />
           {renaming ? (
             <InlineName
               value={view.name}

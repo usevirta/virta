@@ -19,3 +19,4 @@ export * from "./whiteboard-ops";
 export * from "./snapshot-ops";
 export * from "./visual-editor-ops";
 export * from "./import-ops";
+export * from "../ydoc/wireframe-ops";

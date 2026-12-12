@@ -371,7 +371,10 @@
     "removed": "Pagina rimossa",
     "empty": "Vuoto",
     "kept": "Mantenuta",
-    "version": { "mine": "La tua versione offline", "theirs": "Versione sul server" },
+    "version": {
+      "mine": "La tua versione offline",
+      "theirs": "Versione sul server"
+    },
     "action": {
       "mine": "Mantieni la mia",
       "theirs": "Mantieni la loro",
@@ -2640,5 +2643,34 @@
     "all": "Accetta tutte le proposte",
     "accept": "Accetta",
     "replace": "Sostituisci destinazione"
+  },
+  "wireframe": {
+    "section": "Sezione wireframe",
+    "title": "Brief del wireframe",
+    "target": "Breakpoint predefinito",
+    "kind": "Tipo di pagina",
+    "brief": "Brief",
+    "hint": "Cosa devono fare queste schermate? Descrivi contenuti, gerarchia e vincoli.",
+    "collections": "Raccolte di token",
+    "all": "Tutte le raccolte",
+    "libraries": "Librerie preferite",
+    "noLibraries": "Nessuna libreria collegata",
+    "dataset": "Dati di esempio (JSON)",
+    "tooLarge": "Il dataset di esempio serializzato non può superare 64 KB.",
+    "invalid": "Inserisci un oggetto JSON valido.",
+    "proposals": "Proposte",
+    "empty": "Nessuna proposta",
+    "missing": "Breakpoint mancante",
+    "kinds": {
+      "screen": "Schermata",
+      "email": "Email",
+      "fragment": "Frammento"
+    },
+    "status": {
+      "active": "Attiva",
+      "adopted": "Adottata",
+      "archived": "Archiviata"
+    },
+    "mark": "Segna come wireframe"
   }
 }

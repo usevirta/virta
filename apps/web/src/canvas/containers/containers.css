@@ -53,3 +53,12 @@
 .nd-section__chip .lt-inline {
   width: 180px;
 }
+
+.nd-section[data-wireframe] {
+  --stripe: calc(10px * var(--inv, 1));
+  background: repeating-linear-gradient(
+    45deg,
+    color-mix(in srgb, var(--sec) 6%, transparent) 0 var(--stripe),
+    transparent var(--stripe) calc(2 * var(--stripe))
+  );
+}

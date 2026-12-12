@@ -368,8 +368,15 @@
     "removed": "Removed page",
     "empty": "Empty",
     "kept": "Kept",
-    "version": { "mine": "Your offline version", "theirs": "Server version" },
-    "action": { "mine": "Keep mine", "theirs": "Keep theirs", "both": "Keep both" },
+    "version": {
+      "mine": "Your offline version",
+      "theirs": "Server version"
+    },
+    "action": {
+      "mine": "Keep mine",
+      "theirs": "Keep theirs",
+      "both": "Keep both"
+    },
     "detail": {
       "mine": "Take the lock and replace the shared page.",
       "theirs": "Discard my offline changes.",
@@ -2576,5 +2583,34 @@
     "all": "Accept all proposals",
     "accept": "Accept",
     "replace": "Replace target"
+  },
+  "wireframe": {
+    "section": "Wireframe section",
+    "title": "Wireframe brief",
+    "target": "Default breakpoint",
+    "kind": "Page kind",
+    "brief": "Brief",
+    "hint": "What should these screens do? Describe content, hierarchy and constraints.",
+    "collections": "Token collections",
+    "all": "All collections",
+    "libraries": "Preferred libraries",
+    "noLibraries": "No linked libraries",
+    "dataset": "Sample dataset (JSON)",
+    "tooLarge": "Sample dataset must be 64 KB or smaller when serialized.",
+    "invalid": "Enter a valid JSON object.",
+    "proposals": "Proposals",
+    "empty": "No proposals yet",
+    "missing": "Missing breakpoint",
+    "kinds": {
+      "screen": "Screen",
+      "email": "Email",
+      "fragment": "Fragment"
+    },
+    "status": {
+      "active": "Active",
+      "adopted": "Adopted",
+      "archived": "Archived"
+    },
+    "mark": "Mark as wireframe"
   }
 }
