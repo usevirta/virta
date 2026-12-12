@@ -12,6 +12,8 @@ export function ViewerMenu({
   close,
   choose,
   present,
+  pinned,
+  toggle,
 }: {
   title: string;
   subtitle: string;
@@ -21,6 +23,8 @@ export function ViewerMenu({
   restart: () => void;
   close: () => void;
   choose: (point: StartingPoint) => void;
+  pinned: boolean;
+  toggle: () => void;
   present: () => void;
 }) {
   const t = useT("common");
@@ -63,6 +67,10 @@ export function ViewerMenu({
           </Select>
         )}
       </div>
+      <Button size="sm" variant="ghost" active={pinned} onClick={toggle}>
+        <Icon name="target" />
+        {t("viewer.hotspots")}
+      </Button>
       <Button variant="ghost" aria-label={t("shell.present")} onClick={present}>
         <Icon name="present" />
       </Button>

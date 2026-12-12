@@ -49,7 +49,8 @@ function start(win: Window & { [STARTED]?: true }): void {
   // Replay can dispatch synthetic clicks. Bind only once the destination state is applied.
   channel.on("setPrototype", ({ flows }) => {
     void replayed.then(() => {
-      configurePrototype(flows);
+      sources = configurePrototype(flows);
+      rects.changed();
       if (Array.isArray(flows)) void loaded.then(() => post({ type: "flow:ready" }));
     });
   });
@@ -69,7 +70,8 @@ function start(win: Window & { [STARTED]?: true }): void {
       });
     }
   });
-  const rects = createRectsReporter(win, post);
+  let sources: ReadonlySet<string> | undefined;
+  const rects = createRectsReporter(win, post, () => sources);
   channel.on("requestRects", (message) => {
     if (typeof message.seq === "number") {
       rects.request(message.seq);

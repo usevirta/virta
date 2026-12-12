@@ -122,3 +122,39 @@ it("cancels only unclaimed viewer shortcuts and respects explicit bindings", () 
   vi.runAllTimers();
   expect(post).toHaveBeenCalledExactlyOnceWith({ type: "flow:trigger", flowId: "key000000001" });
 });
+
+it("reports a miss after page logic, but never for a click on a bound descendant", () => {
+  vi.useFakeTimers();
+  class Target extends EventTarget {
+    parentElement: Target | null = null;
+    closest() {
+      return null;
+    }
+    getAttribute() {
+      return this.parentElement ? null : "button01";
+    }
+  }
+  vi.stubGlobal("Element", Target);
+  vi.stubGlobal("KeyboardEvent", class extends Event {});
+  const win = Object.assign(new Target(), {
+    document: { readyState: "complete" },
+    performance,
+    setTimeout,
+    clearTimeout,
+  });
+  const post = vi.fn();
+  const configure = createPrototype(win as unknown as Window, post);
+  win.parentElement = new Target();
+  const click = { flowId: "click0000001", vid: "button01", trigger: "click" };
+  configure([click]);
+  win.dispatchEvent(new Event("click"));
+  vi.runAllTimers();
+  expect(post).toHaveBeenCalledExactlyOnceWith({ type: "flow:trigger", flowId: click.flowId });
+  post.mockClear();
+  configure([]);
+  win.addEventListener("click", (event) => event.preventDefault());
+  expect(win.dispatchEvent(new Event("click", { cancelable: true }))).toBe(false);
+  expect(post).not.toHaveBeenCalled();
+  vi.runAllTimers();
+  expect(post).toHaveBeenCalledExactlyOnceWith({ type: "flow:miss" });
+});

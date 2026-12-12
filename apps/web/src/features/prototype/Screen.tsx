@@ -13,7 +13,7 @@ import { useYValue } from "../../collab/useYValue";
 import { useT } from "../../i18n/hooks";
 import { useTailwindCss } from "../tailwind/useTailwindCss";
 import type { FrameEnv } from "../../canvas/frame/frame-env";
-import type { FrameHost, FrameHostOptions } from "../../canvas/frame/FrameHost";
+import type { FrameHost, FrameHostOptions, FrameHostState } from "../../canvas/frame/FrameHost";
 import type { NodeId, PageId, ProjectDocAccessor, Flow } from "@virta/schema";
 
 export type Device = {
@@ -33,11 +33,13 @@ export function Screen({
   flows,
   onEvent,
   smartRef,
+  hints,
 }: {
   device: Device;
   project: ProjectDocAccessor;
   env: FrameEnv;
   flows: Flow[];
+  hints: "pinned" | number | undefined;
   smartRef: Ref<FrameHost["collectSmart"] | null>;
   onEvent: NonNullable<FrameHostOptions["onPrototypeEvent"]>;
 }) {
@@ -56,7 +58,8 @@ export function Screen({
   const sheet = useTokenSheet(project);
   const attributes = useFrameTokenAttributes(project, settings.modes);
   const tailwind = useTailwindCss(project);
-  const [failed, setFailed] = useState(false);
+  const [state, setState] = useState<FrameHostState>();
+  const sources = new Set(flows.filter((f) => f.from.frameId === id).map((f) => f.from.vid));
   const t = useT("common");
   if (!page) return <p role="alert">{t("viewer.unavailable")}</p>;
   const deterministic = page.deterministic;
@@ -84,9 +87,31 @@ export function Screen({
         smartRef={smartRef}
         prototype={{ frameId: id, flows }}
         onPrototypeEvent={onEvent}
-        onState={(state) => setFailed(!!state.snapshot?.failure)}
+        trackRects={hints !== undefined && sources.size > 0}
+        onState={setState}
       />
-      {failed && <div role="alert">{t("viewer.snapshot")}</div>}
+      {hints !== undefined &&
+        Array.from(sources, (vid) =>
+          state?.rects?.[vid]?.map(
+            (box, index) =>
+              box.width > 0 &&
+              box.height > 0 && (
+                <div
+                  key={hints + ":" + vid + ":" + index}
+                  className="pv-hotspot"
+                  data-flash={hints !== "pinned" ? "" : undefined}
+                  aria-hidden="true"
+                  style={{
+                    left: box.x - (state.scrollX ?? 0),
+                    top: box.y - (state.scrollY ?? 0),
+                    width: box.width,
+                    height: box.height,
+                  }}
+                />
+              ),
+          ),
+        )}
+      {state?.snapshot?.failure && <div role="alert">{t("viewer.snapshot")}</div>}
     </>
   );
 }

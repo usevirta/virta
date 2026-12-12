@@ -25,12 +25,17 @@ export function documentRect(win: Window, element: Element): VidRect {
  * box (`display: none`, `display: contents`, detached) are left out; a vid shared by several
  * elements maps to all their rects in document order.
  */
-export function collectVidRects(doc: Document, limit = MAX_RECTS): VidRectMap {
+export function collectVidRects(
+  doc: Document,
+  limit = MAX_RECTS,
+  sources?: ReadonlySet<string>,
+): VidRectMap {
   const win = doc.defaultView as Window;
   const rects: Record<string, VidRect[]> = Object.create(null) as Record<string, VidRect[]>;
   let count = 0;
   for (const element of doc.querySelectorAll("[data-vid]")) {
     const vid = element.getAttribute("data-vid") ?? "";
+    if (sources && !sources.has(vid)) continue;
     if (vid === "" || vid.length > MAX_VID_LENGTH || element.getClientRects().length === 0) {
       continue;
     }
@@ -55,10 +60,17 @@ export interface RectsReporter {
 export function createRectsReporter(
   win: Window,
   post: (body: FrameMessageBody) => void,
+  sources?: () => ReadonlySet<string> | undefined,
 ): RectsReporter {
   let subscribed = false;
   const send = (seq: number | null): void => {
-    post({ type: "rects", seq, ...collectVidRects(win.document) });
+    post({
+      type: "rects",
+      seq,
+      scrollX: win.scrollX,
+      scrollY: win.scrollY,
+      ...collectVidRects(win.document, MAX_RECTS, seq === null ? sources?.() : undefined),
+    });
   };
   const update = createThrottle(
     win,

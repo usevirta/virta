@@ -123,3 +123,28 @@
   pointer-events: none;
   background: var(--viewer-paper);
 }
+.pv-hotspot {
+  position: absolute;
+  pointer-events: none;
+  border-radius: calc((var(--r-xs) + var(--r-sm)) / 2);
+  background: color-mix(in srgb, var(--flow) 22%, transparent);
+  box-shadow: 0 0 0 calc(2 * var(--bw)) var(--flow);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pv-hotspot[data-flash] {
+    animation: pv-hot 900ms ease-out both;
+  }
+}
+@keyframes pv-hot {
+  0% {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  20% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}

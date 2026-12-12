@@ -155,6 +155,8 @@ export function createPrototype(win: Window, post: (body: FrameMessageBody) => v
         notify({ type: "flow:trigger", flowId: flow.flowId });
         return;
       }
+      // Page handlers (even those stopping propagation) do not count as a click flow.
+      if (trigger === "click") notify({ type: "flow:miss" });
       if (anchor && isInternalLink(anchor.getAttribute("href") ?? "")) {
         event.preventDefault();
         const vid = anchor.getAttribute("data-vid");
@@ -174,5 +176,6 @@ export function createPrototype(win: Window, post: (body: FrameMessageBody) => v
     );
     for (const type of ["pointerout", "pointerup", "pointercancel", "blur"])
       win.addEventListener(type, release, { capture: true, signal });
+    return new Set(byVid.keys());
   };
 }

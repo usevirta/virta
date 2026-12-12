@@ -105,6 +105,17 @@ function Player({
   const reduced = useReducedMotion();
   const [selected, select] = useState(startId);
   const [presenting, present] = useState(false);
+  const [pinned, pin] = useState(false);
+  const [flash, show] = useState<{ layer: number; sequence: number } | null>(null);
+  useEffect(() => {
+    if (!flash) return;
+    const timeout = window.setTimeout(() => show(null), 900);
+    return () => window.clearTimeout(timeout);
+  }, [flash]);
+  function hint() {
+    if (!pinned && top && !transition)
+      show((previous) => ({ layer: top.key, sequence: (previous?.sequence ?? 0) + 1 }));
+  }
   const collectors = useRef(new Map<number, Collect>());
   const stage = useRef<HTMLDivElement>(null);
   const [size, resize] = useState({ width: 0, height: 0 });
@@ -187,6 +198,11 @@ function Player({
     <main className="pv" data-theme-scope="dark" aria-label={t("viewer.title")}>
       {!presenting && (
         <ViewerMenu
+          pinned={pinned}
+          toggle={() => {
+            show(null);
+            pin(!pinned);
+          }}
           title={point?.name ?? t("viewer.title")}
           subtitle={devices.find((d) => d.id === top?.id)?.title ?? ""}
           points={points}
@@ -238,8 +254,9 @@ function Player({
                   data-current={interactive ? "" : undefined}
                   inert={!interactive}
                   onClick={(e) => {
-                    if (e.target === e.currentTarget && current && layer.dismiss)
-                      dispatch("close-overlay");
+                    if (e.target !== e.currentTarget || !current) return;
+                    if (layer.dismiss) dispatch("close-overlay");
+                    else hint();
                   }}
                 >
                   <div
@@ -252,6 +269,9 @@ function Player({
                   >
                     <Screen
                       {...{ project, device, env, flows }}
+                      hints={
+                        pinned ? "pinned" : flash?.layer === top?.key ? flash?.sequence : undefined
+                      }
                       smartRef={(collect) => {
                         if (collect) collectors.current.set(layer.key, collect);
                         else collectors.current.delete(layer.key);
@@ -259,6 +279,7 @@ function Player({
                       onEvent={(event) => {
                         if (event.type === "flow:ready") return dispatch({ ready: layer.key });
                         if (!interactive && !(incoming && event.type === "flow:trigger")) return;
+                        if (event.type === "flow:miss") return hint();
                         if (event.type === "flow:key") return key(event.key);
                         if (event.type === "flow:end") return dispatch({ end: event.flowId });
                         if (event.type !== "flow:trigger" || held) return;

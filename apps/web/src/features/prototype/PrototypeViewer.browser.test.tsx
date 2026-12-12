@@ -82,6 +82,11 @@ async function enter(
         overlayPosition: position,
         closeOnOutsideClick: dismiss,
       });
+      if (position)
+        createFlow(project, BOARD, {
+          from: { frameId: destination, vid: Vid.parse("button01") },
+          to: { action: "close-overlay" },
+        });
       return (
         <>
           {duplicate && <PreloadCopy />}
@@ -102,6 +107,12 @@ async function enter(
     html,
     css: "button{position:absolute;left:10px}",
     js: `addEventListener("message",e=>{
+ if(e.data==="empty") document.body.click();
+ if(e.data==="logic") {
+   const input=document.querySelector("input");
+   input.onclick=event=>{event.stopPropagation(); document.querySelector("button").style.left="42px";};
+   input.click();
+ }
  if(e.data==="go") document.querySelector("button").click();
  if(e.data==="probe") parent.postMessage({checked:document.querySelector("input").checked},"*");
  })`,
@@ -186,4 +197,25 @@ it("moves the matching button from its original rect to the checked layout", asy
   }
   await expect.poll(() => old.isConnected, { timeout: 3500 }).toBe(false);
   expect(overlay()).toBeNull();
+});
+
+it("flashes flow sources in both layers on empty and page-handled clicks and can pin them", async () => {
+  await enter("instant", "center");
+  const boxes = () => document.querySelectorAll<HTMLElement>(".pv-hotspot");
+  await expect.poll(() => document.querySelector("[data-current][data-position]")).not.toBeNull();
+  expect(boxes()).toHaveLength(0);
+  for (const action of ["empty", "logic"]) {
+    frames()[1]?.contentWindow?.postMessage(action, "*");
+    await expect.poll(() => boxes().length).toBe(2);
+    expect(getComputedStyle(boxes()[0]!).pointerEvents).toBe("none");
+    if (action === "logic") expect(boxes()[1]?.style.left).toBe("42px");
+    await expect.poll(() => boxes().length, { timeout: 2500 }).toBe(0);
+  }
+  const toggle = document.querySelector<HTMLButtonElement>(".pv-bar button[aria-pressed]")!;
+  toggle.click();
+  await expect.poll(() => boxes().length).toBe(2);
+  expect(toggle.getAttribute("aria-pressed")).toBe("true");
+  expect(boxes()[0]!.hasAttribute("data-flash")).toBe(false);
+  toggle.click();
+  await expect.poll(() => boxes().length).toBe(0);
 });

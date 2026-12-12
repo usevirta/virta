@@ -148,6 +148,8 @@ export type FrameHostState = {
   navigated: boolean;
   /** The rect map of the document, kept current in edit mode or while tracked; null otherwise. */
   rects: VidRectMap | null;
+  scrollX?: number;
+  scrollY?: number;
   /** Outcome of the snapshot replay of the loaded document; absent or null until reported. */
   snapshot?: FrameSnapshotResult | null;
   /**
@@ -224,7 +226,15 @@ export type FrameHostOptions<Target extends CaptureTarget = CaptureTarget> = {
   onPrototypeEvent?: (
     event: Extract<
       FrameMessage,
-      { type: "flow:ready" | "flow:key" | "flow:trigger" | "flow:end" | "flow:linkWarning" }
+      {
+        type:
+          | "flow:miss"
+          | "flow:ready"
+          | "flow:key"
+          | "flow:trigger"
+          | "flow:end"
+          | "flow:linkWarning";
+      }
     >,
   ) => void;
   /** Escape was pressed inside the frame while it had the keys (interaction or edit mode). */
@@ -848,7 +858,12 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
         return;
       case "rects":
         if (wantsRects()) {
-          setState({ ...state, rects: message.rects });
+          setState({
+            ...state,
+            rects: message.rects,
+            scrollX: message.scrollX,
+            scrollY: message.scrollY,
+          });
           // Layout changed: computed sizes may have too.
           scheduleInspect();
         }
@@ -875,6 +890,7 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
       case "flow:elements":
         if (message.seq === smartSeq) answerSmart?.(message.elements);
         return;
+      case "flow:miss":
       case "flow:ready":
       case "flow:key":
       case "flow:linkWarning":

@@ -1061,6 +1061,7 @@
     "title": "Variables & styles"
   },
   "viewer": {
+    "hotspots": "Hotspots",
     "title": "Prototype",
     "close": "Close",
     "back": "Back",

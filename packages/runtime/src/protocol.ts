@@ -156,6 +156,8 @@ export const RectsMessage = z.object({
   type: z.literal("rects"),
   frameId: FrameId,
   seq: z.number().nullable(),
+  scrollX: z.number().optional(),
+  scrollY: z.number().optional(),
   rects: z
     .record(z.string().min(1).max(MAX_VID_LENGTH), z.array(VidRect).min(1).max(MAX_RECTS))
     .refine(
@@ -457,6 +459,7 @@ export const FrameMessage = z.discriminatedUnion("type", [
       .max(400)
       .refine((items) => items.reduce((sum, item) => sum + (item.image?.length ?? 0), 0) <= 512000),
   }),
+  z.strictObject({ ...envelope, type: z.literal("flow:miss"), frameId: FrameId }),
   z.strictObject({ ...envelope, type: z.literal("flow:ready"), frameId: FrameId }),
   z.strictObject({
     ...envelope,

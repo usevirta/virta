@@ -332,6 +332,8 @@ export interface RectsMessage extends Envelope {
   frameId: string;
   /** The `seq` of the `requestRects` answered, null for subscription updates. */
   seq: number | null;
+  scrollX?: number;
+  scrollY?: number;
   rects: Record<string, VidRect[]>;
   /** True when the document had more than `MAX_RECTS` rects and the rest were left out. */
   truncated: boolean;
@@ -454,6 +456,7 @@ export interface RecordingMessage extends Envelope {
 
 export type FrameMessage =
   | (Envelope & { type: "flow:elements"; frameId: string; seq: number; elements: SmartElement[] })
+  | (Envelope & { type: "flow:miss"; frameId: string })
   | (Envelope & { type: "flow:ready"; frameId: string })
   | (Envelope & { type: "flow:key"; frameId: string; key: "ArrowLeft" | "Escape" | "r" })
   | (Envelope & { type: "flow:trigger"; frameId: string; flowId: string })
