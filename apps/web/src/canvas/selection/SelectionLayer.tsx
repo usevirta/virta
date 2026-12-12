@@ -1,4 +1,4 @@
-import { markWireframe } from "@virta/schema/ops";
+import { markWireframe, setShapeSemantic } from "@virta/schema/ops";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useYValue } from "../../collab/useYValue";
 import { openBrief } from "../../features/wireframe/WireframePanel";
@@ -33,6 +33,7 @@ import {
   type Route,
 } from "../whiteboard/connector-routing";
 import { ConnectorHandles } from "../whiteboard/ConnectorHandles";
+import { blockItems } from "../whiteboard/ShapeSemanticMenu";
 import {
   indexNodes,
   isTransformable,
@@ -512,6 +513,28 @@ export function SelectionLayer({
     setHover(null);
     const point = { x: event.clientX, y: event.clientY };
     const node = board?.record("nodes")?.at(target)?.y;
+    if (
+      !readOnly &&
+      node?.get("type") === "shape" &&
+      !node.has("component") &&
+      !node.has("screen")
+    ) {
+      const set = (type: Parameters<typeof setShapeSemantic>[3]) => {
+        setShapeSemantic(project, boardId, target, type);
+      };
+      openBoardMenu(
+        [
+          {
+            label: t("blocks.type"),
+            icon: "wireframe",
+            items: blockItems(t, node.get("semantic"), set, () => set(null)),
+          },
+        ],
+        point,
+      );
+      event.preventDefault();
+      return;
+    }
     if (node?.get("type") === "section" && (!readOnly || node.get("role") === "wireframe")) {
       const marked = node.get("role") === "wireframe";
       openBoardMenu(

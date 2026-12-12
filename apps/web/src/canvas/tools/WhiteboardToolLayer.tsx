@@ -1,4 +1,10 @@
-import { createConnector, readBoardNodes, type BoardNode, type ShapeKind } from "@virta/schema/ops";
+import {
+  setShapeSemantic,
+  createConnector,
+  readBoardNodes,
+  type BoardNode,
+  type ShapeKind,
+} from "@virta/schema/ops";
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { useT } from "../../i18n/hooks";
 import { cx } from "../../ui";
@@ -39,6 +45,7 @@ export const WHITEBOARD_TOOLS: ReadonlySet<ToolId> = new Set([
   "text",
   "connector",
   "section",
+  "wire",
   ...SHAPE_TOOLS,
 ]);
 
@@ -102,7 +109,8 @@ export function WhiteboardToolLayer({ project, boardId, selection, tools, edits,
     const input = { ...gesture, zoom: camera.getSnapshot().zoom };
     return gesture.tool === "section" ? sectionToolRect(input) : shapeToolRect(input);
   };
-  const drawsBox = (value: ToolId | null) => isShapeTool(value) || value === "section";
+  const drawsBox = (value: ToolId | null) =>
+    isShapeTool(value) || value === "wire" || value === "section";
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (tool === null || event.button !== 0 || press.current) return;
@@ -150,6 +158,13 @@ export function WhiteboardToolLayer({ project, boardId, selection, tools, edits,
     } else if (tool === "text") {
       const place = () => placeText(project, boardId, gesture.start, zoom);
       finish(placeInSection(project, boardId, place).id, true);
+    } else if (tool === "wire") {
+      const place = () => {
+        const shape = placeShape(project, boardId, "rect", rectOf(gesture));
+        setShapeSemantic(project, boardId, shape.id, tools.getBlock());
+        return shape;
+      };
+      finish(placeInSection(project, boardId, place).id, false);
     } else if (isShapeTool(tool)) {
       const place = () => placeShape(project, boardId, tool, rectOf(gesture));
       finish(placeInSection(project, boardId, place).id, false);

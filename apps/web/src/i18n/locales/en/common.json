@@ -2612,5 +2612,46 @@
       "archived": "Archived"
     },
     "mark": "Mark as wireframe"
+  },
+  "blocks": {
+    "type": "Block type",
+    "none": "None",
+    "groups": {
+      "media": "Text and media",
+      "controls": "Controls",
+      "content": "Content",
+      "structure": "Structure and navigation"
+    },
+    "labels": {
+      "heading": "Heading",
+      "paragraph": "Paragraph",
+      "text": "Text",
+      "icon": "Icon",
+      "image": "Image",
+      "avatar": "Avatar",
+      "video": "Video",
+      "chart": "Chart",
+      "map": "Map",
+      "button": "Button",
+      "input": "Input",
+      "search": "Search",
+      "select": "Select",
+      "checkbox": "Checkbox",
+      "radio": "Radio",
+      "toggle": "Toggle",
+      "card": "Card",
+      "list": "List",
+      "table": "Table",
+      "badge": "Badge",
+      "divider": "Divider",
+      "nav": "Navigation",
+      "sidebar": "Sidebar",
+      "footer": "Footer",
+      "hero": "Hero",
+      "tabs": "Tabs",
+      "breadcrumb": "Breadcrumb",
+      "pagination": "Pagination",
+      "modal": "Modal"
+    }
   }
 }

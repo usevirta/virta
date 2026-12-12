@@ -1,6 +1,7 @@
 import * as Y from "yjs";
 import { z } from "zod";
 import {
+  WireframeBlock,
   newId,
   ShapeNode,
   StickyNode,
@@ -232,4 +233,26 @@ export function readNodeText(node: Y.Map<unknown>): string {
 export function nodeText(project: ProjectDocAccessor, boardId: BoardId, id: NodeId): Y.Text | null {
   const text: unknown = nodeMap(project, boardId, id)?.get("text");
   return text instanceof Y.Text ? text : null;
+}
+
+/** Clearing the type removes the optional field. Geometry and styling stay untouched. */
+export function setShapeSemantic(
+  project: ProjectDocAccessor,
+  boardId: BoardId,
+  id: NodeId,
+  semantic: WireframeBlock | null,
+): boolean {
+  const node = nodeMap(project, boardId, id);
+  if (node?.get("type") !== "shape" || node.has("component") || node.has("screen")) return false;
+  if (
+    semantic === null
+      ? !node.has("semantic")
+      : !WireframeBlock.safeParse(semantic).success || node.get("semantic") === semantic
+  )
+    return false;
+  transact(project.doc, "user", () => {
+    if (semantic === null) node.delete("semantic");
+    else node.set("semantic", semantic);
+  });
+  return true;
 }

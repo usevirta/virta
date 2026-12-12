@@ -2672,5 +2672,46 @@
       "archived": "Archiviata"
     },
     "mark": "Segna come wireframe"
+  },
+  "blocks": {
+    "type": "Tipo di blocco",
+    "none": "Nessuno",
+    "groups": {
+      "media": "Testo e media",
+      "controls": "Controlli",
+      "content": "Contenuto",
+      "structure": "Struttura e navigazione"
+    },
+    "labels": {
+      "heading": "Titolo",
+      "paragraph": "Paragrafo",
+      "text": "Testo",
+      "icon": "Icona",
+      "image": "Immagine",
+      "avatar": "Avatar",
+      "video": "Video",
+      "chart": "Grafico",
+      "map": "Mappa",
+      "button": "Pulsante",
+      "input": "Campo di testo",
+      "search": "Ricerca",
+      "select": "Selezione",
+      "checkbox": "Casella di controllo",
+      "radio": "Pulsante di opzione",
+      "toggle": "Interruttore",
+      "card": "Scheda",
+      "list": "Elenco",
+      "table": "Tabella",
+      "badge": "Badge",
+      "divider": "Divisore",
+      "nav": "Navigazione",
+      "sidebar": "Barra laterale",
+      "footer": "Piè di pagina",
+      "hero": "Hero",
+      "tabs": "Schede",
+      "breadcrumb": "Percorso",
+      "pagination": "Paginazione",
+      "modal": "Finestra modale"
+    }
   }
 }

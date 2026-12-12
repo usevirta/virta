@@ -23,6 +23,7 @@ import { useAuthor } from "../../canvas/whiteboard/author";
 import { readShapeView, type ShapeView } from "../../canvas/whiteboard/nodes/Shape";
 import { stickyFill } from "../../canvas/whiteboard/nodes/Sticky";
 import { readTextView } from "../../canvas/whiteboard/nodes/Text";
+import { ShapeSemanticMenu } from "../../canvas/whiteboard/ShapeSemanticMenu";
 import { useYValue } from "../../collab/useYValue";
 import { WireframePanel } from "../../features/wireframe/WireframePanel";
 import { useT } from "../../i18n/hooks";
@@ -280,6 +281,7 @@ export function ShapeProperties({ project, boardId, nodeId, readOnly = false }: 
           readOnly={readOnly}
         />
       </Prop>
+      <ShapeSemanticMenu project={project} boardId={boardId} nodeId={nodeId} readOnly={readOnly} />
     </Section>
   );
 }

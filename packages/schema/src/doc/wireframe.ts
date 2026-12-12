@@ -2,37 +2,13 @@ import { z } from "zod";
 import { CollectionId, LibraryId, PageId } from "./ids";
 import { PageKind } from "./page";
 
-export const WireframeBlock = z.enum([
-  "heading",
-  "paragraph",
-  "text",
-  "icon",
-  "image",
-  "avatar",
-  "video",
-  "chart",
-  "map",
-  "button",
-  "input",
-  "search",
-  "select",
-  "checkbox",
-  "radio",
-  "toggle",
-  "card",
-  "list",
-  "table",
-  "badge",
-  "divider",
-  "nav",
-  "sidebar",
-  "footer",
-  "hero",
-  "tabs",
-  "breadcrumb",
-  "pagination",
-  "modal",
-]);
+export const WIREFRAME_BLOCK_GROUPS = {
+  media: ["heading", "paragraph", "text", "icon", "image", "avatar", "video", "chart", "map"],
+  controls: ["button", "input", "search", "select", "checkbox", "radio", "toggle"],
+  content: ["card", "list", "table", "badge", "divider"],
+  structure: ["nav", "sidebar", "footer", "hero", "tabs", "breadcrumb", "pagination", "modal"],
+} as const;
+export const WireframeBlock = z.enum(Object.values(WIREFRAME_BLOCK_GROUPS).flat());
 export type WireframeBlock = z.infer<typeof WireframeBlock>;
 
 export const WireframeLayout = z.object({

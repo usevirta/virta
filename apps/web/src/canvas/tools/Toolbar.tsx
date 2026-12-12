@@ -1,8 +1,9 @@
-import { Fragment } from "react";
+import { useSyncExternalStore, Fragment } from "react";
 import { useT } from "../../i18n/hooks";
 import { useShell } from "../../shell/shell-context";
 import { useShortcutFormat } from "../../shortcuts/useShortcut";
 import { Menu, ToolButton, type MenuEntry } from "../../ui";
+import { blockItems } from "../whiteboard/ShapeSemanticMenu";
 import { useActiveTool } from "./tool-hooks";
 import { TOOLS, toolDef, type ToolDef, type ToolStore } from "./tool-store";
 
@@ -20,6 +21,7 @@ export function Toolbar({ store }: Props) {
   const t = useT("common");
   const format = useShortcutFormat();
   const { mode } = useShell();
+  const block = useSyncExternalStore(store.subscribe, store.getBlock);
   const active = useActiveTool(store);
   const dock = mode === "focus";
   const kbd = (tool: ToolDef) => (tool.key ? format(tool.key) : undefined);
@@ -40,6 +42,25 @@ export function Toolbar({ store }: Props) {
       const divider = DIVIDED.has(tool.id) ? (
         <span className="v-tooldiv" aria-hidden="true" />
       ) : null;
+      if (tool.id === "wire")
+        return (
+          <Menu
+            key={tool.id}
+            items={blockItems(t, block, store.setBlock)}
+            aria-label={t("blocks.type")}
+            placement={dock ? "top-start" : "bottom-start"}
+            trigger={
+              <ToolButton
+                icon={tool.icon}
+                label={t("canvas.tools.wire")}
+                {...(kbd(tool) ? { kbd: kbd(tool) } : {})}
+                active={active === "wire"}
+                dock={dock}
+                caret
+              />
+            }
+          />
+        );
       if (tool.group === "shape") {
         return (
           <Fragment key={tool.id}>

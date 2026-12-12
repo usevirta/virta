@@ -1,11 +1,14 @@
+import { NodeId, WireframeBlock } from "@virta/schema";
 import { DEFAULT_RADIUS, DEFAULT_STROKE_WIDTH, readNodeText, SHAPE_KINDS } from "@virta/schema/ops";
+import * as Y from "yjs";
 import { z } from "zod";
 import { useYValue } from "../../../collab/useYValue";
+import { useT } from "../../../i18n/hooks";
+import { Badge } from "../../../ui";
 import { isPolygon, polygonPath, shapeInk, shapeTextPadding } from "../shape-path";
 import { useNodeTextEdit } from "../text-edit";
 import type { NodeRendererProps } from "../../nodes/registry";
 import type { ShapeKind } from "@virta/schema/ops";
-import type * as Y from "yjs";
 
 const Kind = z.enum(SHAPE_KINDS).catch("rect");
 const Paint = z.string().max(200).catch("#FFFFFF");
@@ -84,12 +87,41 @@ function Outline({ view, w, h }: { view: ShapeView; w: number; h: number }) {
   );
 }
 
+/** Subscribe only to the ancestor chain, so a group move or a section role change updates the chip. */
+function BlockLabel({
+  node,
+  type,
+  visited = [],
+}: {
+  node: Y.Map<unknown>;
+  type: WireframeBlock;
+  visited?: Y.Map<unknown>[];
+}) {
+  const t = useT();
+  const parentId = useYValue(node, () => NodeId.safeParse(node.get("parentId")).data);
+  const owner = node.parent;
+  const parent: unknown = owner instanceof Y.Map && parentId ? owner.get(parentId) : null;
+  const section = useYValue(parent instanceof Y.Map ? parent : null, () =>
+    parent instanceof Y.Map && parent.get("type") === "section"
+      ? parent.get("role") === "wireframe"
+      : null,
+  );
+  if (section === null && parent instanceof Y.Map && !visited.includes(parent))
+    return <BlockLabel node={parent} type={type} visited={[...visited, node]} />;
+  return (
+    <Badge className="wb-semantic" data-dormant={section ? undefined : true}>
+      {t(`blocks.labels.${type}`)}
+    </Badge>
+  );
+}
+
 /**
  * Shape node (03 · Node types): rectangle, ellipse, diamond or triangle with fill, stroke and an
  * optional text centered inside (mock `.bd-shape`; the triangle comes from the spec).
  */
 export function Shape({ id, box, node }: NodeRendererProps) {
   const view = useYValue(node, () => readShapeView(node), sameShape);
+  const semantic = useYValue(node, () => WireframeBlock.safeParse(node.get("semantic")).data);
   const editing = useNodeTextEdit(id);
   if (!view) return null;
   return (
@@ -106,6 +138,11 @@ export function Shape({ id, box, node }: NodeRendererProps) {
           >
             {view.text}
           </div>
+        </foreignObject>
+      ) : null}
+      {semantic ? (
+        <foreignObject width={box.w} height={box.h} pointerEvents="none">
+          <BlockLabel node={node} type={semantic} />
         </foreignObject>
       ) : null}
     </>

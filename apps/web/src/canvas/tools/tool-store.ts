@@ -1,4 +1,5 @@
 import type { IconName } from "../../ui";
+import type { WireframeBlock } from "@virta/schema";
 
 export type ToolId =
   | "select"
@@ -42,7 +43,7 @@ export const TOOLS: readonly ToolDef[] = [
   { id: "line", icon: "minus", key: "l", group: "shape", enabled: false },
   { id: "text", icon: "text", key: "t", enabled: true },
   { id: "sticky", icon: "sticky", key: "n", enabled: true },
-  { id: "wire", icon: "wireframe", key: "w", enabled: false },
+  { id: "wire", icon: "wireframe", key: "w", enabled: true },
   { id: "connector", icon: "connector", key: "x", enabled: true },
   { id: "pen", icon: "pen", key: "p", enabled: false },
   { id: "image", icon: "image", key: "m", enabled: false },
@@ -64,6 +65,8 @@ export type ToolStore = {
   reset: () => void;
   /** The shape the shapes button shows and activates: the last one used. */
   getLastShape: () => ToolId;
+  getBlock: () => WireframeBlock;
+  setBlock: (value: WireframeBlock) => void;
 };
 
 /**
@@ -71,6 +74,7 @@ export type ToolStore = {
  * plain id, so it fits `useSyncExternalStore`.
  */
 export function createToolStore(initial: ToolId = "select"): ToolStore {
+  let block: WireframeBlock = "card";
   let active = initial;
   let lastShape: ToolId = "rect";
   const listeners = new Set<() => void>();
@@ -101,5 +105,11 @@ export function createToolStore(initial: ToolId = "select"): ToolStore {
       emit();
     },
     getLastShape: () => lastShape,
+    getBlock: () => block,
+    setBlock(value) {
+      block = value;
+      active = "wire";
+      emit();
+    },
   };
 }
