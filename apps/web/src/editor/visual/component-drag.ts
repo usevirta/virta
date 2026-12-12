@@ -1,4 +1,4 @@
-import { ComponentId } from "@virta/schema";
+import { ComponentId, LibraryId } from "@virta/schema";
 import { useSyncExternalStore } from "react";
 import { z } from "zod";
 import type { VidRectMap } from "../../canvas/frame/FrameHost";
@@ -16,6 +16,7 @@ export const COMPONENT_DRAG_TYPE = "application/x-virta-component";
 
 export const ComponentDragPayload = z.object({
   componentId: ComponentId,
+  libraryId: LibraryId.optional(),
   projectId: z.string().min(1),
 });
 export type ComponentDragPayload = z.infer<typeof ComponentDragPayload>;

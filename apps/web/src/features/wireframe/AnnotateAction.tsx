@@ -94,7 +94,9 @@ export function useAnnotationTarget(node: NodeRendererProps["node"]) {
     () => {
       if (!target || !targetId) return null;
       const bounds = readNodeBox(target);
-      const semantic = ShapeNode.shape.semantic.safeParse(target.get("semantic")).data;
+      const semantic = target.has("component")
+        ? undefined
+        : ShapeNode.shape.semantic.safeParse(target.get("semantic")).data;
       const screen = ShapeNode.shape.screen.safeParse(target.get("screen")).data;
       return (
         bounds && {

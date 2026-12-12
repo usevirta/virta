@@ -272,3 +272,15 @@
   object-fit: cover;
   pointer-events: none;
 }
+
+.wb-component.v-badge {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  max-width: 95%;
+  color: var(--accent);
+  background: var(--raised);
+  font: 600 var(--fs-micro)/1.2 var(--font-ui);
+  pointer-events: none;
+}

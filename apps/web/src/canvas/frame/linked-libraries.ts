@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react";
 import type { Component, ComponentSource, ProjectDocAccessor, TokenSet } from "@virta/schema";
 
 /** A master of a linked workspace library, at the version the project reads it at (M5-12). */
-export type LinkedComponent = Component & ComponentSource;
+export type LinkedComponent = Component & ComponentSource & { libraryId?: string };
 
 /**
  * What the project reads of its linked workspace libraries (07 · Global library): their

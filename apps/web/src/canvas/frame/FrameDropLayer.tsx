@@ -1,12 +1,25 @@
-import { can, type BoardId, type ProjectDocAccessor } from "@virta/schema";
-import { readBreakpointSettings, createFrameFromPage, defaultFrameSize } from "@virta/schema/ops";
+import { LibraryId, can, type BoardId, type ProjectDocAccessor } from "@virta/schema";
+import {
+  resolveBlockComponent,
+  createComponentBlock,
+  readBreakpointSettings,
+  createFrameFromPage,
+  defaultFrameSize,
+} from "@virta/schema/ops";
 import { type PageOpsContext } from "@virta/schema/ops";
 import { useEffect, useState } from "react";
 import { useErrorMessage } from "../../app/use-error-message";
 import { getPageDrag, hasPageDrag } from "../../doc/page-drag";
+import {
+  COMPONENT_DRAG_TYPE,
+  getComponentDrag,
+  endComponentDrag,
+} from "../../editor/visual/component-drag";
+import { instanceAttributes } from "../../editor/visual/insert-instance";
 import { useToast } from "../../ui";
 import { useCamera, useCameraStore } from "../camera-hooks";
 import { boardToScreen, clientToScreen, screenToBoard, type Point } from "../coords";
+import { linkedLibrariesStore } from "./linked-libraries";
 import type { SelectionStore } from "../selection/selection-store";
 import "./frame-layers.css";
 
@@ -44,6 +57,11 @@ export function FrameDropLayer({ project, boardId, selection, pageOps, readOnly 
       return screenToBoard(screen, camera.getSnapshot());
     };
     const onDragOver = (event: DragEvent) => {
+      if (!event.defaultPrevented && event.dataTransfer?.types.includes(COMPONENT_DRAG_TYPE)) {
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "copy";
+        return;
+      }
       if (!event.dataTransfer || !hasPageDrag(event.dataTransfer)) return;
       event.preventDefault();
       event.dataTransfer.dropEffect = "copy";
@@ -55,6 +73,34 @@ export function FrameDropLayer({ project, boardId, selection, pageOps, readOnly 
     };
     const onDrop = (event: DragEvent) => {
       setOver(null);
+      if (
+        event.defaultPrevented ||
+        (event.target instanceof Element && event.target.closest(".fm-drop-layer"))
+      )
+        return;
+      const drag = event.dataTransfer && getComponentDrag(event.dataTransfer);
+      if (drag && drag.projectId === pageOps.projectId) {
+        endComponentDrag();
+        const libraryId = LibraryId.safeParse(drag.libraryId ?? drag.projectId).data;
+        if (!libraryId) return;
+        const ref = { libraryId, componentId: drag.componentId };
+        const resolved = resolveBlockComponent(
+          project,
+          pageOps.projectId,
+          linkedLibrariesStore(project).getSnapshot().components,
+          ref,
+        );
+        if (resolved.missing) return;
+        const id = createComponentBlock(project, boardId, toBoard(event), {
+          ...ref,
+          attrs: Object.fromEntries(instanceAttributes(resolved.component)),
+        });
+        if (id) {
+          event.preventDefault();
+          selection.set([id]);
+        }
+        return;
+      }
       const payload = event.dataTransfer ? getPageDrag(event.dataTransfer) : null;
       if (!payload || payload.projectId !== pageOps.projectId) return;
       event.preventDefault();

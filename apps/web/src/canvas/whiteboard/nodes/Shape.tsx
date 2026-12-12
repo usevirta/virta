@@ -1,9 +1,16 @@
-import { NodeId, ShapeNode, WireframeLayout, WireframeBlock } from "@virta/schema";
-import { DEFAULT_RADIUS, DEFAULT_STROKE_WIDTH, readNodeText, SHAPE_KINDS } from "@virta/schema/ops";
+import { NodeId, ShapeNode, WireframeLayout } from "@virta/schema";
+import {
+  blockSemantic,
+  DEFAULT_RADIUS,
+  DEFAULT_STROKE_WIDTH,
+  readNodeText,
+  SHAPE_KINDS,
+} from "@virta/schema/ops";
 import { useSyncExternalStore } from "react";
 import * as Y from "yjs";
 import { z } from "zod";
 import { useYValue } from "../../../collab/useYValue";
+import { ComponentBlock } from "../../../features/wireframe/ComponentBlock";
 import { useT, useFormat } from "../../../i18n/hooks";
 import { useLeftPanel } from "../../../panels/left/left-context";
 import { Badge, Icon } from "../../../ui";
@@ -121,7 +128,7 @@ const layoutIcons = {
 
 const noopSubscribe = () => () => undefined;
 function Labels({
-  shape: { node, id, box },
+  shape: { node, id, box, project },
   active,
 }: {
   shape: NodeRendererProps;
@@ -133,7 +140,7 @@ function Labels({
   const selected = useSyncExternalStore(selection?.subscribe ?? noopSubscribe, () =>
     selection?.has(id),
   );
-  const type = useYValue(node, () => WireframeBlock.safeParse(node.get("semantic")).data);
+  const type = useYValue(node, () => blockSemantic(node));
   const layout = useYValue(
     node,
     () => (active ? WireframeLayout.safeParse(node.get("layout")).data : undefined),
@@ -151,6 +158,7 @@ function Labels({
     label = t("blocks.layout.padded", { label, padding: format.number(layout.padding) });
   return (
     <foreignObject width={box.w} height={box.h} pointerEvents="none" overflow="visible">
+      {active && <ComponentBlock project={project} node={node} />}
       {type && (
         <Badge className="wb-semantic" data-dormant={active ? undefined : true}>
           {t(`blocks.labels.${type}`)}
@@ -180,7 +188,7 @@ export function Shape(props: NodeRendererProps) {
   const view = useYValue(node, () => readShapeView(node), sameShape);
   const labels = useYValue(
     node,
-    () => node.has("semantic") || node.has("layout") || node.has("repeat"),
+    () => node.has("component") || node.has("semantic") || node.has("layout") || node.has("repeat"),
   );
   const editing = useNodeTextEdit(id);
   if (!view) return null;

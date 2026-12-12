@@ -15,6 +15,7 @@ import { UiPrefsProvider } from "../../shell/UiPrefsProvider";
 import { actor, playPeer } from "../../test/fake-presence";
 import { ThemeProvider, ToastProvider } from "../../ui";
 import { createCameraStore, type CameraStore } from "../camera";
+import { FrameDropLayer } from "../frame/FrameDropLayer";
 import { NodeLayer } from "../NodeLayer";
 import { createSelectionStore, type SelectionStore } from "../selection/selection-store";
 import { SelectionLayer } from "../selection/SelectionLayer";
@@ -52,6 +53,8 @@ type Parts = {
   readOnly: boolean;
 };
 
+export const TEST_PROJECT_ID = "6f1c1b7e-3c55-4a8e-9a43-1b2f0f6f1a10";
+const pageOps = { projectId: TEST_PROJECT_ID, role: "editor" } as PageOpsContext;
 function Editor({ project, selection, tools, edits, awareness, camera, readOnly }: Parts) {
   const tool = useActiveTool(tools);
   useToolShortcuts(tools);
@@ -70,6 +73,13 @@ function Editor({ project, selection, tools, edits, awareness, camera, readOnly 
         handTool={tool === "hand"}
         overlay={
           <>
+            <FrameDropLayer
+              project={project}
+              boardId={BOARD}
+              selection={selection}
+              pageOps={pageOps}
+              readOnly={readOnly}
+            />
             <SelectionLayer
               project={project}
               boardId={BOARD}
@@ -128,7 +138,7 @@ export async function renderWhiteboard(
     onBoardChange: () => undefined,
     selection,
     readOnly,
-    pageOps: {} as PageOpsContext,
+    pageOps,
   };
   const screen = await render(
     <ThemeProvider>

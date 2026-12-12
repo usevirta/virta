@@ -1,7 +1,20 @@
 import * as Y from "yjs";
-import { WireframeMeta, type BoardId, NodeId, ShapeNode, WireframeLayout } from "../doc";
+import {
+  type Component,
+  ComponentAttributeName,
+  WireframeMeta,
+  type BoardId,
+  NodeId,
+  ShapeNode,
+  WireframeLayout,
+} from "../doc";
+import { readBoardNodes } from "../ops/board-nodes";
 import { readBreakpointSettings } from "../ops/breakpoint-ops";
+import { boundsOf } from "../ops/geometry";
+import { adoptIntoSections } from "../ops/section-ops";
+import { createShape } from "../ops/whiteboard-ops";
 import { ObjectAccessor, toY, transact } from "./accessors";
+import { readComponent } from "./component-ops";
 import { WireframeYShape } from "./project-shapes";
 import type { ProjectDocAccessor } from "./project-doc";
 
@@ -162,5 +175,76 @@ export function setAnnotation(
     if (!sticky.has("parentId")) sticky.set("parentId", section);
     sticky.set("annotates", targetId);
   });
+  return true;
+}
+
+export type BlockReference = NonNullable<ShapeNode["component"]>;
+
+export function blockSemantic(node: Y.Map<unknown>) {
+  return node.has("component") || node.has("screen")
+    ? undefined
+    : ShapeNode.shape.semantic.safeParse(node.get("semantic")).data;
+}
+
+export function resolveBlockComponent(
+  project: ProjectDocAccessor,
+  projectId: string,
+  linked: readonly (Component & { libraryId?: string })[],
+  ref: BlockReference,
+) {
+  const component =
+    ref.libraryId === projectId
+      ? readComponent(project, ref.componentId)
+      : linked.find((item) => item.libraryId === ref.libraryId && item.id === ref.componentId);
+  return component ? { component, missing: false as const } : { missing: true as const };
+}
+
+export function createComponentBlock(
+  project: ProjectDocAccessor,
+  boardId: BoardId,
+  at: { x: number; y: number },
+  reference: BlockReference,
+) {
+  const nodes = project.boards.at(boardId)?.record("nodes");
+  const ref = ShapeNode.shape.component.safeParse(reference).data;
+  if (!nodes || !ref || !Number.isFinite(at.x) || !Number.isFinite(at.y)) return;
+  const section = readBoardNodes(project, boardId)
+    .filter(({ box }) => box.type === "section")
+    .map(({ id, box, locked }) => ({ id, area: boundsOf(box), locked }))
+    .filter(
+      ({ area }) =>
+        at.x > area.x && at.y > area.y && at.x < area.x + area.w && at.y < area.y + area.h,
+    )
+    .sort((a, b) => a.area.w * a.area.h - b.area.w * b.area.h)[0];
+  if (!section || section.locked || nodes.at(section.id)?.y.get("role") !== "wireframe") return;
+  let id: NodeId | undefined;
+  transact(project.doc, "user", () => {
+    const shape = createShape(project, boardId, {
+      shape: "rect",
+      x: at.x - 100,
+      y: at.y - 28,
+      w: 200,
+      h: 56,
+    });
+    id = shape.id;
+    nodes.at(id)?.y.set("component", ref);
+    adoptIntoSections(project, boardId, [id]);
+  });
+  return id;
+}
+
+export function setBlockAttribute(node: Y.Map<unknown>, name: string, value: string | null) {
+  const ref = ShapeNode.shape.component.safeParse(node.get("component")).data;
+  if (
+    !node.doc ||
+    !ref ||
+    !wireframeSection(node) ||
+    !ComponentAttributeName.safeParse(name).success
+  )
+    return false;
+  const attrs = { ...ref.attrs };
+  if (value === null) delete attrs[name];
+  else attrs[name] = value;
+  transact(node.doc, "user", () => node.set("component", { ...ref, attrs }));
   return true;
 }

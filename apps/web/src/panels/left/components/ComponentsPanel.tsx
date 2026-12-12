@@ -1,5 +1,6 @@
 import {
   can,
+  LibraryId,
   createComponent,
   newId,
   readComponents,
@@ -11,6 +12,7 @@ import { externalComponents } from "@virta/schema/ops";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { useApi } from "../../../app/api-context";
 import { useErrorMessage } from "../../../app/use-error-message";
+import { useLinkedLibraries } from "../../../canvas/frame/linked-libraries";
 import { useYValue } from "../../../collab/useYValue";
 import { endComponentDrag, startComponentDrag } from "../../../editor/visual/component-drag";
 import { instanceMarkup } from "../../../editor/visual/insert-instance";
@@ -93,14 +95,21 @@ function ComponentsList({ project, projectId, canEdit, libraryName }: ListProps)
   const components = useYValue(project.library.y, () => readComponents(project), sameJson) ?? [];
   const externals = useYValue(project.imports.y, () => externalComponents(project), sameJson) ?? [];
   const external = externalLibraries(externals);
+  const linked = useLinkedLibraries(project);
   const libraries: PanelLibrary[] = [
     { id: "project", name: libraryName, scope: "project", components },
+    ...linked.tokens.map(({ libraryId, name }): PanelLibrary => ({
+      id: libraryId,
+      name,
+      scope: "linked",
+      components: linked.components.filter((c) => c.libraryId === libraryId),
+    })),
     ...external,
   ];
   const groups = groupComponents(libraries, query);
   const conflicts = new Set<string>();
   const seen = new Set<string>();
-  for (const component of [...components, ...external.flatMap((library) => library.components)]) {
+  for (const component of libraries.flatMap((library) => library.components)) {
     if (seen.has(component.tag)) conflicts.add(component.tag);
     seen.add(component.tag);
   }
@@ -261,6 +270,7 @@ function ComponentsList({ project, projectId, canEdit, libraryName }: ListProps)
                         uses={counts?.[component.id] ?? null}
                         conflict={conflicts.has(component.tag)}
                         external={library.scope === "external"}
+                        linkedId={library.scope === "linked" ? library.id : undefined}
                         insertable={target !== null}
                         slots={slots}
                         prepareInsert={() => prepareInsert(component)}
@@ -294,6 +304,7 @@ type CardProps = {
   conflict: boolean;
   /** A tag of an ESM import: inserted by a click only, never opened in the editor. */
   external: boolean;
+  linkedId: string | undefined;
   /** An element is selected in a frame in edit mode, with the lock: clicking inserts. */
   insertable: boolean;
   slots: FrameSlots;
@@ -310,6 +321,7 @@ function ComponentCard({
   uses,
   conflict,
   external,
+  linkedId,
   insertable,
   slots,
   prepareInsert,
@@ -385,7 +397,7 @@ function ComponentCard({
           aria-disabled={conflict || undefined}
           onClick={click}
           onDoubleClick={() => {
-            if (external) return;
+            if (external || linkedId) return;
             cancelClick();
             openEditor(component.id);
           }}
@@ -396,7 +408,11 @@ function ComponentCard({
             }
             cancelClick();
             event.dataTransfer.effectAllowed = "copy";
-            startComponentDrag(event.dataTransfer, { componentId: component.id, projectId });
+            startComponentDrag(event.dataTransfer, {
+              componentId: component.id,
+              projectId,
+              ...(linkedId ? { libraryId: LibraryId.parse(linkedId) } : {}),
+            });
           }}
           onDragEnd={(event) => {
             endComponentDrag();
@@ -404,7 +420,7 @@ function ComponentCard({
           }}
         />
       </Tooltip>
-      {external ? null : (
+      {external || linkedId ? null : (
         <Button
           icon
           variant="ghost"

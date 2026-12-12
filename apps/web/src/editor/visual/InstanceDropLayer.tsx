@@ -2,6 +2,7 @@ import { locate } from "@virta/render/html-ops";
 import { readComponent, type NodeId, type ProjectDocAccessor } from "@virta/schema";
 import { useContext, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { FrameModeContext } from "../../canvas/frame/frame-mode";
+import { linkedLibrariesStore } from "../../canvas/frame/linked-libraries";
 import { usePageSource } from "../../collab/usePageSource";
 import { useT } from "../../i18n/hooks";
 import { useToast } from "../../ui";
@@ -127,7 +128,15 @@ export function InstanceDropLayer({ frameId, project, sourceDocId, rects }: Prop
         const payload = getComponentDrag(event.dataTransfer);
         setOver(null);
         endComponentDrag();
-        const component = payload ? readComponent(project, payload.componentId) : null;
+        const component = payload?.libraryId
+          ? (linkedLibrariesStore(project)
+              .getSnapshot()
+              .components.find(
+                (item) => item.libraryId === payload.libraryId && item.id === payload.componentId,
+              ) ?? null)
+          : payload
+            ? readComponent(project, payload.componentId)
+            : null;
         if (target === null || component === null || modes === null) return;
         pending.current = {
           vid: target.vid,

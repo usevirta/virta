@@ -2801,7 +2801,8 @@
       "breadcrumb": "Percorso",
       "pagination": "Paginazione",
       "modal": "Finestra modale"
-    }
+    },
+    "missingComponent": "Componente mancante"
   },
   "git": {
     "title": "Connessione Git",

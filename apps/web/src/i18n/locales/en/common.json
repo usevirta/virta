@@ -2741,7 +2741,8 @@
       "breadcrumb": "Breadcrumb",
       "pagination": "Pagination",
       "modal": "Modal"
-    }
+    },
+    "missingComponent": "Missing component"
   },
   "git": {
     "title": "Git connection",
