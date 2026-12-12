@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { effectiveScopes } from "@virta/schema";
 import { expect, it, vi } from "vitest";
 import { ToolRegistry, type McpActor } from "../registry";
 import { registerCommentWrites } from "./comment";
@@ -80,4 +81,45 @@ it("validates named versions and sends only the trimmed version input with a ses
       body: JSON.stringify({ name: "Draft", description: "Review" }),
     }),
   );
+});
+
+it("marks deletion destructive and checks voting scopes before dispatch", async () => {
+  const { registry, request } = setup();
+  expect(
+    registry.list().find((tool) => tool.name === "comment.update")?.annotations?.destructiveHint,
+  ).toBe(true);
+  const args = { projectId, boardId: "board0000001", sectionId: "section00001" };
+  const viewer: McpActor = { ...actor, scopes: ["read", "comment"] };
+  for (const action of ["start", "end"])
+    expect(
+      (await registry.call("workshop.vote", { ...args, action }, viewer)).structuredContent,
+    ).toMatchObject({ code: "forbidden" });
+  const vote = { ...args, action: "vote", nodeId: "sticky000001" };
+  expect((await registry.call("workshop.vote", vote, viewer)).structuredContent).toMatchObject({
+    code: "forbidden",
+  });
+  expect(request).not.toHaveBeenCalled();
+  request.mockResolvedValue(Response.json({ active: true, total: 1, totals: {}, votesPerUser: 5 }));
+  expect(
+    (await registry.call("workshop.vote", vote, { ...actor, scopes: ["read", "write"] }))
+      .structuredContent,
+  ).toMatchObject({
+    total: 1,
+  });
+});
+
+it("denies guest-view comments and advertises write for every voting action", async () => {
+  const { registry, request } = setup();
+  const guest = { ...actor, scopes: effectiveScopes(actor.scopes, "guest-view") };
+  expect(
+    (await registry.call("comment.reopen", { projectId, threadId }, guest)).structuredContent,
+  ).toMatchObject({ code: "forbidden" });
+  const missing = (action: string) =>
+    registry.missingScope(
+      { method: "tools/call", params: { name: "workshop.vote", arguments: { action } } },
+      guest.scopes,
+    );
+  expect(missing("vote")).toBe("write");
+  expect(missing("end")).toBe("write");
+  expect(request).not.toHaveBeenCalled();
 });

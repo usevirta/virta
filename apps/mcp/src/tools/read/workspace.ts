@@ -1,6 +1,7 @@
 import { agentInputs } from "@virta/schema";
 import { workspaceApi, type AgentApi } from "../../lib/agent-api";
 import { defineTool, type ToolRegistry } from "../registry";
+import { writeHints } from "../write/common";
 import { CursorInput, encodeCursor, jsonResult, paging } from "./common";
 
 const annotations = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
@@ -56,6 +57,71 @@ export function registerWorkspaceTools(registry: ToolRegistry, deps: AgentApi) {
             nextCursor: result.nextCursor ? encodeCursor(name, scope, result.nextCursor) : null,
           });
         },
+      }),
+    );
+  }
+  for (const [name, title, description, readOnly, destructive] of [
+    [
+      "notification.list",
+      "List notifications",
+      "List your notifications, optionally only unread items, with the unread count.",
+      true,
+      false,
+    ],
+    [
+      "notification.read",
+      "Mark notifications read",
+      "Mark one notification by id or all your notifications read.",
+      false,
+      false,
+    ],
+    [
+      "preferences.get",
+      "Get preferences",
+      "Read your locale, interface preferences and notification settings.",
+      true,
+      false,
+    ],
+    [
+      "preferences.update",
+      "Update preferences",
+      "Change your locale, interface preferences or notification settings.",
+      false,
+      false,
+    ],
+    [
+      "shareLink.list",
+      "List share links",
+      "List project links without tokens or passwords.",
+      true,
+      false,
+    ],
+    [
+      "shareLink.create",
+      "Create share link",
+      "Share project access. Prototype selects the landing view. Anonymous access is off by default.",
+      false,
+      false,
+    ],
+    [
+      "shareLink.revoke",
+      "Revoke share link",
+      "Revoke a project share link and its sessions.",
+      false,
+      true,
+    ],
+  ] as const) {
+    registry.register(
+      defineTool({
+        name,
+        title,
+        description,
+        input: agentInputs[name],
+        permission: name.startsWith("shareLink.") ? "shareLinks" : "read",
+        annotations: readOnly
+          ? annotations
+          : { ...writeHints(destructive), openWorldHint: name === "shareLink.create" },
+        handler: async (input, ctx) => jsonResult(await workspaceApi(deps, ctx, name, input)),
       }),
     );
   }

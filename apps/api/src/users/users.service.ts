@@ -69,8 +69,12 @@ export class UsersService {
     return user;
   }
 
-  async setLocale(userId: string, locale: Locale): Promise<Locale> {
-    const updated = await this.db
+  async setLocale(
+    userId: string,
+    locale: Locale,
+    db: Pick<Db, "update"> = this.db,
+  ): Promise<Locale> {
+    const updated = await db
       .update(users)
       .set({ locale })
       .where(eq(users.id, userId))
@@ -83,8 +87,12 @@ export class UsersService {
    * Merges a partial change into the stored preferences in one statement (a user without saved
    * preferences starts from the defaults) and returns the result.
    */
-  async setUiPrefs(userId: string, patch: UiPrefsPatch): Promise<UiPrefs> {
-    const updated = await this.db
+  async setUiPrefs(
+    userId: string,
+    patch: UiPrefsPatch,
+    db: Pick<Db, "update"> = this.db,
+  ): Promise<UiPrefs> {
+    const updated = await db
       .update(users)
       .set({
         uiPrefs: sql`coalesce(${users.uiPrefs}, ${JSON.stringify(DEFAULT_UI_PREFS)}::jsonb) || ${JSON.stringify(patch)}::jsonb`,

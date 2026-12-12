@@ -3,8 +3,13 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { Test } from "@nestjs/testing";
+import { createBearerAuthenticate } from "@virta/mcp/auth";
+import { registerCommentWrites } from "@virta/mcp/comments";
+import { ToolRegistry, type ToolRegistryOptions } from "@virta/mcp/tools";
+import { registerWorkspaceTools } from "@virta/mcp/workspace";
 import { addNode, BoardId, Node, projectDoc } from "@virta/schema";
 import { generateAgentSessionSecret } from "@virta/schema/agent-sessions";
+import { generateApiToken } from "@virta/schema/api-tokens";
 import {
   agentSessions,
   apiTokens,
@@ -24,6 +29,7 @@ import {
   type Db,
 } from "@virta/schema/db";
 import { deliverCommentMail, type OutgoingMail } from "@virta/schema/mail";
+import { findMcpCredential } from "@virta/schema/oauth";
 import { parseProjectEventEnvelope, PROJECT_EVENTS_CHANNEL } from "@virta/schema/project-events";
 import { hashToken } from "@virta/schema/session";
 import { and, eq } from "drizzle-orm";
@@ -35,11 +41,13 @@ import { AppModule } from "../app.module";
 import { SessionService } from "../auth/session.service";
 import { configureHttp } from "../common/http";
 import { CONFIG, loadConfig } from "../config/config";
+import { NotificationsService } from "../notifications/notifications.service";
 import { ProjectsService } from "../projects/projects.service";
 import { REDIS } from "../redis/redis.module";
 import { ShareLinksService } from "../share-links/share-links.service";
 import { WorkspacesService } from "../workspaces/workspaces.service";
 import type { NestExpressApplication } from "@nestjs/platform-express";
+import type { IncomingMessage } from "node:http";
 
 const root = resolve(import.meta.dirname, "../../../..");
 process.loadEnvFile(resolve(root, existsSync(resolve(root, ".env")) ? ".env" : ".env.example"));
@@ -584,5 +592,199 @@ describe("project comment threads", () => {
     const denied = await invoke("comment.resolve", { threadId });
     expect(denied.status).toBe(403);
     expect(await denied.json()).toMatchObject({ error: { code: "forbidden" } });
+  }, 30000);
+
+  it("isolates two MCP owners across comments, inbox, settings, sharing and workshops", async () => {
+    const adminUser = await account(),
+      viewer = await account();
+    const workspace = await app.get(WorkspacesService).create(adminUser.id, { name: "Workshop" });
+    await db
+      .insert(workspaceMembers)
+      .values({ workspaceId: workspace.id, userId: viewer.id, role: "viewer" });
+    const project = await app
+      .get(ProjectsService)
+      .create(workspace.id, adminUser.id, { name: "Votes" });
+    const stored = await loadDocState(db, project.rootDocId);
+    if (!stored) throw new Error("Missing root");
+    const doc = new Y.Doc();
+    applyStoredDoc(doc, stored);
+    const rootDoc = projectDoc(doc);
+    const board = BoardId.parse(rootDoc.boards.ids()[0]);
+    const sectionId = "section00001",
+      nodeId = "sticky000001";
+    const box = { x: 0, y: 0, w: 200, h: 200, rotation: 0, locked: false };
+    for (const node of [
+      { id: sectionId, type: "section", role: "default", fill: "#fff" },
+      { id: nodeId, type: "sticky", parentId: sectionId, text: "Idea", color: "yellow" },
+    ]) {
+      addNode(rootDoc, board, Node.parse({ ...box, ...node }), "system");
+    }
+    await db
+      .insert(docCheckpoints)
+      .values({ docId: project.rootDocId, state: Y.encodeStateAsUpdate(doc), uptoUpdateId: 0n });
+    doc.destroy();
+    async function connect(userId: string, sharing = true) {
+      const { secret, hash, prefix } = generateApiToken();
+      const tokenId = randomUUID(),
+        id = randomUUID(),
+        proof = generateAgentSessionSecret();
+      await db.insert(apiTokens).values({
+        id: tokenId,
+        userId,
+        workspaceId: workspace.id,
+        name: "Studio",
+        hash,
+        prefix,
+        scopes: sharing ? ["read", "write", "comment", "shareLinks"] : ["read", "write", "comment"],
+      });
+      await db.insert(agentSessions).values({
+        id,
+        tokenId,
+        projectId: project.id,
+        secretHash: proof.hash,
+        clientName: "Studio",
+      });
+      const resource = base + "/mcp";
+      const authenticate = createBearerAuthenticate({
+        resource,
+        clientKey: () => userId,
+        verifier: { verify: (token) => findMcpCredential(db, token, resource) },
+      });
+      const actor = await authenticate({
+        headers: { authorization: "Bearer " + secret },
+      } as IncomingMessage);
+      const sessions = {
+        forProject: () =>
+          Promise.resolve({ id, sessionSecret: proof.secret, audit: () => Promise.resolve() }),
+      };
+      const registry = new ToolRegistry({
+        sessions: sessions as unknown as NonNullable<ToolRegistryOptions["sessions"]>,
+      });
+      registerWorkspaceTools(registry, { apiUrl: base });
+      registerCommentWrites(registry, { apiUrl: base });
+      return async (tool: string, input: Record<string, unknown> = {}) =>
+        (await registry.call(tool, input, actor)).structuredContent as Record<string, unknown>;
+    }
+    const editor = await connect(adminUser.id),
+      viewerCall = await connect(viewer.id),
+      limited = await connect(adminUser.id, false);
+    const target = { projectId: project.id };
+    const anchor = { kind: "board", boardId: board, x: 2, y: 3 };
+    const created = await editor("comment.create", { ...target, anchor, body });
+    const thread = { ...target, threadId: created["threadId"] };
+    const message = { ...thread, commentId: created["commentId"] };
+    expect((await editor("comment.people", target))["people"]).toContainEqual({
+      id: viewer.id,
+      name: "Reader",
+    });
+    expect(await viewerCall("comment.update", { ...message, delete: true })).toMatchObject({
+      code: "forbidden",
+    });
+    const human = (await (
+      await call(adminUser, "POST", "/projects/" + project.id + "/threads", { anchor, body })
+    ).json()) as { id: string; comment: { id: string } };
+    expect(
+      await editor("comment.update", {
+        ...target,
+        threadId: human.id,
+        commentId: human.comment.id,
+        body,
+      }),
+    ).toMatchObject({ code: "forbidden" });
+    expect(await editor("comment.update", { ...message, body })).toMatchObject({
+      authorKind: "agent",
+    });
+    expect(await viewerCall("comment.react", { ...message, emoji: "👍", on: true })).toMatchObject({
+      reactions: [{ userId: viewer.id }],
+    });
+    expect(await editor("comment.resolve", thread)).toMatchObject({ status: "resolved" });
+    expect(await viewerCall("comment.reopen", thread)).toMatchObject({ status: "open" });
+    expect(await viewerCall("comment.markRead", thread)).toEqual({ read: true });
+    expect(await editor("comment.update", { ...message, delete: true })).toEqual({ deleted: true });
+    const notice = await app.get(NotificationsService).notify(viewer.id, "test", {});
+    expect(await viewerCall("notification.list", { unread: true })).toMatchObject({
+      unread: 1,
+      items: [{ id: notice.id }],
+    });
+    expect(await editor("notification.read", { id: notice.id })).toMatchObject({
+      code: "not_found",
+    });
+    expect(await viewerCall("notification.read", { id: notice.id })).toEqual({ updated: 1 });
+    expect(await viewerCall("notification.read", { id: notice.id })).toEqual({ updated: 0 });
+    await app.get(NotificationsService).notify(viewer.id, "test", {});
+    expect(await viewerCall("notification.read", { all: true })).toEqual({ updated: 1 });
+    expect(await viewerCall("notification.list", { unread: true })).toMatchObject({
+      unread: 0,
+      items: [],
+    });
+    const patch = {
+      locale: "en",
+      uiPrefs: { theme: "dark" },
+      notifications: { digest: "daily", hour: 9 },
+    };
+    expect(await viewerCall("preferences.update", patch)).toMatchObject(patch);
+    expect(await editor("preferences.get")).toMatchObject({ locale: "it" });
+    const share = { ...target, permission: "comment", allowAnonymous: true, password: "protected" };
+    for (const denied of [limited, viewerCall])
+      expect(await denied("shareLink.create", share)).toMatchObject({ code: "forbidden" });
+    const secondWorkspace = await app
+      .get(WorkspacesService)
+      .create(adminUser.id, { name: "Separate workspace" });
+    const outside = await app
+      .get(ProjectsService)
+      .create(secondWorkspace.id, adminUser.id, { name: "Separate project" });
+    expect(await editor("shareLink.create", { ...share, projectId: outside.id })).toMatchObject({
+      code: "forbidden",
+    });
+    const link = await editor("shareLink.create", share);
+    expect(link["url"]).toContain("/s#");
+    expect(link["warning"]).toContain("without signing in");
+    expect(JSON.stringify(link)).not.toContain(share.password);
+    const { links } = (await editor("shareLink.list", target)) as { links: { id: string }[] };
+    expect(await editor("shareLink.revoke", { ...target, linkId: links[0]?.id })).toEqual({
+      revoked: true,
+    });
+    expect(await editor("shareLink.list", target)).toEqual({ links: [] });
+    const canvas = { ...target, boardId: board };
+    const ballot = { ...canvas, sectionId };
+    expect(await viewerCall("workshop.vote", { ...ballot, action: "start" })).toMatchObject({
+      code: "forbidden",
+    });
+    expect(
+      await editor("workshop.vote", {
+        ...canvas,
+        action: "start",
+        selectedIds: [nodeId],
+        votesPerUser: 2,
+      }),
+    ).toMatchObject({
+      active: true,
+      votesPerUser: 2,
+    });
+    expect(await viewerCall("workshop.vote", { ...ballot, action: "vote", nodeId })).toMatchObject({
+      code: "forbidden",
+    });
+    expect(await viewerCall("workshop.vote", { ...ballot, action: "end" })).toMatchObject({
+      code: "forbidden",
+    });
+    expect(await editor("workshop.vote", { ...canvas, action: "vote", nodeId })).toMatchObject({
+      total: 1,
+    });
+    expect(await editor("workshop.vote", { ...ballot, action: "end" })).toMatchObject({
+      active: false,
+      total: 1,
+    });
+    expect(
+      await viewerCall("workshop.timer", { ...canvas, action: "start", seconds: 120 }),
+    ).toMatchObject({ code: "forbidden" });
+    expect(
+      await editor("workshop.timer", { ...canvas, action: "start", seconds: 120 }),
+    ).toMatchObject({ timer: { durationMs: 120000 } });
+    expect(await viewerCall("workshop.timer", { ...canvas, action: "stop" })).toMatchObject({
+      code: "forbidden",
+    });
+    expect(await limited("workshop.timer", { ...canvas, action: "pause" })).toMatchObject({
+      timer: { startedBy: adminUser.id, endsAt: null },
+    });
   }, 30000);
 });

@@ -3,6 +3,9 @@ import {
   endVoting,
   startVoting,
   tallyVotes,
+  VOTING_LIMIT,
+  votingCandidates,
+  votingChoices,
   type BoardVoting,
   type NodeId,
 } from "@virta/schema";
@@ -35,25 +38,15 @@ import { TIMER, useVoting, VOTING, WorkshopContext, type Workshop } from "./work
 import "./workshop.css";
 
 function choices({ board }: Workshop) {
-  const nodes = board.record("nodes");
-  return (
-    nodes?.ids().flatMap((id) => {
-      const node = nodes.at(id)?.y;
-      if (!node || node.get("type") === "group") return [];
-      const color =
-        node.get("type") === "sticky" ? stickyFill(stickyColorOf(node.get("color"))) : null;
-      const name = node.get("name");
-      return [
-        {
-          id,
-          section: node.get("type") === "section",
-          color,
-          parent: node.get("parentId"),
-          label: readNodeText(node) || (typeof name === "string" ? name : ""),
-        },
-      ];
-    }) ?? []
-  );
+  return votingChoices(board).map(({ node, ...choice }) => {
+    const color = choice.type === "sticky" ? stickyFill(stickyColorOf(node.get("color"))) : null;
+    const name = node.get("name");
+    return {
+      ...choice,
+      color,
+      label: readNodeText(node) || (typeof name === "string" ? name : ""),
+    };
+  });
 }
 function Step({
   add,
@@ -86,7 +79,7 @@ export function Voting({ scope, close }: { scope: Workshop; close: () => void })
   const selected = useSyncExternalStore(selection.subscribe, selection.getSnapshot);
   const session = useVoting(board);
   const [again, setAgain] = useState<BoardVoting>();
-  const [limit, setLimit] = useState(5);
+  const [limit, setLimit] = useState<number>(VOTING_LIMIT.default);
   const current = again === session ? undefined : session;
   const results = current && !current.active;
   const tally = useMemo(() => current && tallyVotes(current), [current]);
@@ -97,12 +90,7 @@ export function Voting({ scope, close }: { scope: Workshop; close: () => void })
       () => choices(scope),
       (a, b) => JSON.stringify(a) === JSON.stringify(b),
     ) ?? [];
-  const selectionIds = new Set<unknown>(selected);
-  const picked = notes.filter(
-    (n) => (!n.section && selectionIds.has(n.id)) || (selectionIds.has(n.parent) && n.color),
-  );
-  const stickies = notes.filter((n) => n.color);
-  const candidates = picked.length ? picked : stickies.length ? stickies : notes;
+  const candidates = votingCandidates(notes, selected);
   const rows = current ? notes.filter((n) => current.votes[n.id]) : candidates;
   const score = (id: NodeId) => tally?.totals.get(id) ?? 0;
   if (results) rows.sort((a, b) => score(b.id) - score(a.id));
@@ -131,14 +119,14 @@ export function Voting({ scope, close }: { scope: Workshop; close: () => void })
             <Step
               add={false}
               label={t("workshop.fewer")}
-              disabled={!editor || limit <= 1}
+              disabled={!editor || limit <= VOTING_LIMIT.min}
               click={() => setLimit(limit - 1)}
             />
             <output>{limit}</output>
             <Step
               add
               label={t("workshop.more")}
-              disabled={!editor || limit >= 12}
+              disabled={!editor || limit >= VOTING_LIMIT.max}
               click={() => setLimit(limit + 1)}
             />
           </HStack>

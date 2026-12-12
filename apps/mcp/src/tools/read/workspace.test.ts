@@ -68,3 +68,28 @@ it("binds the cursor to the audit filters and unwraps it before forwarding", asy
     cursor: "next",
   });
 });
+
+it("requires opt-in sharing, labels external and destructive actions and rejects owner injection", async () => {
+  const { registry, actor, request } = await setup();
+  const hints = (name: string) => registry.list().find((tool) => tool.name === name)?.annotations;
+  expect(hints("shareLink.create")?.openWorldHint).toBe(true);
+  expect(hints("shareLink.revoke")?.destructiveHint).toBe(true);
+  expect(
+    (
+      await registry.call(
+        "shareLink.create",
+        { projectId: randomUUID(), permission: "view" },
+        actor,
+      )
+    ).structuredContent,
+  ).toMatchObject({ code: "forbidden" });
+  for (const name of ["preferences.get", "notification.list"])
+    expect(
+      (await registry.call(name, { userId: randomUUID() }, actor)).structuredContent,
+    ).toMatchObject({ code: "validation" });
+  expect(
+    (await registry.call("notification.read", { id: randomUUID(), all: true }, actor))
+      .structuredContent,
+  ).toMatchObject({ code: "validation" });
+  expect(request).not.toHaveBeenCalled();
+});

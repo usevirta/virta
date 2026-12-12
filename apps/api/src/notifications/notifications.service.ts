@@ -108,7 +108,7 @@ export class NotificationsService {
   /** Newest first, keyset-paginated on (created_at, id), with the user's unread count. */
   async list(
     userId: string,
-    query: { limit: number; cursor?: string | undefined },
+    query: { limit: number; unread?: boolean | undefined; cursor?: string | undefined },
   ): Promise<NotificationPage> {
     const cursor = query.cursor === undefined ? null : decodeCursor(query.cursor);
     if (query.cursor !== undefined && cursor === null) {
@@ -123,7 +123,13 @@ export class NotificationsService {
       this.db
         .select({ row: notifications, cursorTs: sql<string>`${notifications.createdAt}::text` })
         .from(notifications)
-        .where(and(eq(notifications.userId, userId), before))
+        .where(
+          and(
+            eq(notifications.userId, userId),
+            query.unread ? isNull(notifications.readAt) : undefined,
+            before,
+          ),
+        )
         .orderBy(desc(notifications.createdAt), desc(notifications.id))
         .limit(query.limit + 1),
       this.db
@@ -145,14 +151,20 @@ export class NotificationsService {
 
   /** Sets `read_at` (kept when already read). Another user's id is `not_found`. */
   async markRead(userId: string, id: string): Promise<Notification> {
-    const [row] = await this.db
+    return (await this.markOneRead(userId, id)).item;
+  }
+
+  async markOneRead(userId: string, id: string) {
+    const owned = and(eq(notifications.id, id), eq(notifications.userId, userId));
+    const [changed] = await this.db
       .update(notifications)
-      .set({ readAt: sql`coalesce(${notifications.readAt}, now())` })
-      .where(and(eq(notifications.id, id), eq(notifications.userId, userId)))
+      .set({ readAt: sql`now()` })
+      .where(and(owned, isNull(notifications.readAt)))
       .returning();
+    const row = changed ?? (await this.db.select().from(notifications).where(owned))[0];
     if (!row) throw new NotFoundError("Notification not found");
-    await this.publish({ userId, message: { type: "read", ids: [row.id] } });
-    return toNotification(row);
+    if (changed) await this.publish({ userId, message: { type: "read", ids: [row.id] } });
+    return { item: toNotification(row), updated: changed ? 1 : 0 };
   }
 
   /** Marks every unread notification of the user as read; returns how many changed. */

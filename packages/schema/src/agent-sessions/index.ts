@@ -101,7 +101,7 @@ export type FindLiveAgentSessionOptions = {
  * otherwise.
  */
 export async function findLiveAgentSession(
-  db: Db,
+  db: Pick<Db, "select">,
   sessionId: string,
   options: FindLiveAgentSessionOptions = {},
 ): Promise<LiveAgentSession | null> {

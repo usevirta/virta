@@ -1,14 +1,45 @@
+import { VOTING_LIMIT, type BoardTimer, type BoardVoting } from "../doc/board";
 import { transact } from "./accessors";
 import type { ProjectDocAccessor } from "./project-doc";
-import type { BoardTimer, BoardVoting } from "../doc/board";
 import type { NodeId, UserId } from "../doc/ids";
+import type { NodeBase } from "../doc/nodes";
 
 export type WorkshopBoard = NonNullable<ReturnType<ProjectDocAccessor["boards"]["at"]>>;
+
+export function votingChoices(board: WorkshopBoard) {
+  const nodes = board.record("nodes");
+  if (!nodes) return [];
+  return nodes.ids().flatMap((id) => {
+    const node = nodes.at(id);
+    if (!node || node.get("type") === "group") return [];
+    return [{ id, type: node.get("type"), parentId: node.get("parentId"), node: node.y }];
+  });
+}
+
+export function votingCandidates<T extends Pick<NodeBase, "id" | "type" | "parentId">>(
+  choices: readonly T[],
+  selected: readonly NodeId[],
+) {
+  const ids = new Set(selected);
+  const picked = choices.filter(
+    (n) =>
+      (n.type !== "section" && ids.has(n.id)) ||
+      (n.type === "sticky" && n.parentId && ids.has(n.parentId)),
+  );
+  if (picked.length) return picked;
+  const stickies = choices.filter((n) => n.type === "sticky");
+  return stickies.length ? stickies : [...choices];
+}
 
 // Workshop controls must not be replayed by a participant's ordinary canvas undo.
 const origin = "system";
 export function startVoting(board: WorkshopBoard, ids: readonly NodeId[], limit: number) {
-  if (board.object("voting")?.get("active") || !Number.isInteger(limit) || limit < 1 || limit > 12)
+  if (
+    board.object("voting")?.get("active") ||
+    !Number.isInteger(limit) ||
+    limit < VOTING_LIMIT.min ||
+    limit > VOTING_LIMIT.max
+  )
     return false;
   const nodes = board.record("nodes");
   const votes: BoardVoting["votes"] = {};
@@ -86,13 +117,14 @@ export function startTimer(board: WorkshopBoard, user: UserId, minutes: number, 
     minutes < 1 ||
     minutes > 120
   )
-    return;
+    return false;
   const durationMs = minutes * 60000;
   board.set(
     "timer",
     { startedBy: user, durationMs, endsAt: new Date(now + durationMs).toISOString() },
     origin,
   );
+  return true;
 }
 export function controlTimer(
   board: WorkshopBoard,
@@ -100,15 +132,17 @@ export function controlTimer(
   now: number,
 ) {
   const timer = board.get("timer");
-  if (!timer) return;
+  if (!timer) return false;
   if (action === "stop") {
     board.set("timer", undefined, origin);
-    return;
+    return true;
   }
   const durationMs = timeLeft(timer, now);
-  if (durationMs === 0) return;
+  if (durationMs === 0) return false;
   if (action === "pause" && timer.endsAt)
     board.set("timer", { ...timer, durationMs, endsAt: null }, origin);
-  if (action === "resume" && !timer.endsAt)
+  else if (action === "resume" && !timer.endsAt)
     board.set("timer", { ...timer, endsAt: new Date(now + durationMs).toISOString() }, origin);
+  else return false;
+  return true;
 }

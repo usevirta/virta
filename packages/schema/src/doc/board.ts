@@ -13,6 +13,8 @@ export const StartingPoint = z.object({
 });
 export type StartingPoint = z.infer<typeof StartingPoint>;
 
+export const VOTING_LIMIT = { min: 1, max: 12, default: 5 } as const;
+
 export const BoardVoting = z.object({
   active: z.boolean(),
   votesPerUser: z.number().int().nonnegative(),

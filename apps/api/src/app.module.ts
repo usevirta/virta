@@ -3,11 +3,14 @@ import { APP_FILTER } from "@nestjs/core";
 import { AccessEventsModule } from "./access/access-events.module";
 import { AgentActionsController } from "./agent-actions.controller";
 import { AgentApiController } from "./agent-api/agent-api.controller";
+import { CollaborationController } from "./agent-api/collaboration.controller";
+import { WorkshopService } from "./agent-api/workshop.service";
 import { AgentRenderService } from "./agent-render.service";
 import { ApiTokensModule } from "./api-tokens/api-tokens.module";
 import { AssetsModule } from "./assets/assets.module";
 import { AuditModule } from "./audit/audit.module";
 import { AuthModule } from "./auth/auth.module";
+import { CollabModule } from "./collab/collab.module";
 import { CommentsModule } from "./comments/comments.module";
 import { DomainExceptionFilter } from "./common/errors";
 import { RequestContextMiddleware } from "./common/request-context";
@@ -38,6 +41,7 @@ import { WorkspacesModule } from "./workspaces/workspaces.module";
 @Module({
   imports: [
     ConfigModule,
+    CollabModule,
     DbModule,
     RedisModule,
     StorageModule,
@@ -68,10 +72,12 @@ import { WorkspacesModule } from "./workspaces/workspaces.module";
     FigmaImportController,
     AgentActionsController,
     AgentApiController,
+    CollaborationController,
     ConnectionsController,
   ],
   providers: [
     AgentRenderService,
+    WorkshopService,
     GitImportsService,
     { provide: APP_FILTER, useClass: DomainExceptionFilter },
   ],

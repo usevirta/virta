@@ -13,6 +13,6 @@ import { ProjectsService } from "./projects.service";
   imports: [AuditModule],
   controllers: [ShareLinksController, ProjectsController, GuestsController, OverridesController],
   providers: [ShareLinksService, ProjectsService, GuestsService, OverridesService],
-  exports: [ProjectsService],
+  exports: [ProjectsService, ShareLinksService],
 })
 export class ProjectsModule {}

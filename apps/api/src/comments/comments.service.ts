@@ -339,8 +339,9 @@ export class CommentsService {
       | { kind: "edit"; body: CommentBody }
       | { kind: "delete" }
       | { kind: "reaction"; emoji: string; add: boolean },
+    actorKind: "user" | "agent" = "user",
   ) {
-    const deliveries = await this.db.transaction(async (tx) => {
+    const { deliveries, result } = await this.db.transaction(async (tx) => {
       const { project } = await this.access(tx, route.projectId, userId, true);
       await this.thread(tx, route, true);
       const [comment] = await tx
@@ -369,39 +370,50 @@ export class CommentsService {
                 eq(reactions.emoji, key.emoji),
               ),
             );
-        return [];
+        return {
+          deliveries: [],
+          result: {
+            reactions: await tx.select().from(reactions).where(eq(reactions.commentId, comment.id)),
+          },
+        };
       }
-      if (comment.authorId !== userId) throw new ForbiddenError("Comment author required");
+      if (!ownsComment(comment, userId, actorKind))
+        throw new ForbiddenError("Comment author required");
       const previous = await tx
         .delete(mentions)
         .where(eq(mentions.commentId, comment.id))
         .returning({ userId: mentions.userId });
       if (action.kind === "edit") {
         await this.validateBody(tx, project, userId, action.body);
-        await tx
+        const [edited] = await tx
           .update(comments)
           .set({ body: action.body, editedAt: sql`now()` })
-          .where(eq(comments.id, comment.id));
+          .where(eq(comments.id, comment.id))
+          .returning();
         await this.saveMentions(tx, comment.id, action.body);
         const added = mentionedUsers(action.body).filter(
           (id) => !previous.some((row) => row.userId === id),
         );
-        if (added.length)
-          return this.activity.record(tx, {
-            project,
-            threadId: comment.threadId,
-            commentId: comment.id,
-            authorId: userId,
-            mentions: added,
-            edit: true,
-          });
+        return {
+          result: edited,
+          deliveries: added.length
+            ? await this.activity.record(tx, {
+                project,
+                threadId: comment.threadId,
+                commentId: comment.id,
+                authorId: userId,
+                mentions: added,
+                edit: true,
+              })
+            : [],
+        };
       } else {
         await tx
           .update(comments)
           .set({ deletedAt: sql`now()` })
           .where(eq(comments.id, comment.id));
       }
-      return [];
+      return { result: { deleted: true }, deliveries: [] };
     });
     await this.changed(
       route.projectId,
@@ -409,5 +421,14 @@ export class CommentsService {
       action.kind === "edit" ? "edited" : action.kind === "delete" ? "deleted" : "reaction",
     );
     await this.activity.deliver(route.commentId, deliveries);
+    return result;
   }
+}
+
+export function ownsComment(
+  comment: { authorId: string; authorKind: string },
+  userId: string,
+  actorKind: "agent" | "user",
+) {
+  return comment.authorId === userId && (actorKind === "user" || comment.authorKind === "agent");
 }

@@ -5,12 +5,15 @@ import { ProjectsModule } from "../projects/projects.module";
 import { CommentNotifications } from "./comment-notifications";
 import { CommentsController } from "./comments.controller";
 import { CommentsService } from "./comments.service";
-import { NotificationSettingsController } from "./notification-settings.controller";
+import {
+  NotificationSettingsController,
+  NotificationSettingsService,
+} from "./notification-settings.controller";
 import { ThreadsController } from "./threads.controller";
 @Module({
   imports: [AssetsModule, ProjectsModule, NotificationsModule],
   controllers: [NotificationSettingsController, CommentsController, ThreadsController],
-  exports: [CommentsService],
-  providers: [CommentsService, CommentNotifications],
+  exports: [NotificationSettingsService, CommentsService],
+  providers: [NotificationSettingsService, CommentsService, CommentNotifications],
 })
 export class CommentsModule {}

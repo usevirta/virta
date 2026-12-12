@@ -4,7 +4,7 @@ import { ForbiddenError } from "@virta/schema/errors";
 import type { Db } from "@virta/schema/db";
 
 export async function agentActor(
-  db: Db,
+  db: Pick<Db, "select">,
   id: string,
   header: unknown,
   scope: "read" | "write" | "comment",

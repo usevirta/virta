@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import { UserId } from "../doc/ids";
-import { BOARD, frame, projectWith, testUndo } from "../ops/node-test-utils";
+import { BOARD, frame, group, projectWith, testUndo } from "../ops/node-test-utils";
 import { projectDoc, type ProjectDocAccessor } from "./project-doc";
 import {
   changeVote,
@@ -11,6 +11,8 @@ import {
   startTimer,
   controlTimer,
   timeLeft,
+  votingCandidates,
+  votingChoices,
 } from "./workshop-ops";
 
 const a = UserId.parse("11111111-2222-4333-8444-555555555555"),
@@ -30,6 +32,29 @@ function replica(source: ProjectDocAccessor) {
 afterEach(() => {
   vi.useRealTimers();
 });
+it("uses selected targets, then all stickies, then all nodes except groups", () => {
+  const parent = group("group0000001");
+  const section = { ...first, type: "section", role: "default", fill: "#fff" } as const;
+  const sticky = {
+    ...second,
+    type: "sticky",
+    color: "yellow",
+    text: "Idea",
+    parentId: section.id,
+  } as const;
+  const other = frame("frame0000003");
+  const sibling = { ...sticky, id: frame("sticky000002").id, parentId: parent.id };
+  const choices = votingChoices(board(projectWith([section, sticky, parent, sibling, other])));
+  expect(votingCandidates(choices, [section.id, other.id]).map((n) => n.id)).toEqual([
+    sticky.id,
+    other.id,
+  ]);
+  expect(votingCandidates(choices, [parent.id]).map((n) => n.id)).toEqual([sibling.id]);
+  expect(votingCandidates(choices, []).map((n) => n.id)).toEqual([sticky.id, sibling.id]);
+  const plain = votingChoices(board(projectWith([first, parent, second])));
+  expect(votingCandidates(plain, []).map((n) => n.id)).toEqual([first.id, second.id]);
+});
+
 it("limits each ballot across nodes, allows stacking and removes only own dots", () => {
   const project = projectWith([first, second]),
     target = board(project),

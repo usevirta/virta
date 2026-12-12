@@ -7,7 +7,7 @@ import {
   type OnApplicationBootstrap,
   type OnApplicationShutdown,
 } from "@nestjs/common";
-import { BoardId, can, NodeId, projectDoc } from "@virta/schema";
+import { CreateLink, can, projectDoc } from "@virta/schema";
 import {
   applyStoredDoc,
   loadDocState,
@@ -49,13 +49,7 @@ import { REDIS } from "../redis/redis.module";
 import type { Request } from "express";
 import type { Redis } from "ioredis";
 
-export const CreateLink = z.strictObject({
-  permission: z.enum(["view", "comment"]),
-  allowAnonymous: z.boolean().default(false),
-  prototype: z.strictObject({ boardId: BoardId, frameId: NodeId.optional() }).optional(),
-  password: z.string().min(8).max(128).optional(),
-  days: z.union([z.literal(1), z.literal(7), z.literal(30)]).optional(),
-});
+export { CreateLink };
 export const OpenLink = z.strictObject({
   token: z.string().regex(/^[\w-]{43}$/),
   password: z.string().max(128).optional(),
@@ -175,19 +169,29 @@ export class ShareLinksService implements OnApplicationBootstrap, OnApplicationS
     @Inject(SessionService) private readonly sessions: SessionService,
     @Inject(CONFIG) private readonly config: Config,
   ) {}
-  private async manage(db: Pick<Db, "select">, projectId: string, userId: string, lock = false) {
+  private async manage(
+    db: Pick<Db, "select">,
+    projectId: string,
+    userId: string,
+    agentWorkspace?: string,
+    lock = false,
+  ) {
     const { project, role, rootDocId } = await this.projectsService.resolve(
       db,
       projectId,
       userId,
       lock,
     );
-    if (!can(role, "createProject") || project.archivedAt)
+    if (
+      (agentWorkspace && project.workspaceId !== agentWorkspace) ||
+      !can(role, "createProject") ||
+      project.archivedAt
+    )
       throw new ForbiddenError("Project management required");
     return { workspaceId: project.workspaceId, rootDocId };
   }
-  async list(projectId: string, userId: string) {
-    await this.manage(this.db, projectId, userId);
+  async list(projectId: string, userId: string, agentWorkspace?: string) {
+    await this.manage(this.db, projectId, userId, agentWorkspace);
     return (
       await this.db
         .select()
@@ -196,12 +200,23 @@ export class ShareLinksService implements OnApplicationBootstrap, OnApplicationS
         .orderBy(desc(shareLinks.createdAt))
     ).map(summary);
   }
-  async create(projectId: string, userId: string, input: z.infer<typeof CreateLink>) {
+  async create(
+    projectId: string,
+    userId: string,
+    input: z.infer<typeof CreateLink>,
+    agentWorkspace?: string,
+  ) {
     await this.limits.hit({ key: "share-create:" + userId, limit: 30, windowSeconds: 60 });
     const token = generateToken();
     const passwordHash = input.password ? await encodePassword(input.password) : null;
     return this.db.transaction(async (tx) => {
-      const { workspaceId, rootDocId } = await this.manage(tx, projectId, userId, true);
+      const { workspaceId, rootDocId } = await this.manage(
+        tx,
+        projectId,
+        userId,
+        agentWorkspace,
+        true,
+      );
       if (input.prototype) {
         const { boardId, frameId } = input.prototype;
         const stored = await loadDocState(tx, rootDocId);
@@ -245,7 +260,7 @@ export class ShareLinksService implements OnApplicationBootstrap, OnApplicationS
         {
           workspaceId,
           actorId: userId,
-          actorKind: "user",
+          actorKind: agentWorkspace ? "agent" : "user",
           action: "share.create",
           target: row.id,
           meta: { projectId, permission: row.permission, allowAnonymous: row.allowAnonymous },
@@ -255,9 +270,9 @@ export class ShareLinksService implements OnApplicationBootstrap, OnApplicationS
       return { ...summary(row), token };
     });
   }
-  async revoke(projectId: string, userId: string, id: string) {
+  async revoke(projectId: string, userId: string, id: string, agentWorkspace?: string) {
     await this.db.transaction(async (tx) => {
-      const { workspaceId } = await this.manage(tx, projectId, userId, true);
+      const { workspaceId } = await this.manage(tx, projectId, userId, agentWorkspace, true);
       const [row] = await tx
         .update(shareLinks)
         .set({ revokedAt: new Date() })
@@ -274,7 +289,7 @@ export class ShareLinksService implements OnApplicationBootstrap, OnApplicationS
         {
           workspaceId,
           actorId: userId,
-          actorKind: "user",
+          actorKind: agentWorkspace ? "agent" : "user",
           action: "share.revoke",
           target: id,
           meta: { projectId },
