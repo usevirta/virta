@@ -531,6 +531,8 @@ describe("CodePanel", () => {
     // Typed meanwhile: the highlight comes when it appears, the cursor stays where the user is.
     modes.selectElement(FRAME, { vid: "late0002", tag: "p", rect });
     editor().focus();
+    // Focus asks for the edit lock: keys typed before it is granted are dropped.
+    await expect.poll(() => readOnly()).toBe(false);
     editor().setPosition({ lineNumber: 4, column: 1 });
     await userEvent.keyboard("x");
     await expect.poll(() => text().toJSON()).toContain("</main>\nx");
