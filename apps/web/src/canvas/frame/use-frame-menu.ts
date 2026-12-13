@@ -45,35 +45,25 @@ type Props = {
   deletes?: DeleteRequests | null;
 };
 
-/** SelectionLayer selects the clicked frame before dispatch. Batch actions use the selected
- * frames, while inspection, presentation and links refer to the clicked frame. */
-export function useFrameMenu({
+export function useFrameActions({
   project,
   boardId,
   selection,
   pageOps,
   readOnly,
-  deletes = null,
+  present,
   recordFrame,
-  comment,
   openExport,
-  modes,
-  present = null,
 }: Props) {
   const t = useT("common");
   const toast = useToast();
   const errorMessage = useErrorMessage();
-  const format = useShortcutFormat();
-  const editable = !readOnly && pageOps !== null && can(pageOps.role, "editProject");
-
   return useCallback(
-    (target: NodeId, point: { x: number; y: number }): boolean => {
-      if (!project || !boardId || !pageOps) return false;
-      const clicked = readFrameNode(project, boardId, target);
-      if (!clicked) return false;
+    (target: NodeId) => {
+      if (!project || !boardId || !pageOps) return null;
+      const editable = !readOnly && can(pageOps.role, "editProject");
       const frames = () =>
         selection.getSnapshot().filter((id) => readFrameNode(project, boardId, id) !== null);
-
       const asBreakpoints = () => {
         const created = frames().flatMap((id) => duplicateFrameAsBreakpoints(project, boardId, id));
         if (created.length === 0) {
@@ -110,6 +100,99 @@ export function useFrameMenu({
         })();
       };
 
+      return {
+        present: present
+          ? {
+              label: t("canvas.frameMenu.present"),
+              radialLabel: t("canvas.frameMenu.presentShort"),
+              icon: "play",
+              onSelect: () => present(target),
+            }
+          : null,
+        record: {
+          label: t("recorder.record"),
+          radialLabel: t("recorder.recordShort"),
+          icon: "record",
+          disabled: !editable || !recordFrame,
+          onSelect: () => recordFrame?.(target, "source"),
+        },
+        breakpoints: {
+          label: t("canvas.frameMenu.duplicateAsBreakpoint"),
+          radialLabel: t("canvas.frameMenu.duplicateAsBreakpointShort"),
+          icon: "mobile",
+          disabled: !editable,
+          onSelect: asBreakpoints,
+        },
+        duplicate: {
+          label: t("canvas.frameMenu.duplicatePage"),
+          radialLabel: t("canvas.frameMenu.duplicatePageShort"),
+          icon: "duplicate",
+          disabled: !editable,
+          onSelect: asPages,
+        },
+        inspect: {
+          label: t("shell.tabs.inspect"),
+          icon: "inspect",
+          onSelect: () => {
+            selection.set([target]);
+            openPanel("inspector.inspect");
+          },
+        },
+        exportFrame: {
+          label: t("canvas.boardMenu.export"),
+          icon: "upload",
+          disabled: !openExport || !can(pageOps.role, "export"),
+          onSelect: openExport,
+        },
+      } satisfies Record<string, BoardMenuItem | null>;
+    },
+    [
+      project,
+      boardId,
+      selection,
+      pageOps,
+      readOnly,
+      present,
+      recordFrame,
+      openExport,
+      t,
+      toast,
+      errorMessage,
+    ],
+  );
+}
+
+/** SelectionLayer selects the clicked frame before dispatch. Batch actions use the selected
+ * frames, while inspection, presentation and links refer to the clicked frame. */
+export function useFrameMenu(props: Props) {
+  const actionsFor = useFrameActions(props);
+  const {
+    project,
+    boardId,
+    selection,
+    pageOps,
+    readOnly,
+    deletes = null,
+    recordFrame,
+    comment,
+    modes,
+  } = props;
+  const t = useT("common");
+  const toast = useToast();
+
+  const format = useShortcutFormat();
+  const editable = !readOnly && pageOps !== null && can(pageOps.role, "editProject");
+
+  return useCallback(
+    (target: NodeId, point: { x: number; y: number }): boolean => {
+      if (!project || !boardId || !pageOps) return false;
+      const clicked = readFrameNode(project, boardId, target);
+      if (!clicked) return false;
+      const frames = () =>
+        selection.getSnapshot().filter((id) => readFrameNode(project, boardId, id) !== null);
+
+      const actions = actionsFor(target);
+      if (!actions) return false;
       const { remove, duplicate } = selectionActions({ project, boardId, selection, deletes });
       const copyLink = async () => {
         const url = new URL(projectPath(pageOps.projectId), window.location.origin);
@@ -159,30 +242,11 @@ export function useFrameMenu({
               },
             ]
           : []),
-        ...(present
-          ? [
-              {
-                label: t("canvas.frameMenu.present"),
-                radialLabel: t("canvas.frameMenu.presentShort"),
-                icon: "play" as const,
-                onSelect: () => {
-                  present(target);
-                },
-              },
-            ]
-          : []),
+        ...(actions.present ? [actions.present] : []),
       ];
       const recording: BoardMenuItem[] = recordFrame
         ? [
-            {
-              label: t("recorder.record"),
-              radialLabel: t("recorder.recordShort"),
-              icon: "record" as const,
-              disabled: !editable,
-              onSelect: () => {
-                recordFrame(target, "source");
-              },
-            },
+            actions.record,
             {
               label: t("recorder.duplicate"),
               radialLabel: t("recorder.duplicateShort"),
@@ -221,7 +285,7 @@ export function useFrameMenu({
       };
       const entries: BoardMenuEntry[] = [
         ...primary,
-        ...(modes || present ? [{ separator: true as const }] : []),
+        ...(modes || actions.present ? [{ separator: true as const }] : []),
         ...recording,
         {
           label: t("canvas.frameMenu.snapshot"),
@@ -253,36 +317,12 @@ export function useFrameMenu({
               }),
           })),
         },
-        {
-          label: t("canvas.frameMenu.duplicateAsBreakpoint"),
-          radialLabel: t("canvas.frameMenu.duplicateAsBreakpointShort"),
-          icon: "mobile",
-          disabled: !editable,
-          onSelect: asBreakpoints,
-        },
-        {
-          label: t("canvas.frameMenu.duplicatePage"),
-          radialLabel: t("canvas.frameMenu.duplicatePageShort"),
-          icon: "duplicate",
-          disabled: !editable,
-          onSelect: asPages,
-        },
+        actions.breakpoints,
+        actions.duplicate,
         { separator: true },
         commentItem,
-        {
-          label: t("shell.tabs.inspect"),
-          icon: "inspect",
-          onSelect: () => {
-            selection.set([target]);
-            openPanel("inspector.inspect");
-          },
-        },
-        {
-          label: t("canvas.boardMenu.export"),
-          icon: "upload",
-          disabled: !openExport || !can(pageOps.role, "export"),
-          onSelect: openExport,
-        },
+        actions.inspect,
+        actions.exportFrame,
         { label: t("canvas.boardMenu.copy"), icon: "link", onSelect: () => void copyLink() },
         { separator: true },
         deleteItem,
@@ -308,15 +348,13 @@ export function useFrameMenu({
       pageOps,
       editable,
       toast,
-      errorMessage,
+      actionsFor,
       format,
       t,
       deletes,
       recordFrame,
       comment,
-      openExport,
       modes,
-      present,
     ],
   );
 }

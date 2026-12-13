@@ -465,6 +465,9 @@ export function EditorRoute({
     },
     [selection, camera, frameModes],
   );
+  const peerCount = new Set(
+    peers.filter((p) => p.boardId === activeId && p.actor.id !== actor?.id).map((p) => p.actor.id),
+  ).size;
   const leftPanel = useMemo(
     () =>
       doc.project && pageOps
@@ -478,6 +481,8 @@ export function EditorRoute({
             pageOps,
             prototype,
             recordFrame,
+            peerCount,
+            openExport: canExport ? openExport : undefined,
             deletes,
             reveal,
           }
@@ -491,6 +496,9 @@ export function EditorRoute({
       pageOps,
       prototype,
       recordFrame,
+      peerCount,
+      canExport,
+      openExport,
       deletes,
       reveal,
     ],

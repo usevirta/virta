@@ -48,6 +48,8 @@ it("filters by participation, mentions, unread, status, board and page and opens
       <ThreadList
         project={project}
         mode={{
+          showResolved: false,
+          setShowResolved: vi.fn(),
           context: { active: true, pickers: new Map(), tracked: new Set() },
           path: "/threads",
           threads,

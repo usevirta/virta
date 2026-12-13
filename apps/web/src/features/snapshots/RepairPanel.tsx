@@ -18,9 +18,10 @@ type Props = {
   project: ProjectDocAccessor;
   id: SnapshotId;
   editable: boolean;
+  compact?: boolean;
   broken?: number | null;
 };
-export function RepairPanel({ project, id, editable, broken }: Props) {
+export function RepairPanel({ project, id, editable, broken, compact }: Props) {
   const snap = useYValue(
     project.snapshots.y,
     () => readSnapshot(project, id),
@@ -30,12 +31,12 @@ export function RepairPanel({ project, id, editable, broken }: Props) {
   return (
     <RepairReview
       key={JSON.stringify([snap.actions, snap.repair, broken])}
-      {...{ project, id, editable, broken, snap }}
+      {...{ project, id, editable, broken, compact, snap }}
     />
   );
 }
 
-function RepairReview({ project, editable, broken, snap }: Props & { snap: Snapshot }) {
+function RepairReview({ project, editable, broken, compact, snap }: Props & { snap: Snapshot }) {
   const t = useT("common");
   const [open, setOpen] = useState(false);
   const [vid, setVid] = useState("");
@@ -118,9 +119,13 @@ function RepairReview({ project, editable, broken, snap }: Props & { snap: Snaps
   };
   return (
     <>
-      <Button size="sm" className="fr-badge fr-badge--warn" onClick={() => setOpen(true)}>
-        <Icon name="warning" />
-        {t("repair.badge")}
+      <Button
+        size="sm"
+        className={compact ? "v-badge v-badge--warning" : "fr-badge fr-badge--warn"}
+        onClick={() => setOpen(true)}
+      >
+        <Icon name={compact ? "wand" : "warning"} />
+        {compact ? t("inspector.repair") : t("repair.badge")}
       </Button>
       {open && (
         <Modal

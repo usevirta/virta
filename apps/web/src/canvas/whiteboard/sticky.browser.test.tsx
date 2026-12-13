@@ -146,7 +146,7 @@ describe("sticky editing", () => {
     await expect.element(colors.getByRole("radio", { name: "Blue" })).toBeChecked();
     const paper = document.querySelector<SVGRectElement>(".wb-sticky__paper");
     expect(paper?.style.fill).toBe("var(--sticky-blue)");
-    const meta = document.querySelector(".wb-meta");
+    const meta = document.querySelector(".wb-author");
     expect(meta?.getAttribute("aria-label")).toBe("Added by Gabriele Rossi");
     expect(meta?.textContent).toContain("Gabriele Rossi");
     expect(nodeMap(project, STICKY)?.get("author")).toBe(ME.id);
@@ -198,4 +198,26 @@ describe("svg layers", () => {
     );
     expect(order).toEqual([["sticky00000a"], "frame0000001", ["sticky00000b"], "frame0000002"]);
   });
+});
+
+it("moves and resizes a sticky through the Position fields", async () => {
+  const { project, selection } = await renderWhiteboard([sticky()]);
+  selection.set([STICKY]);
+  const position = page.getByRole("region", { name: "Position" });
+  for (const [name, key, value] of [
+    ["X position", "x", -25],
+    ["Y position", "y", 77],
+    ["Width", "w", 350],
+    ["Height", "h", 240],
+  ] as const) {
+    const field = position.getByRole("textbox", { name });
+    await field.fill(String(value));
+    await userEvent.keyboard("{Enter}");
+    expect(nodeMap(project, STICKY)?.get(key)).toBe(value);
+  }
+});
+it("disables sticky geometry for viewers", async () => {
+  const { selection } = await renderWhiteboard([sticky()], { readOnly: true });
+  selection.set([STICKY]);
+  await expect.element(page.getByRole("textbox", { name: "X position" })).toBeDisabled();
 });

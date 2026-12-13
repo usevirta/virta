@@ -1,6 +1,6 @@
 // The core tabs are defined first: the design tab below replaces the shell's placeholder.
 import "../../../shell/panels/core-panels";
-import { BoardId } from "@virta/schema";
+import { BoardId, can } from "@virta/schema";
 import { useSyncExternalStore } from "react";
 import { useYValue } from "../../../collab/useYValue";
 import { useSelectedElement } from "../../../editor/visual/useSelectedElement";
@@ -15,6 +15,7 @@ import { FrameModeSwitch } from "../FrameModeSwitch";
 import { FrameProperties } from "../FrameProperties";
 import { FrameSnapshot } from "../FrameSnapshot";
 import { GroupProperties } from "../GroupProperties";
+import { BoardDetails, FrameActions } from "../InspectorSections";
 import { OrphanWarnings } from "../OrphanWarnings";
 import { PageAttachments } from "../PageAttachments";
 import { FrameTemplateData } from "../PageDatasets";
@@ -121,6 +122,7 @@ export function DesignTab() {
         />
         <OrphanWarnings project={panel.project} boardId={boardId.data} frameId={only} />
         <EmailWarnings project={panel.project} boardId={boardId.data} frameId={only} />
+        <FrameActions panel={panel} boardId={boardId.data} frameId={only} />
       </>
     );
   }
@@ -146,7 +148,7 @@ export function DesignTab() {
         project={panel.project}
         boardId={boardId.data}
         nodeId={only}
-        readOnly={panel.readOnly}
+        readOnly={panel.readOnly || !can(panel.pageOps.role, "editProject")}
       />
     );
   }
@@ -160,11 +162,17 @@ export function DesignTab() {
             readOnly={panel.readOnly}
           />
           <BoardTokenPreview project={panel.project} />
+          <BoardDetails panel={panel} boardId={boardId.data} />
         </>
-      ) : null}
-      <EmptyState icon="design" title={t("shell.tabs.nothingSelected")} className="shell-tab-empty">
-        {t("shell.tabs.designEmpty")}
-      </EmptyState>
+      ) : (
+        <EmptyState
+          icon="design"
+          title={t("shell.tabs.nothingSelected")}
+          className="shell-tab-empty"
+        >
+          {t("shell.tabs.designEmpty")}
+        </EmptyState>
+      )}
     </>
   );
 }

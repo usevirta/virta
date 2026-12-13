@@ -1208,6 +1208,20 @@
     "gridEmpty": "No grid styles yet: add one in Variables & styles.",
     "manageBreakpoints": "Manage breakpoints"
   },
+  "inspector": {
+    "actions": "Actions",
+    "breakpoints": "As breakpoints",
+    "styles": "Text styles",
+    "comments": "Comments",
+    "people": "On this board",
+    "vote": "Start dot voting",
+    "votes_one": "{{count}} vote",
+    "votes_other": "{{count}} votes",
+    "position": "Position",
+    "expand": "Show snapshots for {{name}}",
+    "record": "Record new state…",
+    "repair": "Repair"
+  },
   "boardProps": {
     "section": "Board",
     "name": "Name",

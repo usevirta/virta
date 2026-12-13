@@ -1,4 +1,10 @@
+import { tallyVotes } from "@virta/schema";
 import {
+  moveNode,
+  resizeNode,
+  readNodeBox,
+  MAX_COORD,
+  MAX_SIZE,
   CONNECTOR_CAPS,
   CONNECTOR_STYLES,
   readConnectorView,
@@ -16,7 +22,7 @@ import {
   type ShapeKind,
   type StickyColor,
 } from "@virta/schema/ops";
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { initialsOf } from "../../app/layout/initials";
 import { sectionFill } from "../../canvas/containers/Section";
 import { useAuthor } from "../../canvas/whiteboard/author";
@@ -30,8 +36,28 @@ import { ComponentBlock } from "../../features/wireframe/ComponentBlock";
 import { LayoutPanel } from "../../features/wireframe/LayoutPanel";
 import { ScreenPanel, LinkPanel } from "../../features/wireframe/ScreenPanel";
 import { WireframePanel } from "../../features/wireframe/WireframePanel";
+import {
+  VOTING,
+  WorkshopContext,
+  useVoting,
+  type Workshop,
+} from "../../features/workshop/workshop";
 import { useT } from "../../i18n/hooks";
-import { Avatar, Icon, Input, Prop, Section, Segmented, SwatchPicker, Toggle } from "../../ui";
+import { openPanel } from "../../shell/panels/registry";
+import {
+  Badge,
+  Button,
+  Spacer,
+  Avatar,
+  Icon,
+  Input,
+  Prop,
+  Section,
+  Segmented,
+  SwatchPicker,
+  Toggle,
+} from "../../ui";
+import { InspectorSection } from "./InspectorSections";
 import { NodeTextField } from "./NodeTextField";
 import { NumberField } from "./NumberField";
 import type { BoardId, NodeId, ProjectDocAccessor } from "@virta/schema";
@@ -51,6 +77,25 @@ const nodeOf = (project: ProjectDocAccessor, boardId: BoardId, id: NodeId) =>
 
 const field = (node: Y.Map<unknown> | null, key: string): unknown => node?.get(key);
 
+const POSITION_FIELDS = ["x", "y", "w", "h"] as const;
+
+function StickyVotes({ workshop, nodeId }: { workshop: Workshop; nodeId: NodeId }) {
+  const t = useT();
+  const session = useVoting(workshop.board);
+  const tally = session && tallyVotes(session);
+  const count = session?.active
+    ? workshop.editor
+      ? (tally?.votes[nodeId]?.[workshop.editor] ?? 0)
+      : 0
+    : (tally?.totals.get(nodeId) ?? 0);
+  return (
+    <Badge>
+      <Icon name="vote" />
+      {t("inspector.votes", { count })}
+    </Badge>
+  );
+}
+
 /**
  * Sticky note section (mock: inspector "Sticky note"): the fixed palette, the text and the author.
  * Each change is one undoable user transaction, merged field by field with collaborators.
@@ -64,49 +109,107 @@ export function StickyProperties({ project, boardId, nodeId, readOnly = false }:
     return typeof author === "string" ? author : undefined;
   });
   const author = useAuthor(authorId);
+  const workshop = useContext(WorkshopContext);
+  const box = useYValue(
+    node,
+    () => (node ? readNodeBox(node) : null),
+    (a, b) => JSON.stringify(a) === JSON.stringify(b),
+  );
+  const locked = useYValue(node, () => node?.get("locked") === true);
+  const disabled = readOnly || locked;
+
   return (
-    <Section
-      title={
-        <span className="fp-title">
-          <Icon name="sticky" size="sm" />
-          {t("whiteboard.sticky.title")}
-        </span>
-      }
-      aria-label={t("whiteboard.sticky.title")}
-    >
-      <SwatchPicker<StickyColor>
-        aria-label={t("whiteboard.sticky.color")}
-        value={color}
-        disabled={readOnly}
-        options={STICKY_COLORS.map((value) => ({
-          value,
-          color: stickyFill(value),
-          label: t(`whiteboard.sticky.colors.${value}`),
-        }))}
-        onValueChange={(value) => {
-          setWhiteboardFields(project, boardId, nodeId, { color: value });
-        }}
-      />
-      <NodeTextField
-        project={project}
-        boardId={boardId}
-        nodeId={nodeId}
-        label={t("whiteboard.text")}
-        readOnly={readOnly}
-      />
-      {author ? (
-        <p className="wb-meta" aria-label={t("whiteboard.sticky.author", { name: author.name })}>
-          <Avatar
-            name={author.name}
-            initials={initialsOf(author.name, "")}
-            color={author.color === "agent" ? undefined : author.color}
-            agent={author.kind === "agent"}
+    <>
+      <Section
+        title={
+          <span className="fp-title">
+            <Icon name="sticky" size="sm" />
+            {t("whiteboard.sticky.title")}
+          </span>
+        }
+        aria-label={t("whiteboard.sticky.title")}
+      >
+        <SwatchPicker<StickyColor>
+          aria-label={t("whiteboard.sticky.color")}
+          value={color}
+          disabled={readOnly}
+          options={STICKY_COLORS.map((value) => ({
+            value,
+            color: stickyFill(value),
+            label: t(`whiteboard.sticky.colors.${value}`),
+          }))}
+          onValueChange={(value) => {
+            setWhiteboardFields(project, boardId, nodeId, { color: value });
+          }}
+        />
+        <NodeTextField
+          project={project}
+          boardId={boardId}
+          nodeId={nodeId}
+          label={t("whiteboard.text")}
+          readOnly={readOnly}
+        />
+        <div className="wb-meta wb-sticky-meta">
+          {author ? (
+            <span
+              className="wb-author"
+              aria-label={t("whiteboard.sticky.author", { name: author.name })}
+            >
+              <Avatar
+                name={author.name}
+                initials={initialsOf(author.name, "")}
+                color={author.color === "agent" ? undefined : author.color}
+                agent={author.kind === "agent"}
+                size="sm"
+              />
+              <span>{author.name}</span>
+            </span>
+          ) : null}
+          <Spacer />
+          {workshop && <StickyVotes workshop={workshop} nodeId={nodeId} />}
+        </div>
+        {workshop && (
+          <Button
+            block
             size="sm"
-          />
-          <span>{author.name}</span>
-        </p>
-      ) : null}
-    </Section>
+            disabled={readOnly || !workshop.editor}
+            onClick={() => openPanel(VOTING)}
+          >
+            <Icon name="vote" />
+            {t("inspector.vote")}
+          </Button>
+        )}
+      </Section>
+      {box && (
+        <InspectorSection title={t("inspector.position")} icon="select">
+          <div className="fp-grid" key={nodeId}>
+            {POSITION_FIELDS.map((key) => (
+              <NumberField
+                key={key}
+                pre={key.toUpperCase()}
+                label={t(`frameProps.${key === "w" ? "width" : key === "h" ? "height" : key}`)}
+                value={Math.round(box[key])}
+                disabled={disabled}
+                onCommit={(value) => {
+                  if (disabled || value === null || !node) return;
+                  const current = readNodeBox(node);
+                  if (!current) return;
+                  if (key === "x" || key === "y") {
+                    if (Math.abs(value) <= MAX_COORD)
+                      moveNode(project, boardId, nodeId, {
+                        x: current.x,
+                        y: current.y,
+                        [key]: value,
+                      });
+                  } else if (value > 0 && value <= MAX_SIZE)
+                    resizeNode(project, boardId, nodeId, { ...current, [key]: value });
+                }}
+              />
+            ))}
+          </div>
+        </InspectorSection>
+      )}
+    </>
   );
 }
 

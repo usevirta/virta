@@ -1,5 +1,5 @@
 import { Anchor, CommentBody, type ProjectDocAccessor } from "@virta/schema";
-import { createContext, useCallback, useContext, useEffect, useMemo } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { z } from "zod";
 import { useApiResource } from "../../app/use-api-resource";
 import { orphanRegistry } from "../../doc/orphans";
@@ -54,6 +54,7 @@ export function useCommentMode(
   events: ProjectEventSource | null,
   active: boolean,
 ) {
+  const [showResolved, setShowResolved] = useState(false);
   const path = `/projects/${projectId}/threads`;
   const { resource, reload } = useApiResource(project ? path : null, ThreadList);
   const threads = resource.status === "ready" ? resource.data : EMPTY;
@@ -99,6 +100,8 @@ export function useCommentMode(
   }, [project, threads]);
   return {
     context,
+    showResolved,
+    setShowResolved,
     threads,
     reload,
     path,

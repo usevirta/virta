@@ -1230,6 +1230,21 @@
     "gridEmpty": "Ancora nessuno stile griglia: aggiungine uno in Variabili e stili.",
     "manageBreakpoints": "Gestisci breakpoint"
   },
+  "inspector": {
+    "actions": "Azioni",
+    "breakpoints": "Come breakpoint",
+    "styles": "Stili di testo",
+    "comments": "Commenti",
+    "people": "Su questa lavagna",
+    "vote": "Avvia votazione a punti",
+    "votes_one": "{{count}} voto",
+    "votes_many": "{{count}} voti",
+    "votes_other": "{{count}} voti",
+    "position": "Posizione",
+    "expand": "Mostra le istantanee di {{name}}",
+    "record": "Registra nuovo stato…",
+    "repair": "Ripara"
+  },
   "boardProps": {
     "section": "Board",
     "name": "Nome",

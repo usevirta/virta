@@ -1,6 +1,6 @@
 import { addBoard, BoardId, Vid } from "@virta/schema";
 import { BOARD, frame, projectWith } from "@virta/schema/ops/test-utils";
-import { createRef } from "react";
+import { createRef, useState } from "react";
 import { expect, inject, it, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
@@ -62,7 +62,15 @@ it("picks without dispatching a click and moves the pin after frame layout chang
         project={project}
         boardId={BOARD}
         store={store}
-        mode={{ context, threads: [thread], path: "", reload: vi.fn(), error: null }}
+        mode={{
+          context,
+          showResolved: false,
+          setShowResolved: vi.fn(),
+          threads: [thread],
+          path: "",
+          reload: vi.fn(),
+          error: null,
+        }}
         renderThread={renderThread}
         writable
       />
@@ -116,6 +124,8 @@ it("opens a resolved pin on a newly mounted board without changing the resolved 
         renderThread={renderThread}
         mode={{
           context: { active: false, pickers: new Map(), tracked: new Set() },
+          showResolved: false,
+          setShowResolved: vi.fn(),
           threads: [thread],
           path: "",
           reload: vi.fn(),
@@ -174,6 +184,8 @@ it("waits for the destination frame measurement when jumping across boards", asy
         renderThread={renderThread}
         mode={{
           context: { active: false, pickers: new Map(), tracked: new Set([node.id]) },
+          showResolved: false,
+          setShowResolved: vi.fn(),
           threads: [thread],
           path: "",
           reload: vi.fn(),
@@ -209,25 +221,31 @@ it("opens a board draft and toggles resolved pins outside comment mode", async (
     unread: false,
     anchor: { kind: "board", boardId: BOARD, x: 100, y: 100 },
   };
-  const screen = await render(
-    <CameraContext value={camera}>
-      <CommentPins
-        actions={actions}
-        project={projectWith([])}
-        boardId={BOARD}
-        store={createPrototypeStore()}
-        writable
-        renderThread={renderThread}
-        mode={{
-          context: { active: false, pickers: new Map(), tracked: new Set() },
-          threads: [thread],
-          path: "",
-          reload: vi.fn(),
-          error: null,
-        }}
-      />
-    </CameraContext>,
-  );
+  function Pins() {
+    const [showResolved, setShowResolved] = useState(false);
+    return (
+      <CameraContext value={camera}>
+        <CommentPins
+          actions={actions}
+          project={projectWith([])}
+          boardId={BOARD}
+          store={createPrototypeStore()}
+          writable
+          renderThread={renderThread}
+          mode={{
+            context: { active: false, pickers: new Map(), tracked: new Set() },
+            showResolved,
+            setShowResolved,
+            threads: [thread],
+            path: "",
+            reload: vi.fn(),
+            error: null,
+          }}
+        />
+      </CameraContext>
+    );
+  }
+  const screen = await render(<Pins />);
   expect(document.querySelector(".cm-marker")).toBeNull();
   actions.current?.toggleResolved();
   await expect.poll(() => document.querySelector(".cm-marker")).toBeTruthy();

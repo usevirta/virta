@@ -1,10 +1,12 @@
-import { changeVote, startVoting, UserId, NodeId, type StickyNode } from "@virta/schema";
+import { endVoting, changeVote, startVoting, UserId, NodeId, type StickyNode } from "@virta/schema";
 import { BOARD, projectWith } from "@virta/schema/ops/test-utils";
 import { expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { createCameraStore } from "../../canvas/camera";
 import { createSelectionStore } from "../../canvas/selection/selection-store";
+import { StickyProperties } from "../../panels/right/WhiteboardProperties";
+import { ToastProvider } from "../../ui";
 import { Timer } from "./Timer";
 import { Voting, WorkshopLayer } from "./Voting";
 import { WorkshopContext, type Workshop } from "./workshop";
@@ -82,5 +84,23 @@ it("shares pause, resume and reset with a read-only participant", async () => {
   expect(scope.board.get("timer")?.endsAt).toBeTruthy();
   await page.getByRole("button", { name: "Reset" }).click();
   await expect.element(page.getByRole("timer")).not.toBeInTheDocument();
+  await screen.unmount();
+});
+
+it("shows only my dots in the sticky inspector until voting ends", async () => {
+  const scope = setup();
+  startVoting(scope.board, [note.id], 2);
+  changeVote(scope.board, UserId.parse(crypto.randomUUID()), note.id, 1);
+  const screen = await render(
+    <ToastProvider>
+      <WorkshopContext value={scope}>
+        <StickyProperties project={scope.project} boardId={BOARD} nodeId={note.id} />
+      </WorkshopContext>
+    </ToastProvider>,
+  );
+  await expect.element(page.getByRole("button", { name: "Start dot voting" })).toBeEnabled();
+  await expect.element(page.getByText("0 votes")).toBeVisible();
+  endVoting(scope.board);
+  await expect.element(page.getByText("1 vote")).toBeVisible();
   await screen.unmount();
 });

@@ -130,7 +130,7 @@ export function PinLayer({
   const t = useT();
   const errorMessage = useErrorMessage();
   const active = mode.context.active;
-  const [show, setShow] = useState(false);
+  const { showResolved: show, setShowResolved: setShow } = mode;
   const [open, setOpen] = useState<string | Anchor | null>(null);
   useImperativeHandle(
     actions,
@@ -141,7 +141,7 @@ export function PinLayer({
         if (writable) setOpen({ kind: "board", boardId, ...point });
       },
     }),
-    [show, boardId, writable],
+    [show, setShow, boardId, writable],
   );
   const [drag, setDrag] = useState<Drag | null>(null);
   const request = useRef(0);

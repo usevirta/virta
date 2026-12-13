@@ -368,3 +368,53 @@
 .fr-modehead {
   padding: 12px 14px 4px;
 }
+
+.fp-actions .v-btn {
+  justify-content: flex-start;
+  padding: 0 10px;
+  min-width: 0;
+  height: auto;
+  min-height: 26px;
+  white-space: normal;
+  text-align: left;
+}
+.fp-style,
+.fp-resolved,
+.wb-author {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.fp-style {
+  height: 34px;
+  padding: 0 6px;
+  gap: 10px;
+  border-radius: var(--r-sm);
+  margin-bottom: 2px;
+}
+.fp-style:hover {
+  background: var(--hover);
+}
+.fp-style > span:first-child {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--sunken);
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+}
+.fp-resolved {
+  justify-content: space-between;
+  min-height: 32px;
+  margin-bottom: 6px;
+}
+.wb-author > span:last-child {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wb-sticky-meta {
+  margin-bottom: 10px;
+}
