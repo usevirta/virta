@@ -261,7 +261,7 @@
         "quote": "Design with real pages, together.",
         "body": "Every frame is working HTML. Your team, and your agents, edit the same source.",
         "cursorHuman": "Maya",
-        "cursorAgent": "Claude Code"
+        "cursorAgent": "Agent · MCP"
       }
     },
     "providers": {
@@ -2049,7 +2049,7 @@
     "form": {
       "title": "New API token",
       "name": "Name",
-      "namePlaceholder": "e.g. Claude Code on laptop",
+      "namePlaceholder": "e.g. Coding agent on laptop",
       "expires": "Expires",
       "scopes": "Scopes",
       "nameRequired": "Give the token a name first",

@@ -263,7 +263,7 @@
         "quote": "Progetta con pagine vere, insieme.",
         "body": "Ogni frame è HTML funzionante. Il tuo team e i tuoi agenti modificano lo stesso sorgente.",
         "cursorHuman": "Maya",
-        "cursorAgent": "Claude Code"
+        "cursorAgent": "Agent · MCP"
       }
     },
     "providers": {
@@ -2092,7 +2092,7 @@
     "form": {
       "title": "Nuovo token API",
       "name": "Nome",
-      "namePlaceholder": "es. Claude Code sul portatile",
+      "namePlaceholder": "es. Agente di sviluppo sul portatile",
       "expires": "Scadenza",
       "scopes": "Ambiti",
       "nameRequired": "Dai prima un nome al token",
