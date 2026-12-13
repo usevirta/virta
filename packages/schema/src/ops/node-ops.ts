@@ -11,7 +11,9 @@ import {
   type ProjectDocAccessor,
 } from "../index";
 import { disambiguateScreen, wireframeSection } from "../ydoc/wireframe-ops";
-import { detachConnectorEnds, shiftFreeEnds } from "./connector-ops";
+import { type Side } from "./connector-geometry";
+import { createConnector, detachConnectorEnds, shiftFreeEnds } from "./connector-ops";
+import { MAX_COORD, rotatePoint } from "./geometry";
 import { readZOrder, writeZKeys, zKeysFor } from "./z-order";
 
 /*
@@ -536,4 +538,45 @@ export function nodesDeletedBy(
     }
   }
   return [...removed];
+}
+
+/** One transaction for a plus handle, including all descendants of the shape. */
+export function connectedCopy(
+  project: ProjectDocAccessor,
+  boardId: BoardId,
+  id: NodeId,
+  side: Side,
+): { copyId: NodeId; connectorId: NodeId } | null {
+  const nodes = nodesOf(project, boardId);
+  const box = nodes?.get(id);
+  if (!box || (box.type !== "shape" && box.type !== "sticky")) return null;
+  const opposite = { top: "bottom", bottom: "top", left: "right", right: "left" } as const;
+  const horizontal = side === "left" || side === "right";
+  const sign = side === "left" || side === "top" ? -1 : 1;
+  const offset = rotatePoint(
+    horizontal ? { x: (box.w + 96) * sign, y: 0 } : { x: 0, y: (box.h + 96) * sign },
+    { x: 0, y: 0 },
+    box.rotation,
+  );
+  for (const member of subtree(project, boardId, [id])) {
+    const node = nodes?.get(member);
+    if (
+      !node ||
+      node.locked ||
+      Math.abs(node.x + offset.x) > MAX_COORD ||
+      Math.abs(node.y + offset.y) > MAX_COORD
+    )
+      return null;
+  }
+  let result: { copyId: NodeId; connectorId: NodeId } | undefined;
+  transact(project.doc, "user", () => {
+    const [copyId] = duplicateNodes(project, boardId, [id], offset);
+    if (!copyId) return;
+    const connector = createConnector(project, boardId, {
+      start: { nodeId: id, anchor: side, x: 0, y: 0 },
+      end: { nodeId: copyId, anchor: opposite[side], x: 0, y: 0 },
+    });
+    result = { copyId, connectorId: connector.id };
+  });
+  return result ?? null;
 }

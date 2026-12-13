@@ -479,6 +479,44 @@ export function wireframeLink(connector: Y.Map<unknown>) {
   return;
 }
 
+/** Metadata for the generated part of connector labels. Keep stored user text separate. */
+export function connectorCaption(connector: Y.Map<unknown>) {
+  const nodes = connector.parent;
+  const proposalId = connector.get("proposalId");
+  const sectionId =
+    typeof proposalId === "string" &&
+    ConnectorNode.shape.start.safeParse(connector.get("start")).data?.nodeId;
+  const section: unknown = sectionId && nodes instanceof Y.Map && nodes.get(sectionId);
+  const proposal =
+    section instanceof Y.Map
+      ? readWireframe(section)?.proposals.find((item) => item.id === proposalId)
+      : undefined;
+  return {
+    proposal: proposal ? { label: proposal.label, status: proposal.status } : undefined,
+    trigger: wireframeLink(connector)?.trigger,
+  };
+}
+
+/** Exports and agent reads have no editor locale. */
+export function connectorDisplayLabel(connector: Y.Map<unknown>, label = "") {
+  const { proposal, trigger } = connectorCaption(connector);
+  const triggers = {
+    click: "On click",
+    hover: "While hovering",
+    press: "While pressing",
+    submit: "On submit",
+    keydown: "Key press",
+    "after-delay": "After delay",
+  };
+  return [
+    proposal ? `Proposal ${proposal.label}` : trigger && triggers[trigger],
+    proposal?.status === "adopted" && "Adopted",
+    label,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 export function setLinkTrigger(connector: Y.Map<unknown>, trigger: FlowTrigger) {
   if (!connector.doc || !wireframeLink(connector) || !FlowTrigger.safeParse(trigger).success)
     return false;

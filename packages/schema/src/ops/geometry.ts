@@ -49,6 +49,8 @@ export function boundsOf(box: HitBox): Rect {
 /** What every renderer needs to place a node: the NodeBase geometry plus type and name. */
 export const NodeBox = z.object({
   type: NodeType,
+  shape: z.string().optional().catch(undefined),
+  radius: z.number().nonnegative().optional().catch(undefined),
   x: z.number(),
   y: z.number(),
   w: z.number().nonnegative(),
@@ -74,6 +76,8 @@ const clamp = (value: number, limit: number) => Math.min(limit, Math.max(-limit,
 export function readNodeBox(node: Y.Map<unknown>): NodeBox | null {
   const parsed = NodeBox.safeParse({
     type: node.get("type"),
+    shape: node.get("shape"),
+    radius: node.get("radius"),
     x: node.get("x"),
     y: node.get("y"),
     w: node.get("w"),

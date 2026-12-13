@@ -1,29 +1,38 @@
 import * as Y from "yjs";
 import { z } from "zod";
+import { ConnectorAnchor, ConnectorNode } from "../doc/nodes";
 import { centerOf, readNodeBox, rotatePoint, type HitBox, type Point } from "./geometry";
 
 /*
  * Where the ends of a connector are drawn (03 · Node types). An end is free (`{ x, y }` on the
- * board) or attached (`{ nodeId, x, y }`): an attached end sits on the box of its node, facing the
- * other end, and follows the node when it moves; its `x`/`y` keep the last position written, which
+ * board) or attached with a nodeId and local anchor. It follows the live outline of the target.
+ * Its `x`/`y` keep the last position written, which
  * is where the end stays when the node is gone. A node deleted by a peer while this end was being
  * attached therefore reads as a free end at that position (read-time repair, nothing is written).
  */
 
 export const CONNECTOR_STYLES = ["straight", "elbow", "curved"] as const;
 export type ConnectorStyle = (typeof CONNECTOR_STYLES)[number];
-export const CONNECTOR_CAPS = ["none", "arrow", "dot"] as const;
+export const CONNECTOR_CAPS = ConnectorNode.shape.endCap.options;
 export type ConnectorCap = (typeof CONNECTOR_CAPS)[number];
 
 export const DEFAULT_CONNECTOR_STROKE = "#4B5563";
-/** Space left between an attached end and the box of its node, in board units (mock: 14). */
-export const CONNECTOR_GAP = 14;
+/** Space left between an attached end and the outline of its node, in board units. */
+export const CONNECTOR_GAP = 5;
 
-export type ConnectorEnd = { nodeId?: string; x: number; y: number };
+export type Anchor = z.infer<typeof ConnectorAnchor>;
+export type ConnectorBox = HitBox & { shape?: string | undefined; radius?: number | undefined };
+export type ConnectorEnd = {
+  nodeId?: string | undefined;
+  anchor?: Anchor | undefined;
+  x: number;
+  y: number;
+};
 
 const Finite = z.number().refine(Number.isFinite);
 const End = z.object({
   nodeId: z.string().min(1).optional().catch(undefined),
+  anchor: ConnectorAnchor.optional().catch(undefined),
   x: Finite,
   y: Finite,
 });
@@ -41,6 +50,9 @@ export type ConnectorView = {
   endCap: ConnectorCap;
   stroke: string;
   dashed: boolean;
+  labelPosition?: number | undefined;
+  bend?: ConnectorNode["bend"];
+  elbow?: ConnectorNode["elbow"];
   proposalId?: string | undefined;
 };
 
@@ -48,8 +60,8 @@ export type ConnectorView = {
 export function readConnectorEnd(value: unknown): ConnectorEnd | null {
   const parsed = End.safeParse(value);
   if (!parsed.success) return null;
-  const { nodeId, x, y } = parsed.data;
-  return nodeId === undefined ? { x, y } : { nodeId, x, y };
+  const { nodeId, anchor, x, y } = parsed.data;
+  return nodeId === undefined ? { x, y } : { nodeId, x, y, ...(anchor && { anchor }) };
 }
 
 /**
@@ -74,6 +86,9 @@ export function readConnectorView(node: Y.Map<unknown>): ConnectorView | null {
     endCap: Cap.catch("arrow").parse(node.get("endCap")),
     stroke: Stroke.parse(node.get("stroke")),
     proposalId: z.string().optional().catch(undefined).parse(node.get("proposalId")),
+    labelPosition: ConnectorNode.shape.labelPosition.safeParse(node.get("labelPosition")).data,
+    bend: ConnectorNode.shape.bend.safeParse(node.get("bend")).data,
+    elbow: ConnectorNode.shape.elbow.safeParse(node.get("elbow")).data,
     dashed: Dashed.parse(node.get("dashed")),
   };
 }
@@ -81,7 +96,7 @@ export function readConnectorView(node: Y.Map<unknown>): ConnectorView | null {
 export type Side = "left" | "right" | "top" | "bottom";
 
 /** Where an end is drawn: the point, the unit direction the line leaves it in, its node's box. */
-export type ResolvedEnd = { point: Point; direction: Point; box: HitBox | null };
+export type ResolvedEnd = { point: Point; direction: Point; box: ConnectorBox | null };
 
 const NORMALS: Record<Side, Point> = {
   left: { x: -1, y: 0 },
@@ -152,16 +167,76 @@ function unit(from: Point, to: Point): Point {
     : { x: (to.x - from.x) / length, y: (to.y - from.y) / length };
 }
 
-/**
- * Where both ends of a connector are drawn. `boxOf` gives the box of a live node an end may
- * attach to (null when it is gone or cannot hold an end). An attached end faces the other end
- * (its node's center, or its point when free): straight and curved ends sit where the line from
- * the center crosses the box, elbow ends in the middle of the side facing the other end. Every
- * attached end keeps `gap` from its box.
- */
+/** Intersect a centre ray with the actual outline in local coordinates.
+ * u and v are measured in half widths and half heights, with the origin at the centre.
+ * The gradient of each outline gives the outward normal in board units. */
+function outline(box: ConnectorBox, u: number, v: number) {
+  const w = Math.max(box.w / 2, 1e-6);
+  const h = Math.max(box.h / 2, 1e-6);
+  if (!u && !v) u = 1;
+  let divisor = Math.max(Math.abs(u), Math.abs(v));
+  let normal: Point =
+    Math.abs(u) >= Math.abs(v) ? { x: Math.sign(u), y: 0 } : { x: 0, y: Math.sign(v) };
+  if (box.shape === "ellipse") {
+    divisor = Math.hypot(u, v);
+    normal = { x: u / w, y: v / h };
+  } else if (box.shape === "diamond") {
+    divisor = Math.abs(u) + Math.abs(v);
+    normal = { x: Math.sign(u) / w, y: Math.sign(v) / h };
+  } else if (box.shape === "triangle") {
+    divisor = Math.max(v, 2 * Math.abs(u) - v);
+    normal = divisor === v ? NORMALS.bottom : { x: (2 * Math.sign(u)) / w, y: -1 / h };
+  } else if (box.shape === "rect") {
+    const r = Math.min(box.radius ?? 18, w, h);
+    const x = (Math.abs(u) * w) / divisor,
+      y = (Math.abs(v) * h) / divisor;
+    const cx = w - r,
+      cy = h - r;
+    if (x > cx && y > cy) {
+      // Solve |t * ray - cornerCentre|² = radius² for the outer intersection.
+      const a = x * x + y * y,
+        b = x * cx + y * cy;
+      const t = (b + Math.sqrt(Math.max(0, b * b - a * (cx * cx + cy * cy - r * r)))) / a;
+      divisor /= t;
+      normal = { x: Math.sign(u) * (t * x - cx), y: Math.sign(v) * (t * y - cy) };
+    }
+  }
+  return {
+    x: (1 + u / divisor) / 2,
+    y: (1 + v / divisor) / 2,
+    normal: unit({ x: 0, y: 0 }, normal),
+  };
+}
+
+export function projectAnchor(box: ConnectorBox, toward: Point): Point {
+  const p = toLocal(box, toward);
+  const { x, y } = outline(
+    box,
+    box.w ? (2 * (p.x - box.x)) / box.w - 1 : 0,
+    box.h ? (2 * (p.y - box.y)) / box.h - 1 : 0,
+  );
+  return { x: Math.min(1, Math.max(0, x)), y: Math.min(1, Math.max(0, y)) };
+}
+
+/** Re-project on resize (including round corners), then rotate the normal and the point together. */
+export function resolveAnchor(box: ConnectorBox, anchor: Anchor, gap = CONNECTOR_GAP): ResolvedEnd {
+  const ray =
+    typeof anchor === "string" ? NORMALS[anchor] : { x: anchor.x * 2 - 1, y: anchor.y * 2 - 1 };
+  const { x, y, normal } = outline(box, ray.x, ray.y);
+  return {
+    box,
+    direction: rotateVector(normal, box.rotation),
+    point: toBoard(box, {
+      x: box.x + x * box.w + gap * normal.x,
+      y: box.y + y * box.h + gap * normal.y,
+    }),
+  };
+}
+
+/** Older ends without anchors keep facing the other node dynamically. */
 export function resolveConnectorEnds(
   view: Pick<ConnectorView, "start" | "end" | "style">,
-  boxOf: (nodeId: string) => HitBox | null,
+  boxOf: (nodeId: string) => ConnectorBox | null,
   gap = CONNECTOR_GAP,
 ): { start: ResolvedEnd; end: ResolvedEnd } {
   // Both ends on one node would meet in a point: both are then drawn free.
@@ -170,7 +245,7 @@ export function resolveConnectorEnds(
   const endBox = view.end.nodeId === undefined || same ? null : boxOf(view.end.nodeId);
   const startRef = startBox ? centerOf(startBox) : { x: view.start.x, y: view.start.y };
   const endRef = endBox ? centerOf(endBox) : { x: view.end.x, y: view.end.y };
-  const resolve = (end: ConnectorEnd, box: HitBox | null, other: Point): ResolvedEnd => {
+  const resolve = (end: ConnectorEnd, box: ConnectorBox | null, other: Point): ResolvedEnd => {
     if (!box) {
       const point = { x: end.x, y: end.y };
       return {
@@ -179,12 +254,9 @@ export function resolveConnectorEnds(
         box: null,
       };
     }
-    const side = sideToward(box, other);
-    const normal = rotateVector(NORMALS[side], box.rotation);
-    if (view.style === "elbow")
-      return { point: sideMidpoint(box, side, gap), direction: normal, box };
-    const point = boundaryPoint(box, other, gap);
-    return { point, direction: view.style === "straight" ? unit(point, other) : normal, box };
+    const anchor =
+      end.anchor ?? (view.style === "elbow" ? sideToward(box, other) : projectAnchor(box, other));
+    return resolveAnchor(box, anchor, gap);
   };
   return {
     start: resolve(view.start, startBox, endRef),
@@ -194,22 +266,19 @@ export function resolveConnectorEnds(
 
 /**
  * The box of a node a connector end can attach to, read from the board's nodes map: any node
- * with a valid box except connectors, sections and groups. Proposal connectors may start on a section.
+ * with a valid box except connectors and groups.
  */
-export function attachableBox(
-  nodes: Y.Map<unknown>,
-  nodeId: string,
-  proposalId?: string,
-): HitBox | null {
+export function attachableBox(nodes: Y.Map<unknown>, nodeId: string): ConnectorBox | null {
   const node: unknown = nodes.get(nodeId);
   if (!(node instanceof Y.Map)) return null;
   const box = readNodeBox(node as Y.Map<unknown>);
-  if (!box || (!ATTACHABLE.has(box.type) && !(proposalId && box.type === "section"))) return null;
-  return { x: box.x, y: box.y, w: box.w, h: box.h, rotation: box.rotation };
+  if (!box || !ATTACHABLE.has(box.type)) return null;
+  return box;
 }
 
 const ATTACHABLE: ReadonlySet<string> = new Set([
   "frame",
+  "section",
   "sticky",
   "text",
   "shape",
@@ -228,5 +297,5 @@ export function connectorEndsIn(
 ): { view: ConnectorView; start: ResolvedEnd; end: ResolvedEnd } | null {
   const view = readConnectorView(connector);
   if (!view) return null;
-  return { view, ...resolveConnectorEnds(view, (id) => attachableBox(nodes, id, view.proposalId)) };
+  return { view, ...resolveConnectorEnds(view, (id) => attachableBox(nodes, id)) };
 }

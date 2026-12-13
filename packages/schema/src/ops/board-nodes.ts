@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { connectorEndsIn } from "./connector-geometry";
+import { connectorRouteIn, routeBounds } from "./connector-routing";
 import { boundsOf, readNodeBox, type NodeBox } from "./geometry";
 import { readZOrder } from "./z-order";
 import type { BoardId, NodeId, ProjectDocAccessor } from "../index";
@@ -16,26 +16,15 @@ export type BoardNode = {
 const Locked = z.boolean().catch(false);
 const ParentId = z.string().optional().catch(undefined);
 
-/** The box of a connector: around its two ends as drawn now (they follow attached nodes). */
+/** The box of a connector: around its routed path as drawn now (they follow attached nodes). */
 function connectorBox(nodes: Y.Map<unknown>, source: Y.Map<unknown>, box: NodeBox): NodeBox | null {
-  const ends = connectorEndsIn(nodes, source);
-  if (!ends) return null;
-  const { start, end } = ends;
-  const x = Math.min(start.point.x, end.point.x);
-  const y = Math.min(start.point.y, end.point.y);
-  return {
-    ...box,
-    x,
-    y,
-    w: Math.max(start.point.x, end.point.x) - x,
-    h: Math.max(start.point.y, end.point.y) - y,
-    rotation: 0,
-  };
+  const route = connectorRouteIn(nodes, source);
+  return route ? { ...box, ...routeBounds(route), rotation: 0 } : null;
 }
 
 /**
  * Valid nodes of a board in z-order (last = on top). Nodes a peer wrote badly are left out.
- * Boxes are read as they are drawn: a connector spans its ends, which follow attached nodes, and
+ * Boxes are read as they are drawn: a connector spans its path, which follow attached nodes, and
  * a group (no background of its own) spans its members, so it stays right while members move, go
  * or arrive from peers. A group with no member left is not listed.
  */

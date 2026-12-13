@@ -119,8 +119,19 @@ export const ShapeNode = NodeBase.extend({
 });
 export type ShapeNode = z.infer<typeof ShapeNode>;
 
-const ConnectorEnd = z.object({ nodeId: NodeId.optional(), x: z.number(), y: z.number() });
-const ConnectorCap = z.enum(["none", "arrow", "dot"]);
+const fraction = z.number().min(0).max(1);
+export const ConnectorAnchor = z.union([
+  z.enum(["top", "right", "bottom", "left"]),
+  z.object({ x: fraction, y: fraction }),
+]);
+const ConnectorEnd = z.object({
+  nodeId: NodeId.optional(),
+  anchor: ConnectorAnchor.optional(),
+  x: z.number(),
+  y: z.number(),
+});
+const offset = z.number().min(-100000).max(100000);
+const ConnectorCap = z.enum(["none", "arrow", "triangle", "dot", "bar"]);
 
 export const ConnectorNode = NodeBase.extend({
   type: z.literal("connector"),
@@ -130,6 +141,12 @@ export const ConnectorNode = NodeBase.extend({
   startCap: ConnectorCap,
   endCap: ConnectorCap,
   label: z.string().optional(),
+  labelPosition: fraction.optional(),
+  bend: z.object({ x: offset, y: offset }).nullable().optional(),
+  elbow: z
+    .object({ axis: z.enum(["x", "y"]), offset })
+    .nullable()
+    .optional(),
   stroke: z.string(),
   dashed: z.boolean(),
   proposalId: z.string().optional(),

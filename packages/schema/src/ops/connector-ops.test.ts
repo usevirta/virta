@@ -4,13 +4,17 @@ import { NodeId, projectDoc, projectDocToJSON, type Node, type ProjectDocAccesso
 import { readBoardNodes } from "./board-nodes";
 import {
   boundaryPoint,
+  connectorEndsIn,
+  resolveAnchor,
+  projectAnchor,
   resolveConnectorEnds,
   sideMidpoint,
   sideToward,
   type ConnectorEnd,
 } from "./connector-geometry";
 import { createConnector, setConnectorEnd } from "./connector-ops";
-import { deleteNodes, duplicateNodes, moveNodes } from "./node-ops";
+import { routeConnector, nearestOnRoute } from "./connector-routing";
+import { connectedCopy, deleteNodes, duplicateNodes, moveNodes } from "./node-ops";
 import { BOARD, emptyProject, projectWith, testUndo } from "./node-test-utils";
 import { setWhiteboardFields } from "./whiteboard-ops";
 
@@ -135,15 +139,15 @@ describe("connectors", () => {
       endCap: "arrow",
       dashed: false,
       label: "",
-      start: { nodeId: A, x: 114, y: 25 },
-      end: { nodeId: B, x: 286, y: 25 },
+      start: { nodeId: A, x: 105, y: 25 },
+      end: { nodeId: B, x: 295, y: 25 },
     });
     expect(fields(project, connector.id)?.get("label")).toBeInstanceOf(Y.Text);
-    expect(boxOf(project, connector.id)).toMatchObject({ x: 114, y: 25, w: 172, h: 0 });
+    expect(boxOf(project, connector.id)).toMatchObject({ x: 105, y: 25, w: 190, h: 0 });
     expect(() => projectDocToJSON(project.doc)).not.toThrow();
   });
 
-  it("stores an end as free when its node is missing, itself a connector or a section", () => {
+  it("stores an end as free when its node is missing, or itself a connector", () => {
     const project = twoShapes();
     const first = createConnector(project, BOARD, {
       start: { x: 0, y: 0 },
@@ -191,7 +195,7 @@ describe("connectors", () => {
     const box = boxOf(project, connector.id);
     // B now sits at (300, 200): the end moves to its upper left, the start leaves A's bottom.
     expect(box?.y).toBeGreaterThan(25);
-    expect((box?.y ?? 0) + (box?.h ?? 0)).toBeCloseTo(186);
+    expect((box?.y ?? 0) + (box?.h ?? 0)).toBeCloseTo(195.76);
   });
 
   it("moves free ends with the connector and leaves attached ones on their node", () => {
@@ -216,7 +220,7 @@ describe("connectors", () => {
     expect(setConnectorEnd(project, BOARD, connector.id, "end", { nodeId: B, x: 0, y: 0 })).toBe(
       true,
     );
-    expect(endOf(project, connector.id, "end")).toEqual({ nodeId: B, x: 286, y: 25 });
+    expect(endOf(project, connector.id, "end")).toEqual({ nodeId: B, x: 295, y: 25 });
     undo.undo();
     expect(endOf(project, connector.id, "end")).toEqual({ x: 600, y: 25 });
     setConnectorEnd(project, BOARD, connector.id, "end", { x: 700, y: 80 });
@@ -234,7 +238,7 @@ describe("connectors", () => {
     const undo = testUndo(project);
     expect(deleteNodes(project, BOARD, [B])).toEqual([B]);
     // B was at (400, 0): the end stays where it was drawn, left of B by the gap.
-    expect(endOf(project, connector.id, "end")).toEqual({ x: 386, y: 25 });
+    expect(endOf(project, connector.id, "end")).toEqual({ x: 395, y: 25 });
     expect(endOf(project, connector.id, "start")).toMatchObject({ nodeId: A });
     undo.undo();
     expect(endOf(project, connector.id, "end")).toMatchObject({ nodeId: B });
@@ -320,13 +324,13 @@ describe("connectors with peers", () => {
     for (const peer of [deleter, attacher]) {
       // The stale id stays in the document (no repair write) but the end is drawn free, where it
       // was attached.
-      expect(endOf(peer, connector.id, "end")).toEqual({ nodeId: B, x: 286, y: 25 });
-      expect(boxOf(peer, connector.id)).toMatchObject({ x: 114, w: 172 });
+      expect(endOf(peer, connector.id, "end")).toEqual({ nodeId: B, x: 295, y: 25 });
+      expect(boxOf(peer, connector.id)).toMatchObject({ x: 105, w: 190 });
     }
     expect(projectDocToJSON(deleter.doc)).toEqual(projectDocToJSON(attacher.doc));
     // The next move of the connector writes that end as free.
     moveNodes(deleter, BOARD, [connector.id], 5, 5);
-    expect(endOf(deleter, connector.id, "end")).toEqual({ x: 291, y: 30 });
+    expect(endOf(deleter, connector.id, "end")).toEqual({ x: 300, y: 30 });
   });
 
   it("reads both ends as free when two peers attach them to the same node", () => {
@@ -341,15 +345,15 @@ describe("connectors with peers", () => {
     sync(left, right);
     for (const peer of [left, right]) {
       // Both ids stay stored (no repair write); each end is drawn where its peer attached it.
-      expect(endOf(peer, connector.id, "start")).toEqual({ nodeId: A, x: 114, y: 25 });
-      expect(endOf(peer, connector.id, "end")).toEqual({ nodeId: A, x: -14, y: 25 });
-      expect(boxOf(peer, connector.id)).toMatchObject({ x: -14, y: 25, w: 128, h: 0 });
+      expect(endOf(peer, connector.id, "start")).toEqual({ nodeId: A, x: 105, y: 25 });
+      expect(endOf(peer, connector.id, "end")).toEqual({ nodeId: A, x: -5, y: 25 });
+      expect(boxOf(peer, connector.id)).toMatchObject({ x: -5, y: 25, w: 110, h: 0 });
     }
     expect(projectDocToJSON(left.doc)).toEqual(projectDocToJSON(right.doc));
     // The next move writes both ends free.
     moveNodes(left, BOARD, [connector.id], 10, 0);
-    expect(endOf(left, connector.id, "start")).toEqual({ x: 124, y: 25 });
-    expect(endOf(left, connector.id, "end")).toEqual({ x: -4, y: 25 });
+    expect(endOf(left, connector.id, "start")).toEqual({ x: 115, y: 25 });
+    expect(endOf(left, connector.id, "end")).toEqual({ x: 5, y: 25 });
   });
 
   it("keeps one end per peer when both edit different ends at once", () => {
@@ -370,5 +374,96 @@ describe("connectors with peers", () => {
 
   it("starts from an empty project without errors", () => {
     expect(readBoardNodes(emptyProject(), BOARD)).toEqual([]);
+  });
+});
+
+describe("magnetic anchors", () => {
+  const box = { x: 0, y: 0, w: 100, h: 50, rotation: 0 };
+  it("uses the true outlines of polygons, ellipses and rounded rectangles", () => {
+    const toward = { x: 100, y: 50 };
+    expect(projectAnchor({ ...box, shape: "diamond" }, toward)).toEqual({ x: 0.75, y: 0.75 });
+    const ellipse = { ...box, shape: "ellipse" };
+    const p = projectAnchor(ellipse, toward);
+    expect(p.x).toBeCloseTo(0.5 + Math.SQRT1_2 / 2);
+    expect(p.y).toBeCloseTo(p.x);
+    const edge = resolveAnchor(ellipse, p, 0).point;
+    const { point, direction } = resolveAnchor(ellipse, p);
+    expect(Math.hypot(point.x - edge.x, point.y - edge.y)).toBeCloseTo(5);
+    expect(direction.y).toBeCloseTo(2 * direction.x);
+    expect(resolveAnchor({ ...box, shape: "triangle" }, "right", 0).point).toEqual({
+      x: 75,
+      y: 25,
+    });
+    expect(projectAnchor({ ...box, shape: "rect", radius: 10 }, toward).x).toBeLessThan(1);
+  });
+
+  it("persists local anchors while a peer resizes and rotates the target", () => {
+    const seed = twoShapes();
+    const wire = createConnector(seed, BOARD, {
+      start: { nodeId: A, anchor: "right", x: 0, y: 0 },
+      end: { x: 200, y: 0 },
+    });
+    const [a, b] = fork(seed);
+    setConnectorEnd(a, BOARD, wire.id, "end", {
+      nodeId: B,
+      anchor: { x: 0, y: 0.4 },
+      x: 300,
+      y: 20,
+    });
+    fields(b, B)?.set("w", 200);
+    fields(b, B)?.set("rotation", 90);
+    sync(a, b);
+    for (const peer of [a, b]) {
+      const ends = connectorEndsIn(nodes(peer)!.y, fields(peer, wire.id)!);
+      expect(ends?.view.start.anchor).toBe("right");
+      expect(ends?.view.end.anchor).toEqual({ x: 0, y: 0.4 });
+      expect(ends?.end.point.x).toBeCloseTo(405);
+      expect(ends?.end.point.y).toBeCloseTo(-80);
+    }
+  });
+
+  it("sends a back-facing elbow outside both targets and lets the middle move", () => {
+    const start = resolveAnchor(box, "left");
+    const end = resolveAnchor({ ...box, x: 300 }, "right");
+    const route = routeConnector("elbow", start, end);
+    expect(route.points[1]!.x).toBeLessThan(-5);
+    expect(route.points.at(-2)!.x).toBeGreaterThan(405);
+    expect(Math.abs(route.handle!.y - 25)).toBeGreaterThan(25);
+    for (let i = 1; i < route.points.length; i++) {
+      const a = route.points[i - 1]!,
+        b = route.points[i]!;
+      expect(a.x === b.x || a.y === b.y).toBe(true);
+      if (a.y === b.y && a.y > 0 && a.y < 50)
+        expect(Math.max(a.x, b.x) < 0 || Math.min(a.x, b.x) > 400).toBe(true);
+    }
+    const moved = routeConnector("elbow", start, end, { elbow: { axis: "y", offset: 120 } });
+    expect(moved.handle).toEqual({ x: 200, y: 145 });
+    expect(nearestOnRoute(moved, moved.handle!).fraction).toBeCloseTo(0.5);
+  });
+
+  it("keeps terminal normals and a smooth join through the dragged bend", () => {
+    const start = resolveAnchor(box, "right");
+    const end = resolveAnchor({ ...box, x: 300 }, "left");
+    expect(routeConnector("curved", start, end).handle!.y).toBeLessThan(25);
+    const path = routeConnector("curved", start, end, { bend: { x: 0, y: 80 } });
+    expect(path.handle).toEqual({ x: 200, y: 105 });
+    expect(path.d).toMatch(/^M105 25 C[\d.]+ 25 .* 200 105 C.* [\d.]+ 25 295 25$/);
+    expect(path.label.y).toBeCloseTo(105);
+    expect(path.startTip.x).toBe(-1);
+    expect(path.endTip.x).toBe(1);
+    expect(routeConnector("straight", start, end, { labelPosition: 0.25 }).label.x).toBe(152.5);
+  });
+
+  it("creates and undoes a connected copy in one step", () => {
+    const original = projectWith([shape(A, 0, 0)]);
+    const undo = testUndo(original);
+    const result = connectedCopy(original, BOARD, A, "bottom")!;
+    expect(endOf(original, result.connectorId, "end")).toMatchObject({
+      nodeId: result.copyId,
+      anchor: "top",
+    });
+    undo.undo();
+    expect(readBoardNodes(original, BOARD).map((item) => item.id)).toEqual([A]);
+    undo.destroy();
   });
 });

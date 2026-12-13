@@ -1,5 +1,6 @@
 import * as Y from "yjs";
 import { z } from "zod";
+import { ConnectorNode } from "../doc/nodes";
 import {
   WireframeBlock,
   newId,
@@ -154,6 +155,9 @@ export function isWhiteboardType(type: unknown): type is WhiteboardType {
 const STYLE_FIELDS = {
   freehand: { stroke: z.string().regex(/^#[\da-f]{6}$/i), width: z.number().positive().max(1000) },
   connector: {
+    bend: ConnectorNode.shape.bend.unwrap(),
+    elbow: ConnectorNode.shape.elbow.unwrap(),
+    labelPosition: ConnectorNode.shape.labelPosition.unwrap(),
     style: z.enum(CONNECTOR_STYLES),
     startCap: z.enum(CONNECTOR_CAPS),
     endCap: z.enum(CONNECTOR_CAPS),
@@ -181,6 +185,9 @@ export type WhiteboardPatch = Partial<{
   width: number;
   strokeWidth: number;
   radius: number;
+  bend: ConnectorNode["bend"];
+  elbow: ConnectorNode["elbow"];
+  labelPosition: number;
   style: ConnectorStyle;
   startCap: ConnectorCap;
   endCap: ConnectorCap;
@@ -235,7 +242,8 @@ export function readNodeText(node: Y.Map<unknown>): string {
  * migration and, for strings an old peer writes later, from the server (`followLegacyNodeText`).
  */
 export function nodeText(project: ProjectDocAccessor, boardId: BoardId, id: NodeId): Y.Text | null {
-  const text: unknown = nodeMap(project, boardId, id)?.get("text");
+  const node = nodeMap(project, boardId, id);
+  const text: unknown = node?.get(node.get("type") === "connector" ? "label" : "text");
   return text instanceof Y.Text ? text : null;
 }
 

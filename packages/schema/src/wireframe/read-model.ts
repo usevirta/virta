@@ -12,6 +12,7 @@ import {
 } from "../doc";
 import { NotFoundError, ValidationError } from "../errors";
 import { readBreakpointSettings } from "../ops/breakpoint-ops";
+import { connectorSummary } from "../ops/connector-routing";
 import { readZOrder } from "../ops/z-order";
 import { cssName } from "../token-names";
 import { readComponents } from "../ydoc/component-ops";
@@ -47,6 +48,7 @@ export type WireframeReadModel = {
   screens: { key: string; sketches: { breakpointId: string; root: WfNode }[] }[];
   links: {
     connectorId: NodeId;
+    geometry: ReturnType<typeof connectorSummary>;
     from: { screenKey: string; blockId: NodeId };
     toScreenKey: string;
     trigger: Flow["trigger"];
@@ -266,6 +268,7 @@ export function buildWireframeReadModel(
     if (link)
       links.push({
         connectorId: node.id,
+        geometry: connectorSummary(nodes.y, nodes.at(node.id)!.y),
         from: { screenKey: link.from, blockId },
         toScreenKey: link.to,
         trigger: link.trigger,
