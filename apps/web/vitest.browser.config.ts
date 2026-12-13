@@ -115,6 +115,9 @@ export default mergeConfig(
       setupFiles: ["./src/test/browser-setup.ts"],
       // Frame tests run the real runtime bundle inside sandboxed frames.
       globalSetup: ["../../packages/runtime/src/test/bundle-setup.ts"],
+      // Monaco's HTML and CSS completions read the model after their worker answers, without
+      // checking it still exists: a test that closes the editor mid-suggestion trips it.
+      onUnhandledError: (error) => !String(error.message).includes("TextModelPart is disposed"),
       // Shared CI runners are several times slower than a workstation: timing-bound browser
       // tests get longer polls and one retry there, so a slow frame load is not a failure.
       ...(process.env["CI"]
