@@ -1,6 +1,6 @@
 import { Icon } from "./Icon";
 
-export function Cursor({ agent = false }: { agent?: boolean }) {
+export function Cursor({ agent = false, name = "Mira" }: { agent?: boolean; name?: string }) {
   return (
     <span className={agent ? "cursor machine" : "cursor designer"}>
       <svg viewBox="0 0 24 26" width="24" height="26" aria-hidden="true">
@@ -19,7 +19,7 @@ export function Cursor({ agent = false }: { agent?: boolean }) {
             Agent · MCP
           </>
         ) : (
-          "Mira"
+          name
         )}
       </span>
     </span>

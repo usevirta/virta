@@ -1,110 +1,130 @@
-import { Cursor } from "./Demo";
+import { Example, TrailPhoto } from "./Examples";
 import { Icon } from "./Icon";
-
-export function TrailPhoto() {
-  return (
-    <img
-      className="trail-photo"
-      alt=""
-      src="/dolomites.webp"
-      width={1774}
-      height={887}
-      loading="lazy"
-      decoding="async"
-    />
-  );
-}
 
 function Instances() {
   return (
     <div className="instances">
-      <code>&lt;alto-button&gt;</code>
-      <svg viewBox="0 0 180 38" fill="none" stroke="currentColor">
-        <path d="M90 0V12Q90 19 82 19H9Q1 19 1 27V38M90 12Q90 19 98 19H171Q179 19 179 27V38" />
+      <div className="master panel">
+        <div className="line">
+          <Icon name="component" />
+          <code>&lt;alto-button&gt;</code>
+        </div>
+        <div>
+          <b>Variant axes</b>
+          <span>variant</span> Solid · Outline
+        </div>
+        <div>
+          <span>size</span> sm · md · lg
+        </div>
+        <div>
+          <b>Slots</b>
+          <code>label</code>
+          <code>icon</code>
+        </div>
+      </div>
+      <svg viewBox="0 0 320 40" fill="none" stroke="var(--accent)" strokeDasharray="3 2">
+        <path d="M160 0V6Q160 13 153 13H112Q102 13 102 23V40M160 6Q160 13 167 13H256Q266 13 266 23V40" />
       </svg>
-      <div>
-        <span>
-          Save trail <Icon name="plus" />
-        </span>
-        <span>
-          View map <Icon name="arrow" />
-        </span>
+      <div className="copies">
+        {["Trails", "Guide"].map((name, i) => (
+          <div key={name}>
+            <span className="caption">
+              <Icon name="frame" />
+              {name}
+            </span>
+            <strong>{i ? "Seceda" : "Dolomites"}</strong>
+            <span className="instance-button">
+              {i ? "Save trail" : "View trail"}
+              <Icon name={i ? "plus" : "arrow"} />
+            </span>
+          </div>
+        ))}
       </div>
     </div>
   );
 }
+
+const tokens = [
+  ["Surface", "#F7F9F1", "#0C2B2A"],
+  ["Text", "#16453A", "#F7F9F1"],
+  ["Ridge", "#D2EF92", "#327365"],
+] as const;
 
 function Modes() {
   return (
-    <div className="altitude">
-      <div>
+    <div className="modes">
+      <div className="collection panel">
+        <div>
+          <b>Trail colors</b>
+          <b>Light</b>
+          <b>Dark</b>
+        </div>
+        {tokens.map(([name, light, dark]) => (
+          <div key={name}>
+            <span>{name}</span>
+            {[light, dark].map((value) => (
+              <code key={value}>
+                <i style={{ background: value }} />
+                {value}
+              </code>
+            ))}
+          </div>
+        ))}
+      </div>
+      <div className="altitude">
         <strong>Seceda</strong>
         <Icon name="sun" />
         <Icon name="moon" />
+        <svg viewBox="0 0 260 65" preserveAspectRatio="none">
+          <path
+            d="M0 56 13 48 20 49 37 31 45 38 55 27 68 39 85 22 91 23 114 4 120 14 128 11 151 40 158 34 174 51 203 18 215 27 221 24 239 46 246 43 260 54V65H0Z"
+            fill="currentColor"
+          />
+          <path
+            d="M0 44 31 54 44 47 71 59 107 30 128 41 143 37 160 54 184 38 218 55 240 52 260 39V65H0Z"
+            fill="var(--pine)"
+          />
+        </svg>
       </div>
-      <svg viewBox="0 0 260 65" preserveAspectRatio="none">
-        <path
-          d="M0 56 13 48 20 49 37 31 45 38 55 27 68 39 85 22 91 23 114 4 120 14 128 11 151 40 158 34 174 51 203 18 215 27 221 24 239 46 246 43 260 54V65H0Z"
-          fill="currentColor"
-        />
-        <path
-          d="M0 44 31 54 44 47 71 59 107 30 128 41 143 37 160 54 184 38 218 55 240 52 260 39V65H0Z"
-          fill="var(--pine)"
-        />
-      </svg>
-    </div>
-  );
-}
-
-function Flow() {
-  return (
-    <div className="flow-preview">
-      <div>
-        <TrailPhoto />
-        <strong>Alto</strong>
-        <span>
-          Trails <Icon name="arrow" />
-        </span>
-      </div>
-      <svg viewBox="0 0 80 50" fill="none" stroke="currentColor" strokeWidth="2.5">
-        <path d="M4 45H32Q40 45 40 37V14Q40 6 48 6H78l-6-5m6 5-6 5" />
-        <circle cx="4" cy="45" r="3" fill="currentColor" />
-      </svg>
-      <div>
-        <strong>Trails</strong>
-        <span>Tre Cime</span>
-        <span>Seceda</span>
-      </div>
-    </div>
-  );
-}
-
-function Presence() {
-  return (
-    <div className="presence">
-      <div className="pin">
-        <Icon name="comment" />
-        <Icon name="check" />
-      </div>
-      <div className="thread">
-        <strong>Mira</strong>
-        Can we show the elevation here?
-      </div>
-      <Cursor />
     </div>
   );
 }
 
 function Snapshot() {
   return (
-    <div className="snapshot">
-      <TrailPhoto />
-      <div>
-        Alto <Icon name="menu" />
-        <Icon name="close" />
+    <div className="history">
+      <div className="timeline panel">
+        <b>Version history</b>
+        <div>Current version</div>
+        <div>
+          Trail guide<small>Maya</small>
+        </div>
+        <div>
+          Mobile menu<small>Mira</small>
+        </div>
+        <div>
+          First sketch<small>Noa</small>
+        </div>
       </div>
-      <div>
-        Destinations <br /> Journal <br /> About
+      <div className="snapshot">
+        <span className="caption">
+          <Icon name="frame" />
+          Home
+        </span>
+        <div>
+          <TrailPhoto />
+          <b>
+            Alto <Icon name="menu" />
+            <Icon name="close" />
+          </b>
+          <strong>Dolomites</strong>
+          <span>
+            Destinations
+            <br /> Journal
+            <br />
+            About
+          </span>
+        </div>
       </div>
     </div>
   );
@@ -112,20 +132,39 @@ function Snapshot() {
 
 function Git() {
   return (
-    <div className="branches">
-      <svg viewBox="0 0 200 68" fill="none" stroke="currentColor" strokeWidth="2">
-        <path d="M8 54H192" />
-        <circle cx="8" cy="54" r="5" />
-        <circle cx="76" cy="54" r="5" />
-        <g>
-          <path d="M76 54C110 54 92 14 122 14H192" />
-          <circle cx="192" cy="14" r="6" />
-        </g>
-        <circle cx="192" cy="54" r="6" />
-      </svg>
-      <div>
-        <code>trails</code>
-        <code>main</code>
+    <div className="handoff panel">
+      <b>Export</b>
+      <div className="profiles">
+        <div>
+          <Icon name="globe" />
+          Static
+        </div>
+        <div>
+          <Icon name="code" />
+          Vite
+        </div>
+        <div>
+          <Icon name="spark" />
+          Agent
+        </div>
+      </div>
+      <div className="line">
+        <Icon name="github" />
+        alto / trails <code>main</code>
+      </div>
+      <div className="sync">
+        <b>Sync history</b>
+        <div className="line">
+          <Icon name="git" />
+          Trail guide
+          <span className="success">
+            <Icon name="check" />
+            Pushed
+          </span>
+          <span className="pr">
+            PR #12 <Icon name="external" />
+          </span>
+        </div>
       </div>
     </div>
   );
@@ -134,41 +173,37 @@ function Git() {
 const features = [
   {
     title: "Components",
-    body: "Define variants in a library. Each instance can fill the same slots with its own label and icon.",
+    body: "Define a button in the project library. Switch its variant on both frames and see how each instance overrides the label and icon slots.",
+    description:
+      "The alto-button component has variant and size axes. Trails uses View trail with an arrow. Guide uses Save trail with a plus.",
     choices: ["Solid", "Outline"],
     Art: Instances,
   },
   {
     title: "Tokens and modes",
-    body: "Give a color token a value for each mode. Switch a frame from light to dark and its CSS variables update.",
+    body: "Set a light and dark value for each color in a collection. Switch the frame’s mode to see its CSS variables update.",
+    description:
+      "The Trail colors table gives Surface, Text and Ridge a value for each mode. The landscape below uses all three.",
     choices: ["Light", "Dark"],
     Art: Modes,
   },
   {
-    title: "Prototypes and flows",
-    body: "Connect a button to another frame. Choose a starting point and play through the flow to test the route.",
-    choices: ["Start", "Destination"],
-    Art: Flow,
-  },
-  {
-    title: "Live collaboration",
-    body: "See who’s on the board, follow a teammate’s view and pin comments to elements. A lock keeps two editors from overwriting the same source.",
-    choices: ["Comment", "Resolved"],
-    Art: Presence,
-  },
-  {
     title: "Versions and visual snapshots",
-    body: "Save a named version to preview or restore later. Record actions in a snapshot to replay a page state, like an open menu.",
+    body: "Save named versions to revisit a project. Record a snapshot to show the same page in a different state, like a menu left open.",
+    description:
+      "The timeline lists Trail guide, Mobile menu and First sketch. The Home snapshot opens the navigation over the photo.",
     choices: ["Default", "Menu open"],
     Art: Snapshot,
   },
   {
     title: "Export and Git sync",
-    body: "Download a static site, Vite project or agent bundle. Sync a version to GitHub with a direct commit or a pull request.",
+    body: "Download a static site, a Vite project or a bundle for a coding agent. Sync a named version to GitHub with a commit or a pull request.",
+    description:
+      "Vite is selected alongside Static and Agent. Sync history shows the Trail guide version pushed to main or opened as PR #12.",
     choices: ["Commit", "Pull request"],
     Art: Git,
   },
-];
+] as const;
 
 export function Features() {
   return (
@@ -177,26 +212,11 @@ export function Features() {
         A closer look at <em>the tools.</em>
       </h2>
       <div className="examples">
-        {features.map(({ title, body, choices, Art }, index) => (
+        {features.map(({ title, body, choices, description, Art }) => (
           <article key={title} data-reveal="">
-            <div className="vignette art">
-              <div className="sample" aria-hidden="true">
-                <Art />
-              </div>
-              <div className="choices" role="radiogroup" aria-label={title + " example"}>
-                {choices.map((choice, i) => (
-                  <label key={choice}>
-                    <input
-                      type="radio"
-                      name={`example-${index}`}
-                      value={choice}
-                      defaultChecked={i === 0}
-                    />
-                    {choice}
-                  </label>
-                ))}
-              </div>
-            </div>
+            <Example name={title} description={description} choices={choices}>
+              <Art />
+            </Example>
             <h3>{title}</h3>
             <p>{body}</p>
           </article>

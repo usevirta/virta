@@ -36,7 +36,15 @@ describe("prerender", () => {
   it("renders independent example controls with one initial choice per group", () => {
     const home = documents.get("/") ?? [];
     const groups = home.filter((el) => attr(el, "role") === "radiogroup");
-    expect(groups).toHaveLength(6);
+    expect(groups.map((group) => attr(group, "aria-label"))).toEqual([
+      "Prototype example",
+      "Select an element",
+      "Page source",
+      "Components example",
+      "Tokens and modes example",
+      "Versions and visual snapshots example",
+      "Export and Git sync example",
+    ]);
     const names = groups.map((group) => {
       expect(attr(group, "aria-label")).toBeTruthy();
       const inputs = elements(group).filter((el) => attr(el, "type") === "radio");
@@ -48,6 +56,16 @@ describe("prerender", () => {
       return names[0];
     });
     expect(new Set(names).size).toBe(groups.length);
+  });
+  it("links canvas hotspots and code lines to the matching controls", () => {
+    const home = documents.get("/") ?? [];
+    const targets = home
+      .filter((el) => el.tagName === "label" && attr(el, "for"))
+      .map((el) => attr(el, "for"));
+    for (const id of ["present-flow", "flow-canvas", "select-title", "select-action"]) {
+      expect(targets).toContain(id);
+      expect(home.some((el) => attr(el, "id") === id && attr(el, "type") === "radio")).toBe(true);
+    }
   });
   it("keeps the home quick start in step with the self-host guide", () => {
     function commands(path: string) {

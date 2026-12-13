@@ -3,6 +3,7 @@ import "../../web/src/ui/components/Logo.css";
 import "./site.css";
 import "./demo.css";
 import "./features.css";
+import "./workflows.css";
 import "./docs.css";
 
 const scheme = matchMedia("(prefers-color-scheme: dark)");
@@ -192,6 +193,30 @@ for (const button of document.querySelectorAll<HTMLButtonElement>(".copy")) {
 
 for (const item of document.querySelectorAll<HTMLDetailsElement>(".workflow-list details")) {
   item.querySelector("summary")?.addEventListener("click", (event) => {
-    if (item.open) event.preventDefault();
+    if (item.open) {
+      event.preventDefault();
+      return;
+    }
+    // Closing a taller example above this one can move its summary off screen.
+    requestAnimationFrame(() => {
+      if (item.open && item.getBoundingClientRect().top < 0) {
+        item.scrollIntoView({ block: "start", behavior: "instant" });
+      }
+    });
   });
+}
+
+for (const compare of document.querySelectorAll(".compare")) {
+  const options = compare.querySelectorAll("button");
+  for (const button of options) {
+    button.addEventListener("click", () => {
+      const reset = button.getAttribute("aria-pressed") === "true";
+      for (const option of options) {
+        const chosen = !reset && option === button;
+        option.setAttribute("aria-pressed", String(chosen));
+        const label = option.querySelector("span");
+        if (label) label.textContent = chosen ? "Adopted" : "Adopt";
+      }
+    });
+  }
 }

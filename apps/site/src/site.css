@@ -320,7 +320,7 @@ footer nav a {
 summary::-webkit-details-marker {
   display: none;
 }
-.workflow-list .icon-plus,
+.workflow-list summary .icon-plus,
 .start .icon:last-child {
   margin-left: auto;
 }
@@ -349,271 +349,6 @@ summary::-webkit-details-marker {
   container-type: inline-size;
   border-radius: var(--r-lg);
   overflow: hidden;
-}
-.workflow-list .art {
-  position: absolute;
-  right: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 52%;
-  height: clamp(420px, 41vw, 520px);
-  display: grid;
-  place-items: center;
-}
-.workshop,
-.system,
-.prototype,
-.handoff {
-  font-size: 1cqw;
-  position: relative;
-  height: 77em;
-  width: 100%;
-}
-.sticky,
-.sketch,
-.timer,
-.swatch-list,
-.example,
-.preview-photo,
-.route-map,
-.handoff {
-  box-shadow: var(--shadow-dock);
-}
-.sticky {
-  position: absolute;
-  width: 6em;
-  height: 6em;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  padding: 0.75em;
-  background: var(--sticky-yellow);
-  color: var(--sticky-ink);
-  font: 400 4.8em/1 var(--font-display);
-  top: 3em;
-  left: 2.1em;
-  transform: rotate(-7deg);
-}
-.sticky:nth-child(3) {
-  left: 5.7em;
-  top: 8.1em;
-  background: var(--sticky-pink);
-  transform: rotate(5deg);
-  z-index: 1;
-}
-.sticky i {
-  display: inline-block;
-  width: 0.58em;
-  height: 0.58em;
-  background: var(--section-violet);
-  border-radius: 100%;
-  margin-right: 0.17em;
-}
-.sticky i + i {
-  background: var(--agent);
-}
-.timer {
-  display: flex;
-  gap: 0.45em;
-  align-items: center;
-  position: absolute;
-  left: 45%;
-  background: var(--raised);
-  font: 550 3em var(--font-mono);
-  padding: 0.4em 0.8em;
-  border-radius: 2em;
-}
-.timer svg {
-  width: 1em;
-}
-.sketch {
-  position: absolute;
-  right: 11%;
-  top: 19%;
-  width: 35%;
-  height: 69%;
-  background: var(--raised);
-  padding: 4em;
-  border-radius: 1em;
-}
-.sketch span,
-.sketch b,
-.sketch div {
-  display: block;
-  border-radius: 1em;
-  height: 6%;
-  margin-bottom: 2em;
-  background: var(--line);
-}
-.sketch span {
-  width: 45%;
-  background: var(--line-strong);
-}
-.sketch div {
-  height: 60%;
-  border: 1px solid var(--line-strong);
-  background:
-    linear-gradient(to bottom right, transparent 49.6%, var(--line-strong) 50%, transparent 50.4%),
-    linear-gradient(to bottom left, transparent 49.6%, var(--line-strong) 50%, transparent 50.4%);
-}
-.sketch b:last-child {
-  width: 75%;
-}
-.workshop .designer {
-  top: 60%;
-  left: 58%;
-  font-size: 2.6em;
-}
-.art .cursor {
-  animation: none;
-  z-index: 2;
-}
-.swatch-list,
-.example,
-.handoff {
-  background: var(--raised);
-  border-radius: 0.7em;
-}
-.swatch-list {
-  position: absolute;
-  top: 2em;
-  left: 2.8em;
-  font-size: 3.3em;
-  width: 16em;
-  padding: 1.2em;
-}
-.swatch-list span,
-.swatch-list strong,
-.example span,
-.handoff div,
-.preview-photo span {
-  display: flex;
-  align-items: center;
-  gap: 0.7em;
-  padding: 0.6em 0;
-}
-.swatch-list i {
-  width: 1.4em;
-  height: 1.4em;
-  border-radius: 0.3em;
-  background: #16453a;
-}
-.swatch-list span:nth-child(3) i {
-  background: #d2ef92;
-}
-.swatch-list span:nth-child(4) i {
-  background: #f7f9f1;
-  border: 1px solid #bbb;
-}
-.swatch-list code {
-  margin-left: auto;
-  font-size: 0.8em;
-}
-.example {
-  position: absolute;
-  bottom: 2em;
-  right: 3em;
-  display: grid;
-  gap: 3em;
-  padding: 1.7em;
-  width: 12em;
-  font-size: 3.3em;
-  background: #16453a;
-  color: #f7f9f1;
-}
-.example strong,
-.preview-photo,
-.route-map {
-  font: 400 2.45em/1 var(--font-display);
-}
-.example span,
-.preview-photo span {
-  color: #16453a;
-  background: #d2ef92;
-  padding: 0.8em 1em;
-  border-radius: 3em;
-  justify-content: space-between;
-}
-.prototype,
-.agent-art {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.preview-photo,
-.route-map {
-  width: 35%;
-  height: 75%;
-  display: grid;
-  align-content: center;
-  justify-items: center;
-  gap: 0.5em;
-  position: relative;
-  font-size: 9em;
-}
-.preview-photo {
-  isolation: isolate;
-  color: #fff;
-}
-.preview-photo::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(#09192b22, #09192b66);
-  z-index: -1;
-}
-.preview-photo .trail-photo {
-  z-index: -2;
-}
-.preview-photo span {
-  background: white;
-  color: #19261f;
-  font: 600 0.25em var(--font-ui);
-  gap: 1em;
-}
-.example .icon,
-.preview-photo .icon,
-.handoff .icon,
-.swatch-list .icon {
-  width: 1.1em;
-  height: 1.1em;
-}
-.prototype > svg {
-  width: 14%;
-  color: var(--flow);
-}
-.route-map {
-  font-size: 6em;
-  background: #f7f9f1;
-  color: #16453a;
-}
-.route-map svg {
-  width: 73%;
-  fill: currentColor;
-}
-.handoff {
-  width: 74%;
-  height: auto;
-  padding: 1.6em;
-  font-size: 3.5cqw;
-  line-height: 1.5;
-}
-.handoff div:first-child {
-  font-weight: 650;
-  font-size: 1.15em;
-}
-.handoff code {
-  font-size: 0.87em;
-  color: var(--secondary);
-}
-.handoff div:nth-child(3) {
-  margin-block: 1.3em;
-  padding: 0.85em;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-sm);
-}
-.handoff div:last-child {
-  color: var(--accent);
 }
 .agents {
   background: var(--sunken);
@@ -707,34 +442,6 @@ summary::-webkit-details-marker {
 }
 .agents a:hover {
   text-decoration: underline;
-}
-.agent-art {
-  height: 100%;
-  min-height: min(390px, 38vw);
-  isolation: isolate;
-  background-color: transparent;
-  mask-image: linear-gradient(transparent, black 10%, black 90%, transparent);
-}
-.agent-art .sketch {
-  top: 50%;
-  left: 10%;
-  width: 44%;
-  font-size: 1cqw;
-  height: 62cqw;
-  transform: translateY(-60%) rotate(-9deg);
-}
-.agent-art .preview-photo {
-  margin-left: 31%;
-  width: 44%;
-  height: 62cqw;
-  font-size: 10cqw;
-  transform: rotate(6deg) translateY(8%);
-  outline: 2px solid var(--accent);
-}
-.agent-art .machine {
-  font-size: 2.6cqw;
-  top: 62%;
-  left: 27%;
 }
 .start a {
   padding-block: 24px;
@@ -864,15 +571,6 @@ summary::-webkit-details-marker {
     width: 100%;
     margin-top: 32px;
   }
-  .workflow-list .art {
-    top: auto;
-    width: 100%;
-    height: auto;
-    aspect-ratio: 1.15;
-    position: relative;
-    transform: none;
-    margin-bottom: 24px;
-  }
   .agents > .wrap:first-child,
   .hosting,
   .start {
@@ -882,11 +580,6 @@ summary::-webkit-details-marker {
   .agent-steps ol {
     grid-template-columns: 1fr;
     gap: 22px;
-  }
-  .agent-art {
-    aspect-ratio: 1.12;
-    width: 100%;
-    min-height: auto;
   }
   footer nav {
     gap: 20px;

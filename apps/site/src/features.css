@@ -6,7 +6,7 @@
 }
 .examples {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 48px 24px;
 }
 .examples h3 {
@@ -20,28 +20,10 @@
   line-height: 1.55;
   text-wrap: pretty;
 }
-.vignette {
-  display: grid;
-  justify-items: center;
-  --pine: #16453a;
-  --meadow: #d2ef92;
-  --snow: #f7f9f1;
-}
-.sample {
-  font-size: min(1cqw, 4px);
-  height: 54em;
-  width: 100em;
-  display: grid;
-  place-items: center;
-}
-.sample .icon {
-  width: 1.25em;
-  height: 1.25em;
-}
 .choices {
   display: flex;
   padding: 3px;
-  margin: 0 0 20px;
+  margin-bottom: 1.15em;
   background: var(--raised);
   box-shadow: var(--shadow-sm);
   border: 1px solid var(--line);
@@ -76,87 +58,6 @@
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-.instances {
-  display: grid;
-  justify-items: center;
-  color: var(--accent);
-}
-.instances code {
-  padding: 0.6em 1em;
-  font-size: 4em;
-  background: var(--raised);
-  outline: 1px dashed;
-}
-.instances > svg {
-  width: 44em;
-}
-.instances div {
-  display: flex;
-  gap: 5em;
-}
-.instances span {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  width: 10em;
-  padding: 0.85em 1.1em;
-  font-size: 3.8em;
-  font-weight: 600;
-  background: var(--pine);
-  color: var(--snow);
-  border-radius: 2em;
-  border: 1.5px solid var(--pine);
-}
-.vignette:has(label:last-child :checked) .instances span {
-  background: var(--snow);
-  color: var(--pine);
-}
-.altitude,
-.snapshot {
-  width: 72em;
-  height: 39em;
-  position: relative;
-  overflow: hidden;
-  box-shadow: var(--frame-shadow);
-}
-.altitude {
-  background: var(--sky, var(--snow));
-  color: var(--ink, var(--pine));
-}
-.altitude div,
-.snapshot div:first-of-type {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 5em;
-  padding: 1em;
-}
-.altitude strong,
-.flow-preview strong {
-  font: 400 1.7em/1 var(--font-display);
-}
-.altitude > svg {
-  position: absolute;
-  width: 100%;
-  height: 53%;
-  bottom: 0;
-  color: var(--meadow);
-}
-.vignette:has(label:last-child :checked) .altitude {
-  --sky: #0c2b2a;
-  --ink: var(--snow);
-}
-.altitude .icon-moon,
-.snapshot .icon-close,
-.pin .icon-check,
-.vignette:has(label:last-child :checked) .icon-comment,
-.vignette:has(label:last-child :checked) :is(.icon-sun, .icon-menu) {
-  display: none;
-}
-.vignette:has(label:last-child :checked) :is(.icon-moon, .icon-close, .icon-check) {
-  display: block;
-}
 .trail-photo {
   position: absolute;
   z-index: -1;
@@ -166,168 +67,351 @@
   object-fit: cover;
   object-position: 65% center;
 }
-.flow-preview {
+.art {
+  --pine: #16453a;
+  --snow: #f7f9f1;
+  --meadow: #d2ef92;
+  background-color: var(--canvas);
+}
+.example {
+  display: grid;
+  place-items: center;
+  align-content: center;
+}
+.study {
+  position: relative;
+  width: 32em;
+  font-size: min(3.125cqw, 17.7px);
+  font-weight: 500;
+  line-height: 1.3;
+}
+.study .icon {
+  width: 1.2em;
+  height: 1.2em;
+}
+.study .line,
+.caption,
+.success {
   display: flex;
   align-items: center;
-  color: var(--flow);
+  gap: 0.55em;
 }
-.flow-preview > svg {
-  width: 20em;
-  transform: translateY(3em);
+.panel {
+  background: var(--raised);
+  border-radius: 1em;
+  box-shadow: var(--shadow-dock);
 }
-.flow-preview > div {
-  isolation: isolate;
-  position: relative;
+.caption {
+  position: absolute;
+  bottom: calc(100% + 0.55em);
+  color: var(--secondary);
+  font-size: 1.05em;
+  white-space: nowrap;
+}
+.success {
+  background: var(--success-soft);
+  color: var(--success);
+  padding: 0.3em 0.65em;
+  font-weight: 600;
+  border-radius: var(--r-pill);
+}
+.study strong {
+  font: 400 2.7em/1 var(--font-display);
+}
+.examples .study {
+  height: 24em;
   display: grid;
-  align-content: center;
-  gap: 0.8em;
-  width: 7.8em;
-  height: 10em;
-  font-size: 3.9em;
-  text-align: center;
+  place-items: center;
+  font-size: min(3.125cqw, 16px);
+}
+.instances {
+  width: 100%;
+}
+.master {
+  margin: auto;
+  width: 21em;
+  padding: 0.9em 1.25em;
+}
+.master .line {
+  color: var(--accent-hover);
+  padding-bottom: 0.6em;
+  border-bottom: 1px solid var(--line);
+  font-weight: 650;
+}
+.master div + div {
+  display: grid;
+  grid-template-columns: 6.5em 4.5em 1fr;
+  margin-top: 0.5em;
+}
+.master span {
+  grid-column: 2;
+  color: var(--secondary);
+}
+.instances > svg {
+  display: block;
+  width: 100%;
+}
+.copies {
+  display: flex;
+  justify-content: space-between;
+  margin-inline: 1.9em;
+}
+.copies > div {
+  position: relative;
+  width: 12.2em;
+  padding: 1em 1.3em;
   color: var(--pine);
   background: var(--snow);
   box-shadow: var(--frame-shadow);
 }
-.flow-preview div:first-child {
-  background: var(--pine);
-  color: white;
+.copies strong {
+  font-size: 2em;
 }
-.flow-preview div:first-child span {
+.instance-button {
+  margin-top: 0.9em;
+  border: 1px solid var(--pine);
+  background: var(--pine);
+  color: var(--snow);
+  font-weight: 600;
+  padding: 0.65em 1.1em;
+  border-radius: var(--r-pill);
   display: flex;
   align-items: center;
-  gap: 0.6em;
-  margin-inline: auto;
-  padding: 0.45em 0.8em;
+  justify-content: space-between;
+}
+.copies > div:last-child .instance-button {
+  outline: 1.5px solid var(--accent);
+  outline-offset: 0.22em;
+}
+.example:has(label:last-child :checked) .instance-button {
   background: var(--snow);
   color: var(--pine);
-  border-radius: 2em;
-  font-size: 0.85em;
 }
-.vignette:has(label:first-child :checked) .flow-preview div:first-child,
-.vignette:has(label:last-child :checked) .flow-preview div:last-child {
-  outline: 2px solid var(--flow);
-  transform: scale(1.09);
+.collection {
+  width: 27em;
+  padding: 0.4em;
 }
-.presence {
+.collection > div {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr 1fr;
+}
+.collection > div + div {
+  border-top: 1px solid var(--line);
+}
+.collection :is(code, span, b) {
+  display: flex;
+  gap: 0.45em;
+  align-items: center;
+  padding: 0.48em 0.75em;
+}
+.collection code {
+  font-size: 0.94em;
+}
+.collection i {
+  border-radius: 0.3em;
+  width: 1.2em;
+  height: 1.2em;
+  box-shadow: inset 0 0 0 1px var(--ring-neutral);
+}
+.example:has(label:first-child :checked) .collection > div > :nth-child(2),
+.example:has(label:last-child :checked) .collection > div > :last-child {
+  background: var(--accent-soft);
+  color: var(--accent-hover);
+}
+.altitude {
+  margin: 1.6em auto 0;
   position: relative;
-  width: 80em;
-  height: 34em;
+  background: var(--snow);
+  color: var(--pine);
+  width: 21em;
+  height: 9em;
+  padding: 1em 1.4em;
+  display: flex;
+  justify-content: space-between;
+  box-shadow: var(--frame-shadow);
 }
-.pin {
-  font-size: 5em;
-  background: var(--section-violet);
-  color: white;
-  padding: 0.6em;
-  border-radius: 50% 50% 50% 0;
-  width: fit-content;
+.altitude .icon {
+  margin-top: 0.5em;
+  font-size: 1.35em;
 }
-.thread {
+.altitude > svg {
   position: absolute;
-  top: 0;
-  background: var(--raised);
-  box-shadow: var(--shadow-dock);
-  font-size: 4em;
-  left: 4em;
-  width: 16em;
-  padding: 1em;
-  border-radius: 0.75em;
+  inset: auto 0 0;
+  width: 100%;
+  height: 52%;
+  color: var(--meadow);
 }
-.thread strong {
+.example:has(label:last-child :checked) .altitude {
+  color: var(--snow);
+  background: #0c2b2a;
+}
+.example:has(label:last-child :checked) .altitude > svg {
+  color: #327365;
+}
+.history {
+  display: flex;
+  gap: 1.6em;
+  align-items: end;
+}
+.timeline {
+  padding: 1.2em;
+  width: 13.3em;
+}
+.timeline b {
+  font-size: 1.14em;
+}
+.timeline div {
+  position: relative;
+  margin-left: 0.4em;
+  padding: 1.1em 0 0 1.3em;
+}
+.timeline div::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: -0.5em;
+  bottom: 0;
+  width: 1px;
+  background: var(--line-strong);
+}
+.timeline div:first-of-type::before {
+  top: 1.7em;
+}
+.timeline div:last-child::before {
+  bottom: auto;
+  height: 2.2em;
+}
+.timeline div::after {
+  content: "";
+  position: absolute;
+  left: -0.33em;
+  top: 1.38em;
+  width: 0.68em;
+  height: 0.68em;
+  background: var(--accent);
+  border-radius: 50%;
+  outline: 2px solid var(--raised);
+}
+.timeline small {
   display: block;
-}
-.presence .designer {
-  font-size: 3em;
-  left: 24%;
-  top: 72%;
-}
-.vignette:has(label:last-child :checked) .thread {
-  transform: translateY(-0.75em);
-  opacity: 0;
-}
-.vignette:has(label:last-child :checked) .pin {
-  transform: translate(6em, 1.8em);
-  background: var(--pine);
-}
-.vignette:has(label:last-child :checked) .designer {
-  transform: translate(5em, -1em);
-}
-.flow-preview .trail-photo,
-.snapshot .trail-photo {
-  opacity: 0.65;
+  font-size: 0.95em;
+  margin-top: 0.18em;
+  color: var(--secondary);
 }
 .snapshot {
-  background: #0c2b2a;
+  position: relative;
+}
+.snapshot > div {
+  position: relative;
   isolation: isolate;
+  overflow: hidden;
   color: white;
-  font-weight: 600;
+  background: var(--pine);
+  box-shadow: var(--frame-shadow);
+  width: 13.5em;
+  height: 17.5em;
+  padding: 1.1em;
 }
-.snapshot div:first-of-type {
+.snapshot b {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
   z-index: 1;
-  padding: 0.7em 1em;
+  font-size: 1.3em;
 }
-.snapshot div:last-child {
+.snapshot strong {
+  display: block;
+  margin-top: 1.65em;
+  text-align: center;
+}
+.snapshot .trail-photo {
+  opacity: 0.63;
+}
+.snapshot > div > span {
   position: absolute;
   inset: 0;
-  background: var(--pine);
-  font-size: 4em;
-  line-height: 1.7;
+  padding: 4.6em 1.15em 0;
+  font-size: 1.2em;
+  line-height: 2.1;
   text-align: right;
-  padding: 3.4em 1.25em 0;
+  background: var(--pine);
   transform: translateY(-100%);
 }
-.vignette:has(label:last-child :checked) .snapshot div:last-child {
-  transform: translateY(0);
+.example:has(label:last-child :checked) .snapshot > div > span {
+  transform: none;
 }
-.branches {
+.study :is(.icon-moon, .snapshot .icon-close, .pr),
+.example:has(label:last-child :checked) :is(.icon-sun, .icon-menu, .sync .success) {
+  display: none;
+}
+.example:has(label:last-child :checked) :is(.icon-moon, .snapshot .icon-close, .pr) {
   display: flex;
-  color: var(--accent);
-  gap: 3em;
-  align-items: center;
 }
-.branches svg {
-  width: 59em;
+.handoff {
+  width: 27.5em;
+  padding: 1.4em;
 }
-.branches circle {
-  fill: var(--raised);
+.handoff > b {
+  font-size: 1.35em;
 }
-.branches > div {
+.profiles {
   display: grid;
-  font-size: 4em;
-  gap: 2.45em;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.7em;
+  margin: 1em 0 1.2em;
 }
-.branches svg > circle:last-child {
-  fill: currentColor;
+.profiles div {
+  display: grid;
+  gap: 0.5em;
+  padding: 1em;
+  border-radius: 0.8em;
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-weight: 600;
 }
-.branches g,
-.branches code:first-child {
-  opacity: 0;
-  transform: translateY(10px);
+.profiles .icon {
+  font-size: 1.45em;
 }
-.vignette:has(label:last-child :checked) .branches :is(g, code:first-child) {
-  transform: translateY(0);
-  opacity: 1;
+.profiles div:nth-child(2) {
+  background: var(--accent-soft);
+  color: var(--accent-hover);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
 }
-.branches g circle {
-  fill: currentColor;
+.handoff code,
+.sync span {
+  margin-left: auto;
 }
-.vignette:has(label:last-child :checked) .branches svg > circle:last-child {
-  fill: var(--raised);
+.handoff code {
+  padding: 0.25em 0.6em;
+  background: var(--sunken);
+  border-radius: 0.4em;
+}
+.sync {
+  border-top: 1px solid var(--line);
+  margin-top: 1.2em;
+  padding-top: 1em;
+}
+.sync .line {
+  margin-top: 0.55em;
+  height: 2em;
+}
+.pr {
+  color: var(--accent-hover);
+  align-items: center;
+  gap: 0.3em;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .sample
-    :is(.flow-preview div, .thread, .pin, .designer, .snapshot div, .branches g, .branches code) {
+  .altitude,
+  .altitude > svg,
+  .instance-button {
     transition:
-      transform 320ms var(--ease-out),
-      opacity 240ms;
+      color 0.28s,
+      background-color 0.28s;
+  }
+  .snapshot > div > span {
+    transition: transform 320ms var(--ease-out);
   }
 }
-@media (max-width: 1050px) {
-  .examples {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-@media (max-width: 680px) {
+@media (max-width: 740px) {
   .examples {
     grid-template-columns: minmax(0, 1fr);
     gap: 36px;
