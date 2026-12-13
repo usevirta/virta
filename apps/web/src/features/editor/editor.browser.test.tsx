@@ -17,6 +17,7 @@ import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { draftStore } from "../../collab/offline";
 import { CollabContext } from "../../collab/useProjectDoc";
+import { openPanel } from "../../shell/panels/registry";
 import { UiPrefsProvider } from "../../shell/UiPrefsProvider";
 import {
   fakeCollab,
@@ -55,6 +56,7 @@ async function open(
   collab: FakeCollab,
   onLeave: () => void = () => undefined,
   connectTimeoutMs?: number,
+  archive?: () => void,
 ) {
   const screen = await render(
     <ThemeProvider>
@@ -64,6 +66,7 @@ async function open(
             <MemoryRouter>
               <EditorRoute
                 project={PROJECT}
+                chrome={archive ? { archive, workspace: null } : undefined}
                 onLeave={onLeave}
                 connectTimeoutMs={connectTimeoutMs}
               />
@@ -91,6 +94,27 @@ afterEach(() => {
 });
 
 describe("editor route", () => {
+  it.each([true, false])(
+    "uses the project archive action only when available (%s)",
+    async (allowed) => {
+      const archive = vi.fn();
+      await open(
+        fakeCollab(projectFixture(), { status: "synced" }),
+        undefined,
+        undefined,
+        allowed ? archive : undefined,
+      );
+      await expect.element(boardButton(FIRST_BOARD_NAME)).toBeVisible();
+      openPanel("project.settings");
+      await page.getByRole("button", { name: "Danger zone" }).click();
+      const button = page.getByRole("button", { name: "Archive project" });
+      if (allowed) {
+        await button.click();
+        expect(archive).toHaveBeenCalledOnce();
+      } else await expect.element(button).toBeDisabled();
+    },
+  );
+
   it("shows the connecting state until the first sync, then the boards", async () => {
     const collab = fakeCollab(projectFixture(), { status: "connecting" });
     await open(collab);

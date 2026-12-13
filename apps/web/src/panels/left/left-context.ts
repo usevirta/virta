@@ -15,6 +15,7 @@ export type LeftPanelValue = {
   onBoardChange: (id: string) => void;
   selection: SelectionStore;
   readOnly: boolean;
+  archive?: (() => void) | undefined;
   openExport?: () => void;
   peerCount?: number;
   recordFrame?: (id: NodeId) => void;

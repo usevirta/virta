@@ -57,7 +57,11 @@
       "compose_failed": "Impossibile generare questa versione. Controlla la versione e le risorse.",
       "zip_failed": "Impossibile creare lo ZIP. Controlla le dimensioni dell’esportazione.",
       "upload_failed": "Impossibile salvare l’archivio. Riprova."
-    }
+    },
+    "git": "Git",
+    "gitHint": "Git usa il profilo {{profile}} del repository e le risorse locali.",
+    "noGit": "Nessun repository collegato.",
+    "connect": "Collega Git"
   },
   "workshop": {
     "tools": "Strumenti lavagna",
@@ -3197,7 +3201,9 @@
     "disconnect": "Disconnetti",
     "cancel": "Annulla",
     "save": "Salva impostazioni",
-    "install": "Installa GitHub App"
+    "install": "Installa GitHub App",
+    "lastSync": "Ultima sincronizzazione",
+    "never": "Nessuna sincronizzazione"
   },
   "links": {
     "scope": "I permessi di visualizzazione e commento valgono per tutto il progetto. Prototipo imposta solo la schermata iniziale.",
@@ -3239,5 +3245,52 @@
     "login": "Accedi",
     "name": "Il tuo nome",
     "unavailable": "Il link non è valido, è scaduto o è stato revocato."
+  },
+  "directory": {
+    "pending": "In sospeso",
+    "roles": "Ruoli e permessi",
+    "projects": "Accesso ai progetti",
+    "active": "Ultimo accesso",
+    "count_one": "{{count}} progetto",
+    "count_many": "{{count}} progetti",
+    "count_other": "{{count}} progetti",
+    "agents": "Agenti",
+    "owner": "Agisce come il proprietario",
+    "token": "Token di {{who}}",
+    "oauth": "Connesso da {{who}} tramite OAuth",
+    "access": "Agenti e accesso",
+    "email": "Email",
+    "invited": "Invitato",
+    "by": "Invitato da {{who}}",
+    "hint": "I membri hanno accesso appena li inviti. Revocare un link in sospeso rimuove anche il membro.",
+    "empty": "Nessun invito in sospeso",
+    "emptyHint": "Le persone che inviti compaiono qui finché non accettano.",
+    "resend": "Invia di nuovo",
+    "revoke": "Revoca",
+    "resent": "Invito inviato di nuovo",
+    "revoked": "Invito revocato",
+    "confirm": "Revocare l’invito e rimuovere {{name}}?",
+    "action": "Azione",
+    "guest-view": "Ospite · Visualizzazione",
+    "guest-comment": "Ospite · Commento",
+    "guest-edit": "Ospite · Modifica",
+    "yes": "Consentito",
+    "no": "Negato",
+    "actions": {
+      "manageMembers": "Gestire i membri",
+      "createProject": "Creare progetti",
+      "editGlobalLibrary": "Modificare la libreria globale",
+      "editProject": "Modificare i progetti",
+      "comment": "Commentare",
+      "view": "Visualizzare",
+      "export": "Esportare",
+      "connectGitAndTokens": "Collegare Git e i token API"
+    }
+  },
+  "danger": {
+    "title": "Zona pericolosa",
+    "hint": "Le azioni qui riguardano tutti i partecipanti al progetto.",
+    "archive": "Archivia progetto",
+    "body": "Il progetto diventa di sola lettura per tutti e viene spostato in Archiviati. Puoi ripristinarlo in seguito."
   }
 }

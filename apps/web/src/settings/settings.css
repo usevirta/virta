@@ -282,3 +282,13 @@
 .ws-imps__n {
   font-weight: 600;
 }
+
+.ws-danger-box {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 16px;
+  border-radius: var(--r-md);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 40%, transparent);
+  background: color-mix(in srgb, var(--danger-soft) 55%, transparent);
+}

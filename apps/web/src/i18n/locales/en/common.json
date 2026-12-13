@@ -56,7 +56,11 @@
       "compose_failed": "Couldn’t build this version. Check the version and its assets.",
       "zip_failed": "Couldn’t create the ZIP. Check the export size.",
       "upload_failed": "Couldn’t save the archive. Try again."
-    }
+    },
+    "git": "Git",
+    "gitHint": "Git uses the repository’s {{profile}} profile and local assets.",
+    "noGit": "No repository connected yet.",
+    "connect": "Connect Git"
   },
   "workshop": {
     "tools": "Whiteboard tools",
@@ -3127,7 +3131,9 @@
     "disconnect": "Disconnect",
     "cancel": "Cancel",
     "save": "Save settings",
-    "install": "Install GitHub App"
+    "install": "Install GitHub App",
+    "lastSync": "Last sync",
+    "never": "No syncs yet"
   },
   "links": {
     "scope": "View and comment permissions apply to the whole project. Prototype only sets the starting screen.",
@@ -3169,5 +3175,51 @@
     "login": "Sign in",
     "name": "Your name",
     "unavailable": "This link is invalid, expired or revoked."
+  },
+  "directory": {
+    "pending": "Pending",
+    "roles": "Roles & permissions",
+    "projects": "Project access",
+    "active": "Last active",
+    "count_one": "{{count}} project",
+    "count_other": "{{count}} projects",
+    "agents": "Agents",
+    "owner": "Acts as its owner",
+    "token": "Token owned by {{who}}",
+    "oauth": "Connected by {{who}} through OAuth",
+    "access": "Agents & access",
+    "email": "Email",
+    "invited": "Invited",
+    "by": "Invited by {{who}}",
+    "hint": "Members have access as soon as you invite them. Revoking a pending link also removes their membership.",
+    "empty": "No pending invites",
+    "emptyHint": "People you invite show up here until they accept.",
+    "resend": "Resend",
+    "revoke": "Revoke",
+    "resent": "Invitation resent",
+    "revoked": "Invitation revoked",
+    "confirm": "Revoke the invitation and remove {{name}}?",
+    "action": "Action",
+    "guest-view": "Guest · View",
+    "guest-comment": "Guest · Comment",
+    "guest-edit": "Guest · Edit",
+    "yes": "Allowed",
+    "no": "Denied",
+    "actions": {
+      "manageMembers": "Manage members",
+      "createProject": "Create projects",
+      "editGlobalLibrary": "Edit global library",
+      "editProject": "Edit projects",
+      "comment": "Comment",
+      "view": "View",
+      "export": "Export",
+      "connectGitAndTokens": "Connect Git and API tokens"
+    }
+  },
+  "danger": {
+    "title": "Danger zone",
+    "hint": "Actions here affect everyone in the project.",
+    "archive": "Archive project",
+    "body": "The project becomes read-only for everyone and moves to Archived. You can restore it later."
   }
 }

@@ -129,6 +129,7 @@ export function ProjectPage() {
     );
   }
 
+  const archive = () => report(actions.archive(project));
   const menu: Record<"workspace" | "project" | "account", MenuEntry[]> = {
     workspace: workspace
       ? [
@@ -175,9 +176,7 @@ export function ProjectPage() {
           {
             label: t("projects.archive"),
             icon: "folder",
-            onSelect: () => {
-              report(actions.archive(project));
-            },
+            onSelect: archive,
           },
         ]
       : [],
@@ -206,6 +205,7 @@ export function ProjectPage() {
         project={project}
         onLeave={leave}
         chrome={{
+          ...(manage ? { archive } : {}),
           workspace: workspace
             ? { name: workspace.name, href: workspacePath(workspace.slug) }
             : null,

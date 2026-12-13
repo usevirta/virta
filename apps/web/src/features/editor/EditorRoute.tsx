@@ -124,6 +124,7 @@ type Props = {
   onLeave: () => void;
   /** Workspace crumb, the app's main menu sections (workspace, project, account) and Share. */
   chrome?: Pick<ShellProps, "workspace" | "menu"> & {
+    archive?: () => void;
     onShare?: (target: { boardId: string; frameId?: string } | null) => void;
   };
   /** How long the first sync may take before the editor offers a retry. */
@@ -197,8 +198,12 @@ export function EditorRoute({
   );
   const canExport = can(project.role, "export");
   const openExport = useCallback(
-    () => openPanel(EXPORT_PANEL, { projectId: project.id }),
-    [project.id],
+    () =>
+      openPanel(EXPORT_PANEL, {
+        projectId: project.id,
+        allowGit: can(project.role, "connectGitAndTokens"),
+      }),
+    [project.id, project.role],
   );
   useShortcut({
     id: EXPORT_PANEL,
@@ -475,11 +480,13 @@ export function EditorRoute({
   const peerCount = new Set(
     peers.filter((p) => p.boardId === activeId && p.actor.id !== actor?.id).map((p) => p.actor.id),
   ).size;
+  const archive = chrome?.archive;
   const leftPanel = useMemo(
     () =>
       doc.project && pageOps
         ? {
             project: doc.project,
+            archive,
             workspaceId: project.workspaceId,
             boards,
             boardId: activeId ?? null,
@@ -497,6 +504,7 @@ export function EditorRoute({
         : null,
     [
       doc.project,
+      archive,
       project.workspaceId,
       boards,
       activeId,

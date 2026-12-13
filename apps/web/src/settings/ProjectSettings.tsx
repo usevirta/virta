@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useT } from "../i18n/hooks";
 import { useLeftPanel } from "../panels/left/left-context";
 import { definePanel } from "../shell/panels/registry";
-import { Icon, Row, RowLabel } from "../ui";
+import { Button, Icon, Row, RowLabel } from "../ui";
 import { BreakpointsSettings } from "./BreakpointsSettings";
 import { ImportsSettings } from "./ImportsSettings";
 import { PROJECT_SETTINGS_PANEL } from "./settings-panel";
@@ -14,7 +14,9 @@ import "./settings.css";
 function ProjectSettings() {
   const t = useT("common");
   const panel = useLeftPanel();
-  const [section, setSection] = useState<"breakpoints" | "imports" | "editor">("breakpoints");
+  const [section, setSection] = useState<"breakpoints" | "imports" | "editor" | "danger">(
+    "breakpoints",
+  );
   if (!panel) return null;
   const readOnly = panel.readOnly || !can(panel.pageOps.role, "editProject");
   return (
@@ -53,6 +55,15 @@ function ProjectSettings() {
         >
           <RowLabel>{t("settings.visualEditor.title")}</RowLabel>
         </Row>
+        <Row
+          as="button"
+          active={section === "danger"}
+          aria-current={section === "danger" ? "true" : undefined}
+          icon="warning"
+          onClick={() => setSection("danger")}
+        >
+          <RowLabel>{t("danger.title")}</RowLabel>
+        </Row>
       </nav>
       <div className="ws-set__main">
         {readOnly ? (
@@ -61,7 +72,28 @@ function ProjectSettings() {
             {t("settings.readOnly")}
           </p>
         ) : null}
-        {section === "breakpoints" ? (
+        {section === "danger" ? (
+          <>
+            <div className="ws-sh">
+              <h3 className="v-h2">{t("danger.title")}</h3>
+              <p className="v-muted">{t("danger.hint")}</p>
+            </div>
+            <div className="ws-danger-box">
+              <div>
+                <div className="v-title">{t("danger.archive")}</div>
+                <p className="v-muted">{t("danger.body")}</p>
+              </div>
+              <Button
+                variant="danger"
+                disabled={readOnly || !panel.archive}
+                onClick={panel.archive}
+              >
+                <Icon name="folder" />
+                {t("danger.archive")}
+              </Button>
+            </div>
+          </>
+        ) : section === "breakpoints" ? (
           <BreakpointsSettings project={panel.project} readOnly={readOnly} />
         ) : section === "imports" ? (
           <ImportsSettings project={panel.project} readOnly={readOnly} />
