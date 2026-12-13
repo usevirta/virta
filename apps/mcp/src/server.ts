@@ -1,9 +1,9 @@
 import { createServer as createHttpServer } from "node:http";
 import { PROTECTED_RESOURCE_METADATA_PATH, type ProtectedResourceMetadata } from "./auth";
-import { ToolRegistry } from "./tools/registry";
 import { writeLog } from "./log";
+import { ToolRegistry } from "./tools/registry";
 import { createMcpTransport, type Authenticate } from "./transport";
-import type { Server } from "node:http";
+import type { Server, ServerResponse } from "node:http";
 
 export const MCP_PATH = "/mcp";
 const LOCAL_HOSTS = ["localhost", "127.0.0.1", "[::1]"];
@@ -73,6 +73,25 @@ export function createServer(options: McpServerOptions = {}): Server {
     }
     if (path === MCP_PATH) {
       const started = Date.now();
+      // Size and head of the response body: shows JSON-RPC errors sent with an HTTP 200.
+      let bytes = 0;
+      let head = "";
+      const sniff = (chunk: unknown) => {
+        if (typeof chunk !== "string" && !(chunk instanceof Uint8Array)) return;
+        const text = typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8");
+        bytes += Buffer.byteLength(text);
+        if (head.length < 300) head += text.slice(0, 300 - head.length);
+      };
+      const write = res.write.bind(res) as (...args: unknown[]) => boolean;
+      const end = res.end.bind(res) as (...args: unknown[]) => ServerResponse;
+      res.write = ((chunk: unknown, ...rest: unknown[]) => {
+        sniff(chunk);
+        return write(chunk, ...rest);
+      }) as typeof res.write;
+      res.end = ((chunk?: unknown, ...rest: unknown[]) => {
+        if (typeof chunk !== "function") sniff(chunk);
+        return end(chunk, ...rest);
+      }) as typeof res.end;
       // One line per MCP request, without credentials or bodies: enough to trace client handshakes.
       res.on("finish", () => {
         writeLog({
@@ -86,6 +105,9 @@ export function createServer(options: McpServerOptions = {}): Server {
           protocol: req.headers["mcp-protocol-version"],
           challenge: res.getHeader("www-authenticate"),
           userAgent: req.headers["user-agent"],
+          rpc: (req as typeof req & { rpcMethods?: string }).rpcMethods,
+          bytes,
+          head: head.includes('"error"') ? head : undefined,
         });
       });
       transport.handle(req, res).catch((error: unknown) => {

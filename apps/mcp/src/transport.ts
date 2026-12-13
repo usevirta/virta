@@ -210,6 +210,16 @@ export function createMcpTransport(options: McpTransportOptions): McpTransport {
       }
       // The body is read once here: routing (protocol era) and scope checks need it.
       const body = await readJson(req);
+      if (body.ok) {
+        // JSON-RPC methods of the request, for the request log line.
+        const entries: unknown[] = Array.isArray(body.value) ? body.value : [body.value];
+        (req as IncomingMessage & { rpcMethods?: string }).rpcMethods = entries
+          .map((entry) => {
+            const method = (entry as { method?: unknown } | null)?.method;
+            return typeof method === "string" ? method : "response";
+          })
+          .join(",");
+      }
       if (!body.ok) {
         res.writeHead(body.status, { "content-type": "application/json" });
         res.end(
