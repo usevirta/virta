@@ -276,7 +276,8 @@ test("global library: publish, pinned version, accept updates and copy into the 
   await test.step("Publish v2: the project keeps v1 until it accepts the update", async () => {
     await openManager();
     await manager.getByRole("tab", { name: "Components" }).click();
-    await manager.getByRole("button", { name: "Edit" }).click();
+    await manager.getByRole("button", { name: /^Card / }).click();
+    await manager.getByRole("button", { name: "Open in component editor" }).click();
     const name = page.getByRole("textbox", { name: "Name", exact: true });
     await expect(name).toBeEnabled({ timeout: 30000 });
     await name.fill("Card Plus");
