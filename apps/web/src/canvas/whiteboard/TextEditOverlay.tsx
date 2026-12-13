@@ -1,4 +1,10 @@
-import { deleteNodes, nodeText, readNodeText, resizeNode } from "@virta/schema/ops";
+import {
+  connectorRouteIn,
+  deleteNodes,
+  nodeText,
+  readNodeText,
+  resizeNode,
+} from "@virta/schema/ops";
 import { useEffect, useRef, useSyncExternalStore, type CSSProperties } from "react";
 import { useYValue } from "../../collab/useYValue";
 import { useT } from "../../i18n/hooks";
@@ -30,6 +36,8 @@ type TextEditStyle = {
 
 function editStyle(node: Y.Map<unknown>, box: NodeBox): TextEditStyle | null {
   switch (box.type) {
+    case "connector":
+      return { className: "wb-edit--connector", enterCloses: true };
     case "sticky":
       return { className: "wb-edit--sticky", enterCloses: false };
     case "text": {
@@ -89,7 +97,19 @@ function Editor({ id, project, boardId, store }: Props & { id: NodeId }) {
   const cam = useCamera(camera);
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   const source = project.boards.at(boardId)?.record("nodes")?.at(id)?.y ?? null;
-  const box = useYValue(source, () => (source ? readNodeBox(source) : null), sameBox) ?? null;
+  const nodes = project.boards.at(boardId)?.record("nodes")?.y;
+  const target = source?.get("type") === "connector" ? (nodes ?? null) : source;
+  const box =
+    useYValue(
+      target,
+      () => {
+        const stored = source && readNodeBox(source);
+        if (!source || !nodes || stored?.type !== "connector") return stored;
+        const at = connectorRouteIn(nodes, source)?.label;
+        return at ? { ...stored, x: at.x - 120, y: at.y - 23, w: 240, h: 46, rotation: 0 } : null;
+      },
+      sameBox,
+    ) ?? null;
   const look =
     useYValue(
       source,

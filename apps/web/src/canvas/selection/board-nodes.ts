@@ -1,10 +1,11 @@
 import { type BoardNode, readBoardNodes } from "@virta/schema/ops";
-
-export { readBoardNodes, type BoardNode };
+import { useMemo, useSyncExternalStore } from "react";
 import { unionRects, type Rect } from "../coords";
 import { sameBox } from "../nodes/node-box";
 import { boundsOf } from "./transform";
-import type { NodeId } from "@virta/schema";
+import type { BoardId, ProjectDocAccessor, NodeId } from "@virta/schema";
+
+export { readBoardNodes, type BoardNode };
 
 export function sameBoardNodes(a: readonly BoardNode[], b: readonly BoardNode[]): boolean {
   return (
@@ -84,4 +85,37 @@ export function boundsOfNodes(nodes: readonly BoardNode[], ids: readonly NodeId[
 /** The top-level selectable ids of a board, for select all. */
 export function selectableIds(index: BoardIndex): NodeId[] {
   return index.nodes.filter((node) => selectableAt(index, node.id) === node.id).map((n) => n.id);
+}
+
+function createBoardStore(project: ProjectDocAccessor, boardId: BoardId, active: boolean) {
+  const board = active ? project.boards.at(boardId)?.y : null;
+  let snapshot: readonly BoardNode[] = [];
+  const read = () => {
+    if (!board) return;
+    const next = readBoardNodes(project, boardId);
+    if (!sameBoardNodes(snapshot, next)) snapshot = next;
+  };
+  read();
+  return {
+    get: () => snapshot,
+    subscribe: (notify: () => void) => {
+      if (!board) return () => undefined;
+      const change = () => {
+        read();
+        notify();
+      };
+      board.observeDeep(change);
+      read();
+      return () => board.unobserveDeep(change);
+    },
+  };
+}
+
+/** Route bounds can be expensive. Re-read only on board changes, never for a pointer move. */
+export function useBoardNodes(project: ProjectDocAccessor, boardId: BoardId, active = true) {
+  const store = useMemo(
+    () => createBoardStore(project, boardId, active),
+    [project, boardId, active],
+  );
+  return useSyncExternalStore(store.subscribe, store.get, store.get);
 }

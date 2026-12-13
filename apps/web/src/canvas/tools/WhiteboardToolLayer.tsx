@@ -3,20 +3,20 @@ import {
   createNode,
   SHAPE_DEFAULTS,
   createConnector,
-  readBoardNodes,
   type BoardNode,
   type ShapeKind,
 } from "@virta/schema/ops";
-import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { useT } from "../../i18n/hooks";
 import { cx } from "../../ui";
 import { useCamera, useCameraStore } from "../camera-hooks";
 import { placeInSection } from "../containers/group-ops";
 import { boardToScreen, clientToScreen, screenToBoard, type Point, type Rect } from "../coords";
+import { useBoardNodes } from "../selection/board-nodes";
 import { useSelfUserId } from "../whiteboard/author";
-import { attachableAt } from "../whiteboard/connector-routing";
+import { attachableAt, bindAt } from "../whiteboard/connector-routing";
 import { smoothPath, strokeGeometry } from "../whiteboard/freehand";
-import { ConnectorPreview, CONNECTOR_DRAG_THRESHOLD } from "./connector-tool";
+import { ConnectorPreview, ConnectorTarget, CONNECTOR_DRAG_THRESHOLD } from "./connector-tool";
 import { ImageTool } from "./ImageTool";
 import { nextSectionName, placeSection, sectionToolRect } from "./section-tool";
 import { placeBlock, placeShape, shapeToolRect } from "./shape-tool";
@@ -62,11 +62,11 @@ type Press = {
   start: Point;
   end: Point;
   square: boolean;
-  /** Connector tool: the board's nodes when the press began and the ones under each end. */
   samples?: Point[];
-  nodes?: readonly BoardNode[];
   from?: BoardNode | null;
   to?: BoardNode | null;
+  altStart?: boolean;
+  altEnd?: boolean;
 };
 
 /**
@@ -95,6 +95,9 @@ export function WhiteboardToolLayer({
   const press = useRef<Press | null>(null);
   const [preview, setPreview] = useState<Rect | null>(null);
   const [wire, setWire] = useState<Press | null>(null);
+  const pending = useRef<Press | null>(null);
+  const targets = useBoardNodes(project, boardId, tool === "connector");
+  const [hover, setHover] = useState<BoardNode | null>(null);
   const [path, setPath] = useState("");
   const [point, setPoint] = useState<Point | null>(null);
   const author = useSelfUserId();
@@ -104,11 +107,28 @@ export function WhiteboardToolLayer({
   const [wasTool, setWasTool] = useState(tool);
   if (wasTool !== tool) {
     setWasTool(tool);
+    setHover(null);
     setPoint(null);
     setPath("");
     setPreview(null);
     setWire(null);
   }
+
+  useEffect(() => {
+    press.current = null;
+    pending.current = null;
+    if (tool !== "connector") return;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        press.current = null;
+        setWire(null);
+        pending.current = null;
+        setHover(null);
+      }
+    };
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
+  }, [tool]);
 
   const toBoard = (event: { clientX: number; clientY: number }): Point => {
     const rect = surface?.getBoundingClientRect();
@@ -138,8 +158,15 @@ export function WhiteboardToolLayer({
     press.current = { id: event.pointerId, tool, start: point, end: point, square: event.shiftKey };
     if (tool === "pen") press.current.samples = [point];
     if (tool === "connector") {
-      const nodes = readBoardNodes(project, boardId);
-      press.current = { ...press.current, nodes, from: attachableAt(nodes, point), to: null };
+      press.current = pending.current
+        ? { ...pending.current, id: event.pointerId }
+        : {
+            ...press.current,
+            altStart: event.altKey,
+            from: attachableAt(targets, point, undefined, cam.zoom),
+            to: null,
+          };
+      setHover(null);
     }
     try {
       event.currentTarget.setPointerCapture(event.pointerId);
@@ -160,14 +187,21 @@ export function WhiteboardToolLayer({
       setPath(smoothPath(current.samples.flatMap((p) => [p.x, p.y])));
       return;
     }
-    if (current?.id === event.pointerId && tool === "connector") {
+    if (tool === "connector" && !current && !pending.current) {
+      setHover(attachableAt(targets, toBoard(event), undefined, cam.zoom));
+      return;
+    }
+    const source = current ?? pending.current;
+    if (source && (!current || current.id === event.pointerId) && tool === "connector") {
       const end = toBoard(event);
-      press.current = {
-        ...current,
+      const next = {
+        ...source,
         end,
-        to: attachableAt(current.nodes ?? [], end, current.from?.id),
+        altEnd: event.altKey,
+        to: attachableAt(targets, end, source.from?.id, cam.zoom),
       };
-      setWire(press.current);
+      if (current) press.current = next;
+      setWire(next);
       return;
     }
     if (current?.id !== event.pointerId || !drawsBox(tool)) return;
@@ -221,13 +255,15 @@ export function WhiteboardToolLayer({
       finish(placeSection(project, boardId, rectOf(gesture), name).id, false);
     } else if (tool === "connector") {
       const { start, end } = gesture;
-      // A click draws nothing: the tool stays for the next drag.
-      if (Math.hypot(end.x - start.x, end.y - start.y) * cam.zoom < CONNECTOR_DRAG_THRESHOLD)
+      if (Math.hypot(end.x - start.x, end.y - start.y) * zoom < CONNECTOR_DRAG_THRESHOLD) {
+        pending.current = gesture.from && !pending.current ? gesture : null;
         return;
-      const to = attachableAt(gesture.nodes ?? [], end, gesture.from?.id);
+      }
+      pending.current = null;
+      const to = attachableAt(targets, end, gesture.from?.id, zoom);
       const connector = createConnector(project, boardId, {
-        start: gesture.from ? { nodeId: gesture.from.id, ...start } : start,
-        end: to ? { nodeId: to.id, ...end } : end,
+        start: bindAt(gesture.from ?? null, start, end, gesture.altStart),
+        end: bindAt(to, end, start, event.altKey),
       });
       finish(connector.id, false);
     }
@@ -259,7 +295,9 @@ export function WhiteboardToolLayer({
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
+        onPointerLeave={() => setHover(null)}
         onPointerCancel={() => {
+          pending.current = null;
           press.current = null;
           setPath("");
           setPreview(null);
@@ -281,10 +319,17 @@ export function WhiteboardToolLayer({
         {preview ? (
           <div className="ftl-box" aria-hidden="true" style={screenRect(preview)} />
         ) : null}
+        {hover && !wire && (
+          <svg className="wb-conn-sel" aria-hidden="true">
+            <g transform={`translate(${cam.x} ${cam.y}) scale(${cam.zoom})`}>
+              <ConnectorTarget node={hover} zoom={cam.zoom} />
+            </g>
+          </svg>
+        )}
         {wire ? (
           <ConnectorPreview
-            start={wire.start}
-            end={wire.end}
+            start={bindAt(wire.from ?? null, wire.start, wire.end, wire.altStart)}
+            end={bindAt(wire.to ?? null, wire.end, wire.start, wire.altEnd)}
             from={wire.from ?? null}
             to={wire.to ?? null}
             camera={cam}

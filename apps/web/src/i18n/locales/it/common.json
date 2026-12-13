@@ -998,6 +998,8 @@
         "group": "Raggruppa",
         "ungroup": "Separa",
         "nudge": "Sposta di 1 px",
+        "connectorStyle": "Cambia stile del connettore",
+        "connectorLabel": "Modifica etichetta del connettore",
         "nudgeBig": "Sposta di 10 px",
         "interact": "Interagisci con il frame",
         "exitFrame": "Esci dal frame"
@@ -1641,7 +1643,15 @@
       },
       "startCap": "Inizio",
       "endCap": "Fine",
+      "copy": {
+        "top": "Collega una copia sopra",
+        "bottom": "Collega una copia sotto",
+        "left": "Collega una copia a sinistra",
+        "right": "Collega una copia a destra"
+      },
       "caps": {
+        "triangle": "Triangolo",
+        "bar": "Barra",
         "none": "Nessuno",
         "arrow": "Freccia",
         "dot": "Punto"

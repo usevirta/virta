@@ -1,5 +1,8 @@
+import { NodeId } from "@virta/schema";
 import { describe, expect, it } from "vitest";
 import {
+  attachableAt,
+  bindAt,
   boundaryPoint,
   connectorSlop,
   distanceToRoute,
@@ -151,5 +154,28 @@ describe("hit band", () => {
     expect(connectorSlop(4) * 4).toBe(14);
     // Zoomed out: never under 8 screen pixels.
     expect(connectorSlop(0.25) * 0.25).toBe(8);
+  });
+});
+
+describe("connector snapping", () => {
+  const shape = {
+    id: NodeId.parse("shape0000001"),
+    parentId: undefined,
+    locked: false,
+    box: { x: 0, y: 0, w: 200, h: 100, rotation: 0, type: "shape" as const, shape: "rect" },
+  };
+  it.each([0.25, 1, 4])("keeps a screen-space magnetic radius at zoom %s", (zoom) => {
+    const point = { x: 200 + 15 / zoom, y: 50 };
+    expect(attachableAt([shape], point, undefined, zoom)).toBe(shape);
+    expect(attachableAt([shape], { ...point, x: 200 + 21 / zoom }, undefined, zoom)).toBeNull();
+    expect(attachableAt([shape], point, shape.id, zoom)).toBeNull();
+  });
+  it("binds to an exact projected point with Alt and otherwise uses a side", () => {
+    const point = { x: 0, y: 25 };
+    expect(bindAt(shape, point, RIGHT)).toMatchObject({ nodeId: shape.id, anchor: "left" });
+    expect(bindAt(shape, point, RIGHT, true)).toMatchObject({ anchor: { x: 0, y: 0.25 } });
+    const section = { ...shape, box: { ...shape.box, type: "section" as const } };
+    expect(attachableAt([section], { x: 100, y: 50 })).toBeNull();
+    expect(attachableAt([section], { x: 202, y: 50 })).toBe(section);
   });
 });

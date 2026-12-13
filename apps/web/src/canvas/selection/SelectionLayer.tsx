@@ -1,6 +1,10 @@
-import { setShapeSemantic } from "@virta/schema/ops";
+import {
+  setShapeSemantic,
+  setWhiteboardFields,
+  CONNECTOR_STYLES,
+  readConnectorView,
+} from "@virta/schema/ops";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { useYValue } from "../../collab/useYValue";
 import { useAnnotateAction } from "../../features/wireframe/AnnotateAction";
 import { useT } from "../../i18n/hooks";
 import { openBoardMenu } from "../../shell/context-menu";
@@ -33,12 +37,12 @@ import {
   type Route,
 } from "../whiteboard/connector-routing";
 import { ConnectorHandles } from "../whiteboard/ConnectorHandles";
+import { QuickConnect } from "../whiteboard/QuickConnect";
 import { blockItems } from "../whiteboard/ShapeSemanticMenu";
 import {
   indexNodes,
   isTransformable,
-  readBoardNodes,
-  sameBoardNodes,
+  useBoardNodes,
   selectableAt,
   selectableIds,
   subtreeOf,
@@ -295,8 +299,8 @@ export function SelectionLayer({
       nodesMap.unobserveDeep(drop);
     };
   }, [nodesMap]);
-  const nodes = useYValue(board?.y ?? null, () => readBoardNodes(project, boardId), sameBoardNodes);
-  const index = useMemo(() => indexNodes(nodes ?? []), [nodes]);
+  const nodes = useBoardNodes(project, boardId);
+  const index = useMemo(() => indexNodes(nodes), [nodes]);
   const indexRef = useRef(index);
   const selection = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const frameMode = useFrameModeState(frameModes);
@@ -366,7 +370,13 @@ export function SelectionLayer({
 
   /** The node under the pointer: a hit on its box, or on its frame label above it. */
   const nodeAt = (clientX: number, clientY: number): NodeId | null => {
-    const hit = hitTest(hitItems(), toBoard(clientX, clientY));
+    const ink = document
+      .elementsFromPoint(clientX, clientY)
+      .find((element) =>
+        element.matches(".wb-connector__label > span, .wb-connector__cap, .wb-connector__dot"),
+      );
+    const owner = ink?.closest<SVGGElement>("[data-node-id]")?.dataset.nodeId;
+    const hit = hitTest(hitItems(owner), toBoard(clientX, clientY));
     return hit ?? labelAt(clientX, clientY);
   };
 
@@ -375,7 +385,7 @@ export function SelectionLayer({
    * computed only when the point is near its box, and kept until the board changes. A group has no
    * area of its own: it is hit only on its members, so the gaps between them reach what is below.
    */
-  const hitItems = (): HitItem<NodeId>[] => {
+  const hitItems = (inkOwner?: string): HitItem<NodeId>[] => {
     const source = project.boards.at(boardId)?.record("nodes");
     const slop = connectorSlop(camera.getSnapshot().zoom);
     const current = indexRef.current;
@@ -393,16 +403,20 @@ export function SelectionLayer({
         return { id: node.id, ...node.box, hit };
       }
       if (node.box.type !== "connector" || !source) return { id: node.id, ...node.box };
-      // Curves and elbow stubs leave the box of the ends: keep a margin before routing.
-      const margin = slop + Math.max(node.box.w, node.box.h) / 2 + 40;
+      const margin = Math.max(slop, 24);
       const hit = (point: Point) => {
+        if (inkOwner === node.id) return true;
         if (!containsPoint(node.box, point, margin)) return false;
         if (!cache.has(node.id)) {
           const connector = source.at(node.id)?.y;
           cache.set(node.id, connector ? connectorRouteIn(source.y, connector) : null);
         }
         const route = cache.get(node.id);
-        return route !== null && route !== undefined && distanceToRoute(route, point) <= slop;
+        return (
+          route !== null &&
+          route !== undefined &&
+          distanceToRoute(route, point) <= Math.max(2, slop)
+        );
       };
       return { id: node.id, ...node.box, hit };
     });
@@ -588,7 +602,7 @@ export function SelectionLayer({
       if (!readOnly) owner.dispatchEvent(new CustomEvent(SECTION_RENAME_EVENT));
       return;
     }
-    const hit = hitTest(hitItems(), toBoard(event.clientX, event.clientY));
+    const hit = nodeAt(event.clientX, event.clientY);
     // Inside a selected group: select the member under the pointer, one level deeper (Figma).
     const inside = hit === null ? null : selectInside(indexRef.current, store.getSnapshot(), hit);
     if (inside !== null) {
@@ -789,7 +803,42 @@ export function SelectionLayer({
   // Select all, Esc, nudge and align, through the shortcut registry (never in text fields). They
   // are always registered so the help lists them; `when` keeps each one idle until it applies.
   const canEdit = () => enabled && !readOnly;
+  const wireId =
+    movable.length === 1 &&
+    selected.length === 1 &&
+    index.byId.get(movable[0]!)?.box.type === "connector"
+      ? movable[0]
+      : undefined;
   useShortcuts([
+    {
+      id: "edit.connectorStyle",
+      combo: "shift+x",
+      group: "edit",
+      labelKey: "edit.connectorStyle",
+      when: () => canEdit() && !!wireId,
+      run: () => {
+        if (!wireId) return;
+        const node = board?.record("nodes")?.at(wireId)?.y;
+        const view = node && readConnectorView(node);
+        if (view)
+          setWhiteboardFields(project, boardId, wireId, {
+            style:
+              CONNECTOR_STYLES[
+                (CONNECTOR_STYLES.indexOf(view.style) + 1) % CONNECTOR_STYLES.length
+              ]!,
+          });
+      },
+    },
+    {
+      id: "edit.connectorLabel",
+      combo: "enter",
+      group: "edit",
+      labelKey: "edit.connectorLabel",
+      when: () => canEdit() && !!wireId,
+      run: () => {
+        if (wireId) onEditText?.(wireId);
+      },
+    },
     {
       id: "edit.selectAll",
       combo: "mod+a",
@@ -892,6 +941,12 @@ export function SelectionLayer({
   const connectorMap =
     connector === undefined ? null : (board?.record("nodes")?.at(connector)?.y ?? null);
   const hovered = hover !== null && !store.has(hover) && !isConnector(hover) ? hover : null;
+  const hoverMap =
+    hover && !store.has(hover) && isConnector(hover) ? board?.record("nodes")?.at(hover)?.y : null;
+  const quick =
+    hovered && enabled && !readOnly && !connector && !preview && !marquee
+      ? index.byId.get(hovered)
+      : null;
   const hoverGeometry = hovered ? geometryOf(hovered) : null;
   const showHandles =
     !readOnly &&
@@ -920,6 +975,35 @@ export function SelectionLayer({
         setHover(null);
       }}
     >
+      {quick && !quick.locked && (quick.box.type === "shape" || quick.box.type === "sticky") && (
+        <QuickConnect
+          key={quick.id}
+          project={project}
+          boardId={boardId}
+          node={quick}
+          nodes={index.nodes}
+          camera={cam}
+          toBoard={toBoard}
+          select={(id) => {
+            setHover(null);
+            store.set([id]);
+          }}
+        />
+      )}
+      {hover && hoverMap && enabled && (
+        <ConnectorHandles
+          key={hover}
+          project={project}
+          boardId={boardId}
+          id={hover}
+          connector={hoverMap}
+          nodes={index.nodes}
+          camera={cam}
+          toBoard={toBoard}
+          editable={false}
+          hover
+        />
+      )}
       {hoverGeometry ? <SelectionOutline hover box={screenBox(hoverGeometry, cam)} /> : null}
       {selected.map((id) => {
         const geometry = geometryOf(id);
@@ -955,6 +1039,7 @@ export function SelectionLayer({
           boardId={boardId}
           id={connector}
           connector={connectorMap}
+          editLabel={onEditText}
           camera={cam}
           nodes={index.nodes}
           toBoard={toBoard}

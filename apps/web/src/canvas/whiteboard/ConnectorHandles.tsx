@@ -1,9 +1,21 @@
-import { setConnectorEnd, type BoardNode, type ConnectorEnd } from "@virta/schema/ops";
+import {
+  nearestOnRoute,
+  setConnectorEnd,
+  setWhiteboardFields,
+  type BoardNode,
+} from "@virta/schema/ops";
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useT } from "../../i18n/hooks";
 import { boardToScreen, type Camera, type Point } from "../coords";
-import { connectorDraft } from "./connector-draft";
-import { attachableAt } from "./connector-routing";
-import { CONNECTOR_WIDTH, ConnectorLabel, useConnectorDrawing } from "./nodes/Connector";
+import { ConnectorTarget } from "../tools/connector-tool";
+import { connectorDraft, type ConnectorDraft } from "./connector-draft";
+import { attachableAt, bindAt } from "./connector-routing";
+import {
+  CONNECTOR_WIDTH,
+  ConnectorLabel,
+  displayLabel,
+  useConnectorDrawing,
+} from "./nodes/Connector";
 import type { BoardId, NodeId, ProjectDocAccessor } from "@virta/schema";
 import type * as Y from "yjs";
 
@@ -13,22 +25,23 @@ type Props = {
   id: NodeId;
   connector: Y.Map<unknown>;
   camera: Camera;
-  /** The board's nodes in z-order, for the node under a dragged end. */
   nodes: readonly BoardNode[];
-  /** A pointer position in board units. */
   toBoard: (clientX: number, clientY: number) => Point;
-  /** Viewers and locked connectors show the selection without handles. */
   editable: boolean;
+  hover?: boolean;
+  editLabel?: ((id: NodeId) => boolean) | undefined;
 };
 
-type Drag = { which: "start" | "end"; pointerId: number; end: ConnectorEnd };
+type Part = "start" | "end" | "middle" | "label";
+type Drag = {
+  which: Part;
+  pointerId: number;
+  origin: Point;
+  handle: Point;
+  axis?: "x" | "y" | undefined;
+};
+type Pointer = ReactPointerEvent<Element>;
 
-/**
- * The selected connector (mock: `.bd-wire.is-selected`): its line in the accent color and a handle
- * on each end. Dragging a handle moves that end; over a node it attaches there (the node is
- * outlined), elsewhere it stays free. The end is written when the pointer is released, in one
- * undoable step; Esc or a cancelled pointer leaves the connector as it was.
- */
 export function ConnectorHandles({
   project,
   boardId,
@@ -38,125 +51,155 @@ export function ConnectorHandles({
   nodes,
   toBoard,
   editable,
+  hover,
+  editLabel,
 }: Props) {
   const drawing = useConnectorDrawing(id, connector);
+  const t = useT();
+
   const drag = useRef<Drag | null>(null);
   const [target, setTarget] = useState<BoardNode | null>(null);
 
-  // A draft left behind (the connector deselected or removed mid drag) never sticks.
-  useEffect(
-    () => () => {
-      if (connectorDraft.get()?.id === id) connectorDraft.set(null);
-    },
-    [id],
-  );
-
   useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
+    const cancel = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || !drag.current) return;
-      event.preventDefault();
       event.stopPropagation();
       drag.current = null;
       setTarget(null);
       connectorDraft.set(null);
     };
-    window.addEventListener("keydown", onKeyDown, { capture: true });
+    window.addEventListener("keydown", cancel, true);
     return () => {
-      window.removeEventListener("keydown", onKeyDown, { capture: true });
+      window.removeEventListener("keydown", cancel, true);
+      if (connectorDraft.get()?.id === id) connectorDraft.set(null);
     };
-  }, []);
+  }, [id]);
 
   if (!drawing) return null;
-
-  const onDown = (which: "start" | "end") => (event: ReactPointerEvent<HTMLElement>) => {
-    if (!editable || event.button !== 0) return;
-    event.stopPropagation();
-    event.preventDefault();
-    try {
-      event.currentTarget.setPointerCapture(event.pointerId);
-    } catch {
-      // The pointer is already gone (synthetic or cancelled): the drag still works without capture.
-    }
-    drag.current = { which, pointerId: event.pointerId, end: drawing.view[which] };
-  };
-
-  const onMove = (event: ReactPointerEvent<HTMLElement>) => {
-    const current = drag.current;
-    if (current?.pointerId !== event.pointerId) return;
-    event.stopPropagation();
-    const point = toBoard(event.clientX, event.clientY);
-    // Never onto the node the other end is on: a connector does not link a node to itself.
-    const other = drawing.view[current.which === "start" ? "end" : "start"].nodeId;
-    const over = attachableAt(nodes, point, other);
-    current.end = over ? { nodeId: over.id, ...point } : point;
-    setTarget(over);
-    connectorDraft.set({ id, which: current.which, end: current.end });
-  };
-
-  const onUp = (event: ReactPointerEvent<HTMLElement>) => {
-    const current = drag.current;
-    if (current?.pointerId !== event.pointerId) return;
-    event.stopPropagation();
-    drag.current = null;
-    setTarget(null);
-    if (connectorDraft.get()?.id === id) {
-      setConnectorEnd(project, boardId, id, current.which, current.end);
-      connectorDraft.set(null);
-    }
-  };
-
-  const onCancel = () => {
+  const { start, end, route, view } = drawing;
+  const label = displayLabel(drawing, t);
+  const mid = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
+  const reset = () => {
     drag.current = null;
     setTarget(null);
     connectorDraft.set(null);
   };
-
-  const handle = (which: "start" | "end", point: Point) => {
-    const at = boardToScreen(point, camera);
-    return (
-      <i
-        key={which}
-        className="sel-handle wb-conn-handle"
-        data-end={which}
-        style={{ left: at.x, top: at.y }}
-        onPointerDown={onDown(which)}
-        onPointerMove={onMove}
-        onPointerUp={onUp}
-        onPointerCancel={onCancel}
-      />
-    );
+  const draftAt = (current: Drag, event: Pointer): ConnectorDraft => {
+    const point = toBoard(event.clientX, event.clientY);
+    const { which, axis, origin, handle } = current;
+    if (which === "start" || which === "end") {
+      const other = which === "start" ? "end" : "start";
+      const over = attachableAt(nodes, point, view[other].nodeId, camera.zoom);
+      setTarget(over);
+      return { id, which, end: bindAt(over, point, drawing[other], event.altKey) };
+    }
+    const p = { x: handle.x + point.x - origin.x, y: handle.y + point.y - origin.y };
+    if (which === "label")
+      return { id, which: "route", patch: { labelPosition: nearestOnRoute(route, p).fraction } };
+    const delta = { x: p.x - mid.x, y: p.y - mid.y };
+    return {
+      id,
+      which: "route",
+      patch: axis ? { elbow: { axis, offset: delta[axis] } } : { bend: delta },
+    };
   };
-
-  const outline = target ? target.box : null;
+  const onDown = (event: Pointer, which: Part, point: Point) => {
+    if (!editable || event.button !== 0) return;
+    event.stopPropagation();
+    event.preventDefault();
+    if (event.currentTarget.hasPointerCapture(event.pointerId) === false) {
+      try {
+        event.currentTarget.setPointerCapture(event.pointerId);
+      } catch {
+        /* Synthetic pointer. */
+      }
+    }
+    drag.current = {
+      which,
+      pointerId: event.pointerId,
+      origin: toBoard(event.clientX, event.clientY),
+      handle: point,
+      axis: route.axis,
+    };
+  };
+  const events = {
+    onPointerMove: (event: Pointer) => {
+      event.stopPropagation();
+      const current = drag.current;
+      if (current?.pointerId === event.pointerId) connectorDraft.set(draftAt(current, event));
+    },
+    onPointerUp: (event: Pointer) => {
+      event.stopPropagation();
+      const current = drag.current;
+      if (current?.pointerId !== event.pointerId) return;
+      if (editable && connectorDraft.get()?.id === id) {
+        const draft = draftAt(current, event);
+        if (draft.which === "route") setWhiteboardFields(project, boardId, id, draft.patch);
+        else setConnectorEnd(project, boardId, id, draft.which, draft.end);
+      }
+      reset();
+    },
+    onPointerCancel: reset,
+    onDoubleClick: (event: React.MouseEvent) => {
+      if (editable) {
+        event.stopPropagation();
+        editLabel?.(id);
+      }
+    },
+  };
+  const handles: Array<["start" | "end" | "middle", Point]> = [];
+  if (editable || hover) handles.push(["start", start], ["end", end]);
+  if (editable && route.handle) handles.push(["middle", route.handle]);
+  const draft = connectorDraft.get();
   return (
     <>
-      <svg className="wb-conn-sel" aria-hidden="true">
+      <svg className="wb-conn-sel" data-hover={hover} aria-hidden="true">
         <g transform={`translate(${camera.x} ${camera.y}) scale(${camera.zoom})`}>
           <path
             className="wb-conn-sel__line"
-            d={drawing.route.d}
+            d={route.d}
+            strokeDasharray={view.dashed ? (drawing.proposal ? "22 14" : "14 10") : undefined}
             style={{ strokeWidth: Math.max(CONNECTOR_WIDTH, 2 / camera.zoom) }}
           />
-          {/* The label stays readable above the highlighted line. */}
-          <ConnectorLabel at={drawing.route.label} text={drawing.label} />
-          {outline ? (
-            <rect
-              className="wb-conn-sel__target"
-              x={outline.x}
-              y={outline.y}
-              width={outline.w}
-              height={outline.h}
-              transform={
-                outline.rotation === 0
-                  ? undefined
-                  : `rotate(${outline.rotation} ${outline.x + outline.w / 2} ${outline.y + outline.h / 2})`
-              }
-              style={{ strokeWidth: 2 / camera.zoom }}
+          <g
+            className={editable ? "wb-conn-label-drag" : undefined}
+            {...events}
+            onPointerDown={(event) => onDown(event, "label", route.label)}
+          >
+            <ConnectorLabel at={route.label} text={label} />
+          </g>
+          {target && (
+            <ConnectorTarget
+              node={target}
+              zoom={camera.zoom}
+              anchor={draft && draft.which !== "route" ? draft.end.anchor : undefined}
             />
-          ) : null}
+          )}
         </g>
       </svg>
-      {editable ? [handle("start", drawing.start), handle("end", drawing.end)] : null}
+      {handles.map(([which, point]) => {
+        const at = boardToScreen(point, camera);
+        // Keep the bend control reachable when a label covers the middle.
+        const lift =
+          which === "middle" &&
+          label &&
+          Math.abs(point.x - route.label.x) < 280 &&
+          Math.abs(point.y - route.label.y) < 24
+            ? 24 * camera.zoom + 9
+            : 0;
+        return (
+          <i
+            key={which}
+            className="sel-handle wb-conn-handle"
+            data-end={which}
+            data-bound={which !== "middle" && drawing.bound[which]}
+            data-axis={which === "middle" ? route.axis : undefined}
+            style={{ left: at.x, top: at.y - lift, pointerEvents: hover ? "none" : undefined }}
+            {...events}
+            onPointerDown={(event) => onDown(event, which, point)}
+          />
+        );
+      })}
     </>
   );
 }

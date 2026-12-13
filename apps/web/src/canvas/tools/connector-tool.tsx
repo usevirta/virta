@@ -1,63 +1,94 @@
-import { resolveConnectorEnds, type BoardNode } from "@virta/schema/ops";
-import { routeConnector } from "../whiteboard/connector-routing";
-import { CONNECTOR_WIDTH } from "../whiteboard/nodes/Connector";
-import type { Camera, Point } from "../coords";
+import {
+  resolveAnchor,
+  resolveConnectorEnds,
+  type BoardNode,
+  type ConnectorEnd,
+} from "@virta/schema/ops";
+import { routeConnector, SIDES } from "../whiteboard/connector-routing";
+import { Cap, CONNECTOR_WIDTH } from "../whiteboard/nodes/Connector";
+import { polygonPath } from "../whiteboard/shape-path";
+import type { Camera } from "../coords";
 
-/** A connector drag shorter than this (screen pixels) is a click and draws nothing (mock: 10). */
 export const CONNECTOR_DRAG_THRESHOLD = 10;
+const PREVIEW_STROKE = "var(--accent)";
 
 type Props = {
-  start: Point;
-  end: Point;
-  /** The nodes under the press and under the pointer, which the ends will attach to. */
+  start: ConnectorEnd;
+  end: ConnectorEnd;
   from: BoardNode | null;
   to: BoardNode | null;
   camera: Camera;
 };
 
-const boxOf = (node: BoardNode | null) => (node ? node.box : null);
+export function ConnectorTarget({
+  node,
+  zoom,
+  anchor,
+}: {
+  node: BoardNode;
+  zoom: number;
+  anchor?: ConnectorEnd["anchor"];
+}) {
+  const { x, y, w, h, rotation, shape, radius } = node.box;
+  const active = anchor && resolveAnchor(node.box, anchor, 0).point;
+  return (
+    <g className="wb-conn-target">
+      <g
+        className="wb-conn-sel__target"
+        transform={`translate(${x} ${y}) rotate(${rotation} ${w / 2} ${h / 2})`}
+        strokeWidth={2 / zoom}
+      >
+        {shape === "triangle" || shape === "diamond" ? (
+          <path d={polygonPath(shape, w, h)} />
+        ) : shape === "ellipse" ? (
+          <ellipse cx={w / 2} cy={h / 2} rx={w / 2} ry={h / 2} />
+        ) : (
+          <rect width={w} height={h} rx={shape === "rect" ? (radius ?? 18) : 0} />
+        )}
+      </g>
+      {typeof anchor !== "object" &&
+        SIDES.map((side) => {
+          const p = resolveAnchor(node.box, side, 0).point;
+          return (
+            <circle
+              key={side}
+              data-anchor={side}
+              cx={p.x}
+              cy={p.y}
+              r={4 / zoom}
+              strokeWidth={2 / zoom}
+            />
+          );
+        })}
+      {active && (
+        <circle
+          className="is-active"
+          cx={active.x}
+          cy={active.y}
+          r={6 / zoom}
+          strokeWidth={2 / zoom}
+        />
+      )}
+    </g>
+  );
+}
 
-/**
- * The connector being drawn with the connector tool (X), in screen space: the straight line it
- * will get, ends already on the nodes they attach to, and those nodes outlined.
- */
 export function ConnectorPreview({ start, end, from, to, camera }: Props) {
-  const ends = resolveConnectorEnds(
-    {
-      start: from ? { nodeId: from.id, ...start } : start,
-      end: to ? { nodeId: to.id, ...end } : end,
-      style: "straight",
-    },
-    (id) => (id === from?.id ? boxOf(from) : id === to?.id ? boxOf(to) : null),
+  const ends = resolveConnectorEnds({ start, end, style: "straight" }, (id) =>
+    id === from?.id ? from.box : id === to?.id ? to.box : null,
   );
   const route = routeConnector("straight", ends.start, ends.end);
-  const outline = (node: BoardNode | null) =>
-    node ? (
-      <rect
-        key={node.id}
-        className="wb-conn-sel__target"
-        x={node.box.x}
-        y={node.box.y}
-        width={node.box.w}
-        height={node.box.h}
-        transform={
-          node.box.rotation === 0
-            ? undefined
-            : `rotate(${node.box.rotation} ${node.box.x + node.box.w / 2} ${node.box.y + node.box.h / 2})`
-        }
-        style={{ strokeWidth: 2 / camera.zoom }}
-      />
-    ) : null;
   return (
     <svg className="wb-conn-sel" aria-hidden="true" data-testid="connector-preview">
       <g transform={`translate(${camera.x} ${camera.y}) scale(${camera.zoom})`}>
-        {outline(from)}
-        {outline(to)}
+        {from && <ConnectorTarget node={from} zoom={camera.zoom} anchor={start.anchor} />}
+        {to && <ConnectorTarget node={to} zoom={camera.zoom} anchor={end.anchor} />}
         <path
           className="wb-conn-sel__line"
           d={route.d}
           style={{ strokeWidth: Math.max(CONNECTOR_WIDTH, 2 / camera.zoom) }}
         />
+        <Cap cap="arrow" tip={ends.end.point} direction={route.endTip} stroke={PREVIEW_STROKE} />
       </g>
     </svg>
   );

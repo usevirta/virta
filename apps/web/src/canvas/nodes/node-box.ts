@@ -7,6 +7,8 @@ export function sameBox(a: NodeBox | null, b: NodeBox | null): boolean {
   if (a === null || b === null) return a === b;
   return (
     a.type === b.type &&
+    a.shape === b.shape &&
+    a.radius === b.radius &&
     a.x === b.x &&
     a.y === b.y &&
     a.w === b.w &&

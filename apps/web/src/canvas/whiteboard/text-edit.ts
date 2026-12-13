@@ -104,7 +104,12 @@ export function editNodeText(
   id: NodeId,
 ): boolean {
   const type: unknown = project.boards.at(boardId)?.record("nodes")?.at(id)?.y.get("type");
-  if (!isWhiteboardType(type)) return false;
+  if (
+    type === "connector" &&
+    project.boards.at(boardId)?.record("nodes")?.at(id)?.y.get("locked") === true
+  )
+    return false;
+  if (!isWhiteboardType(type) && type !== "connector") return false;
   if (nodeText(project, boardId, id)) store.open(id);
   return true;
 }

@@ -981,6 +981,8 @@
         "group": "Group",
         "ungroup": "Ungroup",
         "nudge": "Nudge 1 px",
+        "connectorStyle": "Cycle connector style",
+        "connectorLabel": "Edit connector label",
         "nudgeBig": "Nudge 10 px",
         "interact": "Interact with frame",
         "exitFrame": "Leave frame"
@@ -1603,7 +1605,15 @@
       },
       "startCap": "Start",
       "endCap": "End",
+      "copy": {
+        "top": "Connect a copy above",
+        "bottom": "Connect a copy below",
+        "left": "Connect a copy on the left",
+        "right": "Connect a copy on the right"
+      },
       "caps": {
+        "triangle": "Triangle",
+        "bar": "Bar",
         "none": "None",
         "arrow": "Arrow",
         "dot": "Dot"

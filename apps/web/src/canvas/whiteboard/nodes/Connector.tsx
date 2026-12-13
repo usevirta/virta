@@ -1,6 +1,6 @@
 import {
-  wireframeLink,
-  readWireframe,
+  connectorCapPath,
+  connectorCaption,
   attachableBox,
   readConnectorView,
   resolveConnectorEnds,
@@ -16,6 +16,7 @@ import { gesturePreview, type GesturePreview } from "../../nodes/node-preview";
 import { connectorDraft, type ConnectorDraft } from "../connector-draft";
 import { routeConnector, type Route } from "../connector-routing";
 import { watchConnector } from "../connector-watch";
+import { useNodeTextEdit } from "../text-edit";
 import type { Point } from "../../coords";
 import type { NodeRendererProps } from "../../nodes/registry";
 
@@ -28,6 +29,7 @@ export type ConnectorDrawing = {
   route: Route;
   start: Point;
   end: Point;
+  bound: { start: boolean; end: boolean };
   label: string;
   proposal?: { label: string; status: string } | undefined;
   trigger?: string | undefined;
@@ -48,10 +50,9 @@ export function drawConnector(
   const stored = readConnectorView(connector);
   if (!stored) return null;
   const boxOf = (nodeId: string): HitBox | null => {
-    const live = attachableBox(nodes, nodeId, stored.proposalId);
-    return live ? (preview?.to.get(nodeId) ?? live) : null;
+    const live = attachableBox(nodes, nodeId);
+    return live ? { ...live, ...preview?.to.get(nodeId) } : null;
   };
-  const section = stored.proposalId && stored.start.nodeId && nodes.get(stored.start.nodeId);
   const from = preview?.from.get(id);
   const to = preview?.to.get(id);
   const shift = (end: ConnectorEnd): ConnectorEnd =>
@@ -59,19 +60,19 @@ export function drawConnector(
       ? { x: end.x + to.x - from.x, y: end.y + to.y - from.y }
       : end;
   const view = { ...stored, start: shift(stored.start), end: shift(stored.end) };
-  if (draft?.id === id) view[draft.which] = draft.end;
+  if (draft?.id === id) {
+    if (draft.which === "route") Object.assign(view, draft.patch);
+    else view[draft.which] = draft.end;
+  }
   const ends = resolveConnectorEnds(view, boxOf);
   return {
     view,
-    route: routeConnector(view.style, ends.start, ends.end),
+    bound: { start: !!ends.start.box, end: !!ends.end.box },
+    route: routeConnector(view.style, ends.start, ends.end, view),
     start: ends.start.point,
     end: ends.end.point,
-    proposal:
-      section instanceof Y.Map
-        ? readWireframe(section)?.proposals.find((p) => p.id === stored.proposalId)
-        : undefined,
+    ...connectorCaption(connector),
     label: labelOf(connector),
-    trigger: wireframeLink(connector)?.trigger,
   };
 }
 
@@ -87,6 +88,11 @@ const sameDrawing = (a: ConnectorDrawing | null, b: ConnectorDrawing | null) =>
   (a !== null &&
     b !== null &&
     a.route.d === b.route.d &&
+    a.bound.start === b.bound.start &&
+    a.bound.end === b.bound.end &&
+    a.view.start.nodeId === b.view.start.nodeId &&
+    a.view.end.nodeId === b.view.end.nodeId &&
+    a.view.labelPosition === b.view.labelPosition &&
     a.trigger === b.trigger &&
     a.proposal?.label === b.proposal?.label &&
     a.proposal?.status === b.proposal?.status &&
@@ -148,6 +154,21 @@ export function useConnectorDrawing(
   return useSyncExternalStore(store.subscribe, store.read, store.read);
 }
 
+export function displayLabel(
+  { proposal, trigger, label }: ConnectorDrawing,
+  t: ReturnType<typeof useT>,
+) {
+  return [
+    proposal
+      ? t("wireframe.proposalLabel", { label: proposal.label })
+      : trigger && t(`prototype.trigger.${trigger}`),
+    proposal?.status === "adopted" && t("wireframe.status.adopted"),
+    label,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 /** The label of a connector: a pill centered on `at` (board units), nothing when empty. */
 export function ConnectorLabel({ at, text }: { at: Point; text: string }) {
   if (!text) return null;
@@ -161,7 +182,7 @@ export function ConnectorLabel({ at, text }: { at: Point; text: string }) {
 }
 
 /** An arrowhead or dot at `tip`, the line arriving along `direction`. */
-function Cap({
+export function Cap({
   cap,
   tip,
   direction,
@@ -172,19 +193,13 @@ function Cap({
   direction: Point;
   stroke: string;
 }) {
-  if (cap === "dot") {
-    return (
-      <circle className="wb-connector__dot" cx={tip.x} cy={tip.y} r={7} style={{ fill: stroke }} />
-    );
-  }
-  if (cap !== "arrow") return null;
-  const back = { x: tip.x - direction.x * 18, y: tip.y - direction.y * 18 };
-  const normal = { x: -direction.y * 11, y: direction.x * 11 };
+  if (cap === "none") return null;
+  const solid = cap === "dot" || cap === "triangle";
   return (
     <path
-      className="wb-connector__cap"
-      d={`M${back.x + normal.x} ${back.y + normal.y} L${tip.x} ${tip.y} L${back.x - normal.x} ${back.y - normal.y}`}
-      style={{ stroke }}
+      className={cap === "dot" ? "wb-connector__dot" : "wb-connector__cap"}
+      d={connectorCapPath(cap, tip, direction)}
+      style={solid ? { fill: stroke } : { stroke }}
     />
   );
 }
@@ -197,8 +212,9 @@ function Cap({
 export function Connector({ id, node }: NodeRendererProps) {
   const t = useT();
   const drawing = useConnectorDrawing(id, node);
+  const editing = useNodeTextEdit(id);
   if (!drawing) return null;
-  const { view, route, label, trigger, proposal } = drawing;
+  const { view, route, trigger, proposal } = drawing;
   const adopted = proposal?.status === "adopted";
   const stroke = adopted ? "var(--success)" : trigger || proposal ? "var(--accent)" : view.stroke;
   return (
@@ -216,21 +232,7 @@ export function Connector({ id, node }: NodeRendererProps) {
       />
       <Cap cap={view.startCap} tip={drawing.start} direction={route.startTip} stroke={stroke} />
       <Cap cap={view.endCap} tip={drawing.end} direction={route.endTip} stroke={stroke} />
-      <ConnectorLabel
-        at={route.label}
-        text={
-          proposal
-            ? [
-                t("wireframe.proposalLabel", { label: proposal.label }),
-                adopted && t("wireframe.status.adopted"),
-              ]
-                .filter(Boolean)
-                .join(" · ")
-            : trigger
-              ? [t(`prototype.trigger.${trigger}`), label].filter(Boolean).join(" · ")
-              : label
-        }
-      />
+      <ConnectorLabel at={route.label} text={editing ? "" : displayLabel(drawing, t)} />
     </g>
   );
 }

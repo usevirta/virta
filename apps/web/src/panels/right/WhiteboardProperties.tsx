@@ -414,6 +414,14 @@ const CONNECTOR_STROKES = [
   ["ink", "#16191E"],
 ] as const;
 
+const CAP_ICONS = {
+  none: "capNone",
+  arrow: "capArrow",
+  triangle: "capTriangle",
+  dot: "capDot",
+  bar: "capBar",
+} as const;
+
 const sameConnectorView = (a: ConnectorView | null, b: ConnectorView | null) =>
   a === b || JSON.stringify(a) === JSON.stringify(b);
 
@@ -434,10 +442,13 @@ export function ConnectorProperties({ project, boardId, nodeId, readOnly = false
     <Prop label={t(`whiteboard.connector.${which}`)}>
       <Segmented<ConnectorCap>
         block
+        disabled={readOnly}
         aria-label={t(`whiteboard.connector.${which}`)}
         value={view[which]}
         options={CONNECTOR_CAPS.map((value) => ({
           value,
+          icon: CAP_ICONS[value],
+          iconOnly: true,
           label: t(`whiteboard.connector.caps.${value}`),
         }))}
         onValueChange={(value) => {
@@ -458,6 +469,7 @@ export function ConnectorProperties({ project, boardId, nodeId, readOnly = false
     >
       <Segmented<ConnectorStyle>
         block
+        disabled={readOnly}
         aria-label={t("whiteboard.connector.style")}
         value={view.style}
         options={CONNECTOR_STYLES.map((value) => ({

@@ -62,7 +62,7 @@ const line = (id: string = WIRE) =>
   document.querySelector(`[data-node-id="${id}"] .wb-connector__line`)?.getAttribute("d") ?? null;
 
 /** A pointer event on the element at a point of the viewport, relative to its top left corner. */
-function pointer(selector: string, type: string, x: number, y: number) {
+function pointer(selector: string, type: string, x: number, y: number, altKey = false) {
   const target = document.querySelector(selector) as HTMLElement;
   const rect = (document.querySelector(".cv") as HTMLElement).getBoundingClientRect();
   target.dispatchEvent(
@@ -70,6 +70,7 @@ function pointer(selector: string, type: string, x: number, y: number) {
       bubbles: true,
       cancelable: true,
       pointerId: 1,
+      altKey,
       button: 0,
       clientX: rect.left + x,
       clientY: rect.top + y,
@@ -112,13 +113,13 @@ describe("connector tool", () => {
     const id = readZOrder(project, BOARD)[2] as string;
     expect(fields(project, id)).toMatchObject({
       type: "connector",
-      start: { nodeId: A, x: 314, y: 150 },
-      end: { nodeId: B, x: 586, y: 150 },
+      start: { nodeId: A, x: 305, y: 150 },
+      end: { nodeId: B, x: 595, y: 150 },
       endCap: "arrow",
     });
     expect(tools.getSnapshot()).toBe("select");
     expect(selection.getSnapshot()).toEqual([id]);
-    await expect.poll(() => line(id)).toBe("M314 150 L586 150");
+    await expect.poll(() => line(id)).toBe("M305 150 L595 150");
     // An arrowhead at the end, and the selected line with two end handles instead of a box.
     expect(document.querySelectorAll(`[data-node-id="${id}"] .wb-connector__cap`)).toHaveLength(1);
     expect(document.querySelectorAll(".wb-conn-handle")).toHaveLength(2);
@@ -148,16 +149,16 @@ describe("attached connectors", () => {
       shape(B, 600, 100),
       connector(),
     ]);
-    await expect.poll(() => line()).toBe("M314 150 L586 150");
+    await expect.poll(() => line()).toBe("M305 150 L595 150");
     pointer(".sel", "pointerdown", 700, 150);
     pointer(".sel", "pointermove", 700, 300);
     pointer(".sel", "pointermove", 700, 400);
     // Live while the pointer is down: B is shown 250 lower, nothing is written yet.
-    await expect.poll(() => line()).toBe("M314 207 L586 343");
+    await expect.poll(() => line()).toBe("M295.8 200.4 L604.2 349.6");
     expect(fields(project, B)).toMatchObject({ y: 100 });
     pointer(".sel", "pointerup", 700, 400);
     await expect.poll(() => fields(project, B)).toMatchObject({ y: 350 });
-    await expect.poll(() => line()).toBe("M314 207 L586 343");
+    await expect.poll(() => line()).toBe("M295.8 200.4 L604.2 349.6");
   });
 
   it("detach the end at its last position when the node is deleted", async () => {
@@ -167,9 +168,9 @@ describe("attached connectors", () => {
       connector(),
     ]);
     deleteNodes(project, BOARD, [B]);
-    await expect.poll(() => fields(project, WIRE)).toMatchObject({ end: { x: 586, y: 150 } });
+    await expect.poll(() => fields(project, WIRE)).toMatchObject({ end: { x: 595, y: 150 } });
     expect(fields(project, WIRE)?.end).not.toHaveProperty("nodeId");
-    await expect.poll(() => line()).toBe("M314 150 L586 150");
+    await expect.poll(() => line()).toBe("M305 150 L595 150");
   });
 
   it("re-attach or free an end dragged by its handle", async () => {
@@ -181,11 +182,11 @@ describe("attached connectors", () => {
     ]);
     selection.set([WIRE]);
     await expect.poll(() => document.querySelectorAll(".wb-conn-handle")).toHaveLength(2);
-    drag(".wb-conn-handle[data-end=end]", [586, 150], [700, 550]);
+    drag(".wb-conn-handle[data-end=end]", [595, 150], [700, 550]);
     await expect
       .poll(() => fields(project, WIRE))
       .toMatchObject({ end: { nodeId: "shape0000003" } });
-    drag(".wb-conn-handle[data-end=end]", [586, 150], [1000, 800]);
+    drag(".wb-conn-handle[data-end=end]", [595, 150], [1000, 800]);
     // The handle sits on the end as drawn now; dragging from anywhere on it moves it.
     await expect.poll(() => fields(project, WIRE)).toMatchObject({ end: { x: 1000, y: 800 } });
     expect(fields(project, WIRE)?.end).not.toHaveProperty("nodeId");
@@ -199,7 +200,7 @@ describe("attached connectors", () => {
     ]);
     selection.set([WIRE]);
     await expect.poll(() => document.querySelectorAll(".wb-conn-handle")).toHaveLength(2);
-    drag(".wb-conn-handle[data-end=end]", [586, 150], [250, 160]);
+    drag(".wb-conn-handle[data-end=end]", [595, 150], [250, 160]);
     await expect.poll(() => fields(project, WIRE)).toMatchObject({ end: { x: 250, y: 160 } });
     expect(fields(project, WIRE)?.end).not.toHaveProperty("nodeId");
     expect(fields(project, WIRE)?.start).toMatchObject({ nodeId: A });
@@ -262,7 +263,7 @@ describe("connector properties", () => {
     await page.getByRole("radio", { name: "Elbow" }).click();
     await expect.poll(() => fields(project, WIRE)).toMatchObject({ style: "elbow" });
     // Out of A's right side, one vertical step half way, into B's left side.
-    await expect.poll(() => line()).toBe("M314 150 L500 150 L500 350 L686 350");
+    await expect.poll(() => line()).toBe("M305 150 L500 150 L500 350 L695 350");
     await page
       .getByRole("radiogroup", { name: "Start" })
       .getByRole("radio", { name: "Dot" })
@@ -321,4 +322,85 @@ it("shows a proposal pill and frame badge and follows section movement", async (
   const before = wire()?.getAttribute("d");
   nodes(project)?.at(A)?.set("y", 320, "user");
   await expect.poll(() => wire()?.getAttribute("d")).not.toBe(before);
+});
+
+describe("magnetic connector interactions", () => {
+  const surface = "[data-tool-layer=whiteboard]";
+  it("snaps before entering the target, then follows its pinned side", async () => {
+    const { project, tools } = await renderWhiteboard([shape(A, 100, 100), shape(B, 600, 100)]);
+    await pick(tools, "connector");
+    pointer(surface, "pointerdown", 300, 150);
+    pointer(surface, "pointermove", 587, 146);
+    await expect
+      .poll(() => document.querySelectorAll(".wb-conn-target [data-anchor]").length)
+      .toBe(8);
+    pointer(surface, "pointerup", 587, 146);
+    const id = readZOrder(project, BOARD)[2]!;
+    expect(fields(project, id)).toMatchObject({
+      start: { anchor: "right" },
+      end: { nodeId: B, anchor: "left", x: 595, y: 150 },
+    });
+    nodes(project)?.at(B)?.set("y", 250, "user");
+    await expect.poll(() => line(id)).toBe("M305 150 L595 300");
+    await expect
+      .poll(() => document.querySelectorAll('.wb-conn-handle[data-bound="true"]').length)
+      .toBe(2);
+  });
+  it("binds off midpoint with Option and drags the label along the path", async () => {
+    const { project, tools } = await renderWhiteboard([shape(A, 100, 100), shape(B, 600, 100)]);
+    await pick(tools, "connector");
+    pointer(surface, "pointerdown", 300, 150);
+    pointer(surface, "pointermove", 600, 125, true);
+    pointer(surface, "pointerup", 600, 125, true);
+    const id = readZOrder(project, BOARD)[2]!;
+    expect(fields(project, id)).toMatchObject({
+      end: { anchor: { x: 0, y: 0.25 }, x: 595, y: 125 },
+    });
+    await expect.poll(() => line(id)).toBe("M305 150 L595 125");
+    pointer(".sel", "dblclick", 450, 138);
+    await expect.element(page.getByRole("textbox", { name: "Edit text" })).toHaveFocus();
+    await userEvent.keyboard("Approved{Enter}");
+    await expect.poll(() => fields(project, id)?.label).toBe("Approved");
+    drag(".wb-conn-label-drag span", [450, 138], [525, 131]);
+    await expect.poll(() => fields(project, id)?.labelPosition).toBeCloseTo(0.76, 2);
+    await page.getByRole("radio", { name: "Curved" }).click();
+    await expect.poll(() => line(id)).toContain(" C");
+    drag('.wb-conn-handle[data-end="middle"]', [450, 138], [450, 238]);
+    await expect.poll(() => line(id)?.split(" C").length).toBe(3);
+  });
+  it("connects two successive clicks and cycles the route by keyboard", async () => {
+    const { project, tools } = await renderWhiteboard([shape(A, 100, 100), shape(B, 600, 100)]);
+    await pick(tools, "connector");
+    drag(surface, [200, 150], [200, 150]);
+    drag(surface, [700, 150], [700, 150]);
+    const id = readZOrder(project, BOARD)[2]!;
+    await expect.poll(() => line(id)).toBe("M305 150 L595 150");
+    await userEvent.keyboard("{Shift>}x{/Shift}");
+    await expect.poll(() => fields(project, id)?.style).toBe("elbow");
+    drag('.wb-conn-handle[data-end="middle"]', [450, 150], [450, 220]);
+    await expect.poll(() => line(id)).toContain(" 220");
+  });
+});
+
+it("clicks a plus for a connected copy and drags one to a different target", async () => {
+  const { project } = await renderWhiteboard([shape(A, 100, 100), shape(B, 600, 100)]);
+  const plus = '.wb-connect-plus[data-side="bottom"]';
+  pointer(".sel", "pointermove", 200, 150);
+  await expect.poll(() => document.querySelector(plus)).not.toBeNull();
+  pointer(plus, "pointerdown", 200, 200);
+  pointer(plus, "pointerup", 200, 200);
+  const order = readZOrder(project, BOARD);
+  expect(order).toHaveLength(4);
+  expect(fields(project, order[3]!)).toMatchObject({
+    start: { nodeId: A, anchor: "bottom" },
+    end: { nodeId: order[2], anchor: "top" },
+  });
+  pointer(".sel", "pointermove", 200, 150);
+  const right = '.wb-connect-plus[data-side="right"]';
+  await expect.poll(() => document.querySelector(right)).not.toBeNull();
+  drag(right, [300, 150], [590, 150]);
+  expect(fields(project, readZOrder(project, BOARD)[4]!)).toMatchObject({
+    start: { nodeId: A, anchor: "right" },
+    end: { nodeId: B, anchor: "left" },
+  });
 });
