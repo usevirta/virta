@@ -1,6 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
-import { renderFrame } from "./frame-test-utils";
+import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate } from "y-protocols/awareness";
+import { Doc } from "yjs";
+import { createPageLocks } from "../../locks/page-locks";
+import { PageLocksContext } from "../../locks/usePageLock";
+import { createCameraStore } from "../camera";
+import { CameraContext } from "../camera-hooks";
+import { SOURCE, renderFrame } from "./frame-test-utils";
+import { LIVE_MIN_ZOOM } from "./virtualizer";
 import type { FrameEnv } from "./frame-env";
 import type * as FrameHostModule from "./FrameHost";
 import type { FrameHost, FrameHostState } from "./FrameHost";
@@ -60,6 +67,99 @@ describe("FrameBadges", () => {
   // Frames go live one animation frame after mounting: wait for this test's own host.
   beforeEach(() => {
     hosts.emit = null;
+  });
+
+  it("updates a thumbnail lock on project awareness changes without opening its source", async () => {
+    const local = new Awareness(new Doc());
+    const remote = new Awareness(new Doc());
+    const holder = {
+      actorId: "maya",
+      actorKind: "user" as const,
+      actorName: "Maya",
+      since: new Date().toISOString(),
+    };
+    let held = false;
+    const acquire = vi.fn(() => {
+      held = true;
+      return Promise.resolve({ ...holder, token: "test" });
+    });
+    const api = {
+      acquire,
+      release: () => {
+        held = false;
+        return Promise.resolve();
+      },
+      heartbeat: vi.fn(),
+      releaseOnUnload: vi.fn(),
+      holder: vi.fn(),
+      list: () => Promise.resolve(held ? [{ objectId: SOURCE, holder }] : []),
+    };
+    const locks = createPageLocks({ api, selfId: "me" });
+    const other = createPageLocks({ api, selfId: "maya" });
+    const disconnect = locks.connectAwareness(local);
+    const detach = other.connectAwareness(remote);
+    other.start();
+    const sync = () =>
+      applyAwarenessUpdate(local, encodeAwarenessUpdate(remote, [remote.clientID]), null);
+    remote.on("change", sync);
+    // Below the minimum live zoom every frame is a thumbnail.
+    const camera = createCameraStore({ x: 0, y: 0, zoom: LIVE_MIN_ZOOM / 2 });
+    camera.setViewport({ width: 1000, height: 800 });
+    const { screen, collab } = await renderFrame({}, (project, layer) => (
+      <PageLocksContext value={{ project, locks }}>
+        <CameraContext value={camera}>{layer}</CameraContext>
+      </PageLocksContext>
+    ));
+    try {
+      const badge = screen.getByRole("img", { name: "Maya holds the lock" });
+      await expect.element(badge).not.toBeInTheDocument();
+      const lease = other.retain(SOURCE);
+      await expect.element(badge, { timeout: 2500 }).toBeVisible();
+      lease.release();
+      await expect.element(badge, { timeout: 2500 }).not.toBeInTheDocument();
+      expect(acquire).toHaveBeenCalledOnce();
+      expect(collab.subdoc(SOURCE)).toBeUndefined();
+    } finally {
+      await screen.unmount();
+      other.stop();
+      disconnect();
+      detach();
+      local.doc.destroy();
+      remote.doc.destroy();
+    }
+  });
+
+  it("shows the holder on a frame this user does not edit at first load", async () => {
+    const holder = {
+      actorId: "maya",
+      actorKind: "user" as const,
+      actorName: "Maya",
+      since: new Date().toISOString(),
+    };
+    const list = vi.fn(() => Promise.resolve([{ objectId: SOURCE, holder }]));
+    const api = {
+      acquire: vi.fn(),
+      release: vi.fn(),
+      heartbeat: vi.fn(),
+      releaseOnUnload: vi.fn(),
+      holder: vi.fn(),
+      list,
+    };
+    const locks = createPageLocks({ api, selfId: "me" });
+    const camera = createCameraStore({ x: 0, y: 0, zoom: LIVE_MIN_ZOOM / 2 });
+    camera.setViewport({ width: 1000, height: 800 });
+    const { screen } = await renderFrame({}, (project, layer) => (
+      <PageLocksContext value={{ project, locks, role: "viewer" }}>
+        <CameraContext value={camera}>{layer}</CameraContext>
+      </PageLocksContext>
+    ));
+    try {
+      await expect.element(screen.getByRole("img", { name: "Maya holds the lock" })).toBeVisible();
+      expect(list).toHaveBeenCalled();
+      expect(api.acquire).not.toHaveBeenCalled();
+    } finally {
+      await screen.unmount();
+    }
   });
 
   it("shows a badge when the page reports JS errors, with the list on hover", async () => {

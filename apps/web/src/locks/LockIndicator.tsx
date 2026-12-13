@@ -42,6 +42,7 @@ export function LockIndicator({ holder, variant, children }: Props) {
       <span
         role="img"
         aria-label={t("locks.badge", { name: holder.name })}
+        title={t("locks.badge", { name: holder.name })}
         className={holder.agent ? "lk-badge lk-badge--agent" : "lk-badge"}
         style={{ "--lk": `var(--${color})` } as CSSProperties}
       >

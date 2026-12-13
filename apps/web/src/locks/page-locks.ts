@@ -1,6 +1,7 @@
 import { createPageLock, type PageLock, type PageLockTimings } from "./page-lock";
 import type { LockApi } from "./lock-api";
 import type { LockHolder } from "@virta/schema/locks";
+import type { Awareness } from "y-protocols/awareness";
 
 /** 10 · Multiplayer: locks go after 60 s without activity; a hidden tab counts as inactive. */
 export const HIDDEN_RELEASE_MS = 60_000;
@@ -56,7 +57,10 @@ export function createPageLocks({
   watchMs = LOCK_WATCH_MS,
   target = globalThis.document,
   window: win = globalThis.window,
-}: PageLocksOptions): PageLocks {
+}: PageLocksOptions): PageLocks & { connectAwareness: (awareness: Awareness) => () => void } {
+  // Only announce that the project list changed. The API remains authoritative for
+  // holder identity and permissions, including for peers without a source document.
+  let announce: (() => void) | undefined;
   // A lock taken again while its release is still on the way would be handed the same grant
   // and then undone by that release: acquiring waits for the release of the same object.
   const releasing = new Map<string, Promise<unknown>>();
@@ -64,14 +68,19 @@ export function createPageLocks({
     ...rawApi,
     acquire: (objectId) => {
       const pending = releasing.get(objectId);
-      return pending === undefined
-        ? rawApi.acquire(objectId)
-        : pending.then(() => rawApi.acquire(objectId));
+      const grant =
+        pending === undefined
+          ? rawApi.acquire(objectId)
+          : pending.then(() => rawApi.acquire(objectId));
+      return grant.then((value) => {
+        announce?.();
+        return value;
+      });
     },
     release: (objectId, token) => {
       const done = rawApi.release(objectId, token);
       const settled = done.then(
-        () => undefined,
+        () => announce?.(),
         () => undefined,
       );
       releasing.set(objectId, settled);
@@ -92,10 +101,14 @@ export function createPageLocks({
   let watching = 0;
   let pollTimer: ReturnType<typeof setInterval> | null = null;
   let polling = false;
+  let pendingRefresh = false;
   let holders: ReadonlyMap<string, LockHolder> | null = null;
 
   const poll = async () => {
-    if (polling) return;
+    if (polling) {
+      pendingRefresh = true;
+      return;
+    }
     polling = true;
     try {
       const rows = await api.list();
@@ -105,6 +118,9 @@ export function createPageLocks({
       // Keep what is known; the next tick reads again.
     } finally {
       polling = false;
+      const refresh = pendingRefresh;
+      pendingRefresh = false;
+      if (refresh && watching && !isHidden()) void poll();
     }
   };
   const syncPoll = () => {
@@ -169,6 +185,38 @@ export function createPageLocks({
   };
 
   return {
+    connectAwareness: (awareness) => {
+      const field = "pageLockRevision";
+      const revisions = new Map<number, string>();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      type Changes = { added: number[]; updated: number[]; removed: number[] };
+      const changed = ({ added, updated, removed }: Changes) => {
+        const states = awareness.getStates();
+        let dirty = false;
+        for (const id of [...added, ...updated]) {
+          if (id === awareness.clientID) continue;
+          const revision: unknown = states.get(id)?.[field];
+          if (typeof revision !== "string" || revisions.get(id) === revision) continue;
+          revisions.set(id, revision);
+          dirty = true;
+        }
+        for (const id of removed) if (revisions.delete(id)) dirty = true;
+        if (!dirty || timer || !watching || isHidden()) return;
+        // Coalesce bursts across pages, including changes during an in-flight read.
+        timer = setTimeout(() => {
+          timer = undefined;
+          if (watching && !isHidden()) void poll();
+        }, 150);
+      };
+      announce = () => awareness.setLocalStateField(field, crypto.randomUUID());
+      awareness.on("change", changed);
+      changed({ added: [...awareness.getStates().keys()], updated: [], removed: [] });
+      return () => {
+        announce = undefined;
+        awareness.off("change", changed);
+        clearTimeout(timer);
+      };
+    },
     retain: (objectId) => lease(objectId, (lock) => lock.retain()),
     watch: (objectId) => {
       const watched = lease(objectId, (lock) => lock.watch());

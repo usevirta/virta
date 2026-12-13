@@ -123,7 +123,7 @@ export function FrameModeBar({ project, boardId, selection, modes, enabled }: Pr
   // Cmd/Ctrl+Z undoes page edits, not board ones, while the frame is edited.
   useVisualUndo(sourceDocId, mode === "edit", lock);
 
-  if (frameId === null || mode === "board") return null;
+  if (frameId === null || mode === "board" || recorder) return null;
   const exit = () => {
     modes.exit();
   };
@@ -165,20 +165,7 @@ export function FrameModeBar({ project, boardId, selection, modes, enabled }: Pr
   const name = { name: NAME_SLOT };
   const enterKey = format("enter");
   let content: ReactNode;
-  if (recorder) {
-    content = (
-      <>
-        <span className="fm-banner__icon fm-banner__icon--record">
-          <Icon name="record" />
-        </span>
-        <b>{t("recorder.record")}</b>
-        {pageName}
-        <Button size="sm" variant="ghost" onClick={exit}>
-          {t("recorder.discard")}
-        </Button>
-      </>
-    );
-  } else if (mode === "interact") {
+  if (mode === "interact") {
     content = (
       <>
         <span className="fm-banner__icon fm-banner__icon--interact">
@@ -248,7 +235,7 @@ export function FrameModeBar({ project, boardId, selection, modes, enabled }: Pr
   }
   return (
     <div className="lk-banner-wrap">
-      <div className="lk-banner" role="status" data-mode={mode} data-recorder={recorder}>
+      <div className="lk-banner" role="status" data-mode={mode}>
         {content}
       </div>
     </div>

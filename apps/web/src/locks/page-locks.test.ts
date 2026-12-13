@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate } from "y-protocols/awareness";
+import { Doc } from "yjs";
 import { createPageLocks, HIDDEN_RELEASE_MS, LOCK_WATCH_MS } from "./page-locks";
 import type { LockApi } from "./lock-api";
 import type { LockHolder } from "@virta/schema/locks";
@@ -127,6 +129,44 @@ describe("createPageLocks", () => {
     b.release();
     await vi.advanceTimersByTimeAsync(LOCK_WATCH_MS * 3);
     expect(calls).toHaveLength(4);
+  });
+
+  it("refreshes all watched holders on remote grants and releases, ignoring cursor updates", async () => {
+    const viewer = setup();
+    const editor = setup();
+    const local = new Awareness(new Doc());
+    const remote = new Awareness(new Doc());
+    const detach = viewer.locks.connectAwareness(local);
+    const disconnect = editor.locks.connectAwareness(remote);
+    remote.on("change", () =>
+      applyAwarenessUpdate(local, encodeAwarenessUpdate(remote, [remote.clientID]), null),
+    );
+    viewer.locks.start();
+    editor.locks.start();
+    const a = viewer.locks.watch(PAGE_A);
+    const b = viewer.locks.watch(PAGE_B);
+    await flush();
+    viewer.setListed([{ objectId: PAGE_B, holder: MAYA }]);
+    const edit = editor.locks.retain(PAGE_B);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(b.lock.getSnapshot().holder?.name).toBe("Maya");
+    expect(a.lock.getSnapshot().holder).toBeNull();
+    remote.setLocalStateField("cursor", { x: 1, y: 2 });
+    await vi.advanceTimersByTimeAsync(500);
+    expect(viewer.calls).toEqual(["list", "list"]);
+    viewer.setListed([]);
+    edit.release();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(b.lock.getSnapshot().holder).toBeNull();
+    expect(viewer.calls).toEqual(["list", "list", "list"]);
+    a.release();
+    b.release();
+    detach();
+    disconnect();
+    remote.doc.destroy();
+    local.doc.destroy();
+    editor.locks.stop();
+    viewer.locks.stop();
   });
 
   it("holds nothing until started", async () => {
