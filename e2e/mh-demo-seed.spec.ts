@@ -1,16 +1,204 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { expect, test } from "@playwright/test";
+import { expect, test, type APIRequestContext } from "@playwright/test";
+import {
+  pageSourceToJSON,
+  projectDoc,
+  projectDocToJSON,
+  tallyVotes,
+  type Component,
+} from "@virta/schema";
+import { buildWireframeReadModel } from "@virta/schema/ops";
+import * as Y from "yjs";
 import { catalog } from "../apps/api/src/demo/content";
 import { magicLinkFor } from "./helpers/mail";
+import { API_URL, callTool, connectAgent } from "./helpers/mcp";
+
+function readState<T>(encoded: string, read: (doc: Y.Doc) => T) {
+  const doc = new Y.Doc();
+  try {
+    Y.applyUpdate(doc, Buffer.from(encoded, "base64"));
+    return read(doc);
+  } finally {
+    doc.destroy();
+  }
+}
+
+async function checkAlto(request: APIRequestContext, projectId: string) {
+  async function get<T>(path: string): Promise<T> {
+    const response = await request.get(API_URL + "/projects/" + projectId + "/" + path);
+    expect(response.ok(), path).toBe(true);
+    return response.json() as Promise<T>;
+  }
+  const { items } = await get<{ items: { id: string; kind: string; name: string | null }[] }>(
+    "versions",
+  );
+  expect(items.filter((v) => v.kind === "auto").length).toBeGreaterThanOrEqual(2);
+  expect(items.map((v) => v.name)).toEqual(
+    expect.arrayContaining(["Trail workshop", "Photo-led booking adopted", "Approved for release"]),
+  );
+  const release = items.find((v) => v.name === "Approved for release")!;
+  const state = await get<{ root: { state: string }; sources: Record<string, string> }>(
+    "versions/" + release.id + "/state",
+  );
+  const { boards, pages, tokens, library, snapshots } = readState(
+    state.root.state,
+    projectDocToJSON,
+  );
+  const website = Object.values(boards).find((b) => b.order === 0)!;
+  const workshop = Object.values(boards).find((b) => b.order === 1)!;
+  const frames = Object.values(website.nodes).filter((n) => n.type === "frame");
+  const collection = Object.values(tokens.collections)[0]!;
+  expect(collection.modes.map((m) => m.name)).toEqual(["Light", "Dark"]);
+  expect(
+    Object.values(collection.variables).some((v) =>
+      Object.values(v.values).some((value) => typeof value === "object" && value.alias),
+    ),
+  ).toBe(true);
+  for (const styles of [tokens.textStyles, tokens.effectStyles, tokens.gridStyles])
+    expect(Object.keys(styles)).toHaveLength(2);
+  expect(frames.some((f) => f.modes?.[collection.id] === collection.modes[1]!.id)).toBe(true);
+  const sitePages = Object.values(pages).filter((p) => !p.origin);
+  expect(sitePages.map((p) => p.name).sort()).toEqual([...catalog.alto.screens].sort());
+  for (const page of sitePages) {
+    const pair = frames.filter((f) => f.pageId === page.id && !f.snapshotId);
+    expect(pair.map((f) => f.viewport.breakpointId).sort()).toEqual(["desktop", "mobile"]);
+    const { html } = readState(state.sources[page.sourceDocId]!, pageSourceToJSON);
+    expect(html).toContain("<alto-button");
+    expect(html).toContain("<alto-nav");
+    if (page.name === "Home") expect(html).toContain("asset://@dolomites");
+    if (page.name === "Booking") {
+      expect(html).toContain('slot="action"');
+      expect(html).toContain('label="Contact email"');
+    }
+    if (page.name === "About") expect(html).toMatch(/<span [^>]*data-vid="localtag"/);
+    if (page.name === "Trail detail") {
+      expect(html).toContain("{{trail}}");
+      expect(pair.map((f) => f.dataset)).toEqual(["Summer", "Summer"]);
+      expect(page.datasets["Summer"]).toMatchObject({ trail: "Fanes plateau" });
+    }
+  }
+  expect(
+    Object.values(website.startingPoints)
+      .map((s) => s.name)
+      .sort(),
+  ).toEqual(["Book a day hike", "Discover the Dolomites"]);
+  expect(Object.values(website.flows).map((f) => f.animation)).toEqual(
+    expect.arrayContaining(["smart", "slide-left", "dissolve"]),
+  );
+  expect(Object.values(website.flows).some((f) => "action" in f.to && f.to.action === "back")).toBe(
+    true,
+  );
+  expect(
+    Object.values(snapshots)
+      .map((s) => s.name)
+      .sort(),
+  ).toEqual(["Itinerary expanded", "Menu open"]);
+  for (const snapshot of Object.values(snapshots)) {
+    expect(snapshot.actions).toMatchObject([{ t: "click" }]);
+    expect(frames.some((f) => f.snapshotId === snapshot.id)).toBe(true);
+  }
+  const aliases = await get<{ alias: string; assetId: string }[]>("asset-aliases");
+  expect(aliases.map((a) => a.alias).sort()).toEqual([
+    "alto",
+    "arrow",
+    "dolomites",
+    "instrument",
+    "menu",
+    "peak",
+  ]);
+  expect(Object.values(library.iconSets)[0]?.icons).toHaveProperty("peak");
+  expect(Object.values(library.fonts!)[0]?.family).toBe("Instrument Sans");
+  const [kit] = await get<{ components: Component[] }[]>("libraries/content");
+  expect(kit!.components.map((c) => c.tag).sort()).toEqual([
+    "alto-button",
+    "alto-card",
+    "alto-input",
+    "alto-nav",
+    "alto-tag",
+  ]);
+  expect(
+    kit!.components.find((c) => c.tag === "alto-button")?.variants?.map((axis) => axis.name),
+  ).toEqual(["kind", "size"]);
+  const nodes = Object.values(workshop.nodes);
+  const stickies = nodes.filter((n) => n.type === "sticky");
+  expect(new Set(stickies.map((s) => s.author)).size).toBe(2);
+  expect(new Set(stickies.map((s) => s.color)).size).toBe(5);
+  expect(
+    nodes.filter(
+      (n) => n.type === "connector" && n.start.nodeId && n.end.nodeId && n.endCap === "arrow",
+    ),
+  ).toHaveLength(15);
+  expect(nodes.filter((n) => n.type === "section" && n.name)).toHaveLength(3);
+  expect(nodes.filter((n) => n.type === "shape" && n.semantic)).toHaveLength(8);
+  expect(
+    nodes.some(
+      (n) =>
+        n.type === "image" && n.assetId === aliases.find((a) => a.alias === "dolomites")!.assetId,
+    ),
+  ).toBe(true);
+  expect(nodes.some((n) => n.type === "text" && n.text)).toBe(true);
+  expect(workshop.timer).toMatchObject({ endsAt: null, durationMs: 480000 });
+  expect(workshop.voting?.active).toBe(false);
+  expect(tallyVotes(workshop.voting!).total).toBe(6);
+  const section = nodes.find((n) => n.type === "section" && n.role === "wireframe")!;
+  const model = readState(state.root.state, (doc) =>
+    buildWireframeReadModel(projectDoc(doc), section.id),
+  );
+  expect(model.brief).toContain("duration and price");
+  expect(model.screens).toHaveLength(2);
+  expect(model.links).toHaveLength(2);
+  expect(model.proposals).toMatchObject([
+    { label: "A", status: "adopted" },
+    { label: "B", status: "active" },
+  ]);
+  expect(Object.values(workshop.flows).filter((f) => f.wireframeConnectorId)).toHaveLength(4);
+  const threads =
+    await get<{ id: string; status: string; anchor: { kind: string; boardId: string } }[]>(
+      "threads",
+    );
+  expect(threads).toHaveLength(4);
+  for (const board of [website, workshop]) {
+    const onBoard = threads.filter((t) => t.anchor.boardId === board.id);
+    expect(onBoard.map((t) => t.status).sort()).toEqual(["open", "resolved"]);
+    for (const thread of onBoard) {
+      expect(thread.anchor.kind).toBe(board === website ? "element" : "board");
+      const { comments } = await get<{
+        comments: { authorKind: string; reactions: { emoji: string }[] }[];
+      }>("threads/" + thread.id);
+      expect(comments).toHaveLength(2);
+      if (board === workshop && thread.status === "open")
+        expect(comments[1]!.authorKind).toBe("agent");
+      expect(comments[0]!.reactions).toMatchObject([{ emoji: "👍" }]);
+    }
+  }
+  expect(await get("git/sync")).toMatchObject({
+    history: [{ status: "succeeded", profile: "static" }],
+  });
+  const { client } = await connectAgent(request, ["read"]);
+  try {
+    const structure = await callTool<{ pages: unknown[]; libraries: unknown[] }>(
+      client,
+      "project.get",
+      { projectId },
+    );
+    expect(structure.pages).toHaveLength(10);
+    expect(structure.libraries).toContainEqual(
+      expect.objectContaining({ kind: "linked", name: "Alto Outdoors", version: 1 }),
+    );
+  } finally {
+    await client.close();
+  }
+}
 
 test.use({ locale: "en-US", viewport: { width: 1920, height: 1080 } });
 test("rebuilds the demo and presents each reviewed project", async ({ page, context, request }) => {
-  test.setTimeout(360000);
+  test.setTimeout(540000);
   const email = "maya@virta-demo.test";
   for (let run = 0; run < 2; run++) {
-    const { stdout } = await promisify(execFile)("pnpm", ["seed:demo"], { timeout: 150000 });
+    const { stdout } = await promisify(execFile)("pnpm", ["seed:demo"], { timeout: 210000 });
     expect(stdout).toContain(email);
+    expect(stdout).toContain(catalog.alto.name + " ready");
   }
   await page.goto(await magicLinkFor(request, email));
   await expect(page).toHaveURL(/\/w\/virta-demo/);
@@ -30,10 +218,18 @@ test("rebuilds the demo and presents each reviewed project", async ({ page, cont
       await page.getByRole("link", { name }).click();
       const shell = page.getByRole("region", { name: "Project editor" });
       await expect(shell.getByRole("status").filter({ hasText: "Saved" })).toBeVisible();
+      if (name === catalog.alto.name)
+        await checkAlto(page.request, /\/p\/([0-9a-f-]{36})/.exec(page.url())![1]!);
       await shell.getByRole("button", { name: "Zoom to fit" }).click();
       const frames = page.locator("[data-node-type=frame]");
       await expect(frames).toHaveCount(
-        name === catalog.ridge.name ? 6 : name === catalog.relay.name ? 4 : 2,
+        name === catalog.alto.name
+          ? 14
+          : name === catalog.ridge.name
+            ? 6
+            : name === catalog.relay.name
+              ? 4
+              : 2,
       );
       for (const frame of await frames.all()) {
         await expect(frame.frameLocator("iframe").locator('[data-vid="next0001"]')).toBeVisible({
@@ -53,6 +249,18 @@ test("rebuilds the demo and presents each reviewed project", async ({ page, cont
       const title = current.locator("h1");
       await expect(title).toBeVisible({ timeout: 20000 });
       await expect(viewer.getByRole("button", { name: /Open comment by/i })).toBeVisible();
+      if (name === catalog.alto.name) {
+        await expect(title).toHaveText("Dolomites");
+        await expect(current.locator("alto-button a")).toContainText("Explore trails");
+        await expect(current.locator("img.photo")).toHaveJSProperty("complete", true);
+        await expect
+          .poll(() =>
+            current
+              .locator("img.photo")
+              .evaluate((node) => (node as HTMLImageElement).naturalWidth),
+          )
+          .toBeGreaterThan(0);
+      }
       const first = await title.innerText();
       await current.locator('[data-vid="next0001"]').click();
       await expect(title).not.toHaveText(first);

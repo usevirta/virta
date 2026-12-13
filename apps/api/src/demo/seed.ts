@@ -6,10 +6,14 @@ import { NestFactory } from "@nestjs/core";
 import {
   addComponent,
   CommentBody,
+  createComponent,
+  DocId,
   pageSourceDoc,
   projectDoc,
+  UserId,
   Vid,
   type Anchor,
+  type PageSource,
 } from "@virta/schema";
 import { exportJobs, type Db } from "@virta/schema/db";
 import { ProjectVersions } from "@virta/schema/db/project-versions";
@@ -47,6 +51,9 @@ import { RestoreService } from "../versions/restore.service";
 import { VersionsService } from "../versions/versions.service";
 import { MembersService } from "../workspaces/members.service";
 import { WorkspacesService } from "../workspaces/workspaces.service";
+import { buildAlto, altoSource, screens, type Screen } from "./alto";
+import { altoLibrary } from "./alto-system";
+import { altoWorkshop, completeAltoWorkshop } from "./alto-workshop";
 import { buildBoard, palette } from "./board";
 import { badge, catalog, screen, type Product } from "./content";
 import { DemoWorkspaceService, people, slug } from "./workspace";
@@ -111,13 +118,18 @@ export async function seedDemo(simulation: Simulation) {
   const audit = app.get(AuditService);
   const limiter = app.get(RateLimiter);
 
-  async function edit<T>(id: string, user: string, apply: (doc: Y.Doc) => T) {
+  async function edit<T>(
+    id: string,
+    user: string,
+    apply: (doc: Y.Doc) => T,
+    actor: "user" | "agent" = "user",
+  ) {
     return db.transaction(async (tx) => {
       const { doc } = await rewrite.live(tx, id);
       try {
         const vector = Y.encodeStateVector(doc);
         const result = apply(doc);
-        await rewrite.persist(tx, id, user, Y.encodeStateAsUpdate(doc, vector), "user");
+        await rewrite.persist(tx, id, user, Y.encodeStateAsUpdate(doc, vector), actor);
         return result;
       } finally {
         doc.destroy();
@@ -137,7 +149,8 @@ export async function seedDemo(simulation: Simulation) {
       {
         projectId,
         kind,
-        mime: kind === "font" ? "font/woff2" : "image/svg+xml",
+        mime:
+          kind === "font" ? "font/woff2" : path.endsWith(".webp") ? "image/webp" : "image/svg+xml",
         size: bytes.length,
         sha256: createHash("sha256").update(bytes).digest("hex"),
         name: path.split("/").at(-1)!,
@@ -171,13 +184,19 @@ export async function seedDemo(simulation: Simulation) {
     });
   }
 
-  // A Git job must never reach the shared BullMQ queue, even with a real app configured.
-  class LocalGitExport extends ExportService {
-    protected override dispatch(payload: ExportJobPayload) {
-      return simulation.dispatch(db, storage, payload);
+  async function sync(
+    id: string,
+    user: string,
+    product: keyof typeof catalog,
+    versionId: string,
+    options: ExportJobPayload["options"],
+  ) {
+    // A Git job must never reach the shared BullMQ queue, even with a real app configured.
+    class LocalGitExport extends ExportService {
+      protected override dispatch(payload: ExportJobPayload) {
+        return simulation.dispatch(db, storage, { ...payload, options });
+      }
     }
-  }
-  async function sync(id: string, user: string, product: Product, versionId: string) {
     const key = randomBytes(32);
     const local = {
       ...config,
@@ -257,7 +276,7 @@ export async function seedDemo(simulation: Simulation) {
     await app
       .get(PublishService)
       .publish(library.id, admin, "Light and dark editorial colors and status labels");
-    for (const product of Object.keys(catalog) as Product[]) {
+    for (const product of Object.keys(catalog) as (keyof typeof catalog)[]) {
       const { name, review } = catalog[product];
       const { id, rootDocId } = await projects.create(workspace, admin, { name, slug: product });
       const guest = await app
@@ -265,57 +284,124 @@ export async function seedDemo(simulation: Simulation) {
         .invite(id, admin, { email: people.guest, permission: "comment" });
       if (product === "post" || product === "relay")
         await app.get(LinksService).link(id, admin, library.id);
-      let font: string | undefined;
-      if (product === "ridge") {
-        await asset(id, admin, "ridge", "image", "scripts/fixtures/demo/ridge.svg");
-        await asset(id, admin, "mark", "icon", "scripts/fixtures/demo/mark.svg");
-        font = await asset(
+      const versions = app.get(VersionsService);
+      const history = new ProjectVersions(db, (docId) => flush.flush(docId));
+      const auto = () => history.captureProjectVersion(id, "auto", undefined, undefined, admin);
+      async function page(source: PageSource, actor: "agent" | "user" = "user") {
+        const { sourceDocId } = await app.get(PagesService).create(id, editor);
+        await edit(
+          sourceDocId,
+          editor,
+          (doc) => {
+            const fields = pageSourceDoc(doc);
+            for (const key of fields.fields) fields.replace(key, source[key], actor);
+          },
+          actor,
+        );
+        return DocId.parse(sourceDocId);
+      }
+      const instrument = () =>
+        asset(
           id,
           admin,
           "instrument",
           "font",
           "apps/web/node_modules/@fontsource-variable/instrument-sans/files/instrument-sans-latin-wght-normal.woff2",
         );
-      }
-      const status = product === "relay" ? badge("app") : undefined;
-      if (status)
-        await app.get(ComponentsService).create(id, status.component.id, editor, status.source);
-      async function page(detail: boolean) {
-        const { sourceDocId } = await app.get(PagesService).create(id, editor);
-        const source = screen(product, detail);
-        await edit(sourceDocId, editor, (doc) => {
-          const fields = pageSourceDoc(doc);
-          for (const key of fields.fields) fields.replace(key, source[key], "user");
+      async function showcase() {
+        const kit = altoLibrary();
+        const design = await libraries.create(workspace, admin, {
+          name: "Alto Outdoors",
+          prefix: "alto",
         });
-        return sourceDocId;
+        for (const { component, source } of kit)
+          await libraries.createComponentSource(design.id, component.id, admin, source);
+        await edit(design.docId, admin, (doc) => {
+          const draft = projectDoc(doc);
+          for (const { component } of kit) {
+            const result = createComponent(draft, component, {}, "user");
+            if (!result.ok) throw new Error("Cannot publish " + component.tag);
+          }
+        });
+        await app
+          .get(PublishService)
+          .publish(design.id, admin, "Trail cards, navigation and booking controls");
+        await app.get(LinksService).link(id, admin, design.id);
+        const photo = await asset(
+          id,
+          admin,
+          "dolomites",
+          "image",
+          "apps/site/public/dolomites.webp",
+        );
+        await asset(id, admin, "alto", "image", "scripts/fixtures/demo/alto.svg");
+        const icon = (name: string) =>
+          asset(id, admin, name, "icon", "scripts/fixtures/demo/" + name + ".svg");
+        const assets = {
+          photo,
+          font: await instrument(),
+          icons: { menu: await icon("menu"), arrow: await icon("arrow"), peak: await icon("peak") },
+        };
+        const sources = new Map<Screen, DocId>();
+        for (const name of screens) sources.set(name, await page(altoSource(name, kit)));
+        const { site, workshop } = await edit(rootDocId, editor, (doc) => {
+          const project = projectDoc(doc);
+          const site = buildAlto(project, sources, assets);
+          const workshop = altoWorkshop(
+            project,
+            UserId.parse(admin),
+            UserId.parse(editor),
+            photo,
+            site.collectionId,
+            design.id,
+          );
+          return { site, workshop };
+        });
+        const options = await completeAltoWorkshop(workshop, {
+          page,
+          edit: (actor, apply) => edit(rootDocId, editor, (doc) => apply(projectDoc(doc)), actor),
+          version: (name) =>
+            name ? versions.create(id, editor, { name, description: review }) : auto(),
+        });
+        return { ...site, commentBoard: workshop.boardId, options };
       }
-      const sources: [string, string] = [await page(false), await page(true)];
-      const { boardId, frameId } = await edit(rootDocId, editor, (doc) =>
-        buildBoard(projectDoc(doc), product, sources, admin, editor, font, status?.component),
-      );
-      const versions = app.get(VersionsService);
-      const release = await versions.create(id, editor, {
-        name: "Editorial review",
-        description: review,
-      });
-      await edit(sources[0], admin, (doc) =>
-        pageSourceDoc(doc).replace("managedCss", "main { max-width: 960px; }", "user"),
-      );
-      await new ProjectVersions(db, (docId) => flush.flush(docId)).captureProjectVersion(
-        id,
-        "auto",
-        undefined,
-        undefined,
-        admin,
-      );
-      const restore = app.get(RestoreService);
-      const request = randomUUID();
-      await restore.restore(id, release.id, admin, request);
-      await until("restore", async () => {
-        const result = await restore.status(id, release.id, admin, request);
-        if (result.status === "failed") throw new Error("Restore failed");
-        return result.status === "ok";
-      });
+      async function paired(product: Product) {
+        let font: string | undefined;
+        if (product === "ridge") {
+          await asset(id, admin, "ridge", "image", "scripts/fixtures/demo/ridge.svg");
+          await asset(id, admin, "mark", "icon", "scripts/fixtures/demo/mark.svg");
+          font = await instrument();
+        }
+        const status = product === "relay" ? badge("app") : undefined;
+        if (status)
+          await app.get(ComponentsService).create(id, status.component.id, editor, status.source);
+        const sources: [string, string] = [
+          await page(screen(product, false)),
+          await page(screen(product, true)),
+        ];
+        const board = await edit(rootDocId, editor, (doc) =>
+          buildBoard(projectDoc(doc), product, sources, admin, editor, font, status?.component),
+        );
+        const release = await versions.create(id, editor, {
+          name: "Editorial review",
+          description: review,
+        });
+        await edit(sources[0], admin, (doc) =>
+          pageSourceDoc(doc).replace("managedCss", "main { max-width: 960px; }", "user"),
+        );
+        await auto();
+        const restore = app.get(RestoreService);
+        const request = randomUUID();
+        await restore.restore(id, release.id, admin, request);
+        await until("restore", async () => {
+          const result = await restore.status(id, release.id, admin, request);
+          if (result.status === "failed") throw new Error("Restore failed");
+          return result.status === "ok";
+        });
+        return { ...board, commentBoard: board.boardId, options: undefined };
+      }
+      const { boardId, frameId, commentBoard, options } =
+        product === "alto" ? await showcase() : await paired(product);
       const final = await versions.create(id, admin, { name: "Approved for release" });
       const comments = app.get(CommentsService);
       for (const resolved of [false, true]) {
@@ -330,7 +416,12 @@ export async function seedDemo(simulation: Simulation) {
                 ry: 0.22,
                 fallback: { x: 240, y: 510 },
               }
-            : { kind: "board", boardId, x: resolved ? 420 : 140, y: 40 };
+            : {
+                kind: "board",
+                boardId: commentBoard,
+                x: resolved ? 420 : product === "alto" ? 790 : 140,
+                y: product === "alto" ? 150 : 40,
+              };
           const text = resolved
             ? inFrame
               ? "Does the return link go back to the first screen?"
@@ -353,21 +444,23 @@ export async function seedDemo(simulation: Simulation) {
             emoji: "👍",
             add: true,
           });
-          await comments.post(id, editor, {
-            threadId: thread.id,
-            body: {
-              nodes: [
-                {
-                  type: "text",
-                  text: resolved
-                    ? inFrame
-                      ? "Yes, I checked the round trip."
-                      : "Yes, the edits are in the release version."
-                    : "I’ll bring this to our next usability session.",
-                },
-              ],
+          const workshopReply = product === "alto" && !inFrame && !resolved;
+          const reply = workshopReply
+            ? "Walking time won the vote. Both options now show six hours before the date picker."
+            : resolved
+              ? inFrame
+                ? "Yes, I checked the round trip."
+                : "Yes, the edits are in the release version."
+              : "I’ll bring this to our next usability session.";
+          await comments.post(
+            id,
+            editor,
+            {
+              threadId: thread.id,
+              body: { nodes: [{ type: "text", text: reply }] },
             },
-          });
+            workshopReply ? "agent" : "user",
+          );
           if (resolved) await comments.status(route, admin, "resolved");
         }
       }
@@ -375,11 +468,12 @@ export async function seedDemo(simulation: Simulation) {
         target: "download",
         profile: product === "relay" ? "vite" : "static",
         versionId: final.id,
+        options,
       });
       await complete(
         await withinBudget(() => app.get(ExportService).enqueue(id, editor, download)),
       );
-      await sync(id, admin, product, final.id);
+      await sync(id, admin, product, final.id, download.options);
       process.stdout.write(name + " ready\n");
     }
     await app.get(MagicLinkService).request({ email: people.admin, locale: "en", ip: "127.0.0.1" });

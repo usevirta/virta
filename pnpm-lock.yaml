@@ -345,6 +345,9 @@ importers:
       '@types/ws':
         specifier: ^8.18.2
         version: 8.18.2
+      '@virta/components':
+        specifier: workspace:*
+        version: link:../../packages/components
       '@virta/mcp':
         specifier: workspace:*
         version: link:../mcp

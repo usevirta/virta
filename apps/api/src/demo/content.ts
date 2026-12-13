@@ -1,7 +1,7 @@
 import { Component, newId, type ComponentSource, type PageSource } from "@virta/schema";
 import { normalizeVids } from "@virta/schema/vid";
 
-export const catalog = {
+export const pairedProjects = {
   ridge: {
     name: "Ridge • Walking holidays",
     screens: ["The Dolomites", "Trip itinerary"],
@@ -23,7 +23,16 @@ export const catalog = {
     review: "Could the next issue feature independent presses?",
   },
 } as const;
-export type Product = keyof typeof catalog;
+export type Product = keyof typeof pairedProjects;
+
+export const catalog = {
+  ...pairedProjects,
+  alto: {
+    name: "Alto · Complete showcase",
+    screens: ["Home", "Destinations", "Trail detail", "Journal", "About", "Booking"],
+    review: "Should the trail card show the walking time before the distance?",
+  },
+} as const;
 
 export function badge(prefix: string) {
   const component = Component.parse({
