@@ -237,7 +237,11 @@ test("rebuilds the demo and presents each reviewed project", async ({ page, cont
   test.setTimeout(540000);
   const email = "maya@virta-demo.test";
   for (let run = 0; run < 2; run++) {
-    const { stdout } = await promisify(execFile)("pnpm", ["seed:demo"], { timeout: 210000 });
+    const { stdout } = await promisify(execFile)("pnpm", ["seed:demo"], {
+      timeout: 210000,
+      // The seed asks for a magic link from the same address as every e2e sign-in.
+      env: { ...process.env, MAGIC_LINK_EMAIL_LIMIT: "100000", MAGIC_LINK_IP_LIMIT: "100000" },
+    });
     expect(stdout).toContain(email);
     expect(stdout).toContain(catalog.alto.name + " ready");
   }
