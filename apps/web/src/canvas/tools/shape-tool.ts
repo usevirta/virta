@@ -1,6 +1,7 @@
-import { createShape, SHAPE_SIZE, type ShapeKind } from "@virta/schema/ops";
+import { createShape, setShapeSemantic, SHAPE_SIZE, type ShapeKind } from "@virta/schema/ops";
+import { placeInSection } from "../containers/group-ops";
 import type { Point } from "../coords";
-import type { BoardId, ProjectDocAccessor, ShapeNode } from "@virta/schema";
+import type { BoardId, ProjectDocAccessor, ShapeNode, WireframeBlock } from "@virta/schema";
 
 /** A press that moves less than this (screen pixels) is a click, not a drag. */
 export const SHAPE_DRAG_THRESHOLD = 4;
@@ -48,4 +49,19 @@ export function placeShape(
   rect: Rect,
 ): ShapeNode {
   return createShape(project, boardId, { ...rect, shape });
+}
+
+export const BLOCK_DRAG_TYPE = "application/x-virta-wireframe-block";
+
+export function placeBlock(
+  project: ProjectDocAccessor,
+  boardId: BoardId,
+  block: WireframeBlock,
+  rect: Rect,
+) {
+  return placeInSection(project, boardId, () => {
+    const shape = placeShape(project, boardId, "rect", rect);
+    setShapeSemantic(project, boardId, shape.id, block);
+    return shape;
+  });
 }

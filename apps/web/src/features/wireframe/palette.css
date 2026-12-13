@@ -81,3 +81,6 @@
   font-size: var(--fs-micro);
   color: var(--muted);
 }
+.wf-kit__b[draggable="true"] {
+  cursor: grab;
+}

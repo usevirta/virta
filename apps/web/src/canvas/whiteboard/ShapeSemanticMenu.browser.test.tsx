@@ -85,3 +85,30 @@ it("places the selected catalogue item with W in Focus", async () => {
   const id = readZOrder(project, BOARD)[0]!;
   expect(project.boards.at(BOARD)?.record("nodes")?.at(id)?.y.get("semantic")).toBe("search");
 });
+
+it("drops a palette block into a section at the canvas point", async () => {
+  await page.viewport(1280, 800);
+  const { project, selection } = await renderWhiteboard();
+  const section = createSection(project, BOARD, { x: 50, y: 50, w: 500, h: 400, name: "Shop" });
+  await page.getByRole("button", { name: "Wireframe block" }).click();
+  const item = page.getByRole("button", { name: "Heading", exact: true });
+  await expect.element(item).toHaveAttribute("draggable", "true");
+  const dataTransfer = new DataTransfer();
+  const canvas = document.querySelector(".cv")!;
+  const bounds = canvas.getBoundingClientRect();
+  const init = {
+    bubbles: true,
+    cancelable: true,
+    dataTransfer,
+    clientX: bounds.left + 300,
+    clientY: bounds.top + 250,
+  };
+  item.element().dispatchEvent(new DragEvent("dragstart", init));
+  for (const type of ["dragover", "drop"])
+    expect(canvas.dispatchEvent(new DragEvent(type, init))).toBe(false);
+  item.element().dispatchEvent(new DragEvent("dragend", init));
+  const node = project.boards.at(BOARD)!.record("nodes")!.at(selection.getSnapshot()[0]!)!.y;
+  expect(node.get("semantic")).toBe("heading");
+  expect(node.get("parentId")).toBe(section.id);
+  expect(Number(node.get("x")) + Number(node.get("w")) / 2).toBeCloseTo(300, 0);
+});

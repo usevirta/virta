@@ -1,5 +1,6 @@
 import { WIREFRAME_BLOCK_GROUPS, type WireframeBlock } from "@virta/schema";
 import { useState, type ReactElement } from "react";
+import { BLOCK_DRAG_TYPE } from "../../canvas/tools/shape-tool";
 import { useT } from "../../i18n/hooks";
 import { Button, Icon, Popover, Search, type IconName } from "../../ui";
 import "./palette.css";
@@ -90,6 +91,15 @@ export function WirePalette({ trigger, current, choose, template, placement }: P
                 <button
                   type="button"
                   key={type}
+                  draggable={!!template}
+                  onDragStart={(event) => {
+                    event.dataTransfer.effectAllowed = "copy";
+                    event.dataTransfer.setData(BLOCK_DRAG_TYPE, type);
+                  }}
+                  onDragEnd={() => {
+                    setQuery("");
+                    setOpen(false);
+                  }}
                   className={type === current ? "wf-kit__b is-active" : "wf-kit__b"}
                   onClick={() => {
                     choose(type);

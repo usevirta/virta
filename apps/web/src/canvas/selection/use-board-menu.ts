@@ -210,7 +210,7 @@ export function useBoardMenu(
             },
           },
         );
-        if (marked && readWireframe(node)?.proposals.some((p) => p.status === "active"))
+        if (marked && readWireframe(node)?.proposals.length)
           entries.push({
             label: t("wireframe.compare"),
             icon: "layoutCol",

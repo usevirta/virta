@@ -1,4 +1,10 @@
-import { LibraryId, can, type BoardId, type ProjectDocAccessor } from "@virta/schema";
+import {
+  WireframeBlock,
+  LibraryId,
+  can,
+  type BoardId,
+  type ProjectDocAccessor,
+} from "@virta/schema";
 import {
   resolveBlockComponent,
   createComponentBlock,
@@ -19,6 +25,7 @@ import { instanceAttributes } from "../../editor/visual/insert-instance";
 import { useToast } from "../../ui";
 import { useCamera, useCameraStore } from "../camera-hooks";
 import { boardToScreen, clientToScreen, screenToBoard, type Point } from "../coords";
+import { BLOCK_DRAG_TYPE, placeBlock, shapeToolRect } from "../tools/shape-tool";
 import { linkedLibrariesStore } from "./linked-libraries";
 import type { SelectionStore } from "../selection/selection-store";
 import "./frame-layers.css";
@@ -57,7 +64,12 @@ export function FrameDropLayer({ project, boardId, selection, pageOps, readOnly 
       return screenToBoard(screen, camera.getSnapshot());
     };
     const onDragOver = (event: DragEvent) => {
-      if (!event.defaultPrevented && event.dataTransfer?.types.includes(COMPONENT_DRAG_TYPE)) {
+      if (
+        !event.defaultPrevented &&
+        event.dataTransfer?.types.some(
+          (type) => type === COMPONENT_DRAG_TYPE || type === BLOCK_DRAG_TYPE,
+        )
+      ) {
         event.preventDefault();
         event.dataTransfer.dropEffect = "copy";
         return;
@@ -78,6 +90,15 @@ export function FrameDropLayer({ project, boardId, selection, pageOps, readOnly 
         (event.target instanceof Element && event.target.closest(".fm-drop-layer"))
       )
         return;
+      if (event.dataTransfer?.types.includes(BLOCK_DRAG_TYPE)) {
+        const block = WireframeBlock.safeParse(event.dataTransfer.getData(BLOCK_DRAG_TYPE)).data;
+        if (!block) return;
+        event.preventDefault();
+        const point = toBoard(event);
+        const rect = shapeToolRect({ start: point, end: point, zoom: camera.getSnapshot().zoom });
+        selection.set([placeBlock(project, boardId, block, rect).id]);
+        return;
+      }
       const drag = event.dataTransfer && getComponentDrag(event.dataTransfer);
       if (drag && drag.projectId === pageOps.projectId) {
         endComponentDrag();

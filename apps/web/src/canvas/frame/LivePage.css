@@ -1,0 +1,7 @@
+.live-page {
+  overflow: hidden;
+  position: relative;
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-sm);
+  background: var(--frame-bg);
+}

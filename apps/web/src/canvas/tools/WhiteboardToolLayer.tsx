@@ -1,6 +1,5 @@
 import { newId } from "@virta/schema";
 import {
-  setShapeSemantic,
   createNode,
   SHAPE_DEFAULTS,
   createConnector,
@@ -20,7 +19,7 @@ import { smoothPath, strokeGeometry } from "../whiteboard/freehand";
 import { ConnectorPreview, CONNECTOR_DRAG_THRESHOLD } from "./connector-tool";
 import { ImageTool } from "./ImageTool";
 import { nextSectionName, placeSection, sectionToolRect } from "./section-tool";
-import { placeShape, shapeToolRect } from "./shape-tool";
+import { placeBlock, placeShape, shapeToolRect } from "./shape-tool";
 import { placeSticky } from "./sticky-tool";
 import { placeText } from "./text-tool";
 import type { ToolId, ToolStore } from "./tool-store";
@@ -211,12 +210,7 @@ export function WhiteboardToolLayer({
       const place = () => placeText(project, boardId, gesture.start, zoom);
       finish(placeInSection(project, boardId, place).id, true);
     } else if (tool === "wire") {
-      const place = () => {
-        const shape = placeShape(project, boardId, "rect", rectOf(gesture));
-        setShapeSemantic(project, boardId, shape.id, tools.getBlock());
-        return shape;
-      };
-      finish(placeInSection(project, boardId, place).id, false);
+      finish(placeBlock(project, boardId, tools.getBlock(), rectOf(gesture)).id, false);
     } else if (isShapeTool(tool)) {
       const place = () => placeShape(project, boardId, tool, rectOf(gesture));
       finish(placeInSection(project, boardId, place).id, false);
