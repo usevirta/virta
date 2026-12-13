@@ -761,7 +761,8 @@
 .proposal:has([aria-pressed="true"]) {
   outline: 2px solid var(--accent);
 }
-.proposal [aria-pressed="true"] {
+.proposal [aria-pressed="true"],
+.proposal [aria-pressed="true"]:hover {
   background: var(--success-soft);
   color: var(--success);
 }

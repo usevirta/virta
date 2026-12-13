@@ -354,7 +354,7 @@ export function Proposals() {
             <div className="proposal panel" key={letter}>
               <div className="line">
                 Proposal {letter}
-                <button aria-pressed="false" aria-label={"Adopt proposal " + letter}>
+                <button type="button" aria-pressed="false" aria-label={"Adopt proposal " + letter}>
                   <Icon name="check" />
                   <span>Adopt</span>
                 </button>

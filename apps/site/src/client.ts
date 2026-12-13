@@ -215,7 +215,10 @@ for (const compare of document.querySelectorAll(".compare")) {
         const chosen = !reset && option === button;
         option.setAttribute("aria-pressed", String(chosen));
         const label = option.querySelector("span");
-        if (label) label.textContent = chosen ? "Adopted" : "Adopt";
+        const text = chosen ? "Adopted" : "Adopt";
+        if (label) label.textContent = text;
+        const name = option.getAttribute("aria-label");
+        if (name) option.setAttribute("aria-label", name.replace(/^Adopt(ed)?/, text));
       }
     });
   }
