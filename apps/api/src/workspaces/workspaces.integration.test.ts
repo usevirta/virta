@@ -646,7 +646,12 @@ describe("workspaces and members", () => {
       expect((await directory(owner.cookie, ws.id)).pending).toEqual([]);
       expect((await call(viewer.cookie, "GET", base)).status).toBe(403);
       await addMember(owner.cookie, ws.id, viewer.email, "editor");
-      expect((await verifyLink(link ?? "")).status).toBe(401);
+      const revoked = await verifyLink(link ?? "");
+      expect(revoked.status).toBe(303);
+      expect(revoked.headers.get("location")).toBe(
+        new URL("/login?authError=magic_link_invalid", config.WEB_URL).toString(),
+      );
+      expect(revoked.headers.has("set-cookie")).toBe(false);
       expect((await call(owner.cookie, "DELETE", path)).status).toBe(404);
       expect((await directory(owner.cookie, ws.id)).pending).toMatchObject([{ role: "editor" }]);
     });
