@@ -336,11 +336,14 @@ describe("database schema", () => {
   it("creates every table listed in the data model spec", async () => {
     const specTables = [
       "users",
+      "identities",
       "workspaces",
       "workspace_members",
+      "workspace_invites",
       "projects",
       "project_guests",
       "project_members_override",
+      "project_user_state",
       "share_links",
       "libraries",
       "project_library_links",
