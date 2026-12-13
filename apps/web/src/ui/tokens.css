@@ -7,6 +7,7 @@
 
 :root {
   --viewer-paper: #ffffff;
+  --brand-violet: #5b3df5;
   --viewer-bg: #0d0f12;
   /* Type */
   --font-ui: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;

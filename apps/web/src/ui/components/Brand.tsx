@@ -23,7 +23,7 @@ export function Brand({ variant, size, decorative = false, name }: LogoProps & {
           fill="currentColor"
           fillRule="evenodd"
         />
-        <circle cx="45" cy="18.55" r="5" fill="var(--logo-accent)" />
+        <circle cx="45" cy="18.55" r="5" fill="var(--logo-mark-accent)" />
       </g>
       {lockup ? (
         <>

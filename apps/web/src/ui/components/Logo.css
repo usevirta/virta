@@ -1,7 +1,14 @@
 .v-brand {
   --logo-accent: var(--accent);
+  --logo-mark-accent: var(--logo-accent);
 
   display: block;
   flex: none;
   color: var(--text);
+}
+
+/* On the light mark of the dark theme, the mark dot keeps the brand violet to stay visible. */
+html[data-theme="dark"] .v-brand,
+[data-theme-scope="dark"] .v-brand {
+  --logo-mark-accent: var(--brand-violet);
 }
