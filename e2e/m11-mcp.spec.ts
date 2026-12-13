@@ -68,7 +68,7 @@ test.describe("M11 MCP", () => {
     await newProject("Agent");
     const projectId = /\/p\/([0-9a-f-]{36})/.exec(page.url())![1]!;
     const me = (await (await page.request.get(`${API_URL}/auth/me`)).json()) as { name: string };
-    const tokenName = `Claude Code ${Date.now()}`;
+    const tokenName = `Desk Agent ${Date.now()}`;
     let agent: Agent;
 
     await test.step("Create an API token in the UI and connect the client", async () => {

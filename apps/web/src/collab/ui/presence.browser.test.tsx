@@ -21,7 +21,7 @@ const BUTTON = "button01" as Vid;
 const maya = actor("user-maya", "Maya Lin");
 const theo = actor("user-theo", "Theo Park");
 const noa = actor("user-noa", "Noa Levi");
-const claude = actor("session-claude", "Claude · Gabry", "agent");
+const deskAgent = actor("session-desk-agent", "Desk Agent · Maya", "agent");
 const me = actor("user-me", "Gabriele Rossi");
 
 let nextClient = 100;
@@ -68,7 +68,7 @@ describe("AvatarBar", () => {
       peer(presenceOn(maya, BOARD)),
       peer(presenceOn(maya, OTHER_BOARD)),
       peer(presenceOn(me, BOARD)),
-      peer(presenceOn(claude, BOARD)),
+      peer(presenceOn(deskAgent, BOARD)),
     ];
     await render(<AvatarBar peers={peers} self={me} />);
     const bar = page.getByRole("group", { name: "People in this project" });
@@ -77,18 +77,18 @@ describe("AvatarBar", () => {
         .getByRole("img")
         .elements()
         .map((avatar) => avatar.getAttribute("aria-label")),
-    ).toEqual(["Maya Lin", "Claude · Gabry", "Gabriele Rossi (you)"]);
+    ).toEqual(["Maya Lin", "Desk Agent · Maya", "Gabriele Rossi (you)"]);
     expect(bar.getByText("+", { exact: false }).query()).toBeNull();
   });
 
   it("gives agents the hexagon in the agent color and people a stable collaborator color", async () => {
     await render(
       <AvatarBar
-        peers={[peer(presenceOn(maya, BOARD)), peer(presenceOn(claude, BOARD))]}
+        peers={[peer(presenceOn(maya, BOARD)), peer(presenceOn(deskAgent, BOARD))]}
         self={me}
       />,
     );
-    const agent = page.getByRole("img", { name: "Claude · Gabry" }).element();
+    const agent = page.getByRole("img", { name: "Desk Agent · Maya" }).element();
     expect(agent.classList).toContain("v-avatar--agent");
     expect(getComputedStyle(agent).backgroundColor).toBe(tokenColor("agent"));
     const person = page.getByRole("img", { name: "Maya Lin" }).element();
@@ -107,7 +107,7 @@ describe("RemoteCursors", () => {
       peer(presenceOn(maya, BOARD, { cursor: { x: 100, y: 40 } })),
       peer(presenceOn(theo, OTHER_BOARD, { cursor: { x: 10, y: 10 } })),
       peer(presenceOn(noa, BOARD)),
-      peer(presenceOn(claude, BOARD, { cursor: { x: 0, y: 0 } })),
+      peer(presenceOn(deskAgent, BOARD, { cursor: { x: 0, y: 0 } })),
     ];
     await render(
       <Canvas>
@@ -118,7 +118,7 @@ describe("RemoteCursors", () => {
     await expect.element(cursors.first()).toBeVisible();
     expect(cursors.elements().map((cursor) => cursor.textContent)).toEqual([
       "Maya",
-      "Claude · Gabry",
+      "Desk Agent · Maya",
     ]);
     // Board (100, 40) at zoom 2 from (50, 20) is (250, 100) on the canvas.
     expect(cursors.first().element().style.transform).toBe("translate(250px, 100px)");
@@ -197,7 +197,7 @@ describe("RemoteSelections", () => {
       return rects[`${frameId}:${vid}`] ?? null;
     };
     const peers = [
-      peer(presenceOn(claude, BOARD, { selection: { nodeIds: [FRAME_B], vid: BUTTON } })),
+      peer(presenceOn(deskAgent, BOARD, { selection: { nodeIds: [FRAME_B], vid: BUTTON } })),
     ];
     await render(
       <Canvas>
@@ -211,7 +211,7 @@ describe("RemoteSelections", () => {
       </Canvas>,
     );
     const outline = page.getByTestId("remote-selection");
-    await expect.element(outline).toHaveTextContent("Claude · Gabry");
+    await expect.element(outline).toHaveTextContent("Desk Agent · Maya");
     expect(lookups).toContain(`${FRAME_B}:${BUTTON}`);
     const element = outline.element() as HTMLElement;
     expect(element.dataset["kind"]).toBe("element");

@@ -130,7 +130,7 @@ describe("OAuth 2.1 authorization for MCP clients", () => {
     db = createDb(testUrl);
     await redis.flushdb();
     await db.insert(users).values([
-      { id: editor, email: `e-${editor}@example.com`, name: "Gabry" },
+      { id: editor, email: `e-${editor}@example.com`, name: "Maya" },
       { id: viewer, email: `v-${viewer}@example.com`, name: "Noa" },
     ]);
     await db.insert(workspaces).values({ id: workspaceId, name: "W", slug: `w-${workspaceId}` });
@@ -181,7 +181,7 @@ describe("OAuth 2.1 authorization for MCP clients", () => {
           metadataFetches.push(url);
           return Promise.resolve({
             client_id: CLIENT_ID,
-            client_name: "Claude Code",
+            client_name: "Desk Agent",
             redirect_uris: [REDIRECT_URI],
             grant_types: ["authorization_code", "refresh_token"],
             response_types: ["code"],
@@ -376,7 +376,7 @@ describe("OAuth 2.1 authorization for MCP clients", () => {
       },
       get clientMetadata() {
         return {
-          client_name: "Claude Code",
+          client_name: "Desk Agent",
           redirect_uris: [REDIRECT_URI],
           grant_types: ["authorization_code", "refresh_token"],
           response_types: ["code"],
@@ -412,7 +412,7 @@ describe("OAuth 2.1 authorization for MCP clients", () => {
     const transport = new StreamableHTTPClientTransport(new URL(resource), {
       authProvider: provider,
     });
-    const first = new Client({ name: "claude-code", version: "1.0.0" });
+    const first = new Client({ name: "desk-agent", version: "1.0.0" });
     await expect(first.connect(transport)).rejects.toBeInstanceOf(UnauthorizedError);
     expect(seen.authorizationUrl).not.toBeNull();
     const url = seen.authorizationUrl as unknown as URL;
@@ -429,7 +429,7 @@ describe("OAuth 2.1 authorization for MCP clients", () => {
     );
     expect(await described.json()).toEqual({
       clientId: CLIENT_ID,
-      clientName: "Claude Code",
+      clientName: "Desk Agent",
       redirectUri: REDIRECT_URI,
       verified: true,
       localRedirect: true,
@@ -443,7 +443,7 @@ describe("OAuth 2.1 authorization for MCP clients", () => {
     );
     expect(tokens()?.access_token).toMatch(/^vat_/);
 
-    const client = new Client({ name: "claude-code", version: "1.0.0" });
+    const client = new Client({ name: "desk-agent", version: "1.0.0" });
     await client.connect(
       new StreamableHTTPClientTransport(new URL(resource), { authProvider: provider }),
     );
@@ -883,7 +883,7 @@ describe("OAuth 2.1 authorization for MCP clients", () => {
     ).filter((grant) => grant.clientId === CLIENT_ID);
     // Re-authorizing the same client replaced the earlier grants: one entry.
     expect(grants).toHaveLength(1);
-    expect(grants[0]).toMatchObject({ clientName: "Claude Code", scopes: ["read", "write"] });
+    expect(grants[0]).toMatchObject({ clientName: "Desk Agent", scopes: ["read", "write"] });
     const event = vi.spyOn(app.get(AccessEventsService), "changed").mockClear();
     const removed = await fetch(
       `${api.url}/workspaces/${workspaceId}/oauth-grants/${grants[0]?.id ?? ""}`,
@@ -1014,7 +1014,7 @@ describe("OAuth 2.1 authorization for MCP clients", () => {
       role: "editor",
       scopes: ["read", "write"],
       credentialKind: "oauth",
-      clientName: "Claude Code",
+      clientName: "Desk Agent",
     });
     const direct = (token: string, path: string, body: unknown = {}) =>
       fetch(`${api.url}/agent-api/${path}`, {

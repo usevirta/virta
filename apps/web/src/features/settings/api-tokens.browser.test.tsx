@@ -94,7 +94,7 @@ describe("API tokens", () => {
       false,
     );
 
-    await dialog.getByRole("textbox", { name: "Name" }).fill("Claude Code on laptop");
+    await dialog.getByRole("textbox", { name: "Name" }).fill("Desk Agent on laptop");
     await dialog.getByRole("combobox", { name: "Expires" }).selectOptions("90");
     // `read` is implied by every token: always checked, never optional.
     const read = dialog.getByRole("checkbox", {
@@ -112,12 +112,12 @@ describe("API tokens", () => {
     expect(
       calls.find((call) => call.method === "POST" && !call.url.endsWith("/thumbnails"))?.body,
     ).toEqual({
-      name: "Claude Code on laptop",
+      name: "Desk Agent on laptop",
       scopes: ["read", "write"],
       expiresInDays: 90,
     });
-    await expect.element(dialog.getByText("Name: Claude Code on laptop")).toBeVisible();
-    await expect.element(dialog.getByRole("row", { name: /Claude Code on laptop/ })).toBeVisible();
+    await expect.element(dialog.getByText("Name: Desk Agent on laptop")).toBeVisible();
+    await expect.element(dialog.getByRole("row", { name: /Desk Agent on laptop/ })).toBeVisible();
 
     await dialog.getByRole("button", { name: "I have copied it" }).click();
     await expect.element(dialog.getByText(SECRET)).not.toBeInTheDocument();
@@ -158,8 +158,8 @@ describe("API tokens", () => {
 describe("MCP access", () => {
   const GRANT = {
     id: "ffffffff-ffff-4fff-8fff-ffffffffffff",
-    clientId: "https://claude.ai/oauth/claude-code-client-metadata",
-    clientName: "Claude Code",
+    clientId: "https://desk-agent.example/oauth/desk-agent-client-metadata",
+    clientName: "Desk Agent",
     scopes: ["read", "write", "comment"],
     createdAt: "2026-09-12T10:00:00.000Z",
     lastUsedAt: null,
@@ -179,16 +179,16 @@ describe("MCP access", () => {
     await dialog.getByRole("tab", { name: "MCP access" }).click();
     await expect.element(dialog.getByText(resolveMcpEndpoint(import.meta.env))).toBeVisible();
     await expect
-      .element(dialog.getByRole("listitem").filter({ hasText: "Claude Code" }))
+      .element(dialog.getByRole("listitem").filter({ hasText: "Desk Agent" }))
       .toBeVisible();
     await expect.element(dialog.getByText("OAuth 2.1")).toBeVisible();
     await expect
       .element(dialog.getByText("Authorized by Ada Lovelace on", { exact: false }))
       .toBeVisible();
 
-    await dialog.getByRole("button", { name: "Disconnect Claude Code" }).click();
+    await dialog.getByRole("button", { name: "Disconnect Desk Agent" }).click();
     await page.getByRole("button", { name: "Disconnect", exact: true }).click();
-    await expect.element(page.getByText("Claude Code disconnected")).toBeVisible();
+    await expect.element(page.getByText("Desk Agent disconnected")).toBeVisible();
     await expect.element(dialog.getByText("No OAuth clients connected.")).toBeVisible();
     expect(calls.some((call) => call.method === "DELETE" && call.url.endsWith(GRANT.id))).toBe(
       true,

@@ -134,7 +134,7 @@ describe("agent sessions as multiplayer actors", () => {
     scopes: ["read", "write", "lock"],
     credentialId,
     credentialKind,
-    clientName: "Claude",
+    clientName: "Desk Agent",
   });
   /** Collab options of every session started, secrets included (the MCP side only). */
   const opened: AgentCollabOptions[] = [];
@@ -237,7 +237,7 @@ describe("agent sessions as multiplayer actors", () => {
         userId: ids.user,
         workspaceId: ids.workspace,
         clientId: "https://client.example/metadata.json",
-        clientName: "Claude",
+        clientName: "Desk Agent",
         scopes: grantScopes,
         resource: "http://localhost:3103/mcp",
       })
@@ -352,9 +352,7 @@ describe("agent sessions as multiplayer actors", () => {
     db = createDb(testUrl);
     await redis.flushdb();
 
-    await db
-      .insert(users)
-      .values({ id: ids.user, email: `${ids.user}@example.com`, name: "Gabry" });
+    await db.insert(users).values({ id: ids.user, email: `${ids.user}@example.com`, name: "Maya" });
     await db
       .insert(workspaces)
       .values({ id: ids.workspace, name: "Studio", slug: `studio-${ids.workspace}` });
@@ -380,7 +378,7 @@ describe("agent sessions as multiplayer actors", () => {
         id,
         userId: ids.user,
         workspaceId: ids.workspace,
-        name: "Claude",
+        name: "Desk Agent",
         scopes: ["read", "write", "lock"],
         hash: `hash-${id}`,
       })),
@@ -459,7 +457,7 @@ describe("agent sessions as multiplayer actors", () => {
     expect(agentPeers(web)[0]?.actor).toMatchObject({
       id: sessionId,
       kind: "agent",
-      name: "Claude · Gabry",
+      name: "Desk Agent · Maya",
       color: "agent",
     });
     await waitFor(
@@ -472,7 +470,7 @@ describe("agent sessions as multiplayer actors", () => {
       tokenId: ids.token,
       grantId: null,
       projectId: ids.project,
-      clientName: "Claude",
+      clientName: "Desk Agent",
       endedAt: null,
     });
     await waitFor(async () => {
@@ -521,7 +519,7 @@ describe("agent sessions as multiplayer actors", () => {
     expect(await testLocks.registry.get(ids.project, ids.object)).toMatchObject({
       actorId: sessionId,
       actorKind: "agent",
-      actorName: "Claude · Gabry",
+      actorName: "Desk Agent · Maya",
     });
 
     await waitFor(async () => {

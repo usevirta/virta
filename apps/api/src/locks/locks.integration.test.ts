@@ -433,7 +433,7 @@ describe("lock registry", () => {
     await short.acquire(projectId, objectId, {
       actorId: randomUUID(),
       actorKind: "agent",
-      actorName: "Claude · Gabry",
+      actorName: "Desk Agent · Maya",
     });
     await delay(400);
     await Promise.all([short.sweepExpired(), short.sweepExpired(), short.sweepExpired()]);

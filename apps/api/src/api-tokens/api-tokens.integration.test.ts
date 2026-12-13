@@ -171,12 +171,12 @@ describe("personal API tokens", () => {
 
   it("shows the secret once at creation and stores only its digest", async () => {
     const { token, secret } = await create(editor, {
-      name: "  Claude Code  ",
+      name: "  Desk Agent  ",
       scopes: ["write", "read", "write"],
     });
     expect(secret).toMatch(/^vrt_[A-Za-z0-9_-]{43}$/);
     expect(token).toMatchObject({
-      name: "Claude Code",
+      name: "Desk Agent",
       scopes: ["read", "write"],
       prefix: secret.slice(0, 12),
       lastUsedAt: null,

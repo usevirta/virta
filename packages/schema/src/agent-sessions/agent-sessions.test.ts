@@ -40,7 +40,7 @@ describe("agent collab tokens", () => {
 
 describe("agentLabel", () => {
   it("joins the client and the user", () => {
-    expect(agentLabel("Claude", "Gabry")).toBe("Claude · Gabry");
+    expect(agentLabel("Desk Agent", "Maya")).toBe("Desk Agent · Maya");
   });
 
   it("fits the presence name limit", () => {

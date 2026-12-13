@@ -38,7 +38,7 @@ export const PresenceActor = z
     /** User id, or the agent session id. */
     id: z.string().min(1).max(200),
     kind: PresenceActorKind,
-    /** Display name; agents carry their full label ("Claude · Gabry"). */
+    /** Display name; agents carry their full label ("Desk Agent · Maya"). */
     name: z.string().trim().min(1).max(120),
     /** Avatar asset id; null shows the initials. */
     avatar: z.string().min(1).max(200).nullable(),

@@ -17,8 +17,8 @@ const LAB = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const REQUEST = "r".repeat(43);
 const CONSENT = `/oauth/consent?request=${REQUEST}`;
 const REQUEST_DTO = {
-  clientId: "https://claude.ai/oauth/claude-code-client-metadata",
-  clientName: "Claude Code",
+  clientId: "https://desk-agent.example/oauth/desk-agent-client-metadata",
+  clientName: "Desk Agent",
   verified: true,
   redirectUri: "http://localhost:43123/callback",
   localRedirect: true,
@@ -56,9 +56,9 @@ describe("OAuth consent screen", () => {
       }),
     });
     await expect
-      .element(page.getByRole("heading", { name: "Allow Claude Code to access Virta?" }))
+      .element(page.getByRole("heading", { name: "Allow Desk Agent to access Virta?" }))
       .toBeVisible();
-    await expect.element(page.getByText("claude.ai")).toBeVisible();
+    await expect.element(page.getByText("desk-agent.example")).toBeVisible();
     await expect.element(page.getByText("localhost:43123")).toBeVisible();
     await expect.element(page.getByText("Unverified", { exact: true })).not.toBeInTheDocument();
     await expect
@@ -117,7 +117,7 @@ describe("OAuth consent screen", () => {
       [`GET /oauth/requests/${REQUEST}`]: jsonResponse({
         ...REQUEST_DTO,
         clientId,
-        clientName: "Totally Claude",
+        clientName: "Totally Desk Agent",
         verified: false,
         redirectUri: "https://callback.example.net/oauth",
         localRedirect: false,
@@ -127,7 +127,7 @@ describe("OAuth consent screen", () => {
       }),
     });
     await expect
-      .element(page.getByRole("heading", { name: "Allow Totally Claude to access Virta?" }))
+      .element(page.getByRole("heading", { name: "Allow Totally Desk Agent to access Virta?" }))
       .toBeVisible();
     await expect.element(page.getByText(clientId)).toBeVisible();
     await expect.element(page.getByText("Unverified", { exact: true })).toBeVisible();
@@ -196,7 +196,7 @@ describe("OAuth consent screen", () => {
       [`GET /oauth/requests/${REQUEST}`]: jsonResponse(REQUEST_DTO),
     });
     await expect
-      .element(page.getByRole("heading", { name: "Allow Claude Code to access Virta?" }))
+      .element(page.getByRole("heading", { name: "Allow Desk Agent to access Virta?" }))
       .toBeVisible();
     expect(readOAuthResume()).toBeNull();
   });

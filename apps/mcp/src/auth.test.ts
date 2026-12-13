@@ -17,7 +17,7 @@ const credential: McpCredential = {
   workspaceId: "ws-1",
   role: "editor",
   scopes: ["read", "write"],
-  clientName: "Claude Code",
+  clientName: "Desk Agent",
 };
 
 describe("resource metadata", () => {

@@ -14,7 +14,7 @@ import type { AddressInfo } from "node:net";
 const ID = "https://client.example/oauth/metadata.json";
 const document = {
   client_id: ID,
-  client_name: "Claude Code",
+  client_name: "Desk Agent",
   redirect_uris: ["http://localhost:3000/callback", "https://app.example/cb"],
   token_endpoint_auth_method: "none",
 };
@@ -38,7 +38,7 @@ describe("client ids and redirect URIs", () => {
     expect(isClientIdUrl("http://client.example/meta.json")).toBe(false);
     expect(isClientIdUrl("https://client.example/meta.json#x")).toBe(false);
     expect(isClientIdUrl("https://u:p@client.example/meta.json")).toBe(false);
-    expect(isClientIdUrl("claude-code")).toBe(false);
+    expect(isClientIdUrl("desk-agent")).toBe(false);
   });
 
   it("allows HTTPS redirects and plain HTTP only on loopback hosts", () => {
@@ -55,7 +55,7 @@ describe("metadata documents", () => {
   it("parses a valid document", () => {
     expect(parseClientMetadata(ID, document)).toEqual({
       clientId: ID,
-      clientName: "Claude Code",
+      clientName: "Desk Agent",
       redirectUris: document.redirect_uris,
     });
   });
@@ -82,7 +82,7 @@ describe("metadata documents", () => {
     });
     await resolver.resolve(ID);
     const again = await resolver.resolve(ID);
-    expect(again.clientName).toBe("Claude Code");
+    expect(again.clientName).toBe("Desk Agent");
     expect(fetched).toEqual([ID]);
   });
 

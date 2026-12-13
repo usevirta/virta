@@ -69,12 +69,12 @@ describe("LockIndicator", () => {
     const { screen, locks } = await renderLocked({
       actorId: "agent-token-1",
       actorKind: "agent",
-      actorName: "Claude · Gabry",
+      actorName: "Desk Agent · Maya",
       since: SINCE,
     });
     await expect
       .element(screen.getByRole("status").getByText(/is editing/))
-      .toHaveTextContent("Claude · Gabry is editing · view only");
+      .toHaveTextContent("Desk Agent · Maya is editing · view only");
     expect(document.querySelectorAll(".v-avatar--agent")).toHaveLength(2);
     locks.stop();
   });
