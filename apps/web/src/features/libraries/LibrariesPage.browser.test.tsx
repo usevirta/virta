@@ -327,7 +327,7 @@ describe("libraries manager", () => {
     const modal = dialog.element();
     const animations = [...modal.getAnimations(), ...(modal.parentElement?.getAnimations() ?? [])];
     await Promise.all(animations.map((animation) => animation.finished));
-    await dialog.screenshot();
+    await dialog.screenshot({ save: false });
     await version.selectOptions(V2.id);
     await expect.element(dialog.getByLabelText("5 components (deep copy)")).toBeChecked();
     await expect.element(dialog.getByLabelText("8 tokens")).toBeChecked();
