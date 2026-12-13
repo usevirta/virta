@@ -127,7 +127,11 @@ function master(
     variants,
     encapsulation: "light",
   });
-  const source: ComponentSource = { template: normalizeVids(template).html, css, js: "" };
+  const source: ComponentSource = {
+    template: normalizeVids(template).html,
+    css: `:host{font-family:var(--type-sans,Arial),sans-serif}${css}`,
+    js: "",
+  };
   return { component, source };
 }
 
@@ -154,15 +158,15 @@ export function altoLibrary() {
       "card",
       '<article class="fx-lift"><slot name="heading"><h2>Fanes plateau</h2></slot><slot>6 hours · 14 km</slot><slot name="action"></slot></article>',
       `:host{display:block}
-      :host article{padding:var(--space-gutter,24px);background:var(--surface,#fff);border-radius:var(--radius-card,18px)}
+      :host article{color:var(--ink,#152c38);padding:var(--space-gutter,24px);background:var(--surface,#fff);border-radius:var(--radius-card,18px)}
       :host h2{margin:0;font-size:26px;letter-spacing:-.04em}`,
       ["heading", "", "action"],
     ),
     master(
       "Navigation bar",
       "nav",
-      '<nav aria-label="Main"><slot name="brand">Alto</slot><slot>Destinations</slot><slot name="menu">Menu</slot></nav>',
-      `:host nav{display:flex;align-items:center;justify-content:space-between;position:relative;z-index:2}
+      '<nav aria-label="Main"><slot name="brand"><strong>Alto</strong></slot><slot><span>Destinations</span></slot><slot name="menu"><span>Menu</span></slot></nav>',
+      `:host nav{display:flex;gap:var(--space-gutter,24px);align-items:center;justify-content:space-between;position:relative;z-index:2}
       :host a{text-decoration:none;color:inherit}
       :host a:hover{text-decoration:underline}`,
       ["brand", "", "menu"],
@@ -178,7 +182,7 @@ export function altoLibrary() {
       "input",
       '<label>{{label}}<input type="email" placeholder="{{hint}}" autocomplete="email"></label>',
       `:host label{display:grid;gap:8px;font-size:15px;font-weight:var(--type-strong,600);margin:var(--space-gutter,24px) 0}
-      :host input{font:inherit;background:var(--surface,#fff);color:inherit;border:1px solid var(--pine,#245c4c);border-radius:10px;padding:var(--space-inset,16px)}`,
+      :host input{font:inherit;background:var(--surface,#fff);color:var(--ink,#152c38);border:1px solid var(--pine,#245c4c);border-radius:10px;padding:var(--space-inset,16px)}`,
       [],
       [
         { name: "label", type: "string", default: "Email" },

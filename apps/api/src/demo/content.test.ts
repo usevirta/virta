@@ -135,6 +135,16 @@ it("renders Alto's published component definitions, slots, overrides and detache
       .find((c) => c.tag === "alto-card")
       ?.slots.map((slot) => slot.name),
   ).toEqual(["heading", "", "action"]);
+  const preview = expandHtml(
+    "<alto-nav></alto-nav><alto-card></alto-card><alto-input></alto-input>",
+    components,
+  );
+  expect(preview.diagnostics).toEqual([]);
+  expect(preview.html).toMatch(
+    /<strong[^>]*>Alto<\/strong><span[^>]*>Destinations<\/span><span[^>]*>Menu<\/span>/,
+  );
+  expect(preview.html).toContain("Fanes plateau");
+  expect(preview.html).toContain('placeholder="you@example.com"');
   const used = new Set<string>();
   for (const name of screens) {
     const { html, css } = altoSource(name, kit);
