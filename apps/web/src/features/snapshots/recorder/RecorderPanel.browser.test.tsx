@@ -1,8 +1,9 @@
 import { recordedTake } from "@virta/snapshot/editing";
+import { useState } from "react";
 import { expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
-import { RecorderPanel } from "./RecorderPanel";
+import { RecorderHost, RecorderPanel } from "./RecorderPanel";
 import type { FrameHostState } from "../../../canvas/frame/FrameHost";
 import type { FrameSnapshot } from "@virta/render/parts";
 
@@ -84,4 +85,60 @@ it("shows an error when the snapshot could not be saved", async () => {
   publish({ active: false, truncated: false, actions: [click] });
   await expect.element(page.getByText(/Could not save the snapshot/)).toBeVisible();
   await expect.element(button).toBeEnabled();
+});
+
+it("keeps the recording alive when hiding the timeline and pauses from the pill", async () => {
+  const close = vi.fn();
+  let receive!: (state: FrameHostState) => void;
+  let stopping = false;
+  function Harness() {
+    const [host, setHost] = useState<HTMLDivElement | null>(null);
+    return (
+      <>
+        <div ref={setHost} />
+        <RecorderHost value={host}>
+          <RecorderPanel
+            frameName="Cart"
+            baseName="Default"
+            initial={undefined}
+            deterministic
+            close={close}
+            save={() => true}
+          >
+            {(_, stop, listener) => {
+              receive = listener;
+              stopping = stop;
+              return null;
+            }}
+          </RecorderPanel>
+        </RecorderHost>
+      </>
+    );
+  }
+  await page.viewport(1440, 900);
+  await render(<Harness />);
+  const publish = (active: boolean) =>
+    receive({
+      height: null,
+      capped: false,
+      errors: [],
+      suppressed: 0,
+      navigated: false,
+      rects: null,
+      recording: { active, truncated: false, actions: [click] },
+    });
+  publish(true);
+  const timeline = page.getByRole("button", { name: "Timeline" });
+  await timeline.click();
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  await expect.element(page.getByRole("status")).toHaveTextContent("Recording Cart · 1 step");
+  await page.getByRole("button", { name: "Pause" }).click();
+  expect(stopping).toBe(true);
+  publish(false);
+  await timeline.click();
+  await page.getByRole("button", { name: "Wait", exact: true }).click();
+  await expect.element(page.getByRole("status")).toHaveTextContent("Paused Cart · 2 steps");
+  expect(close).not.toHaveBeenCalled();
+  await page.getByRole("button", { name: "Discard", exact: true }).click();
+  expect(close).toHaveBeenCalledOnce();
 });

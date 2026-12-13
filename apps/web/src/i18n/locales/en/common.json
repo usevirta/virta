@@ -1096,7 +1096,18 @@
     "people": "People in this project",
     "you": "{{name}} (you)",
     "more_one": "{{count}} more person",
-    "more_other": "{{count}} more people"
+    "more_other": "{{count}} more people",
+    "title": "People & spotlight",
+    "start": "Start spotlight",
+    "here": "Who is here · {{count}}",
+    "online": "Online",
+    "offline": "Offline",
+    "active": "Everyone is following your view right now.",
+    "description": "Present your view: everyone follows your pan, zoom and selection.",
+    "leave": "People can leave at any moment by moving their own view.",
+    "follow": "Follow",
+    "following": "Following",
+    "unavailable": "Could not load offline members."
   },
   "follow": {
     "following": "Following {{name}}",
@@ -2769,13 +2780,13 @@
     "remove": "Remove step",
     "empty": "Interact with the frame to add steps.",
     "target": "Target vid",
-    "addWait": "Insert wait",
+    "addWait": "Wait",
     "forceHover": "Force hover",
     "recording": "Recording",
     "preparing": "Preparing replay",
     "paused": "Paused",
     "limit": "Recording limit reached. Pause to review captured steps.",
-    "pause": "Pause recording",
+    "pause": "Pause",
     "resume": "Resume recording",
     "save": "Save as snapshot",
     "action": {
@@ -2799,7 +2810,9 @@
       "setStorage": "Set storage",
       "eval": "Run script",
       "forceState": "Force state"
-    }
+    },
+    "timeline": "Timeline",
+    "discardShort": "Discard"
   },
   "quickState": {
     "value": "Value",

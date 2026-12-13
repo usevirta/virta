@@ -2,7 +2,7 @@ import { addPage, NodeId } from "@virta/schema";
 import { createStartingPoint } from "@virta/schema/ops";
 import { BOARD, frame, projectWith } from "@virta/schema/ops/test-utils";
 import { afterEach, expect, inject, it, vi } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import {
   FRAME,
   PAGE,
@@ -80,9 +80,14 @@ it.each(["viewer", "guest-view"])(
     );
     await expect.poll(() => collab.subdoc(SOURCE)).toBeDefined();
     expect(document.querySelector(".pv-page iframe")?.getAttribute("title")).toBe("Welcome");
-    const starts = page.getByRole("combobox", { name: "Flows" });
-    await expect.element(starts).toHaveValue(second);
-    await starts.selectOptions("Home");
+    const starts = page.getByRole("button", { name: "Flows" });
+    await starts.click();
+    await expect
+      .element(page.getByRole("menuitemcheckbox", { name: "Checkout" }))
+      .toHaveAttribute("aria-checked", "true");
+    await userEvent.keyboard("{Escape}");
+    await expect.element(starts).toHaveFocus();
+    await userEvent.keyboard("{ArrowDown}{Home}{Enter}");
     await page.getByRole("button", { name: "Share", exact: true }).click();
     await expect
       .poll(() => write.mock.calls[0]?.[0])

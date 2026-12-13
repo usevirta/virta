@@ -3,6 +3,7 @@
 }
 
 .lk-banner[data-recorder] {
+  padding: 4px 4px 4px 14px;
   background: var(--rec);
   color: var(--on-solid);
   border-radius: var(--r-pill);
@@ -12,9 +13,28 @@
   color: inherit;
 }
 
-.fm-banner__icon--record {
-  color: var(--rec);
-  background: var(--raised);
+.lk-banner[data-recorder="paused"] {
+  background: var(--text);
+  color: var(--chrome);
+}
+.lk-banner[data-recorder] .v-btn--ghost:hover {
+  background: color-mix(in srgb, currentColor 16%, transparent);
+}
+.rc-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-recorder="recording"] .rc-dot {
+    animation: rc-pulse 1.2s ease-in-out infinite;
+  }
+}
+@keyframes rc-pulse {
+  50% {
+    opacity: 0.4;
+  }
 }
 
 .recorder-drawer .v-drawer__body {
@@ -80,6 +100,11 @@
   background: var(--sunken);
   color: var(--muted);
   font-size: var(--fs-sm);
+}
+
+.recorder-insert {
+  gap: 4px;
+  padding: 6px 14px;
 }
 
 .recorder-steps {

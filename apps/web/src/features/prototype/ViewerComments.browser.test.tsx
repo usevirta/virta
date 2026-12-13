@@ -130,7 +130,7 @@ async function enter(role: "guest-view" | "guest-comment") {
   const html = (top: number) =>
     `<button data-vid="button01" style="position:absolute;left:40px;top:${top}px;width:200px;height:80px">Go</button>`;
   view.write({ html: html(60) });
-  const pin = page.getByRole("button", { name: "Open comment by Ada" });
+  const pin = page.getByRole("button", { name: /^Open comment by Ada( · #\d+)?$/ });
   await expect.element(pin).toBeVisible();
   const surface = () =>
     document.querySelector<HTMLElement>(".pv-comments")!.getBoundingClientRect();
@@ -154,7 +154,7 @@ it("lets a comment guest pin a non-hotspot and follows the same element on the b
     .toMatchObject({
       anchor: { kind: "element", frameId: FRAME, boardId: BOARD, vid: "button01" },
     });
-  const guest = page.getByRole("button", { name: "Open comment by Guest" });
+  const guest = page.getByRole("button", { name: /^Open comment by Guest( · #\d+)?$/ });
   await expect.element(guest).toBeVisible();
   await page.getByRole("button", { name: "Close", exact: true }).first().click();
   await expect.poll(() => document.querySelector(".pv")).toBeNull();

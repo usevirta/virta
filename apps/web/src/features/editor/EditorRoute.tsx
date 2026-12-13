@@ -103,6 +103,7 @@ import {
 } from "../notifications/useNotifications";
 import { prototypePath } from "../prototype/prototype-link";
 import { ShareNavigation } from "../share/share-navigation";
+import { RecorderHost } from "../snapshots/recorder/RecorderPanel";
 import { TOKENS_PANEL, TOKENS_SHORTCUT } from "../tokens/tokens-panel";
 import { useServerOffset } from "../workshop/clock";
 import { WorkshopLayer, WorkshopMenu } from "../workshop/Voting";
@@ -282,6 +283,10 @@ export function EditorRoute({
       locks.stop();
     };
   }, [locks, share]);
+  useEffect(
+    () => (doc.awareness ? locks.connectAwareness(doc.awareness) : undefined),
+    [doc.awareness, locks],
+  );
   // In-app notifications of the signed-in user, live while the editor is open.
   const notifications = useMemo(
     () =>
@@ -299,6 +304,7 @@ export function EditorRoute({
       notifications?.stop();
     };
   }, [notifications]);
+  const [recorderHost, setRecorderHost] = useState<HTMLDivElement | null>(null);
   const [promptHost, setPromptHost] = useState<HTMLDivElement | null>(null);
   const locksContext = useMemo(
     () =>
@@ -436,6 +442,7 @@ export function EditorRoute({
   const canComment = can(project.role, "comment");
   const [jumpThread, setJumpThread] = useState<ThreadSummary | null>(null);
   const comments = useCommentMode(doc.project, project.id, doc.events, tool === "comment");
+  const directoryPath = canComment ? comments.path + "/people" : undefined;
   const showBoard = ready && !doc.denied && doc.failure === null;
 
   // A synced project without boards (concurrent deletes of the last ones) gets a default board.
@@ -674,7 +681,14 @@ export function EditorRoute({
                       zoom={showBoard ? <ZoomPill camera={camera} /> : null}
                       notifications={notifications ? <NotificationsBell /> : null}
                       presence={
-                        ready ? <AvatarBar peers={peers} self={actor} follow={follow} /> : null
+                        ready ? (
+                          <AvatarBar
+                            peers={peers}
+                            self={actor}
+                            follow={presence ? follow : undefined}
+                            directoryPath={directoryPath}
+                          />
+                        ) : null
                       }
                       saveStatus={
                         <>
@@ -784,6 +798,7 @@ export function EditorRoute({
                                     boardId={currentBoard.id}
                                     selection={selection}
                                   />
+                                  <div className="lk-banner-wrap" ref={setRecorderHost} />
                                   <FrameModeBar
                                     project={doc.project}
                                     boardId={currentBoard.id}
@@ -832,7 +847,9 @@ export function EditorRoute({
                                 {/* Frames share element measurements between arrows and pins. */}
                                 <PrototypeContext value={prototype}>
                                   <CommentFrames value={comments.context}>
-                                    <NodeLayer project={doc.project} boardId={currentBoard.id} />
+                                    <RecorderHost value={recorderHost}>
+                                      <NodeLayer project={doc.project} boardId={currentBoard.id} />
+                                    </RecorderHost>
                                   </CommentFrames>
                                 </PrototypeContext>
                               </ThumbnailScopeContext>

@@ -21,7 +21,7 @@ it("edits text, inserts a wait and a forced state, reorders and removes steps", 
   }
   await render(<Harness />);
   await page.getByLabelText("Typed text").fill("new");
-  await page.getByRole("button", { name: "Insert wait" }).click();
+  await page.getByRole("button", { name: "Wait" }).click();
   await page.getByLabelText("Wait in milliseconds").fill("300");
   await page.getByLabelText("Target vid").fill("abcd1234");
   await page.getByRole("button", { name: "Force hover" }).click();

@@ -1,5 +1,6 @@
+import { useState } from "react";
 import { useT } from "../../i18n/hooks";
-import { Button, Icon, Kbd, Select } from "../../ui";
+import { Button, Icon, Kbd, Menu } from "../../ui";
 import { ShareButton } from "./ShareButton";
 import type { StartingPoint } from "@virta/schema";
 
@@ -35,8 +36,9 @@ export function ViewerMenu({
   present: () => void;
 }) {
   const t = useT("common");
+  const [bar, setBar] = useState<HTMLElement | null>(null);
   return (
-    <header className="pv-bar">
+    <header ref={setBar} className="pv-bar">
       <Button
         icon
         variant="ghost"
@@ -61,27 +63,22 @@ export function ViewerMenu({
           {t("viewer.restart")}
         </Button>
         {points.length > 0 && (
-          <span className="pv-flows">
-            <Icon name="flow" />
-            <Select
-              size="sm"
-              aria-label={t("viewer.flows")}
-              value={selected}
-              onChange={(event) => {
-                const point = points.find((p) => p.id === event.currentTarget.value);
-                if (point) choose(point);
-              }}
-            >
-              <option disabled value="">
+          <Menu
+            container={bar}
+            aria-label={t("viewer.flows")}
+            trigger={
+              <Button size="sm" variant="ghost">
+                <Icon name="flow" />
                 {t("viewer.flows")}
-              </option>
-              {points.map((point) => (
-                <option key={point.id} value={point.id}>
-                  {point.name}
-                </option>
-              ))}
-            </Select>
-          </span>
+                <Icon name="chevD" size="sm" />
+              </Button>
+            }
+            items={points.map((point) => ({
+              label: point.name,
+              checked: point.id === selected,
+              onSelect: () => choose(point),
+            }))}
+          />
         )}
       </div>
       <div className="pv-end">

@@ -70,35 +70,41 @@ export function Timeline({
         ))}
       </ol>
       {!actions.length && <Text tone="muted">{t("recorder.empty")}</Text>}
-      {onChange && (
-        <Stack>
-          <Button size="sm" onClick={() => onChange([...actions, { t: "wait", ms: 500 }])}>
+      <Stack>
+        <Input
+          size="sm"
+          aria-label={t("recorder.target")}
+          placeholder={t("recorder.target")}
+          value={target}
+          onChange={(e) => setTarget(e.target.value)}
+        />
+        <HStack className="recorder-insert">
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={!onChange}
+            onClick={() => onChange?.([...actions, { t: "wait", ms: 500 }])}
+          >
+            <Icon name="wait" />
             {t("recorder.addWait")}
           </Button>
-          <HStack>
-            <Input
-              size="sm"
-              aria-label={t("recorder.target")}
-              placeholder={t("recorder.target")}
-              value={target}
-              onChange={(e) => setTarget(e.target.value)}
-            />
-            <Button
-              size="sm"
-              disabled={!vid.success}
-              onClick={() => {
-                if (vid.success)
-                  onChange([
-                    ...actions,
-                    { t: "forceState", target: { vid: vid.data }, states: ["hover"] },
-                  ]);
-              }}
-            >
-              {t("recorder.forceHover")}
-            </Button>
-          </HStack>
-        </Stack>
-      )}
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={!onChange || !vid.success}
+            onClick={() => {
+              if (onChange && vid.success)
+                onChange([
+                  ...actions,
+                  { t: "forceState", target: { vid: vid.data }, states: ["hover"] },
+                ]);
+            }}
+          >
+            <Icon name="hover" />
+            {t("recorder.forceHover")}
+          </Button>
+        </HStack>
+      </Stack>
     </Stack>
   );
 }

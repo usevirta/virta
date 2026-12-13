@@ -1115,7 +1115,18 @@
     "you": "{{name}} (tu)",
     "more_one": "{{count}} altra persona",
     "more_many": "{{count}} di altre persone",
-    "more_other": "{{count}} altre persone"
+    "more_other": "{{count}} altre persone",
+    "title": "Persone e spotlight",
+    "start": "Avvia lo spotlight",
+    "here": "Presenti · {{count}}",
+    "online": "Online",
+    "offline": "Offline",
+    "active": "Tutti stanno seguendo la tua vista.",
+    "description": "Mostra la tua vista con spostamenti, zoom e selezione.",
+    "leave": "Chiunque può smettere di seguirti spostando la propria vista.",
+    "follow": "Segui",
+    "following": "Stai seguendo",
+    "unavailable": "Impossibile caricare i membri offline."
   },
   "follow": {
     "following": "Stai seguendo {{name}}",
@@ -1123,7 +1134,7 @@
     "stop": "Interrompi",
     "follow": "Segui {{name}}",
     "stopFollowing": "Smetti di seguire",
-    "spotlightMe": "Avvia lo spotlight",
+    "spotlightMe": "Metti in evidenza la mia vista",
     "stopSpotlight": "Interrompi lo spotlight",
     "spotlightOn": "Spotlight attivo: tutti vedono la tua vista"
   },
@@ -2838,13 +2849,13 @@
     "remove": "Rimuovi passaggio",
     "empty": "Interagisci con il frame per aggiungere passaggi.",
     "target": "Vid di destinazione",
-    "addWait": "Inserisci attesa",
+    "addWait": "Attendi",
     "forceHover": "Forza hover",
     "recording": "Registrazione",
     "preparing": "Preparazione riproduzione",
     "paused": "In pausa",
     "limit": "Limite di registrazione raggiunto. Metti in pausa per rivedere i passaggi.",
-    "pause": "Pausa registrazione",
+    "pause": "Pausa",
     "resume": "Riprendi registrazione",
     "save": "Salva come snapshot",
     "action": {
@@ -2868,7 +2879,9 @@
       "setStorage": "Imposta archivio",
       "eval": "Esegui script",
       "forceState": "Forza stato"
-    }
+    },
+    "timeline": "Cronologia",
+    "discardShort": "Scarta"
   },
   "quickState": {
     "value": "Valore",

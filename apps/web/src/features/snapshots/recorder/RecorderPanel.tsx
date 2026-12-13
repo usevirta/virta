@@ -2,6 +2,8 @@ import { newId, type Action, type SnapshotId } from "@virta/schema";
 import { MAX_NAME_LENGTH } from "@virta/schema/ops";
 import { recordedActions } from "@virta/snapshot/editing";
 import {
+  createContext,
+  useContext,
   Fragment,
   useEffect,
   useId,
@@ -10,6 +12,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 import { useT } from "../../../i18n/hooks";
 import { Button, Drawer, HStack, Icon, Input, Stack, Text, cx } from "../../../ui";
 import { Timeline } from "./Timeline";
@@ -17,6 +20,8 @@ import type { FrameHostState } from "../../../canvas/frame/FrameHost";
 import type { FrameSnapshot } from "@virta/render/parts";
 import "./recorder.css";
 
+// The pill stays in canvas chrome, outside the zoomed and clipped frame.
+export const RecorderHost = createContext<HTMLElement | null>(null);
 type Props = {
   initial: FrameSnapshot | undefined;
   deterministic: boolean;
@@ -41,6 +46,8 @@ export function RecorderPanel({
   children,
 }: Props) {
   const t = useT("common");
+  const host = useContext(RecorderHost);
+  const [timeline, setTimeline] = useState(true);
   const [notice, setNotice] = useState<
     "recorder.timeout" | "recorder.interrupted" | "recorder.saveFailed"
   >();
@@ -100,16 +107,55 @@ export function RecorderPanel({
       ? t("recorder.recording")
       : t("recorder.preparing")
     : t("recorder.paused");
+  const toggle = (variant?: "ghost" | "rec") => (
+    <Button
+      size="sm"
+      variant={variant}
+      disabled={capture && (stopping || (!stream?.active && !failure))}
+      onClick={() => {
+        if (!capture) {
+          setTake(take + 1);
+          setNotice(undefined);
+          setCapture(true);
+        } else if (failure) setCapture(false);
+        else setStopRequest({});
+      }}
+    >
+      <Icon name={capture ? "pause" : "record"} />
+      {capture ? t("recorder.pause") : t("recorder.recordShort")}
+    </Button>
+  );
+  const pill = (
+    <div className="lk-banner" data-recorder={capture ? "recording" : "paused"}>
+      <span className="rc-dot" />
+      <span className="lk-banner__text" role="status">
+        {status} <b>{frameName}</b> · {t("snapshots.steps", { count: actions.length })}
+      </span>
+      {toggle("ghost")}
+      <Button
+        size="sm"
+        variant="ghost"
+        aria-expanded={timeline}
+        onClick={() => setTimeline(!timeline)}
+      >
+        {t("recorder.timeline")}
+      </Button>
+      <Button size="sm" variant="ghost" onClick={close}>
+        {t("recorder.discardShort")}
+      </Button>
+    </div>
+  );
   return (
     <>
       <Fragment key={take}>{children(preview, stopping, receive)}</Fragment>
+      {host && createPortal(pill, host)}
       <Drawer
         className="recorder-drawer"
-        open
+        open={timeline}
         size="sm"
         title={t("recorder.record")}
         onOpenChange={(open) => {
-          if (!open) close();
+          setTimeline(open);
         }}
       >
         <Stack className="recorder-body">
@@ -127,38 +173,15 @@ export function RecorderPanel({
             <Text role="alert">{t("canvas.frame.snapshotFailedTip", { reason: failure })}</Text>
           )}
           {stream?.truncated && <Text role="status">{t("recorder.limit")}</Text>}
-          {capture ? (
-            <Button
-              size="sm"
-              disabled={stopping || (!stream?.active && !failure)}
-              onClick={() => {
-                if (failure) setCapture(false);
-                else setStopRequest({});
-              }}
-            >
-              <Icon name="pause" />
-              {t("recorder.pause")}
-            </Button>
-          ) : (
-            <HStack>
-              <Button
-                size="sm"
-                variant="rec"
-                onClick={() => {
-                  setTake(take + 1);
-                  setNotice(undefined);
-                  setCapture(true);
-                }}
-              >
-                <Icon name="record" />
-                {t("recorder.resume")}
-              </Button>
+          <HStack>
+            {toggle(capture ? undefined : "rec")}
+            {!capture && (
               <Button size="sm" disabled={!actions.length} onClick={() => setTake(take + 1)}>
                 <Icon name="replay" />
                 {t("recorder.replay")}
               </Button>
-            </HStack>
-          )}
+            )}
+          </HStack>
           <HStack className="recorder-base">
             <Icon name="layers" size="sm" />
             <Text>{t("recorder.startsFrom", { name: baseName })}</Text>
@@ -210,6 +233,9 @@ export function RecorderPanel({
               </Stack>
             </Stack>
           </form>
+          <Button variant="ghost" onClick={close}>
+            {t("recorder.discard")}
+          </Button>
         </Stack>
       </Drawer>
     </>

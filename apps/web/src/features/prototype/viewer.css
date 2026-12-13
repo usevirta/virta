@@ -36,36 +36,6 @@
   margin-left: auto;
   gap: 4px;
 }
-.pv-flows {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  color: var(--text);
-}
-.pv-flows > .ic {
-  position: absolute;
-  left: 10px;
-  width: 15px;
-  height: 15px;
-  pointer-events: none;
-}
-.pv-flows select {
-  width: auto;
-  max-width: 12em;
-  padding-left: 31px;
-  border-radius: var(--r-pill);
-  background-color: transparent;
-  font-weight: 500;
-  color: inherit;
-  cursor: pointer;
-}
-.pv-flows select:hover:not(:disabled) {
-  border-color: transparent;
-  background-color: color-mix(in srgb, var(--text) 8%, transparent);
-}
-.pv-flows select:focus-visible {
-  background-color: color-mix(in srgb, var(--text) 8%, transparent);
-}
 .pv-name {
   display: flex;
   flex-direction: column;
