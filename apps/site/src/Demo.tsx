@@ -249,12 +249,7 @@ export function Demo() {
               <Icon name="pause" size={16} />
               <Icon name="play" size={16} />
             </button>
-            <button
-              type="button"
-              className="zoom"
-              aria-label="Zoom out to board"
-              aria-pressed="false"
-            >
+            <button type="button" className="zoom" aria-label="Zoom out to board">
               <Icon name="minus" size={16} />
               <Icon name="plus" size={16} />
               <span>Board</span>

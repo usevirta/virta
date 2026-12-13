@@ -44,7 +44,6 @@ function activateDemo(board: HTMLElement) {
     board.toggleAttribute("data-paused", paused || wide);
     board.toggleAttribute("data-wide", wide);
     play?.setAttribute("aria-label", paused || wide ? "Play animation" : "Pause animation");
-    zoom?.setAttribute("aria-pressed", String(wide));
     zoom?.setAttribute("aria-label", wide ? "Zoom in to frame" : "Zoom out to board");
     const label = zoom?.querySelector("span");
     if (label) label.textContent = wide ? "Frame" : "Board";

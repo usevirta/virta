@@ -78,7 +78,7 @@ docker compose --profile app logs api render-origin`}</Snippet>
         Compose binds these ports to loopback. The standalone host URLs in <code>.env.example</code>{" "}
         apply to <code>pnpm dev</code>. The app profile sets its own URLs using the host ports.
       </p>
-      <table>
+      <table className="ports">
         <thead>
           <tr>
             <th>Service</th>

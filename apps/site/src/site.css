@@ -270,6 +270,9 @@ footer a {
 footer nav {
   font-size: 14px;
 }
+footer nav a {
+  padding-block: 6px;
+}
 .workflows,
 .start,
 .features,
