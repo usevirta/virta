@@ -1,4 +1,3 @@
-import { readFile } from "node:fs/promises";
 import { usedComponentDefinitions, type FrameComponentDefinition } from "@virta/render";
 import {
   componentSourceDocId,
@@ -9,8 +8,7 @@ import {
 import { applyStoredDoc, docs, loadDocState, type Db } from "@virta/schema/db";
 import { and, eq } from "drizzle-orm";
 import * as Y from "yjs";
-
-let engine: string | undefined;
+import { componentEngine } from "./component-engine";
 
 /** Load transitive masters as their tags are discovered in templates, slots and setup scripts. */
 export async function thumbnailComponents(
@@ -40,10 +38,9 @@ export async function thumbnailComponents(
     );
     if (!missing.length) {
       if (!used.length) return { componentDocIds: [] };
-      engine ??= await readFile(new URL(import.meta.resolve("#component-engine")), "utf8");
       return {
         componentDocIds: [...loaded],
-        componentEngine: engine,
+        componentEngine: await componentEngine(),
         componentDefinitions: used.map(
           ({
             tag,

@@ -1,10 +1,10 @@
-import { readFile } from "node:fs/promises";
 import { usedComponentDefinitions } from "@virta/render";
 import { CommentBody, ConflictError } from "@virta/schema";
 import { comments, commentThreads, type Db } from "@virta/schema/db";
 import { MAX_PNG_BYTES } from "@virta/schema/queues";
 import { mergeTokenSets, readTokenSet } from "@virta/tokens";
 import { and, asc, eq, isNull } from "drizzle-orm";
+import { componentEngine } from "../render/component-engine";
 import { captureFrame } from "../render/headless";
 import { captureInput, prepareCapture } from "./frame-thumbnail";
 import type { AgentResources } from "@virta/export";
@@ -51,13 +51,10 @@ export async function agentResources(
   owner: { projectId: string; workspaceId: string },
   includeComments: boolean,
 ): Promise<AgentResources> {
-  let engine: string | undefined;
   return {
     threads: includeComments ? await openThreads(db, owner.projectId) : undefined,
     async renderFrame({ signal, project, page, source, frame, components, libraryTokens }) {
       const definitions = usedComponentDefinitions(components, [source.html, source.js]);
-      if (definitions.length)
-        engine ??= await readFile(new URL(import.meta.resolve("#component-engine")), "utf8");
       const tokens = mergeTokenSets(readTokenSet(project).tokens, libraryTokens ?? []);
       const prepared = await prepareCapture(
         db,
@@ -70,7 +67,11 @@ export async function agentResources(
         source,
         tokens,
         definitions.length
-          ? { componentDocIds: [], componentDefinitions: definitions, componentEngine: engine! }
+          ? {
+              componentDocIds: [],
+              componentDefinitions: definitions,
+              componentEngine: await componentEngine(),
+            }
           : { componentDocIds: [] },
       );
       const { png, error } = await captureFrame(
