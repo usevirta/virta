@@ -168,7 +168,8 @@ it.each(["center", "bottom", "right"] as const)(
     const base = await enter("instant", position);
     const scrim = () =>
       document.querySelector<HTMLElement>(`[data-current][data-position="${position}"]`);
-    await expect.poll(scrim).not.toBeNull();
+    // The overlay mounts after its frame loads, which takes longer on slow runners.
+    await expect.poll(scrim, { timeout: 10_000 }).not.toBeNull();
     scrim()?.click();
     await expect.poll(() => frames().length).toBe(1);
     expect(frames()[0]).toBe(base);
@@ -178,7 +179,8 @@ it.each(["center", "bottom", "right"] as const)(
 it("respects disabled outside dismissal and closes the overlay with Back", async () => {
   const base = await enter("instant", "right", false);
   const scrim = () => document.querySelector<HTMLElement>("[data-current][data-position]");
-  await expect.poll(scrim).not.toBeNull();
+  // The overlay mounts after its frame loads, which takes longer on slow runners.
+  await expect.poll(scrim, { timeout: 10_000 }).not.toBeNull();
   scrim()?.click();
   expect(frames()).toHaveLength(2);
   window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft" }));
