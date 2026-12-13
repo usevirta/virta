@@ -54,6 +54,13 @@ jobs:
       - name: Bootstrap object storage
         run: pnpm dev:bootstrap
 
+      - name: Build the Git import sandbox image
+        run: docker build -t virta-git-vite:2 apps/worker/git-vite
+
+      # Ubuntu 24.04 restricts the unprivileged user namespaces Chromium needs for its sandbox.
+      - name: Allow user namespaces for the Chromium sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
       - name: Integration tests
         run: pnpm test:integration
 
