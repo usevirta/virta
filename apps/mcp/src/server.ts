@@ -1,6 +1,7 @@
 import { createServer as createHttpServer } from "node:http";
 import { PROTECTED_RESOURCE_METADATA_PATH, type ProtectedResourceMetadata } from "./auth";
 import { ToolRegistry } from "./tools/registry";
+import { writeLog } from "./log";
 import { createMcpTransport, type Authenticate } from "./transport";
 import type { Server } from "node:http";
 
@@ -71,6 +72,22 @@ export function createServer(options: McpServerOptions = {}): Server {
       return;
     }
     if (path === MCP_PATH) {
+      const started = Date.now();
+      // One line per MCP request, without credentials or bodies: enough to trace client handshakes.
+      res.on("finish", () => {
+        writeLog({
+          level: "info",
+          message: "mcp request",
+          method: req.method,
+          status: res.statusCode,
+          durationMs: Date.now() - started,
+          bearer: req.headers.authorization !== undefined,
+          session: req.headers["mcp-session-id"] !== undefined,
+          protocol: req.headers["mcp-protocol-version"],
+          challenge: res.getHeader("www-authenticate"),
+          userAgent: req.headers["user-agent"],
+        });
+      });
       transport.handle(req, res).catch((error: unknown) => {
         onError(error instanceof Error ? error : new Error(String(error)));
         if (!res.headersSent) res.writeHead(500, { "content-type": "application/json" });
