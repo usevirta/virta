@@ -3,7 +3,6 @@ import {
   FrameNode,
   type BoardId,
   type NodeId,
-  type PageId,
   type ProjectDocAccessor,
   type WireframeProposal,
 } from "@virta/schema";
@@ -12,20 +11,23 @@ import {
   proposalDeletionReview,
   buildWireframeReadModel,
   frameDataset,
-  AUTO_FRAME_HEIGHT,
   readBreakpointSettings,
   readPageDatasets,
   readZOrder,
   sameBreakpointSettings,
   type WfNode,
 } from "@virta/schema/ops";
-import { useContext, useRef, useState, useLayoutEffect, type CSSProperties } from "react";
+import {
+  useContext,
+  useRef,
+  useState,
+  useLayoutEffect,
+  type ComponentProps,
+  type CSSProperties,
+} from "react";
 import { createCameraStore } from "../../canvas/camera";
 import { CameraContext } from "../../canvas/camera-hooks";
-import { useFrameEnv } from "../../canvas/frame/frame-env";
-import { readFramePage, sameFramePage } from "../../canvas/frame/frame-props";
-import { FrameView } from "../../canvas/frame/FrameView";
-import { useFrameTokenAttributes, useTokenSheet } from "../../canvas/frame/useTokenSheet";
+import { LivePage } from "../../canvas/frame/LivePage";
 import { SvgLayers } from "../../canvas/whiteboard/SvgLayers";
 import { SubdocPoolContext } from "../../collab/usePageSource";
 import { useYValue } from "../../collab/useYValue";
@@ -34,10 +36,11 @@ import { useT } from "../../i18n/hooks";
 import { PageLocksContext, usePageLock } from "../../locks/usePageLock";
 import { useLeftPanel } from "../../panels/left/left-context";
 import { definePanel, openPanel } from "../../shell/panels/registry";
-import { Badge, Button, Icon, Modal, Segmented, Skeleton, Spacer, Text } from "../../ui";
-import { useTailwindCss } from "../tailwind/useTailwindCss";
+import { Badge, Button, Checkbox, Icon, Popover, Segmented, Spacer, Text } from "../../ui";
 import { reviewSources } from "./review-sources";
 import "./compare.css";
+
+const ACTIONS = ["archive", "delete"] as const;
 
 type Target = { boardId: BoardId; nodeId: NodeId };
 export const openComparison = (target: Target) => openPanel("wireframe.compare", target);
@@ -49,6 +52,30 @@ const created = (iso: string) =>
     hour: "2-digit",
     minute: "2-digit",
   }).format(new Date(iso));
+
+function SketchNotes({ node, label }: { node: WfNode; label?: string }) {
+  const t = useT();
+  const target =
+    label ??
+    (node.semantic
+      ? t(`blocks.labels.${node.semantic}`)
+      : node.component?.tag || node.text || t("blocks.annotation.block"));
+  return (
+    <>
+      {node.notes?.map((note, i) => (
+        <div className="wf-note" key={i}>
+          <Icon name="sticky" size="sm" />
+          <span>
+            <b>{target}</b> {note}
+          </span>
+        </div>
+      ))}
+      {node.children?.map((child) => (
+        <SketchNotes key={child.id} node={child} />
+      ))}
+    </>
+  );
+}
 
 function Sketch({
   project,
@@ -88,24 +115,12 @@ function Sketch({
   );
 }
 
-function LivePage({
+function ProposalPage({
   project,
   pageId,
-  width,
-  height,
-  title,
   frame,
-}: {
-  project: ProjectDocAccessor;
-  pageId: PageId;
-  width: number;
-  height: number | undefined;
-  title: string;
-  frame: FrameNode | undefined;
-}) {
-  const t = useT();
-  const env = useFrameEnv(true);
-  const page = useYValue(project.pages.y, () => readFramePage(project, pageId), sameFramePage);
+  ...rest
+}: Omit<ComponentProps<typeof LivePage>, "values">) {
   const values = useYValue(
     project.pages.y,
     () =>
@@ -113,52 +128,8 @@ function LivePage({
       null,
     equal,
   );
-  const sheet = useTokenSheet(project);
-  const attributes = useFrameTokenAttributes(project, frame?.modes);
-  const tailwind = useTailwindCss(project);
-  const container = useRef<HTMLDivElement>(null);
-  const [scale, setScale] = useState(1);
-  const [measured, setMeasured] = useState<number | null>(null);
-  useLayoutEffect(() => {
-    const element = container.current;
-    if (!element) return;
-    const observer = new ResizeObserver(([entry]) => {
-      if (entry) setScale(entry.contentRect.width / width);
-    });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [width]);
-  const h = height ?? measured ?? frame?.h ?? AUTO_FRAME_HEIGHT;
   return (
-    <div ref={container} className="wf-live" style={{ height: h * scale, maxWidth: width }}>
-      {!page || env === "failed" ? (
-        <Text>{t("viewer.unavailable")}</Text>
-      ) : !env ? (
-        <Skeleton label={title} />
-      ) : (
-        <div
-          style={{ width, height: h, transform: `scale(${scale})`, transformOrigin: "top left" }}
-        >
-          <FrameView
-            project={project}
-            env={env}
-            sourceDocId={page.sourceDocId}
-            meta={page.meta}
-            dataset={values ?? null}
-            tokensCss={sheet.css}
-            htmlAttributes={attributes}
-            tailwindCss={tailwind.css}
-            snapshot={
-              page.deterministic ? { seed: pageId, deterministic: true, actions: [] } : undefined
-            }
-            width={width}
-            height={h}
-            title={title}
-            onState={(state) => setMeasured(state.height)}
-          />
-        </div>
-      )}
-    </div>
+    <LivePage {...rest} project={project} pageId={pageId} frame={frame} values={values ?? null} />
   );
 }
 
@@ -166,9 +137,11 @@ function CompareView({ boardId, nodeId, close }: Target & { close: () => void })
   const t = useT();
   const panel = useLeftPanel()!;
   const { project, pageOps, readOnly } = panel;
+  const [showArchived, setShowArchived] = useState(false);
   const [screenKey, setScreen] = useState<string>();
   const [breakpoint, setBreakpoint] = useState<string>();
   const [pending, setPending] = useState<{
+    anchor: HTMLButtonElement;
     chosen: WireframeProposal;
     reviewed: WireframeProposal[];
     review: ReturnType<typeof proposalDeletionReview>;
@@ -195,7 +168,7 @@ function CompareView({ boardId, nodeId, close }: Target & { close: () => void })
   }, [pool, pending]);
   const [action, setAction] = useState<"archive" | "delete">("archive");
   const [failed, setFailed] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
+
   const settings = useYValue(
     project.meta.y,
     () => readBreakpointSettings(project),
@@ -226,6 +199,18 @@ function CompareView({ boardId, nodeId, close }: Target & { close: () => void })
   const bp = settings?.breakpoints.find((b) => b.id === sketch?.breakpointId);
   if (!model || !screen || !sketch) return <p role="alert">{t("viewer.unavailable")}</p>;
   const active = model.proposals.filter((p) => p.status === "active");
+  const visible = model.proposals.filter((p) => showArchived || p.status !== "archived");
+  const drawn = new Set(screen.sketches.map((item) => item.breakpointId));
+  const options = (settings?.breakpoints ?? []).map((option) => ({
+    value: option.id,
+    label: `${option.name} · ${option.width}`,
+    icon: option.width < 768 ? ("mobile" as const) : ("desktop" as const),
+    disabled: !drawn.has(option.id),
+  }));
+  for (const id of drawn) {
+    if (!options.some((option) => option.value === id))
+      options.push({ value: id, label: t("wireframe.missing"), icon: "desktop", disabled: false });
+  }
   const editable = !readOnly && can(pageOps.role, "editProject");
   function adopt(
     chosen: WireframeProposal,
@@ -240,7 +225,7 @@ function CompareView({ boardId, nodeId, close }: Target & { close: () => void })
         const review = proposalDeletionReview(project, reviewed, chosen.id);
         if (!pending || review.revision !== pending.review.revision || !sourcesCurrent.current()) {
           setChanged(true);
-          setPending({ chosen, reviewed, review });
+          if (pending) setPending({ ...pending, review });
           return;
         }
       }
@@ -280,17 +265,20 @@ function CompareView({ boardId, nodeId, close }: Target & { close: () => void })
           aria-label={t("blocks.screen.breakpoint")}
           value={sketch.breakpointId}
           onValueChange={setBreakpoint}
-          options={screen.sketches.map(({ breakpointId }) => {
-            const option = settings?.breakpoints.find((b) => b.id === breakpointId);
-            return {
-              value: breakpointId,
-              label: option ? `${option.name} · ${option.width}` : t("wireframe.missing"),
-            };
-          })}
+          options={options}
         />
+        <Spacer />
+        {model.proposals.some((p) => p.status === "archived") && (
+          <Checkbox
+            checked={showArchived}
+            onChange={(event) => setShowArchived(event.target.checked)}
+          >
+            {t("wireframe.showArchived")}
+          </Checkbox>
+        )}
         {failed && <span role="alert">{t("wireframe.changed")}</span>}
       </div>
-      <div className="wf-comparisons" style={{ "--n": active.length + 1 } as CSSProperties}>
+      <div className="wf-comparisons" style={{ "--n": visible.length + 1 } as CSSProperties}>
         <section className="wf-col wf-col--sketch">
           <div className="wf-col-head">
             <span className="wf-letter">
@@ -303,41 +291,71 @@ function CompareView({ boardId, nodeId, close }: Target & { close: () => void })
                 {bp ? ` · ${bp.name} ${bp.width}` : ""}
               </small>
             </div>
+            <Spacer />
+            <Button
+              icon
+              size="sm"
+              variant="ghost"
+              aria-label={t("wireframe.show")}
+              tip={t("wireframe.show")}
+              onClick={() => {
+                close();
+                if (panel.reveal) panel.reveal({ boardId, nodeId: sketch.root.id });
+                else panel.selection.set([sketch.root.id]);
+              }}
+            >
+              <Icon name="target" />
+            </Button>
           </div>
-          <div className="wf-live" inert>
+          <div className="live-page wf-live" inert>
             <Sketch project={project} boardId={boardId} root={sketch.root} />
           </div>
+          <SketchNotes node={sketch.root} label={screen.key} />
         </section>
-        {active.map((proposal) => {
+        {visible.map((proposal) => {
           const title = t("wireframe.proposalLabel", { label: proposal.label });
           const pageId = proposal.pages.find((p) => p.screenKey === screen.key)?.pageId;
           const frame = data?.frames.find(
             (f) => f.pageId === pageId && f.viewport.breakpointId === bp?.id,
           );
           return (
-            <section className="wf-col" key={proposal.id}>
+            <section className="wf-col" data-status={proposal.status} key={proposal.id}>
               <div className="wf-col-head">
                 <span className="wf-letter">{proposal.label}</span>
                 <div className="wf-col-title">
                   <b>{title}</b>
                   <small>{created(proposal.createdAt)}</small>
                 </div>
-                <Badge tone="accent">{t(`wireframe.status.${proposal.status}`)}</Badge>
+                <Badge
+                  tone={
+                    proposal.status === "active"
+                      ? "accent"
+                      : proposal.status === "adopted"
+                        ? "success"
+                        : undefined
+                  }
+                >
+                  {t(`wireframe.status.${proposal.status}`)}
+                </Badge>
                 <Spacer />
-                {editable && (
+                {editable && proposal.status === "active" && (
                   <Button
                     size="sm"
                     variant="primary"
                     aria-label={t("wireframe.adoptLabel", { label: proposal.label })}
+                    aria-haspopup={active.length > 1 ? "dialog" : undefined}
+                    aria-expanded={
+                      active.length > 1 ? pending?.chosen.id === proposal.id : undefined
+                    }
                     disabled={!pageId || !bp}
                     onClick={(event) => {
-                      trigger.current = event.currentTarget;
                       setFailed(false);
                       if (active.length === 1) adopt(proposal, model.proposals, "archive");
                       else {
                         setAction("archive");
                         setChanged(false);
                         setPending({
+                          anchor: event.currentTarget,
                           chosen: proposal,
                           reviewed: model.proposals,
                           review: proposalDeletionReview(project, model.proposals, proposal.id),
@@ -351,7 +369,7 @@ function CompareView({ boardId, nodeId, close }: Target & { close: () => void })
                 )}
               </div>
               {pageId && bp ? (
-                <LivePage
+                <ProposalPage
                   key={JSON.stringify([pageId, bp.id])}
                   project={project}
                   frame={frame}
@@ -368,48 +386,58 @@ function CompareView({ boardId, nodeId, close }: Target & { close: () => void })
         })}
       </div>
       {pending && (
-        <Modal
+        <Popover
           open
-          size="sm"
-          finalFocus={trigger}
+          anchor={pending.anchor}
+          placement="bottom-end"
+          className="wf-adopt"
           title={t("wireframe.adoptTitle", { label: pending.chosen.label })}
-          description={t("wireframe.others")}
           onOpenChange={(open) => {
             if (!open) setPending(undefined);
           }}
-          footer={
-            <>
-              <Button onClick={() => setPending(undefined)}>{t("wireframe.cancelAdoption")}</Button>
-              <Button
-                variant={action === "delete" ? "danger" : "primary"}
-                disabled={
-                  !editable ||
-                  (!!locks && (!lease.holdsLock || !lease.canWrite)) ||
-                  (action === "delete" && !pool)
-                }
-                onClick={() => adopt(pending.chosen, pending.reviewed, action)}
-              >
-                {action === "delete" ? t("wireframe.confirmDelete") : t("wireframe.confirmArchive")}
-              </Button>
-            </>
-          }
         >
-          <Segmented
-            block
-            aria-label={t("wireframe.others")}
-            value={action}
-            onValueChange={setAction}
-            options={[
-              { value: "archive", label: t("wireframe.archive") },
-              { value: "delete", label: t("wireframe.delete") },
-            ]}
-          />
+          <fieldset>
+            <legend>{t("wireframe.others")}</legend>
+            {ACTIONS.map((choice) => (
+              <label key={choice}>
+                <input
+                  type="radio"
+                  name="proposal-action"
+                  value={choice}
+                  checked={action === choice}
+                  onChange={() => setAction(choice)}
+                />
+                <span>
+                  <b>{t(`wireframe.${choice}`)}</b>
+                  <small>{t(`wireframe.${choice}Hint`)}</small>
+                </span>
+              </label>
+            ))}
+          </fieldset>
           {changed && <p role="alert">{t("wireframe.pagesChanged")}</p>}
           {locks && lease.lockedBy && <p role="alert">{t("viewer.unavailable")}</p>}
-          <p aria-live="polite">
-            {action === "delete" ? t("wireframe.deleteHint") : t("wireframe.archiveHint")}
-          </p>
-        </Modal>
+          <div className="wf-row">
+            <Button
+              onClick={() => {
+                setPending(undefined);
+                pending.anchor.focus();
+              }}
+            >
+              {t("wireframe.cancelAdoption")}
+            </Button>
+            <Button
+              variant={action === "delete" ? "danger" : "primary"}
+              disabled={
+                !editable ||
+                (!!locks && (!lease.holdsLock || !lease.canWrite)) ||
+                (action === "delete" && !pool)
+              }
+              onClick={() => adopt(pending.chosen, pending.reviewed, action)}
+            >
+              {action === "delete" ? t("wireframe.confirmDelete") : t("wireframe.confirmArchive")}
+            </Button>
+          </div>
+        </Popover>
       )}
     </div>
   );

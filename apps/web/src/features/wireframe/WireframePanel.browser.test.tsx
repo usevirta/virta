@@ -1,11 +1,17 @@
 import { addNode, addPage, DocId } from "@virta/schema";
-import { addBreakpoint, createSection, readWireframe } from "@virta/schema/ops";
+import {
+  createShape,
+  adoptIntoSections,
+  addBreakpoint,
+  createSection,
+  readWireframe,
+} from "@virta/schema/ops";
 import { BOARD, frame, MOBILE } from "@virta/schema/ops/test-utils";
 import { createCollection } from "@virta/tokens";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
 import { linkedLibrariesStore } from "../../canvas/frame/linked-libraries";
-import { renderWhiteboard } from "../../canvas/whiteboard/whiteboard-test-utils";
+import { renderWhiteboard, TEST_PROJECT_ID } from "../../canvas/whiteboard/whiteboard-test-utils";
 import type * as Y from "yjs";
 
 const section = { name: "Checkout", x: 50, y: 80, w: 400, h: 300 };
@@ -104,4 +110,31 @@ it("disables marking for viewers", async () => {
   const { project, selection } = await renderWhiteboard([], { readOnly: true });
   selection.set([createSection(project, BOARD, section).id]);
   await expect.element(role()).toBeDisabled();
+});
+
+it("summarizes the MCP fallback screen live and copies the targeted read and prompt", async () => {
+  const { project, selection } = await renderWhiteboard([], { mode: "focus", theme: "dark" });
+  const { id } = createSection(project, BOARD, section);
+  selection.set([id]);
+  await role().click();
+  await page.getByRole("button", { name: "Wireframe brief" }).click();
+  const stats = () => document.querySelector(".wf-stats")?.textContent;
+  await expect.poll(stats).toContain("0 blocks");
+  const shape = createShape(project, BOARD, { shape: "rect", x: 100, y: 120, w: 100, h: 100 });
+  adoptIntoSections(project, BOARD, [shape.id]);
+  project.boards.at(BOARD)!.record("nodes")!.at(shape.id)!.y.set("text", "{{item}} {{item}}");
+  await expect.poll(stats).toContain("1 block");
+  await expect.poll(stats).toContain("1 placeholder");
+  const write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+  try {
+    await page.getByRole("button", { name: "Copy wireframe.read" }).click();
+    expect(JSON.parse(write.mock.calls[0]![0])).toEqual({
+      name: "wireframe.read",
+      arguments: { projectId: TEST_PROJECT_ID, boardId: BOARD, sectionId: id },
+    });
+    await page.getByRole("button", { name: "Copy instructions" }).click();
+    expect(write.mock.calls[1]![0]).toContain("per screen (main)");
+  } finally {
+    write.mockRestore();
+  }
 });

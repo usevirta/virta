@@ -81,6 +81,7 @@
   color: var(--accent);
   font: 600 14px var(--font-num);
 }
+.wf-col[data-status="adopted"] .wf-letter,
 .wf-proposal[data-status="adopted"] .wf-letter {
   background: var(--success-soft);
   color: var(--success);
@@ -96,4 +97,50 @@
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
+}
+.wf-box {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--r-md);
+  box-shadow: inset 0 0 0 1px var(--line);
+  overflow-wrap: anywhere;
+}
+.wf-stats {
+  gap: 4px 14px;
+  color: var(--muted);
+}
+.wf-stats b {
+  font-family: var(--font-num);
+  color: var(--text);
+}
+.wf-box .v-chip {
+  gap: 6px;
+  max-width: 100%;
+  white-space: normal;
+}
+.wf-agent {
+  gap: 10px;
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent-line);
+  line-height: 1.45;
+}
+.wf-agent > button {
+  justify-self: start;
+}
+.wf-prompt {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  background: var(--sunken);
+  border-radius: var(--r-pill);
+  padding: 4px 4px 4px 14px;
+}
+.wf-prompt code {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 400 var(--fs-code)/1 var(--font-mono);
 }

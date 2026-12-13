@@ -8,6 +8,8 @@ import {
   type ProjectDocAccessor,
 } from "@virta/schema";
 import {
+  buildWireframeReadModel,
+  type WfNode,
   markWireframe,
   readBreakpointSettings,
   readWireframe,
@@ -25,6 +27,8 @@ import { definePanel, openPanel } from "../../shell/panels/registry";
 import {
   Badge,
   Button,
+  Chip,
+  useToast,
   Checkbox,
   Icon,
   Prop,
@@ -34,12 +38,15 @@ import {
   Textarea,
   Toggle,
 } from "../../ui";
+import { AGENTS_ACCESS_PANEL } from "../settings/ApiTokens";
 import { openComparison } from "./CompareView";
 import "./wireframe.css";
 
 const PasteHtmlDialog = lazy(() =>
   import("./PasteHtmlDialog").then((m) => ({ default: m.PasteHtmlDialog })),
 );
+
+const METRICS = ["screens", "sketches", "blocks", "links", "placeholders"] as const;
 
 type Target = { boardId: BoardId; nodeId: NodeId };
 type Props = Target & { project: ProjectDocAccessor; readOnly: boolean };
@@ -205,6 +212,40 @@ function Proposals({
   );
 }
 
+function readSummary(project: ProjectDocAccessor, boardId: BoardId, nodeId: NodeId) {
+  try {
+    const model = buildWireframeReadModel(project, nodeId, { boardId, collections: {} });
+    const keys = new Set<string>();
+    let blocks = 0;
+    let sketches = 0;
+    function visit(node: WfNode) {
+      if (node.kind === "block") blocks++;
+      node.placeholders?.forEach((key) => keys.add(key));
+      node.children?.forEach(visit);
+    }
+    const screens = model.screens.map((screen) => ({
+      key: screen.key,
+      breakpoints: screen.sketches.map(({ root, breakpointId }) => {
+        sketches++;
+        visit(root);
+        return breakpointId;
+      }),
+    }));
+    return {
+      screens,
+      counts: {
+        screens: screens.length,
+        sketches,
+        blocks,
+        links: model.links.length,
+        placeholders: keys.size,
+      },
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function WireframePanel({
   project,
   boardId,
@@ -214,7 +255,9 @@ export function WireframePanel({
 }: Props & { close?: () => void }) {
   const t = useT();
   const panel = useLeftPanel();
-  const node = project.boards.at(boardId)?.record("nodes")?.at(nodeId)?.y ?? null;
+  const toast = useToast();
+  const board = project.boards.at(boardId);
+  const node = board?.record("nodes")?.at(nodeId)?.y ?? null;
   const pasteButton = useRef<HTMLButtonElement>(null);
   const [paste, setPaste] = useState(false);
   const enabled = useYValue(node, () => node?.get("role") === "wireframe");
@@ -229,6 +272,30 @@ export function WireframePanel({
     () => readBreakpointSettings(project),
     sameBreakpointSettings,
   );
+  const summary = useYValue(
+    close && enabled ? (board?.y ?? null) : null,
+    () => readSummary(project, boardId, nodeId),
+    (a, b) => JSON.stringify(a) === JSON.stringify(b),
+  );
+  const args = { projectId: panel?.pageOps.projectId, boardId, sectionId: nodeId };
+  const call = JSON.stringify({ name: "wireframe.read", arguments: args }, null, 2);
+  const prompt =
+    summary && meta
+      ? t("wireframe.prompt", {
+          args: JSON.stringify(args),
+          name: typeof name === "string" ? name : "",
+          kind: meta.pageKind,
+          screens: summary.screens.map((s) => s.key).join(", "),
+        })
+      : "";
+  async function copy(text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast({ message: t("apiTokens.copied"), icon: "check" });
+    } catch {
+      toast({ message: t("apiTokens.copyFailed"), icon: "warning" });
+    }
+  }
   const { tokens } = useTokenSheet(project);
   const linked = useLinkedLibraries(project);
   const collections = Object.values(tokens.collections);
@@ -270,6 +337,56 @@ export function WireframePanel({
       </Prop>
       {enabled && meta ? (
         <>
+          {close && (
+            <div className="wf-box">
+              <div className="wf-row">
+                <b>{t("wireframe.readTitle")}</b>
+                <Spacer />
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={!args.projectId}
+                  onClick={() => void copy(call)}
+                >
+                  <Icon name="copy" />
+                  {t("wireframe.copyRead")}
+                </Button>
+              </div>
+              {summary ? (
+                <>
+                  <div className="wf-row wf-stats" aria-live="polite">
+                    {METRICS.map((key) => (
+                      <span key={key}>
+                        <b>{summary.counts[key]}</b>{" "}
+                        {t(`wireframe.counts.${key}`, { count: summary.counts[key] })}
+                      </span>
+                    ))}
+                  </div>
+                  <div className="wf-row">
+                    {summary.screens.map((screen) => (
+                      <Chip key={screen.key}>
+                        <span className="v-mono">{screen.key}</span>
+                        {screen.breakpoints.map((id) => {
+                          const bp = settings.breakpoints.find((b) => b.id === id);
+                          const title = bp ? `${bp.name} · ${bp.width}` : t("wireframe.missing");
+                          return (
+                            <span key={id} role="img" aria-label={title} title={title}>
+                              <Icon
+                                name={!bp ? "frame" : bp.width < 768 ? "mobile" : "desktop"}
+                                size="sm"
+                              />
+                            </span>
+                          );
+                        })}
+                      </Chip>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <span role="alert">{t("wireframe.unreadable")}</span>
+              )}
+            </div>
+          )}
           <div className="wf-field">
             <span>{t("wireframe.target")}</span>
             {settings.breakpoints.length <= 3 &&
@@ -380,9 +497,44 @@ export function WireframePanel({
                 disabled={readOnly}
                 save={(dataset) => save({ dataset })}
               />
+              <div className="wf-box wf-agent">
+                <div>
+                  <Icon name="spark" /> <b>{t("wireframe.generation")}</b>{" "}
+                  {t("wireframe.generationHint")}
+                </div>
+                {panel?.workspaceId && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() =>
+                      openPanel(AGENTS_ACCESS_PANEL.id, { workspaceId: panel.workspaceId })
+                    }
+                  >
+                    {t("wireframe.access")}
+                  </Button>
+                )}
+                {prompt && args.projectId && (
+                  <>
+                    <b>{t("wireframe.ask")}</b>
+                    <div className="wf-prompt">
+                      <code title={prompt}>{prompt}</code>
+                      <Button
+                        size="sm"
+                        variant="soft"
+                        aria-label={t("wireframe.copyPrompt")}
+                        tip={t("wireframe.copyPrompt")}
+                        onClick={() => void copy(prompt)}
+                      >
+                        <Icon name="copy" />
+                        {t("apiTokens.copy")}
+                      </Button>
+                    </div>
+                  </>
+                )}
+              </div>
               <div className="wf-row wf-proposals-head">
                 <h3 className="wf-h">{t("wireframe.proposals")}</h3>
-                {meta.proposals.some((p) => p.status === "active") && (
+                {meta.proposals.length > 0 && (
                   <Button
                     size="sm"
                     onClick={() => {

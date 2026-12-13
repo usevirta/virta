@@ -11,6 +11,7 @@ export type SegmentedOption<V extends string> = {
   count?: number;
   icon?: IconName;
   iconOnly?: boolean;
+  disabled?: boolean;
 };
 
 export type SegmentedProps<V extends string> = {
@@ -54,6 +55,7 @@ export function Segmented<V extends string>({
           <ToggleGroup.Item
             key={option.value}
             value={option.value}
+            disabled={option.disabled}
             aria-label={option.iconOnly ? option.label : undefined}
             className={cx(option.value === value && "is-active")}
           >

@@ -4,6 +4,8 @@ import {
   adoptIntoSections,
   createSection,
   createShape,
+  createSticky,
+  setAnnotation,
   markWireframe,
   locateWireframe,
   updateWireframe,
@@ -41,6 +43,14 @@ it.each(["archive", "delete"])(
     screen("Home", "desktop", 20);
     screen("Cart", "desktop", 370);
     const target = screen("Cart", mobile, 720);
+    const note = createSticky(project, BOARD, {
+      x: 800,
+      y: 100,
+      w: 100,
+      h: 100,
+      text: "Mobile checkout",
+    });
+    setAnnotation(project, BOARD, note.id, target);
     function publish() {
       const ready = prepareProposal(project, {
         sectionId: section.id,
@@ -63,11 +73,20 @@ it.each(["archive", "delete"])(
     selection.set([section.id]);
     await page.getByRole("button", { name: "Wireframe brief" }).click();
     await page.getByRole("button", { name: "Compare", exact: true }).click();
+    await expect
+      .element(page.getByRole("radio", { name: "Mobile · 390", exact: true }))
+      .toBeDisabled();
+    await expect
+      .element(page.getByRole("checkbox", { name: "Show archived" }))
+      .not.toBeInTheDocument();
     await page.getByRole("radio", { name: "Cart", exact: true }).click();
     await page.getByRole("radio", { name: "Mobile · 390", exact: true }).click();
     await expect
       .poll(() => document.querySelector(`.wf-compare [data-node-id="${target}"]`))
       .toBeTruthy();
+    await expect
+      .poll(() => document.querySelector(".wf-note")?.textContent)
+      .toContain("Mobile checkout");
     const adopt = page.getByRole("button", { name: "Adopt proposal A", exact: true });
     await expect.element(page.getByRole("button", { name: "Adopt proposal B" })).toBeVisible();
     try {
@@ -126,6 +145,20 @@ it.each(["archive", "delete"])(
     expect(read().nodes.has(frame)).toBe(false);
     expect(undo.redo()).toBe(true);
     expect(read().meta.brief).toBe("After");
+    if (action === "archive") {
+      selection.set([section.id]);
+      await page.getByRole("button", { name: "Wireframe brief" }).click();
+      await page.getByRole("button", { name: "Compare", exact: true }).click();
+      await page.getByRole("checkbox", { name: "Show archived" }).click();
+      await expect.poll(() => document.querySelectorAll(".wf-col").length).toBe(3);
+      await expect
+        .element(page.getByRole("button", { name: "Adopt proposal B" }))
+        .not.toBeInTheDocument();
+      await page.getByRole("radio", { name: "Cart", exact: true }).click();
+      await page.getByRole("radio", { name: "Mobile · 390", exact: true }).click();
+      await page.getByRole("button", { name: "Show on board" }).click();
+      expect(selection.getSnapshot()).toEqual([target]);
+    }
     undo.destroy();
     pool.destroy();
     connection.destroy();
