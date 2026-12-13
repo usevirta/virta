@@ -372,6 +372,84 @@
         "title": "Nome",
         "saved": "Il workspace è stato rinominato"
       },
+      "activity": {
+        "title": "Attività",
+        "when": "Quando",
+        "who": "Chi",
+        "what": "Azione",
+        "unknown": "Utente sconosciuto",
+        "agent": "Agente ({{actor}})",
+        "empty": "Nessuna attività per ora.",
+        "more": "Carica altro",
+        "actions": {
+          "auth": {
+            "login": "Accesso effettuato"
+          },
+          "workspace": {
+            "create": "Spazio di lavoro creato",
+            "update": "Impostazioni dello spazio di lavoro aggiornate",
+            "delete": "Spazio di lavoro eliminato"
+          },
+          "project": {
+            "create": "Progetto creato",
+            "rename": "Progetto rinominato",
+            "archive": "Progetto archiviato",
+            "unarchive": "Progetto ripristinato dall’archivio"
+          },
+          "member": {
+            "invite": "Membro invitato",
+            "role_change": "Ruolo di un membro modificato",
+            "remove": "Membro rimosso"
+          },
+          "permission": {
+            "project_override_set": "Autorizzazioni del progetto impostate",
+            "project_override_clear": "Autorizzazioni del progetto ripristinate",
+            "guest_invite": "Ospite invitato",
+            "guest_change": "Autorizzazioni di un ospite modificate",
+            "guest_revoke": "Accesso di un ospite revocato"
+          },
+          "share": {
+            "create": "Link di condivisione creato",
+            "revoke": "Link di condivisione revocato",
+            "open": "Link di condivisione aperto",
+            "denied": "Accesso al link di condivisione negato"
+          },
+          "export": {
+            "create": "Esportazione creata"
+          },
+          "git": {
+            "connect": "Repository Git collegato",
+            "disconnect": "Repository Git scollegato",
+            "sync": "Sincronizzazione con Git effettuata"
+          },
+          "agent": {
+            "token_create": "Token dell’agente creato",
+            "token_revoke": "Token dell’agente revocato",
+            "action": "Azione dell’agente eseguita",
+            "session_start": "Sessione dell’agente avviata",
+            "session_end": "Sessione dell’agente terminata"
+          },
+          "lock": {
+            "force_release": "Blocco rimosso forzatamente"
+          },
+          "version": {
+            "create": "Versione creata",
+            "rename": "Versione rinominata",
+            "delete": "Versione eliminata",
+            "restore": "Versione ripristinata"
+          },
+          "library": {
+            "create": "Libreria creata",
+            "rename": "Libreria rinominata",
+            "delete": "Libreria eliminata",
+            "publish": "Libreria pubblicata",
+            "copy": "Libreria copiata",
+            "link": "Libreria collegata",
+            "unlink": "Libreria scollegata",
+            "update": "Libreria aggiornata"
+          }
+        }
+      },
       "origins": {
         "title": "Domini consentiti per gli import",
         "body": "Gli import esterni dei progetti di questo workspace possono caricare stili, font, immagini e media solo da questi domini. Le richieste (fetch, WebSocket) richiedono un permesso a parte. Gli script arrivano sempre da Virta.",

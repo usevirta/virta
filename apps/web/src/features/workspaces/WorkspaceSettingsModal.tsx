@@ -14,6 +14,7 @@ import {
 import { parseOrigins } from "../imports/import-input";
 import { workspacePath } from "./workspace-paths";
 import { WORKSPACE_NAME_MAX, type Workspace } from "./workspace-schemas";
+import { WorkspaceActivity } from "./WorkspaceActivity";
 import { useWorkspaces } from "./workspaces-context";
 import type { HomeOutletContext } from "./WorkspaceHomePage";
 import "./workspaces.css";
@@ -40,6 +41,9 @@ export function WorkspaceSettingsModal() {
     >
       <WorkspaceName key={workspace.id} workspace={workspace} />
       <ImportOrigins workspace={workspace} />
+      {can(workspace.role, "manageMembers") && (
+        <WorkspaceActivity key={workspace.id} workspaceId={workspace.id} />
+      )}
     </Modal>
   );
 }

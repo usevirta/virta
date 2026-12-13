@@ -369,6 +369,84 @@
         "title": "Name",
         "saved": "Workspace renamed"
       },
+      "activity": {
+        "title": "Activity",
+        "when": "When",
+        "who": "Who",
+        "what": "Action",
+        "unknown": "Unknown user",
+        "agent": "Agent ({{actor}})",
+        "empty": "No activity yet.",
+        "more": "Load more",
+        "actions": {
+          "auth": {
+            "login": "Signed in"
+          },
+          "workspace": {
+            "create": "Created a workspace",
+            "update": "Updated workspace settings",
+            "delete": "Deleted a workspace"
+          },
+          "project": {
+            "create": "Created a project",
+            "rename": "Renamed a project",
+            "archive": "Archived a project",
+            "unarchive": "Unarchived a project"
+          },
+          "member": {
+            "invite": "Invited a member",
+            "role_change": "Changed a member’s role",
+            "remove": "Removed a member"
+          },
+          "permission": {
+            "project_override_set": "Set project permissions",
+            "project_override_clear": "Reset project permissions",
+            "guest_invite": "Invited a guest",
+            "guest_change": "Changed guest permissions",
+            "guest_revoke": "Revoked guest access"
+          },
+          "share": {
+            "create": "Created a share link",
+            "revoke": "Revoked a share link",
+            "open": "Opened a share link",
+            "denied": "Share link access denied"
+          },
+          "export": {
+            "create": "Created an export"
+          },
+          "git": {
+            "connect": "Connected a Git repository",
+            "disconnect": "Disconnected a Git repository",
+            "sync": "Synced with Git"
+          },
+          "agent": {
+            "token_create": "Created an agent token",
+            "token_revoke": "Revoked an agent token",
+            "action": "Ran an agent action",
+            "session_start": "Started an agent session",
+            "session_end": "Ended an agent session"
+          },
+          "lock": {
+            "force_release": "Forced a lock release"
+          },
+          "version": {
+            "create": "Created a version",
+            "rename": "Renamed a version",
+            "delete": "Deleted a version",
+            "restore": "Restored a version"
+          },
+          "library": {
+            "create": "Created a library",
+            "rename": "Renamed a library",
+            "delete": "Deleted a library",
+            "publish": "Published a library",
+            "copy": "Copied a library",
+            "link": "Linked a library",
+            "unlink": "Unlinked a library",
+            "update": "Updated a library"
+          }
+        }
+      },
       "origins": {
         "title": "Allowed import domains",
         "body": "External imports in this workspace's projects can load styles, fonts, images and media only from these domains. Requests (fetch, WebSocket) need their own permission. Scripts always come from Virta.",

@@ -415,14 +415,50 @@ describe("members", () => {
 });
 
 describe("workspace settings", () => {
+  const AUDIT = `/workspaces/${WS}/audit`;
   const ORIGINS = `/workspaces/${WS}/import-origins`;
   function settings(role: "admin" | "editor" | "viewer") {
     return {
+      [`GET ${AUDIT}`]: jsonResponse({ items: [], nextCursor: null }),
+      [`GET /workspaces/${WS}/members`]: jsonResponse([ADA_MEMBER, BOB]),
       "GET /auth/me": jsonResponse(ADA),
       "GET /workspaces": jsonResponse([workspace(role)]),
       [`GET /workspaces/${WS}/projects`]: jsonResponse([]),
     };
   }
+
+  it("lists activity for admins and appends older entries using the cursor", async () => {
+    const entry = {
+      id: 2,
+      actorId: BOB.userId,
+      actorKind: "user",
+      action: "project.create",
+      createdAt: "2026-10-01T10:00:00.000Z",
+    };
+    await renderApp("/w/acme/settings", {
+      ...settings("admin"),
+      [`GET ${ORIGINS}`]: jsonResponse({ origins: [] }),
+      [`GET ${AUDIT}`]: ({ search }) =>
+        new URLSearchParams(search).get("cursor") === "older"
+          ? jsonResponse({
+              items: [
+                { ...entry, id: 1, actorKind: "agent", actorId: ADA.id, action: "future.event" },
+              ],
+              nextCursor: null,
+            })
+          : jsonResponse({ items: [entry], nextCursor: "older" }),
+    });
+    const activity = page.getByRole("table", { name: "Activity" });
+    await expect.element(activity.getByText(BOB.name)).toBeVisible();
+    await expect.element(activity.getByText("Created a project")).toBeVisible();
+    await expect.element(activity.getByText(/2026/)).toBeVisible();
+    const more = page.getByRole("button", { name: "Load more" });
+    await more.click();
+    await expect.element(activity.getByText("future.event")).toBeVisible();
+    await expect.element(activity.getByText("Agent (Ada Lovelace)")).toBeVisible();
+    expect(activity.getByText(BOB.name).query()).not.toBeNull();
+    expect(more.query()).toBeNull();
+  });
 
   it("renames a workspace from the switcher and updates the header", async () => {
     const { calls } = await renderApp("/w/acme", {
@@ -497,7 +533,7 @@ describe("workspace settings", () => {
   });
 
   it("shows the name and allowed domains read-only to a non-admin", async () => {
-    await renderApp("/w/acme/settings", {
+    const { calls } = await renderApp("/w/acme/settings", {
       ...settings("editor"),
       [`GET ${ORIGINS}`]: jsonResponse({
         origins: [{ origin: "https://fonts.example.com", allowConnect: false }],
@@ -509,6 +545,8 @@ describe("workspace settings", () => {
     expect(section.getByRole("textbox").query()).toBeNull();
     await expect.element(dialog.getByText(/Only workspace admins can change/)).toBeVisible();
     await expect.element(dialog.getByRole("switch")).toBeDisabled();
+    expect(dialog.getByRole("region", { name: "Activity" }).query()).toBeNull();
+    expect(calls.some((call) => call.url === AUDIT)).toBe(false);
     expect(dialog.getByRole("button", { name: "Save" }).query()).toBeNull();
   });
 });

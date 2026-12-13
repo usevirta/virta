@@ -194,6 +194,10 @@
   gap: 12px;
 }
 
+.ws-activity td {
+  overflow-wrap: anywhere;
+}
+
 .ws-origins__head p {
   margin: 2px 0 0;
 }
