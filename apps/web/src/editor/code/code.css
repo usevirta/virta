@@ -128,7 +128,7 @@
 .cv-loading {
   padding: var(--sp-3);
   font: var(--fs-code) / 1.6 var(--font-mono);
-  color: var(--faint);
+  color: var(--muted);
 }
 
 .cv-foot {

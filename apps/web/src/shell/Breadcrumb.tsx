@@ -34,7 +34,9 @@ export function Breadcrumb() {
           </span>
         </>
       ) : null}
-      <h1 className="v-crumb__proj">{config.projectName}</h1>
+      <h1 className="v-crumb__proj" title={config.projectName}>
+        {config.projectName}
+      </h1>
       {board ? (
         <>
           <span className="v-crumb__sep" aria-hidden="true">
@@ -45,7 +47,9 @@ export function Breadcrumb() {
             aria-label={t("shell.boards.title")}
             trigger={
               <button type="button" className="v-crumb__board">
-                <span className="v-ellipsis">{board.name}</span>
+                <span className="v-ellipsis" title={board.name}>
+                  {board.name}
+                </span>
                 <Icon name="chevD" size="sm" />
               </button>
             }

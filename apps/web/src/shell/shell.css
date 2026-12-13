@@ -349,6 +349,11 @@
     width: 31px;
     height: 31px;
   }
+
+  /* The narrower inspector still fits four tabs. */
+  .v-app[data-mode="classic"] .ins-tabs .v-tab {
+    padding-inline: 8px;
+  }
 }
 
 /* ==========================================================================

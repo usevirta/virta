@@ -269,6 +269,10 @@
   flex: none;
   border-radius: 8px;
 }
+.proj-row__name > div:not(.proj-card__media) {
+  min-width: 0;
+  flex: 1;
+}
 .proj-row__name .proj-card__name {
   max-width: min(45vw, 500px);
 }
