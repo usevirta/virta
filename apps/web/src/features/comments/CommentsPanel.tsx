@@ -121,6 +121,13 @@ export function ThreadList({
     .filter((r) => matches(r.thread, filter))
     .sort((a, b) => (sort === "new" ? b.date - a.date : a.date - b.date));
   const selected = threads.find((r) => r.id === detail);
+  function open(r: ThreadSummary, lost: boolean) {
+    if (lost) setDetail(r.id);
+    else {
+      close();
+      jump(r);
+    }
+  }
   async function toggle(thread: ThreadSummary) {
     setBusy(true);
     setError(null);
@@ -153,12 +160,13 @@ export function ThreadList({
     );
   return (
     <div className="cm-list">
-      <div className="cm-controls">
+      <div className="cm-controls cm-filters">
         {filters.map((k) => (
           <Button
             key={k}
             variant="ghost"
             size="sm"
+            className="cm-pill"
             active={filter === k}
             onClick={() => setFilter(k)}
           >
@@ -225,31 +233,30 @@ export function ThreadList({
         const action = r.status === "open" ? t("thread.resolve") : t("thread.reopen");
         return (
           <div className="cm-entry" key={r.id}>
-            <Button
-              variant="ghost"
-              className="cm-jump"
-              onClick={() => {
-                if (lost) setDetail(r.id);
-                else {
-                  close();
-                  jump(r);
-                }
-              }}
-            >
+            <Button variant="ghost" className="cm-jump" onClick={() => open(r, lost)}>
               <Avatar
                 name={r.creatorName}
                 initials={initialsOf(r.creatorName, "")}
                 agent={r.authorKind === "agent"}
               />
               <span className="cm-summary">
-                <span className="v-muted">
-                  {r.unread && <Badge tone="accent">{t("pins.unread")}</Badge>}{" "}
-                  {[
-                    pages.get(page) || t("thread.board"),
-                    board ?? t("commentsPanel.deletedBoard"),
-                  ].join(" · ")}{" "}
+                <span className="cm-head-line">
+                  {r.unread && (
+                    <span
+                      className="cm-unread"
+                      role="img"
+                      aria-label={t("pins.unread")}
+                      title={t("pins.unread")}
+                    />
+                  )}
+                  <span className="v-muted cm-where">
+                    {[
+                      pages.get(page) || t("thread.board"),
+                      board ?? t("commentsPanel.deletedBoard"),
+                    ].join(" · ")}
+                  </span>
                   {r.authorKind === "agent" && <Badge tone="agent">{t("thread.agent")}</Badge>}
-                  {lost && <Badge tone="warning">{t("pins.missing")}</Badge>}{" "}
+                  {lost && <Badge tone="warning">{t("pins.missing")}</Badge>}
                   {r.status === "resolved" && <Badge tone="success">{t("thread.resolved")}</Badge>}
                 </span>
                 <span className="cm-excerpt">
@@ -275,21 +282,34 @@ export function ThreadList({
                   </span>
                 </span>
               </span>
-              {!lost && <Icon name="pin" />}
             </Button>
-            {writable && (
-              <Button
-                size="sm"
-                icon
-                variant="ghost"
-                aria-label={action}
-                tip={action}
-                disabled={busy}
-                onClick={() => void toggle(r)}
-              >
-                <Icon name="checkCircle" />
-              </Button>
-            )}
+            <div className="cm-act">
+              {!lost && (
+                <Button
+                  size="sm"
+                  icon
+                  variant="ghost"
+                  aria-label={t("commentsPanel.jump")}
+                  tip={t("commentsPanel.jump")}
+                  onClick={() => open(r, lost)}
+                >
+                  <Icon name="pin" />
+                </Button>
+              )}
+              {writable && (
+                <Button
+                  size="sm"
+                  icon
+                  variant="ghost"
+                  aria-label={action}
+                  tip={action}
+                  disabled={busy}
+                  onClick={() => void toggle(r)}
+                >
+                  <Icon name="checkCircle" />
+                </Button>
+              )}
+            </div>
           </div>
         );
       })}

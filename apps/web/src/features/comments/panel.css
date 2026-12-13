@@ -15,7 +15,7 @@
 }
 .cm-controls {
   flex-wrap: wrap;
-  gap: var(--sp-1);
+  gap: 6px;
 }
 .cm-controls select,
 .cm-jump.v-btn,
@@ -23,27 +23,81 @@
   flex: 1;
   min-width: 0;
 }
+.cm-pill.v-btn {
+  height: 28px;
+  padding: 0 12px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-weight: 400;
+}
+.cm-pill.v-btn:hover:not(:disabled) {
+  background: var(--hover);
+}
+.cm-pill.v-btn.is-active {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent-line);
+  color: var(--accent);
+  font-weight: 600;
+}
+.cm-pill b {
+  font-weight: 600;
+  font-size: var(--fs-micro);
+  opacity: 0.7;
+}
 .cm-entry {
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  padding: var(--sp-2);
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  border-radius: var(--r-lg);
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 .cm-entry:hover {
   background: var(--hover);
 }
 .cm-jump.v-btn {
   height: auto;
+  gap: 10px;
+  padding: 0;
+  background: transparent;
   white-space: normal;
   text-align: left;
   border-radius: var(--r-md);
-  padding: var(--sp-1);
+  justify-content: flex-start;
   align-items: flex-start;
+}
+.cm-jump.v-btn:hover:not(:disabled) {
+  background: transparent;
+}
+.cm-act {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 .cm-summary {
   overflow-wrap: anywhere;
-  gap: var(--sp-1);
+  gap: 4px;
+}
+.cm-head-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: var(--fs-sm);
+}
+.cm-where {
+  min-width: 0;
+}
+.cm-unread {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex: none;
 }
 .cm-excerpt {
+  font-size: var(--fs);
+  line-height: 1.4;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -51,7 +105,7 @@
 }
 
 .cm-list {
-  padding: var(--sp-4);
+  padding: var(--sp-4) var(--sp-5) 28px;
   gap: var(--sp-3);
 }
 .cm-filter {
@@ -64,4 +118,7 @@
   align-items: center;
   gap: var(--sp-1);
   white-space: nowrap;
+}
+.cm-summary > .v-micro {
+  color: var(--muted);
 }

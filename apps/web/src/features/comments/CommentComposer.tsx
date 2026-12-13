@@ -125,7 +125,7 @@ export function CommentComposer({ initial, people, name, onSend, cancel, reply }
       <div className="cm-line">
         <Textarea
           ref={input}
-          rows={2}
+          rows={1}
           value={value}
           disabled={busy}
           aria-label={label}
