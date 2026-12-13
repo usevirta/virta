@@ -24,6 +24,9 @@ const EmailSchema = z.email().max(254);
 export type LoginCardProps = {
   /** OAuth providers enabled on the server. */
   providers: readonly OAuthProvider[];
+  magicLink?: boolean;
+  oidcDisplayName?: string | null;
+  invitation?: string;
   /** Failure reported by an OAuth callback, shown above the form. */
   authError?: AuthError | null;
   /** Starts an OAuth flow; defaults to a full-page navigation to the API. */
@@ -36,6 +39,9 @@ function navigate(url: string): void {
 
 export function LoginCard({
   providers,
+  magicLink = true,
+  oidcDisplayName = null,
+  invitation = "",
   authError = null,
   onOAuthStart = navigate,
 }: LoginCardProps) {
@@ -112,75 +118,88 @@ export function LoginCard({
       </Text>
       <p className="v-muted auth-lead">{t("auth.login.lead")}</p>
       {authError ? <AuthErrorNotice code={authError} /> : null}
-      <form className="auth-form" onSubmit={(event) => void submit(event)} noValidate>
-        <label className="v-label" htmlFor={emailId}>
-          {t("auth.login.emailLabel")}
-        </label>
-        <Field
-          className="auth-field"
-          pre={<Icon name="mail" />}
-          ref={inputRef}
-          id={emailId}
-          type="email"
-          autoComplete="email"
-          inputMode="email"
-          placeholder={t("auth.login.emailPlaceholder")}
-          value={email}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? errorId : undefined}
-          onChange={(event) => {
-            setEmail(event.target.value);
-          }}
-        />
-        <div id={errorId} role="alert" className="auth-error-slot">
-          {error ? (
-            <p className="auth-error">
-              <Icon name="warning" />
-              <span>
-                <span>{describe(error)}</span>
-                {error.retryAfterSeconds ? (
-                  <span className="auth-error__hint">
-                    {t("auth.login.retryIn", { seconds: error.retryAfterSeconds })}
-                  </span>
-                ) : null}
-              </span>
-            </p>
-          ) : null}
+      {magicLink ? (
+        <form className="auth-form" onSubmit={(event) => void submit(event)} noValidate>
+          <label className="v-label" htmlFor={emailId}>
+            {t("auth.login.emailLabel")}
+          </label>
+          <Field
+            className="auth-field"
+            pre={<Icon name="mail" />}
+            ref={inputRef}
+            id={emailId}
+            type="email"
+            autoComplete="email"
+            inputMode="email"
+            placeholder={t("auth.login.emailPlaceholder")}
+            value={email}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? errorId : undefined}
+            onChange={(event) => {
+              setEmail(event.target.value);
+            }}
+          />
+          <div id={errorId} role="alert" className="auth-error-slot">
+            {error ? (
+              <p className="auth-error">
+                <Icon name="warning" />
+                <span>
+                  <span>{describe(error)}</span>
+                  {error.retryAfterSeconds ? (
+                    <span className="auth-error__hint">
+                      {t("auth.login.retryIn", { seconds: error.retryAfterSeconds })}
+                    </span>
+                  ) : null}
+                </span>
+              </p>
+            ) : null}
+          </div>
+          <Button
+            type="submit"
+            variant="primary"
+            block
+            className="auth-btn"
+            aria-disabled={sending || undefined}
+          >
+            <Icon name="send" />
+            {sending ? t("auth.login.sending") : t("auth.login.submit")}
+          </Button>
+          <p role="status" className="v-visually-hidden">
+            {sending ? t("auth.login.sendingStatus") : null}
+          </p>
+        </form>
+      ) : null}
+      {magicLink && (oidcDisplayName || providers.length > 0) ? (
+        <div className="auth-or">
+          <span>{t("auth.login.orContinueWith")}</span>
         </div>
+      ) : null}
+      {oidcDisplayName ? (
         <Button
-          type="submit"
-          variant="primary"
+          type="button"
           block
+          variant={magicLink ? "default" : "primary"}
           className="auth-btn"
-          aria-disabled={sending || undefined}
+          onClick={() => onOAuthStart(api.url(`/auth/oauth/oidc/start${invitation}`))}
         >
-          <Icon name="send" />
-          {sending ? t("auth.login.sending") : t("auth.login.submit")}
+          {t("auth.providers.oidc", { provider: oidcDisplayName })}
         </Button>
-        <p role="status" className="v-visually-hidden">
-          {sending ? t("auth.login.sendingStatus") : null}
-        </p>
-      </form>
+      ) : null}
       {providers.length > 0 ? (
-        <>
-          <div className="auth-or">
-            <span>{t("auth.login.orContinueWith")}</span>
-          </div>
-          <div className="v-grid2">
-            {providers.map((provider) => (
-              <Button
-                key={provider}
-                className="auth-btn"
-                onClick={() => {
-                  onOAuthStart(api.url(`/auth/oauth/${provider}/start`));
-                }}
-              >
-                <ProviderIcon provider={provider} />
-                {t(`auth.providers.${provider}`)}
-              </Button>
-            ))}
-          </div>
-        </>
+        <div className="v-grid2">
+          {providers.map((provider) => (
+            <Button
+              key={provider}
+              className="auth-btn"
+              onClick={() => {
+                onOAuthStart(api.url(`/auth/oauth/${provider}/start${invitation}`));
+              }}
+            >
+              <ProviderIcon provider={provider} />
+              {t(`auth.providers.${provider}`)}
+            </Button>
+          ))}
+        </div>
       ) : null}
     </>
   );

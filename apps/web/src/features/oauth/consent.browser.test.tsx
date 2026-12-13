@@ -180,7 +180,14 @@ describe("OAuth consent screen", () => {
   });
 
   it("sends a signed-out visitor to sign in and resumes the request afterwards", async () => {
-    await renderApp(CONSENT, { "GET /auth/me": errorResponse(401, "unauthenticated") });
+    await renderApp(CONSENT, {
+      "GET /auth/me": errorResponse(401, "unauthenticated"),
+      "GET /auth/config": jsonResponse({ methods: ["oidc"], oidcDisplayName: "Authentik" }),
+    });
+    await expect
+      .element(page.getByRole("button", { name: "Sign in with Authentik" }))
+      .toBeVisible();
+    await expect.element(page.getByRole("textbox")).not.toBeInTheDocument();
     await expect.element(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
     expect(readOAuthResume()).toBe(CONSENT);
   });

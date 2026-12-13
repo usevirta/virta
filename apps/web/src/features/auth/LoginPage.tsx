@@ -1,7 +1,14 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useApi } from "../../app/api-context";
-import { ProvidersSchema, parseAuthError, type OAuthProvider } from "./auth-schemas";
+import { useT } from "../../i18n/hooks";
+import { Button } from "../../ui";
+import {
+  invitationQuery,
+  LoginConfigSchema,
+  parseAuthError,
+  type LoginConfig,
+} from "./auth-schemas";
 import { AuthLayout } from "./AuthLayout";
 import { LoginCard } from "./LoginCard";
 
@@ -10,7 +17,10 @@ export function LoginPage() {
   const api = useApi();
   const [params, setParams] = useSearchParams();
   const [authError] = useState(() => parseAuthError(params.get("authError")));
-  const [providers, setProviders] = useState<readonly OAuthProvider[]>([]);
+  const t = useT("common");
+  const [config, setConfig] = useState<LoginConfig | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!params.has("authError")) return;
@@ -21,22 +31,38 @@ export function LoginPage() {
 
   useEffect(() => {
     let cancelled = false;
-    api.json("GET", "/auth/providers", ProvidersSchema).then(
+    api.json("GET", "/auth/config", LoginConfigSchema).then(
       (enabled) => {
-        if (!cancelled) setProviders(enabled);
+        if (!cancelled) setConfig(enabled);
       },
       () => {
-        // The email link works without the list; social buttons simply stay hidden.
+        if (!cancelled) setFailed(true);
       },
     );
     return () => {
       cancelled = true;
     };
-  }, [api]);
+  }, [api, attempt]);
 
   return (
     <AuthLayout>
-      <LoginCard providers={providers} authError={authError} />
+      {config ? (
+        <LoginCard {...config} authError={authError} invitation={invitationQuery(params)} />
+      ) : failed ? (
+        <>
+          <p role="alert">{t("auth.unavailable.title")}</p>
+          <Button
+            onClick={() => {
+              setFailed(false);
+              setAttempt((value) => value + 1);
+            }}
+          >
+            {t("auth.unavailable.retry")}
+          </Button>
+        </>
+      ) : (
+        <p role="status">{t("auth.loading")}</p>
+      )}
     </AuthLayout>
   );
 }

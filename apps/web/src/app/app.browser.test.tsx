@@ -16,7 +16,7 @@ const ADA = {
   avatarAssetId: null,
 };
 const SIGNED_OUT = errorResponse(401, "unauthenticated");
-const PROVIDERS = jsonResponse(["email", "google"]);
+const PROVIDERS = jsonResponse({ methods: ["email", "google"], oidcDisplayName: null });
 
 afterEach(async () => {
   await setUserLocalePreference(null);
@@ -26,7 +26,7 @@ afterEach(async () => {
 
 describe("routing and session", () => {
   it("redirects an unauthenticated visit of a protected route to the login screen", async () => {
-    await renderApp("/", { "GET /auth/me": SIGNED_OUT, "GET /auth/providers": PROVIDERS });
+    await renderApp("/", { "GET /auth/me": SIGNED_OUT, "GET /auth/config": PROVIDERS });
     await expect
       .element(page.getByRole("heading", { level: 1, name: "Welcome back" }))
       .toBeVisible();
@@ -47,7 +47,7 @@ describe("routing and session", () => {
 
       await renderApp("/", {
         "GET /auth/me": reason === "expired" ? SIGNED_OUT : jsonResponse(ADA),
-        "GET /auth/providers": PROVIDERS,
+        "GET /auth/config": PROVIDERS,
       });
       await expect.poll(() => cache.load("page")).toBeUndefined();
     },
@@ -72,7 +72,7 @@ describe("routing and session", () => {
   it("shows a callback failure from the query string", async () => {
     await renderApp("/login?authError=oauth_email_unverified", {
       "GET /auth/me": SIGNED_OUT,
-      "GET /auth/providers": PROVIDERS,
+      "GET /auth/config": PROVIDERS,
     });
     await expect.element(page.getByText(/has no verified email address/)).toBeVisible();
   });
@@ -80,7 +80,7 @@ describe("routing and session", () => {
   it("ignores authError values outside the allowlist", async () => {
     await renderApp("/login?authError=%3Cb%3Ex", {
       "GET /auth/me": SIGNED_OUT,
-      "GET /auth/providers": PROVIDERS,
+      "GET /auth/config": PROVIDERS,
     });
     await expect.element(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
     await expect.element(page.getByText("<b>x")).not.toBeInTheDocument();
@@ -118,7 +118,7 @@ describe("routing and session", () => {
     const { calls } = await renderApp("/", {
       "GET /auth/me": jsonResponse(ADA),
       "POST /auth/logout": new Response(null, { status: 204 }),
-      "GET /auth/providers": PROVIDERS,
+      "GET /auth/config": PROVIDERS,
     });
     await page.getByRole("button", { name: "Account menu" }).click();
     await page.getByRole("menuitem", { name: "Sign out" }).click();

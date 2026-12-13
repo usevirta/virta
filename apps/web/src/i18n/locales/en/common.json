@@ -264,6 +264,7 @@
       }
     },
     "providers": {
+      "oidc": "Sign in with {{provider}}",
       "google": "Google",
       "github": "GitHub"
     },

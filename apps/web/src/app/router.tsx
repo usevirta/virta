@@ -1,4 +1,5 @@
-import { Navigate, Outlet, Route, Routes } from "react-router";
+import { Navigate, Outlet, Route, Routes, useSearchParams } from "react-router";
+import { invitationQuery } from "../features/auth/auth-schemas";
 import { AuthGate } from "../features/auth/AuthGate";
 import { LoginPage } from "../features/auth/LoginPage";
 import { OAuthConsentRoute } from "../features/oauth/ConsentScreen";
@@ -38,11 +39,18 @@ export function ProtectedRoute() {
   );
 }
 
-/** The login screen is for signed-out visitors; a signed-in user goes straight to the app. */
+/** Invitations may be for a different account. Let the recipient choose the provider. */
 function PublicOnlyRoute() {
+  const [params] = useSearchParams();
   return (
     <AuthGate>
-      {(state) => (state.status === "authenticated" ? <Navigate to="/" replace /> : <LoginPage />)}
+      {(state) =>
+        state.status === "authenticated" && !invitationQuery(params) ? (
+          <Navigate to="/" replace />
+        ) : (
+          <LoginPage />
+        )
+      }
     </AuthGate>
   );
 }

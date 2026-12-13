@@ -127,6 +127,37 @@ describe("LoginCard", () => {
     expect(onOAuthStart).toHaveBeenCalledWith("http://api.test/auth/oauth/google/start");
   });
 
+  it("offers OIDC alongside email and starts it from the keyboard", async () => {
+    const onOAuthStart = vi.fn();
+    await renderCard(ACCEPTED, { providers: [], oidcDisplayName: "Authentik", onOAuthStart });
+    await expect.element(emailField()).toBeVisible();
+    const button = page.getByRole("button", { name: "Sign in with Authentik" });
+    await expect.element(button).toBeVisible();
+    button.element().focus();
+    await userEvent.keyboard("{Enter}");
+    expect(onOAuthStart).toHaveBeenCalledWith("http://api.test/auth/oauth/oidc/start");
+  });
+
+  it.each([
+    ["oauth_denied", "cancelled at the provider"],
+    ["oauth_invalid_state", "expired or belongs to another browser"],
+    ["oauth_email_unverified", "has no verified email address"],
+    ["oauth_domain_not_allowed", "does not allow sign-in from this email domain"],
+  ] as const)("announces %s in provider-only mode", async (authError, message) => {
+    await renderCard(ACCEPTED, {
+      providers: [],
+      magicLink: false,
+      oidcDisplayName: "Authentik",
+      authError,
+    });
+    await expect.element(page.getByRole("alert")).toMatchTextContent(message);
+    await expect.element(emailField()).not.toBeInTheDocument();
+    await expect.element(submitButton()).not.toBeInTheDocument();
+    await expect
+      .element(page.getByRole("button", { name: "Sign in with Authentik" }))
+      .toBeVisible();
+  });
+
   it("shows a callback failure above the form", async () => {
     await renderCard(ACCEPTED, { authError: "oauth_denied" });
     await expect

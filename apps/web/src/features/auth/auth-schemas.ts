@@ -19,12 +19,36 @@ export const OAUTH_PROVIDERS = ["google", "github"] as const;
 export type OAuthProvider = (typeof OAUTH_PROVIDERS)[number];
 
 /** Identity providers the server has enabled; unknown entries from a newer server are ignored. */
-export const ProvidersSchema = z
-  .array(z.string())
-  .transform((entries) => OAUTH_PROVIDERS.filter((provider) => entries.includes(provider)));
+export const LoginConfigSchema = z
+  .object({
+    methods: z.array(z.string()),
+    oidcDisplayName: z.string().min(1).nullable(),
+  })
+  .transform(({ methods, oidcDisplayName }) => ({
+    providers: OAUTH_PROVIDERS.filter((provider) => methods.includes(provider)),
+    magicLink: methods.includes("email"),
+    oidcDisplayName: methods.includes("oidc") ? oidcDisplayName : null,
+  }));
+/** Only these two identifiers can survive a round trip through provider login. */
+export function invitationQuery(params: URLSearchParams): string {
+  const invitation = new URLSearchParams();
+  for (const key of ["invite", "project"]) {
+    const value = z.uuid().safeParse(params.get(key));
+    if (value.success) invitation.set(key, value.data);
+  }
+  return invitation.size ? `?${invitation.toString()}` : "";
+}
+
+export type LoginConfig = z.infer<typeof LoginConfigSchema>;
 
 /** Error codes the OAuth callback can send back in `?authError=`; anything else is ignored. */
-export const AUTH_ERRORS = ["oauth_failed", "oauth_denied", "oauth_email_unverified"] as const;
+export const AUTH_ERRORS = [
+  "oauth_failed",
+  "oauth_denied",
+  "oauth_email_unverified",
+  "oauth_invalid_state",
+  "oauth_domain_not_allowed",
+] as const;
 export type AuthError = (typeof AUTH_ERRORS)[number];
 
 export function parseAuthError(value: string | null): AuthError | null {
