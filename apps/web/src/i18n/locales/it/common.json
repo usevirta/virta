@@ -589,6 +589,12 @@
     "tools": "Strumenti",
     "sidebarTabs": "Pannelli di navigazione",
     "inspectorTabs": "Pannelli dell'inspector",
+    "heading": {
+      "items_one": "{{count}} elemento",
+      "items_many": "{{count}} di elementi",
+      "items_other": "{{count}} elementi"
+    },
+    "dockInspector": "Fissa al lato",
     "boardMenu": "Azioni della board",
     "backToBoard": "Torna alla board",
     "present": "Presenta",
@@ -639,6 +645,13 @@
   "left": {
     "boards": {
       "title": "Board",
+      "empty": "Vuota",
+      "frames_one": "{{count}} frame",
+      "frames_many": "{{count}} di frame",
+      "frames_other": "{{count}} frame",
+      "items_one": "{{count}} elemento",
+      "items_many": "{{count}} di elementi",
+      "items_other": "{{count}} elementi",
       "toggle": "Mostra o nascondi le board",
       "add": "Nuova board",
       "actions": "Azioni della board",
@@ -771,6 +784,8 @@
       "iconWarning_other": "{{count}} icone non disponibili"
     },
     "frameMode": {
+      "switch": "Modalità del frame",
+      "board": "Board",
       "interacting": "Stai interagendo con {{name}} · gli eventi vanno alla pagina",
       "editing": "Stai modificando {{name}}",
       "viewing": "Stai guardando {{name}} · sola lettura",
@@ -1132,6 +1147,7 @@
       "waiting": "Accesso in modifica alla pagina in corso…"
     },
     "expand": "Apri l'editor esteso",
+    "inspect": "Ispeziona elemento",
     "loading": "Caricamento dell'editor di codice…",
     "lines_one": "{{count}} riga",
     "lines_many": "{{count}} righe",
@@ -1213,6 +1229,17 @@
     "gridMissing": "Stile griglia eliminato",
     "gridEmpty": "Ancora nessuno stile griglia: aggiungine uno in Variabili e stili.",
     "manageBreakpoints": "Gestisci breakpoint"
+  },
+  "boardProps": {
+    "section": "Board",
+    "name": "Nome",
+    "contents": "Frame",
+    "frames_one": "{{count}} frame",
+    "frames_many": "{{count}} di frame",
+    "frames_other": "{{count}} frame",
+    "stickies_one": "{{count}} sticky",
+    "stickies_many": "{{count}} di sticky",
+    "stickies_other": "{{count}} sticky"
   },
   "frameModes": {
     "title": "Modalità delle variabili",

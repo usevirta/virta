@@ -58,7 +58,7 @@ type TextFieldProps = {
  * Text property: what is typed stays local and is written on Enter or blur; Esc puts the stored
  * value back. The stored value shows again when it changes elsewhere while the field is idle.
  */
-function TextField({ id, label, value, onCommit, placeholder, disabled }: TextFieldProps) {
+export function TextField({ id, label, value, onCommit, placeholder, disabled }: TextFieldProps) {
   const [draft, setDraft] = useState<string | null>(null);
   const commit = () => {
     if (draft === null) return;

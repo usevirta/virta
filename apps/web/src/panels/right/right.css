@@ -363,3 +363,8 @@
 .pga-uploads {
   margin-top: 6px;
 }
+
+/* Frame mode switch at the top of a frame's Design tab. */
+.fr-modehead {
+  padding: 12px 14px 4px;
+}

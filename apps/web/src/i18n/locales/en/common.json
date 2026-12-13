@@ -583,6 +583,11 @@
     "tools": "Tools",
     "sidebarTabs": "Navigation panels",
     "inspectorTabs": "Inspector panels",
+    "heading": {
+      "items_one": "{{count}} item",
+      "items_other": "{{count}} items"
+    },
+    "dockInspector": "Dock to side",
     "boardMenu": "Board actions",
     "backToBoard": "Back to board",
     "present": "Present",
@@ -633,6 +638,11 @@
   "left": {
     "boards": {
       "title": "Boards",
+      "empty": "Empty",
+      "frames_one": "{{count}} frame",
+      "frames_other": "{{count}} frames",
+      "items_one": "{{count}} item",
+      "items_other": "{{count}} items",
       "toggle": "Show or hide boards",
       "add": "New board",
       "actions": "Board actions",
@@ -759,6 +769,8 @@
       "iconWarning_other": "{{count}} unavailable icons"
     },
     "frameMode": {
+      "switch": "Frame mode",
+      "board": "Board",
       "interacting": "Interacting with {{name}} · events go to the page",
       "editing": "Editing {{name}}",
       "viewing": "Viewing {{name}} · view only",
@@ -1116,6 +1128,7 @@
       "waiting": "Getting edit access to this page…"
     },
     "expand": "Open large editor",
+    "inspect": "Inspect element",
     "loading": "Loading the code editor…",
     "lines_one": "{{count}} line",
     "lines_other": "{{count}} lines",
@@ -1194,6 +1207,15 @@
     "gridMissing": "Deleted grid style",
     "gridEmpty": "No grid styles yet: add one in Variables & styles.",
     "manageBreakpoints": "Manage breakpoints"
+  },
+  "boardProps": {
+    "section": "Board",
+    "name": "Name",
+    "contents": "Frames",
+    "frames_one": "{{count}} frame",
+    "frames_other": "{{count}} frames",
+    "stickies_one": "{{count}} sticky",
+    "stickies_other": "{{count}} stickies"
   },
   "frameModes": {
     "title": "Variable modes",

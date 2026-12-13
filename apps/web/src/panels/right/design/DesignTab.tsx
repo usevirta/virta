@@ -8,8 +8,10 @@ import { useT } from "../../../i18n/hooks";
 import { definePanel } from "../../../shell/panels/registry";
 import { EmptyState } from "../../../ui";
 import { useLeftPanel } from "../../left/left-context";
+import { BoardProperties } from "../BoardProperties";
 import { EmailWarnings } from "../EmailWarnings";
 import { BoardTokenPreview, FrameModes } from "../FrameModes";
+import { FrameModeSwitch } from "../FrameModeSwitch";
 import { FrameProperties } from "../FrameProperties";
 import { FrameSnapshot } from "../FrameSnapshot";
 import { GroupProperties } from "../GroupProperties";
@@ -78,6 +80,7 @@ export function DesignTab() {
   if (panel && boardId.success && only !== undefined && type === "frame") {
     return (
       <>
+        <FrameModeSwitch frameId={only} />
         <FrameProperties
           project={panel.project}
           boardId={boardId.data}
@@ -150,7 +153,14 @@ export function DesignTab() {
   return (
     <>
       {panel && boardId.success && ids.length === 0 ? (
-        <BoardTokenPreview project={panel.project} />
+        <>
+          <BoardProperties
+            project={panel.project}
+            boardId={boardId.data}
+            readOnly={panel.readOnly}
+          />
+          <BoardTokenPreview project={panel.project} />
+        </>
       ) : null}
       <EmptyState icon="design" title={t("shell.tabs.nothingSelected")} className="shell-tab-empty">
         {t("shell.tabs.designEmpty")}

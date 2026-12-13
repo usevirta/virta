@@ -50,6 +50,9 @@ import type * as Y from "yjs";
 import "./code.css";
 
 // Monaco is several MB: it loads the first time a code view opens, never with the editor shell.
+/** The Inspect tab of the inspector (panels/right/inspect). */
+const INSPECT_PANEL = "inspector.inspect";
+
 const CodeEditor = lazy(() => import("./CodeEditor").then((m) => ({ default: m.CodeEditor })));
 
 export type CodePanelParams = { tab?: PageSourceField };
@@ -337,6 +340,16 @@ function CodeView({ page, expanded, initialTab }: ViewProps) {
         ) : null}
       </div>
       <div className="cv-foot">
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => {
+            openPanel(INSPECT_PANEL);
+          }}
+        >
+          <Icon name="inspect" />
+          {t("code.inspect")}
+        </Button>
         <span className="v-micro">{t("code.lines", { count: lines })}</span>
       </div>
     </div>

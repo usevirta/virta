@@ -134,7 +134,7 @@
 .cv-foot {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: space-between;
   gap: var(--sp-2);
   min-height: 38px;
   padding: var(--sp-2) 10px var(--sp-3) 6px;
