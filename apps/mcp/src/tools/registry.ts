@@ -309,6 +309,23 @@ export class ToolRegistry {
         return next(request, ctx);
       });
     }
+    // Each credential sees only the tools its scopes can call: smaller lists for limited tokens,
+    // which some clients (ChatGPT) need, and no tool advertised that would only be refused.
+    server.server.use("tools/list", async (request, ctx, next) => {
+      const result = (await next(request, ctx)) as { tools?: { name: string }[] };
+      const actor = actorOf(ctx);
+      if (!actor || !Array.isArray(result.tools)) return result;
+      return {
+        ...result,
+        tools: result.tools.filter((tool) => {
+          const definition = this.tools.get(tool.name);
+          return (
+            !definition ||
+            requiredScopes(definition, {}).every((scope) => actor.scopes.includes(scope))
+          );
+        }),
+      };
+    });
     server.server.use("tools/call", async (request, ctx, next) => {
       const params = (request.params ?? {}) as { name?: unknown; arguments?: unknown };
       const name = typeof params.name === "string" ? wireToolName(params.name) : undefined;
