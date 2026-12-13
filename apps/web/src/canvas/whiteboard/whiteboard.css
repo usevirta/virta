@@ -347,3 +347,15 @@
   white-space: nowrap;
   vertical-align: bottom;
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .wb-tilt {
+    transform-box: fill-box;
+    transform-origin: center;
+    transform: rotate(-1.2deg);
+  }
+
+  .wb-tilt[data-tilt="cw"] {
+    transform: rotate(1deg);
+  }
+}

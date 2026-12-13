@@ -26,6 +26,12 @@ const sameSticky = (a: StickyView, b: StickyView) =>
 /** The paper color of a sticky: the fixed palette, the same in both themes (16 · Colors). */
 export const stickyFill = (color: StickyColor) => `var(--sticky-${color})`;
 
+function tilt(id: string) {
+  let hash = 0;
+  for (const char of id) hash = (hash * 31 + char.charCodeAt(0)) | 0;
+  return hash & 1 ? "cw" : "ccw";
+}
+
 /**
  * Sticky note (10 · Whiteboard): colored paper with its text and the author's name, drawn in the
  * whiteboard SVG. While this client edits it the text overlay replaces the text drawn here.
@@ -40,33 +46,35 @@ export function Sticky({ id, box, node }: NodeRendererProps) {
   return (
     <>
       {target && <Annotation id={id} box={box} target={target} />}
-      <rect
-        className="wb-sticky__paper"
-        width={box.w}
-        height={box.h}
-        rx={10}
-        style={{ fill: stickyFill(view.color) }}
-      />
-      <foreignObject width={box.w} height={box.h}>
-        <div className="wb-sticky" data-color={view.color}>
-          <div className="wb-sticky__text">
-            {editing ? null : view.text ? (
-              view.text
-            ) : (
-              <span className="wb-sticky__empty">{t("whiteboard.sticky.placeholder")}</span>
-            )}
+      <g className={editing ? undefined : "wb-tilt"} data-tilt={tilt(id)}>
+        <rect
+          className="wb-sticky__paper"
+          width={box.w}
+          height={box.h}
+          rx={10}
+          style={{ fill: stickyFill(view.color) }}
+        />
+        <foreignObject width={box.w} height={box.h}>
+          <div className="wb-sticky" data-color={view.color}>
+            <div className="wb-sticky__text">
+              {editing ? null : view.text ? (
+                view.text
+              ) : (
+                <span className="wb-sticky__empty">{t("whiteboard.sticky.placeholder")}</span>
+              )}
+            </div>
+            <div className="wb-sticky__foot">
+              {author && <span>{actorLabel(author)}</span>}
+              {target && (
+                <span className="wb-annotation__name">
+                  <Icon name="link" size="sm" />
+                  {target.label}
+                </span>
+              )}
+            </div>
           </div>
-          <div className="wb-sticky__foot">
-            {author && <span>{actorLabel(author)}</span>}
-            {target && (
-              <span className="wb-annotation__name">
-                <Icon name="link" size="sm" />
-                {target.label}
-              </span>
-            )}
-          </div>
-        </div>
-      </foreignObject>
+        </foreignObject>
+      </g>
     </>
   );
 }
