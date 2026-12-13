@@ -266,10 +266,57 @@ describe("members", () => {
       "GET /auth/me": jsonResponse(ADA),
       "GET /workspaces": jsonResponse([workspace(role)]),
       [`GET /workspaces/${WS}/projects`]: jsonResponse([]),
+      [`GET /workspaces/${WS}/members/directory`]: jsonResponse({
+        projects: [],
+        activity: [],
+        pending: [],
+        agents: [],
+      }),
       ...extra,
     };
   }
-
+  it("lists project access, agent owners, permissions and pending links", async () => {
+    const id = crypto.randomUUID(),
+      base = `/workspaces/${WS}/members`,
+      now = new Date().toISOString();
+    const { calls } = await renderApp("/w/acme/members", {
+      ...members("admin"),
+      [`GET ${base}`]: jsonResponse([ADA_MEMBER, BOB]),
+      [`GET ${base}/directory`]: jsonResponse({
+        projects: [{ id: crypto.randomUUID(), name: "Brand book" }],
+        activity: [{ userId: ADA.id, lastActiveAt: now }],
+        agents: [
+          {
+            userId: ADA.id,
+            name: "Build bot",
+            kind: "token",
+            scopes: ["read", "write"],
+            lastUsedAt: null,
+          },
+        ],
+        pending: [
+          {
+            id,
+            userId: BOB.userId,
+            role: "editor",
+            email: BOB.email,
+            inviter: ADA.name,
+            createdAt: now,
+          },
+        ],
+      }),
+      [`POST ${base}/${BOB.userId}/invites/${id}/resend`]: new Response(null, { status: 204 }),
+    });
+    await page.getByText("1 project", { exact: true }).first().click();
+    await expect.element(page.getByText("Brand book").first()).toBeVisible();
+    await expect.element(page.getByText("Token owned by Ada Lovelace")).toBeVisible();
+    await page.getByRole("tab", { name: "Roles & permissions" }).click();
+    await expect.element(page.getByText("Manage members", { exact: true })).toBeVisible();
+    await page.getByRole("tab", { name: /Pending/ }).click();
+    await page.getByRole("button", { name: "Resend" }).click();
+    await expect.element(page.getByText("Invitation resent")).toBeVisible();
+    expect(calls.some((call) => call.url.endsWith("/resend"))).toBe(true);
+  });
   it("changes a member's role through the API and confirms it", async () => {
     let bobRole = "editor";
     const { calls } = await renderApp("/w/acme/members", {

@@ -99,7 +99,7 @@ it("requires the independent opt-in grant for each lifecycle and access tool", a
   const groups = {
     projects: ["project.create", "project.update", "project.archive"],
     guests: ["guest.list", "guest.invite", "guest.update", "guest.remove"],
-    members: ["workspace.rename", "member.add", "member.setRole", "member.remove"],
+    members: ["workspace.rename", "member.add", "member.resend", "member.setRole", "member.remove"],
     overrides: ["override.list", "override.set", "override.remove"],
   } as const;
   const grants = ["projects", "guests", "members", "overrides"] as const;
@@ -115,7 +115,7 @@ it("requires the independent opt-in grant for each lifecycle and access tool", a
       expect(registry.missingScope(message, [grant])).toBeNull();
     }
   }
-  for (const name of ["member.add", "guest.invite"])
+  for (const name of ["member.add", "member.resend", "guest.invite"])
     expect(registry.list().find((tool) => tool.name === name)?.annotations?.openWorldHint).toBe(
       true,
     );
@@ -145,4 +145,20 @@ it("defaults omitted guest permissions to comment and workspace roles to editor"
   request.mockResolvedValueOnce(Response.json({ userId, role: "editor", invited: true }));
   await registry.call("member.add", { email }, actor);
   expect(JSON.parse(request.mock.calls[1]?.[1]?.body as string)).toEqual({ email, role: "editor" });
+});
+
+it("keeps the invitation id on resends and conditional member removals", async () => {
+  const { registry, actor, request } = await setup();
+  const invitation = { userId: randomUUID(), inviteId: randomUUID() };
+  request.mockResolvedValueOnce(Response.json({ resent: true }));
+  expect((await registry.call("member.resend", invitation, actor)).structuredContent).toEqual({
+    resent: true,
+  });
+  request.mockResolvedValueOnce(Response.json({ removed: true }));
+  await registry.call("member.remove", { ...invitation, confirm: true }, actor);
+  expect(JSON.parse(request.mock.calls[0]?.[1]?.body as string)).toEqual(invitation);
+  expect(JSON.parse(request.mock.calls[1]?.[1]?.body as string)).toEqual({
+    ...invitation,
+    confirm: true,
+  });
 });

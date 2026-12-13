@@ -173,13 +173,22 @@ export class AgentAccessController {
     return { userId: member.userId, role: member.role };
   }
 
+  @Post("member.resend")
+  @AgentScope("members")
+  async resend(
+    @CurrentAgent() { workspaceId, userId }: McpCredential,
+    @Body(new ZodValidationPipe(agentInputs["member.resend"])) input: Input<"member.resend">,
+  ) {
+    await this.members.resend(workspaceId, userId, input.userId, input.inviteId, "agent");
+    return { resent: true };
+  }
   @Post("member.remove")
   @AgentScope("members")
   async memberRemove(
     @CurrentAgent() { workspaceId, userId }: McpCredential,
     @Body(new ZodValidationPipe(agentInputs["member.remove"])) input: Input<"member.remove">,
   ) {
-    await this.members.remove(workspaceId, userId, input.userId, "agent");
+    await this.members.remove(workspaceId, userId, input.userId, "agent", input.inviteId);
     return { removed: true };
   }
 }

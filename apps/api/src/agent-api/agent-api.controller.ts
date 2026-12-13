@@ -58,7 +58,13 @@ export class AgentApiController {
     const members = rows
       .slice(0, input.limit)
       .map(({ userId, name, email, role }) => ({ userId, name, email, role }));
-    return { members, nextCursor: rows.length > input.limit ? members.at(-1)?.userId : null };
+    return {
+      members,
+      ...(input.includeDirectory
+        ? { directory: await this.members.directory(workspaceId, userId) }
+        : {}),
+      nextCursor: rows.length > input.limit ? members.at(-1)?.userId : null,
+    };
   }
 
   @Post("audit.list")

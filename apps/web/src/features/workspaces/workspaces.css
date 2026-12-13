@@ -269,3 +269,55 @@
     display: none;
   }
 }
+
+.ws-danger {
+  color: var(--danger);
+}
+.ws-danger:hover {
+  background: var(--danger-soft);
+}
+.ws-matrix th,
+.ws-matrix td {
+  text-align: center;
+}
+.ws-matrix th:first-child,
+.ws-matrix td:first-child {
+  text-align: left;
+}
+.ws-matrix th {
+  font-size: var(--fs-micro);
+}
+.ws-matrix td.is-me,
+.ws-matrix th.is-me {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.ws-yes {
+  display: inline-grid;
+  color: var(--success);
+}
+.ws-yes.ic {
+  width: 15px;
+  height: 15px;
+  stroke-width: 2;
+}
+
+.ws-members summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+.ws-members .is-group td {
+  height: 32px;
+  background: var(--sunken);
+  font-size: var(--fs-micro);
+  font-weight: 600;
+}
+.ws-members td {
+  overflow-wrap: anywhere;
+}
+.ws-matrix :is(td, th):nth-child(5) {
+  border-left: 1px solid var(--line);
+}
+.ws-invite {
+  margin: var(--sp-3) 0;
+}

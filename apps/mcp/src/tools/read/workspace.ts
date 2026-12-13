@@ -64,12 +64,18 @@ export function registerWorkspaceTools(registry: ToolRegistry, deps: AgentApi) {
       "Invite member",
       "Invite a workspace member by email. Role defaults to editor.",
     ],
+    [
+      "member.resend",
+      "members",
+      "Resend invitation",
+      "Send another link for a pending invitation from member.list.",
+    ],
     ["member.setRole", "members", "Change member role", "Change another member’s workspace role."],
     [
       "member.remove",
       "members",
       "Remove member",
-      "Remove another workspace member. Set confirm to true only after the user confirms removal.",
+      "Remove another workspace member. Supply inviteId to revoke only a still-pending invitation. Set confirm to true only after the user confirms removal.",
     ],
   ] as const) {
     registry.register(
@@ -85,7 +91,8 @@ export function registerWorkspaceTools(registry: ToolRegistry, deps: AgentApi) {
             : {
                 ...writeHints(name === "guest.remove" || name === "member.remove"),
                 idempotentHint: name === "project.archive",
-                openWorldHint: name === "guest.invite" || name === "member.add",
+                openWorldHint:
+                  name === "guest.invite" || name === "member.add" || name === "member.resend",
               },
         handler: async (input, ctx) => jsonResult(await workspaceApi(deps, ctx, name, input)),
       }),
@@ -123,7 +130,7 @@ export function registerWorkspaceTools(registry: ToolRegistry, deps: AgentApi) {
         title: audit ? "List audit entries" : "List workspace members",
         description: audit
           ? "Workspace audit entries, newest first. Filter by action and actor ID. Requires admin access."
-          : "Members of this workspace with names, email addresses and roles, ordered by user ID.",
+          : "Members of this workspace with names, email addresses and roles, ordered by user ID. Set includeDirectory for active projects, activity, agents and pending invitations.",
         annotations,
         permission: audit ? "members" : "read",
         input: (audit ? agentInputs["audit.list"] : agentInputs["member.list"]).extend({

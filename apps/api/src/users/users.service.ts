@@ -6,9 +6,9 @@ import {
   type UiPrefsPatch,
   type Locale,
 } from "@virta/schema";
-import { users, type Db } from "@virta/schema/db";
+import { workspaceInvites, users, type Db } from "@virta/schema/db";
 import { NotFoundError } from "@virta/schema/errors";
-import { eq, sql } from "drizzle-orm";
+import { and, isNull, eq, sql } from "drizzle-orm";
 import { DB } from "../db/db.module";
 
 export type UserProfile = {
@@ -45,6 +45,21 @@ export function defaultNameFromEmail(email: string): string {
 @Injectable()
 export class UsersService {
   constructor(@Inject(DB) private readonly db: Db) {}
+
+  async acceptInvite(id: string, email: string) {
+    const accepted = await this.db
+      .update(workspaceInvites)
+      .set({ acceptedAt: new Date() })
+      .where(
+        and(
+          eq(workspaceInvites.id, id),
+          eq(workspaceInvites.email, email),
+          isNull(workspaceInvites.acceptedAt),
+        ),
+      )
+      .returning({ id: workspaceInvites.id });
+    return accepted.length === 1;
+  }
 
   async findById(userId: string): Promise<UserProfile | null> {
     const rows = await this.db.select(profileColumns).from(users).where(eq(users.id, userId));

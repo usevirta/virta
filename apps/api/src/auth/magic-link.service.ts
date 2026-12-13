@@ -25,6 +25,7 @@ const PendingLink = z.object({
   email: z.string(),
   locale: z.string().nullable(),
   landing: LandingPath.optional(),
+  inviteId: z.uuid().optional(),
 });
 
 const linkKey = (token: string) => `magic-link:${hashToken(token)}`;
@@ -89,6 +90,7 @@ export class MagicLinkService {
     locale: Locale | null,
     ttlSeconds: number,
     landing?: string,
+    inviteId?: string,
   ): Promise<string> {
     const token = generateToken();
     await this.redis.set(
@@ -96,6 +98,7 @@ export class MagicLinkService {
       JSON.stringify({
         email: normalizeEmail(rawEmail),
         locale,
+        inviteId,
         ...(landing === undefined ? {} : { landing: LandingPath.parse(landing) }),
       }),
       "EX",
@@ -122,6 +125,8 @@ export class MagicLinkService {
     const pending = PendingLink.safeParse(value);
     if (!pending.success) throw new UnauthenticatedError("Invalid or expired sign-in link");
     const { email, locale, landing } = pending.data;
+    if (pending.data.inviteId && !(await this.users.acceptInvite(pending.data.inviteId, email)))
+      throw new UnauthenticatedError("Invalid or expired sign-in link");
     const user = await this.users.findOrCreateByEmail(email, isLocale(locale) ? locale : null);
     return { user, landing: landing ?? "/" };
   }

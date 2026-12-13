@@ -1,8 +1,8 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { isLocale, type Locale, type WorkspaceRole } from "@virta/schema";
-import { users, workspaceMembers, type Db } from "@virta/schema/db";
+import { workspaceInvites, users, workspaceMembers, type Db } from "@virta/schema/db";
 import { ConflictError, ForbiddenError, NotFoundError } from "@virta/schema/errors";
-import { and, asc, count, eq, gt } from "drizzle-orm";
+import { and, asc, count, eq, gt, isNull } from "drizzle-orm";
 import { AccessEventsService } from "../access/access-events.service";
 import { AuditService, type AuditActorKind } from "../audit/audit.service";
 import { MagicLinkService, normalizeEmail } from "../auth/magic-link.service";
@@ -21,6 +21,7 @@ import {
   memberRole,
   type Tx,
 } from "./access";
+import { memberDirectory } from "./member-directory";
 
 export type MemberDto = {
   userId: string;
@@ -42,6 +43,7 @@ const memberColumns = {
 };
 
 type Invitation = {
+  inviteId: string;
   email: string;
   inviteeLocale: Locale | null;
   inviterName: string;
@@ -114,6 +116,9 @@ export class MembersService {
     @Inject(AccessEventsService) private readonly accessEvents: AccessEventsService,
   ) {}
 
+  directory(workspaceId: string, actorId: string) {
+    return memberDirectory(this.db, workspaceId, actorId);
+  }
   /** Any member can see who else is in the workspace. */
   async list(
     workspaceId: string,
@@ -168,6 +173,11 @@ export class MembersService {
         .returning({ userId: workspaceMembers.userId });
       if (inserted.length === 0) throw new ConflictError("User is already a member");
 
+      const [invite] = await tx
+        .insert(workspaceInvites)
+        .values({ workspaceId, userId: user.id, email, role: input.role, invitedBy: actorId })
+        .returning({ id: workspaceInvites.id });
+      if (!invite) throw new Error("Missing invitation");
       await this.audit.record(
         {
           workspaceId,
@@ -182,6 +192,7 @@ export class MembersService {
       return {
         member: await this.loadMember(tx, workspaceId, user.id),
         invitation: {
+          inviteId: invite.id,
           email,
           inviteeLocale: isLocale(user.locale) ? user.locale : null,
           inviterName: inviter?.name ?? "",
@@ -193,8 +204,76 @@ export class MembersService {
 
     // Membership wins over a guest invitation: an existing guest may gain access live.
     await this.accessEvents.changed({ workspaceId, userId: member.userId });
-    await this.sendInvitation(invitation);
+    // Membership has committed. A failed initial delivery can be retried from Pending.
+    try {
+      await this.sendInvitation(invitation);
+    } catch (error) {
+      this.logger.error({
+        msg: "invitation email failed",
+        err: { message: error instanceof Error ? error.message : String(error) },
+      });
+    }
     return member;
+  }
+
+  async resend(
+    workspaceId: string,
+    actorId: string,
+    targetId: string,
+    inviteId: string,
+    actorKind: AuditActorKind = "user",
+  ) {
+    const invitation = await this.db.transaction(async (tx) => {
+      const workspace = await lockWorkspaceAsAdmin(tx, workspaceId, actorId);
+      assertOtherUser(actorId, targetId);
+      const invite = await this.pending(tx, workspaceId, targetId, inviteId);
+      await assertInviteBudget(this.rateLimiter, this.config, workspaceId, actorId);
+      const [inviter] = await tx
+        .select({ name: users.name, locale: users.locale })
+        .from(users)
+        .where(eq(users.id, actorId));
+      const [recipient] = await tx
+        .select({ locale: users.locale })
+        .from(users)
+        .where(eq(users.id, targetId));
+      await this.audit.record(
+        {
+          workspaceId,
+          actorId,
+          actorKind,
+          action: "member.invite",
+          target: targetId,
+          meta: { email: invite.email, role: invite.role, resend: true },
+        },
+        tx,
+      );
+      return {
+        inviteId,
+        email: invite.email,
+        workspaceName: workspace.name,
+        inviterName: inviter?.name ?? "",
+        inviterLocale: inviter?.locale ?? null,
+        inviteeLocale: isLocale(recipient?.locale) ? recipient.locale : null,
+      };
+    });
+    await this.sendInvitation(invitation);
+  }
+
+  private async pending(tx: Tx, workspaceId: string, userId: string, id: string) {
+    const [row] = await tx
+      .select()
+      .from(workspaceInvites)
+      .where(
+        and(
+          eq(workspaceInvites.workspaceId, workspaceId),
+          eq(workspaceInvites.userId, userId),
+          eq(workspaceInvites.id, id),
+          isNull(workspaceInvites.acceptedAt),
+        ),
+      )
+      .for("update");
+    if (!row) throw new NotFoundError("Pending invitation not found");
+    return row;
   }
 
   async changeRole(
@@ -222,6 +301,16 @@ export class MembersService {
             eq(workspaceMembers.userId, targetUserId),
           ),
         );
+      await tx
+        .update(workspaceInvites)
+        .set({ role })
+        .where(
+          and(
+            eq(workspaceInvites.workspaceId, workspaceId),
+            eq(workspaceInvites.userId, targetUserId),
+            isNull(workspaceInvites.acceptedAt),
+          ),
+        );
       await this.audit.record(
         {
           workspaceId,
@@ -245,11 +334,16 @@ export class MembersService {
     actorId: string,
     targetUserId: string,
     actorKind: AuditActorKind = "user",
+    inviteId?: string,
   ): Promise<void> {
     await this.db.transaction(async (tx) => {
       const actor = await lockWorkspaceAsMember(tx, workspaceId, actorId);
       const leaving = actorId === targetUserId;
-      if (!leaving) assertCanManage(actor.role);
+      if (!leaving || inviteId) assertCanManage(actor.role);
+      if (inviteId) {
+        assertOtherUser(actorId, targetUserId);
+        await this.pending(tx, workspaceId, targetUserId, inviteId);
+      }
       if (actorKind === "agent") assertOtherUser(actorId, targetUserId);
       const current = await this.requireTargetRole(tx, workspaceId, targetUserId);
 
@@ -269,7 +363,7 @@ export class MembersService {
           actorKind,
           action: "member.remove",
           target: targetUserId,
-          meta: { role: current, left: leaving },
+          meta: { role: current, left: leaving, ...(inviteId ? { revokedInvite: inviteId } : {}) },
         },
         tx,
       );
@@ -319,31 +413,22 @@ export class MembersService {
     return member;
   }
 
-  /**
-   * Runs after the membership commits: the member exists even if mail delivery fails, so a
-   * delivery error is logged instead of failing (and misreporting) the whole request.
-   */
   private async sendInvitation(invitation: Invitation): Promise<void> {
-    try {
-      const link = await this.magicLinks.issueLink(
-        invitation.email,
-        invitation.inviteeLocale,
-        INVITE_LINK_TTL_SECONDS,
-      );
-      await this.mailer.send(
-        renderInviteMail(this.i18n, {
-          to: invitation.email,
-          locale: invitation.inviteeLocale ?? invitation.inviterLocale ?? "",
-          link,
-          inviter: invitation.inviterName,
-          workspace: invitation.workspaceName,
-        }),
-      );
-    } catch (error) {
-      this.logger.error({
-        msg: "invitation email failed",
-        err: { message: error instanceof Error ? error.message : String(error) },
-      });
-    }
+    const link = await this.magicLinks.issueLink(
+      invitation.email,
+      invitation.inviteeLocale,
+      INVITE_LINK_TTL_SECONDS,
+      undefined,
+      invitation.inviteId,
+    );
+    await this.mailer.send(
+      renderInviteMail(this.i18n, {
+        to: invitation.email,
+        locale: invitation.inviteeLocale ?? invitation.inviterLocale ?? "",
+        link,
+        inviter: invitation.inviterName,
+        workspace: invitation.workspaceName,
+      }),
+    );
   }
 }

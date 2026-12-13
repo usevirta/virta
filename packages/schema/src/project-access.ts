@@ -40,7 +40,8 @@ export const accessInputs = {
   "workspace.rename": RenameBody,
   "member.add": AddMemberBody.extend({ role: role.default("editor") }),
   "member.setRole": target.extend(ChangeRoleBody.shape),
-  "member.remove": target.extend({ confirm: z.literal(true) }),
+  "member.resend": target.extend({ inviteId: z.uuid() }),
+  "member.remove": target.extend({ confirm: z.literal(true), inviteId: z.uuid().optional() }),
 };
 
 const renamed = z.strictObject({ id: z.uuid(), name: z.string() });
@@ -66,5 +67,28 @@ export const accessOutputs = {
   "workspace.rename": renamed,
   "member.add": target.extend({ role, invited: z.boolean() }),
   "member.setRole": target.extend({ role }),
+  "member.resend": z.strictObject({ resent: z.boolean() }),
   "member.remove": removed,
 };
+
+export const MemberDirectory = z.strictObject({
+  projects: z.array(z.strictObject({ id: z.uuid(), name: z.string() })),
+  activity: z.array(target.extend({ lastActiveAt: z.iso.datetime() })),
+  pending: z.array(
+    target.extend({
+      id: z.uuid(),
+      email: z.string(),
+      role,
+      inviter: z.string().nullable(),
+      createdAt: z.iso.datetime(),
+    }),
+  ),
+  agents: z.array(
+    target.extend({
+      name: z.string(),
+      kind: z.enum(["token", "oauth"]),
+      scopes: z.array(z.string()),
+      lastUsedAt: z.iso.datetime().nullable(),
+    }),
+  ),
+});

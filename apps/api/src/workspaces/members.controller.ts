@@ -31,6 +31,33 @@ export class MembersController {
     return this.members.list(id, userId);
   }
 
+  @Get("directory")
+  directory(
+    @Param("id", new ZodValidationPipe(WorkspaceIdParam)) id: string,
+    @CurrentUser() user: string,
+  ) {
+    return this.members.directory(id, user);
+  }
+  @Post(":userId/invites/:inviteId/resend")
+  @HttpCode(204)
+  async resend(
+    @Param("id", new ZodValidationPipe(WorkspaceIdParam)) id: string,
+    @CurrentUser() user: string,
+    @Param("userId", new ZodValidationPipe(UserIdParam)) target: string,
+    @Param("inviteId", new ZodValidationPipe(z.uuid())) invite: string,
+  ) {
+    await this.members.resend(id, user, target, invite);
+  }
+  @Delete(":userId/invites/:inviteId")
+  @HttpCode(204)
+  async revoke(
+    @Param("id", new ZodValidationPipe(WorkspaceIdParam)) id: string,
+    @CurrentUser() user: string,
+    @Param("userId", new ZodValidationPipe(UserIdParam)) target: string,
+    @Param("inviteId", new ZodValidationPipe(z.uuid())) invite: string,
+  ) {
+    await this.members.remove(id, user, target, "user", invite);
+  }
   @Post()
   @HttpCode(201)
   add(

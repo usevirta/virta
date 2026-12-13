@@ -16,3 +16,4 @@ export * from "./comment-body";
 export * from "./token-names";
 export * from "./agent-api";
 export * from "./project-access";
+export * from "./export-paths";

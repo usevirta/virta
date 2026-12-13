@@ -183,6 +183,13 @@
       "when": 1797123007901,
       "tag": "0026_project_user_state",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1797132190016,
+      "tag": "0027_workspace_invites",
+      "breakpoints": true
     }
   ]
 }

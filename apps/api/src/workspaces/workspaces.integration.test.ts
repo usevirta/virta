@@ -10,14 +10,22 @@ import { createBearerAuthenticate } from "@virta/mcp/auth";
 import { createServer, MCP_PATH } from "@virta/mcp/server";
 import { ToolRegistry } from "@virta/mcp/tools";
 import { registerWorkspaceTools } from "@virta/mcp/workspace";
-import { accessOutputs } from "@virta/schema";
+import { accessOutputs, agentOutputs, MemberDirectory } from "@virta/schema";
 import {
   ACCESS_EVENTS_CHANNEL,
   subscribeAccessEvents,
   type AccessChangedEvent,
 } from "@virta/schema/access-events";
 import { createCredentialVerifier, generateApiToken } from "@virta/schema/api-tokens";
-import { apiTokens, auditLog, createDb, users, workspaceMembers, type Db } from "@virta/schema/db";
+import {
+  apiTokens,
+  auditLog,
+  createDb,
+  oauthGrants,
+  users,
+  workspaceMembers,
+  type Db,
+} from "@virta/schema/db";
 import { findMcpCredential } from "@virta/schema/oauth";
 import { and, asc, eq } from "drizzle-orm";
 import { Redis } from "ioredis";
@@ -311,6 +319,24 @@ describe("workspaces and members", () => {
       await tool("member.add", { email: memberEmail, role: "editor" }),
     );
     expect((await readMail(memberEmail)).Text).toContain("Studio B");
+    const list = await client.callTool({
+      name: "member.list",
+      arguments: { includeDirectory: true },
+    });
+    const directory = agentOutputs["member.list"].parse(list.structuredContent).directory;
+    if (!directory) throw new Error("Missing member directory");
+    expect(directory.projects).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: projectId })]),
+    );
+    expect(directory.agents).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ kind: "token", userId: owner.id, name: "Design" }),
+      ]),
+    );
+    expect(directory.pending).toEqual(
+      expect.arrayContaining([expect.objectContaining({ email: memberEmail })]),
+    );
+
     const editor = await issue(userId);
     const deniedEmail = email();
     expect(await direct(editor.secret, "member.add", { email: deniedEmail, role: "admin" })).toBe(
@@ -570,6 +596,61 @@ describe("workspaces and members", () => {
   });
 
   describe("members", () => {
+    const directory = async (cookie: string, id: string) =>
+      MemberDirectory.parse(
+        await (await call(cookie, "GET", `/workspaces/${id}/members/directory`)).json(),
+      );
+    it("restricts resends and revocations and invalidates old links across reinvites", async () => {
+      const owner = await signIn(),
+        viewer = await signIn(),
+        stranger = await signIn();
+      const ws = await createWorkspace(owner.cookie);
+      const base = `/workspaces/${ws.id}/members`;
+      const member = await addMember(owner.cookie, ws.id, viewer.email, "viewer");
+      expect((await call(stranger.cookie, "GET", base + "/directory")).status).toBe(403);
+      const grant = {
+        workspaceId: ws.id,
+        userId: viewer.id,
+        clientId: "app",
+        clientName: "Assistant",
+        scopes: ["read", "write", "comment"],
+        resource: "https://mcp.example/mcp",
+      };
+      await db
+        .insert(oauthGrants)
+        .values([grant, { ...grant, clientId: "old", revokedAt: new Date() }]);
+      const data = await directory(owner.cookie, ws.id);
+      expect(data.agents).toEqual([
+        {
+          name: grant.clientName,
+          kind: "oauth",
+          userId: viewer.id,
+          scopes: ["read", "comment"],
+          lastUsedAt: null,
+        },
+      ]);
+      expect(data.activity).toEqual(
+        expect.arrayContaining([expect.objectContaining({ userId: owner.id })]),
+      );
+      expect(data.pending).toMatchObject([
+        { email: viewer.email, role: "viewer", userId: member.userId },
+      ]);
+      const path = base + "/" + member.userId + "/invites/" + data.pending[0]?.id;
+      expect((await call(viewer.cookie, "POST", path + "/resend")).status).toBe(403);
+      expect((await call(viewer.cookie, "DELETE", path)).status).toBe(403);
+      expect((await call(owner.cookie, "POST", path + "/resend")).status).toBe(204);
+      const link = /https?:\/\/\S+\/auth\/magic-link\/verify\?token=[\w-]+/.exec(
+        (await readMail(viewer.email)).Text,
+      )?.[0];
+      expect((await call(owner.cookie, "DELETE", path)).status).toBe(204);
+      expect((await directory(owner.cookie, ws.id)).pending).toEqual([]);
+      expect((await call(viewer.cookie, "GET", base)).status).toBe(403);
+      await addMember(owner.cookie, ws.id, viewer.email, "editor");
+      expect((await verifyLink(link ?? "")).status).toBe(401);
+      expect((await call(owner.cookie, "DELETE", path)).status).toBe(404);
+      expect((await directory(owner.cookie, ws.id)).pending).toMatchObject([{ role: "editor" }]);
+    });
+
     it("lists members for any member and forbids non-members", async () => {
       const owner = await signIn();
       const viewer = await signIn();
@@ -619,6 +700,8 @@ describe("workspaces and members", () => {
       expect(member.email).toBe(address);
       const [pending] = await db.select().from(users).where(eq(users.email, address));
       expect(pending?.id).toBe(member.userId);
+      const [invite] = (await directory(owner.cookie, ws.id)).pending;
+      expect(invite?.email).toBe(address);
 
       const mail = await readMail(address);
       expect(mail.Subject).toMatch(/invited you to Studio on Virta/);
@@ -633,6 +716,16 @@ describe("workspaces and members", () => {
       ]);
       const [row] = await auditRows(ws.id, "member.invite");
       expect(row?.meta).toMatchObject({ pendingUser: true });
+      expect((await directory(owner.cookie, ws.id)).pending).toEqual([]);
+      expect(
+        (
+          await call(
+            owner.cookie,
+            "DELETE",
+            `/workspaces/${ws.id}/members/${member.userId}/invites/${invite?.id}`,
+          )
+        ).status,
+      ).toBe(404);
     });
 
     it("rejects duplicates, bad bodies, and non-admins adding members", async () => {

@@ -197,6 +197,7 @@ const CONTRACT: Record<string, readonly McpScope[]> = {
   "audit.list": ["members"],
   "lock.forceRelease": ["members"],
   "member.add": ["members"],
+  "member.resend": ["members"],
   "member.remove": ["members"],
   "member.setRole": ["members"],
   "workspace.rename": ["members"],
@@ -239,6 +240,7 @@ const OPEN_WORLD = [
   "import.git",
   "library.publish",
   "member.add",
+  "member.resend",
   "shareLink.create",
 ];
 
@@ -366,6 +368,7 @@ describe("tool registry against the MX contracts", () => {
       "library.publish",
       "lock.forceRelease",
       "member.add",
+      "member.resend",
       "member.remove",
       "member.setRole",
       "override.set",
@@ -386,6 +389,7 @@ describe("tool registry against the MX contracts", () => {
         "audit.list",
         "lock.forceRelease",
         "member.add",
+        "member.resend",
         "member.remove",
         "member.setRole",
         "override.list",

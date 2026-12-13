@@ -12,7 +12,7 @@ import { SUPPORTED_LOCALES } from "./locales";
 import { MCP_SCOPES } from "./mcp-scopes";
 import { NotificationPage } from "./notifications";
 import { WORKSPACE_ROLES } from "./permissions";
-import { accessInputs, accessOutputs } from "./project-access";
+import { accessInputs, accessOutputs, MemberDirectory } from "./project-access";
 import { UiPrefs, UiPrefsPatch } from "./ui-prefs";
 
 export { versionFields, lockRequestFields } from "./history-agent";
@@ -126,7 +126,7 @@ export const agentInputs = {
     }),
   "session.whoami": empty,
   "workspace.get": empty,
-  "member.list": page,
+  "member.list": page.extend({ includeDirectory: z.boolean().optional() }),
   "audit.list": page.extend({
     cursor: z.string().min(1).max(128).optional(),
     action: z.enum(AUDIT_ACTIONS).optional(),
@@ -196,6 +196,7 @@ export const agentOutputs = {
     limits: z.strictObject({ importOrigins: z.int() }),
   }),
   "member.list": z.strictObject({
+    directory: MemberDirectory.optional(),
     members: z.array(
       z.strictObject({ userId: z.uuid(), name: z.string(), email: z.string(), role }),
     ),

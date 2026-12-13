@@ -63,6 +63,7 @@ const AGENT_ROUTES = {
   "POST /agent-api/member.add": "members",
   "POST /agent-api/member.setRole": "members",
   "POST /agent-api/member.remove": "members",
+  "POST /agent-api/member.resend": "members",
   "POST /agent-api/version.get": "read",
   "POST /agent-api/version.update": "write",
   "POST /agent-api/version.delete": "write",

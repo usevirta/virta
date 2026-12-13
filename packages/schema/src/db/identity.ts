@@ -1,6 +1,8 @@
 import {
   type AnyPgColumn,
   customType,
+  foreignKey,
+  unique,
   index,
   jsonb,
   pgEnum,
@@ -65,5 +67,27 @@ export const workspaceMembers = pgTable(
   (t) => [
     primaryKey({ columns: [t.workspaceId, t.userId] }),
     index("workspace_members_user_id_idx").on(t.userId),
+  ],
+);
+
+/** Membership is immediate. The invitation tracks acceptance of the emailed link. */
+export const workspaceInvites = pgTable(
+  "workspace_invites",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull(),
+    userId: uuid("user_id").notNull(),
+    email: citext("email").notNull(),
+    role: workspaceRole("role").notNull(),
+    invitedBy: uuid("invited_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+  },
+  (t) => [
+    unique().on(t.workspaceId, t.userId),
+    foreignKey({
+      columns: [t.workspaceId, t.userId],
+      foreignColumns: [workspaceMembers.workspaceId, workspaceMembers.userId],
+    }).onDelete("cascade"),
   ],
 );
