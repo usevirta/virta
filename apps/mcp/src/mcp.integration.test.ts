@@ -21,6 +21,12 @@ const ACTOR: McpActor = {
   clientName: "Laptop",
 };
 
+const WRITER: McpActor = {
+  ...ACTOR,
+  credentialId: "00000000-0000-4000-8000-000000000004",
+  scopes: ["write"],
+};
+
 const registry = new ToolRegistry()
   .register(
     defineTool({
@@ -79,8 +85,10 @@ const registry = new ToolRegistry()
 
 const server = createServer({
   registry,
-  authenticate: (req) =>
-    Promise.resolve(req.headers.authorization === "Bearer good" ? ACTOR : null),
+  authenticate: (req) => {
+    if (req.headers.authorization === "Bearer writer") return Promise.resolve(WRITER);
+    return Promise.resolve(req.headers.authorization === "Bearer good" ? ACTOR : null);
+  },
 });
 let base = "";
 
@@ -106,12 +114,11 @@ describe("MCP server over Streamable HTTP", () => {
   it("lists the registered tools with their input schemas", async () => {
     const client = await connect();
     const { tools } = await client.listTools();
-    expect(tools.map((tool) => tool.name.replaceAll("_", "."))).toEqual([
-      "stub.echo",
-      "stub.locked",
-      "stub.orphans",
-      "stub.crash",
-      "stub.write",
+    expect(tools.map((tool) => tool.name)).toEqual([
+      "stub_echo",
+      "stub_locked",
+      "stub_orphans",
+      "stub_crash",
     ]);
     const echo = tools.find((tool) => tool.name === "stub_echo");
     expect(echo).toMatchObject({ title: "Echo", description: "Returns its input and the caller" });
@@ -120,6 +127,13 @@ describe("MCP server over Streamable HTTP", () => {
       properties: { text: { type: "string" } },
       required: ["text"],
     });
+    await client.close();
+  });
+
+  it("lists only stub.write for a write-only credential", async () => {
+    const client = await connect("writer");
+    const { tools } = await client.listTools();
+    expect(tools.map((tool) => tool.name)).toEqual(["stub_write"]);
     await client.close();
   });
 

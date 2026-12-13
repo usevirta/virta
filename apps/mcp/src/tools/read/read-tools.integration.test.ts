@@ -64,8 +64,17 @@ describe("MCP read tools", () => {
     await harness.close();
   });
 
-  it("lists the tools with strict input schemas and operation annotations", async () => {
+  it("lists only tools requiring read for the reader", async () => {
     const { tools } = await client.listTools();
+    const reads = harness.tools.filter(({ permission }) => permission === "read");
+    expect(tools.map(({ name }) => name).sort()).toEqual(
+      reads.map(({ name }) => name.replaceAll(".", "_")).sort(),
+    );
+  });
+
+  it("lists the tools with strict input schemas and operation annotations", async () => {
+    const fullAccess = await harness.connect(TOKENS.allScopes);
+    const { tools } = await fullAccess.listTools();
     expect(tools.map((tool) => tool.name.replaceAll("_", ".")).sort()).toEqual([
       "asset.alias",
       "asset.delete",
@@ -203,6 +212,11 @@ describe("MCP read tools", () => {
       "workspace.get",
       "workspace.rename",
     ]);
+    const project = tools.find((tool) => tool.name === "project_get");
+    expect(project?.inputSchema).not.toHaveProperty("$schema");
+    expect(project?.inputSchema.properties?.projectId).toMatchObject({ format: "uuid" });
+    expect(project?.inputSchema.properties?.projectId).not.toHaveProperty("pattern");
+
     const writes: Record<string, { destructiveHint: boolean; idempotentHint: boolean }> = {
       "project.create": { destructiveHint: false, idempotentHint: false },
       "project.update": { destructiveHint: false, idempotentHint: false },

@@ -21,6 +21,7 @@ import {
   createProjectDoc,
   CURRENT_SCHEMA_VERSION,
   DocId,
+  MCP_SCOPES,
   newId,
   NodeId,
   PageId,
@@ -151,6 +152,7 @@ export type ReadHarness = {
   /** Read calls counted against the reader credential in the current rate window. */
   readerCalls: () => Promise<number>;
   wireframeSession: () => ReturnType<AgentSessions["forProject"]>;
+  tools: ReturnType<ToolRegistry["list"]>;
   callAsEditor: (name: string, args: unknown) => ReturnType<ToolRegistry["call"]>;
   connect: (token?: string) => Promise<Client>;
   endSessions: () => Promise<void>;
@@ -159,6 +161,7 @@ export type ReadHarness = {
 
 /** Bearer tokens the test server accepts, and the scopes each grants. */
 export const TOKENS = {
+  allScopes: "all-scopes-token",
   exporter: "export-only",
   designer: "design-tools",
   reader: "reader-token",
@@ -609,6 +612,7 @@ export async function startReadHarness(
   // Credentials: agent sessions reference their API token.
   const credentials: Record<string, McpActor> = {};
   for (const [token, scopes] of [
+    [TOKENS.allScopes, [...MCP_SCOPES]],
     [TOKENS.wireframe, ["read", "write", "lock", "wireframe"]],
     [TOKENS.editor, ["read", "write", "lock", "comment"]],
     [TOKENS.publisher, ["read", "export", "git"]],
@@ -726,6 +730,7 @@ export async function startReadHarness(
       otherLibrary,
     },
     wireframeSession: () => sessions.forProject(credentials[TOKENS.wireframe]!, project),
+    tools: registry.list(),
     callAsEditor: (name, args) => registry.call(name, args, credentials[TOKENS.editor] ?? null),
     connect: async (token = TOKENS.reader) => {
       const client = new Client({ name: "read-tests", version: "1.0.0" });

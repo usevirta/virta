@@ -1,3 +1,5 @@
+import { Client } from "@modelcontextprotocol/client";
+import { InMemoryTransport, McpServer } from "@modelcontextprotocol/server";
 import { effectiveScopes, MCP_SCOPES, type McpScope, type PROJECT_ROLES } from "@virta/schema";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -24,6 +26,29 @@ const echo = defineTool({
 });
 
 describe("ToolRegistry", () => {
+  it("checks every required scope on each tools/list request", async () => {
+    const registry = new ToolRegistry().register(echo).register({
+      ...echo,
+      name: "stub.edit",
+      permission: ["write", "lock"],
+    });
+    let current: McpActor = { ...actor, scopes: ["read", "write"] };
+    const server = new McpServer({ name: "test", version: "1" });
+    registry.install(server, () => current);
+    const client = new Client({ name: "test", version: "1" });
+    const [local, remote] = InMemoryTransport.createLinkedPair();
+    await server.connect(remote);
+    await client.connect(local);
+    try {
+      expect((await client.listTools()).tools.map(({ name }) => name)).toEqual(["stub_echo"]);
+      current = { ...actor, scopes: ["write", "lock"] };
+      expect((await client.listTools()).tools.map(({ name }) => name)).toEqual(["stub_edit"]);
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
+
   it("requires every scope before dispatch and during step-up", async () => {
     const registry = new ToolRegistry().register({
       ...echo,
