@@ -1,7 +1,8 @@
 import { can } from "@virta/schema";
-import { readFrameNode } from "@virta/schema/ops";
+import { readBreakpointSettings, readFrameNode, sameBreakpointSettings } from "@virta/schema/ops";
 import { useContext, useEffect } from "react";
 import { useYValue } from "../../collab/useYValue";
+import { activeBreakpoint } from "../../editor/visual/breakpoint";
 import { useVisualUndo } from "../../editor/visual/useVisualUndo";
 import { useT } from "../../i18n/hooks";
 import { LockBanner } from "../../locks/LockBanner";
@@ -12,7 +13,7 @@ import {
   usePageSourceDocId,
 } from "../../locks/usePageLock";
 import { useShortcutFormat, useShortcuts } from "../../shortcuts/useShortcut";
-import { Button, Icon, Kbd } from "../../ui";
+import { Badge, Button, Icon, Kbd, Tooltip } from "../../ui";
 import { useFrameModeState, useFrameModeSync, type FrameModeStore } from "./frame-mode";
 import { readPageLabel } from "./frame-props";
 import type { SelectionStore } from "../selection/selection-store";
@@ -32,6 +33,9 @@ type Props = {
 
 /** Private-use placeholder that marks where the bold page name goes in a translated sentence. */
 const NAME_SLOT = "\uE000";
+
+/** Below this width a breakpoint shows the mobile icon, as frame labels do. */
+const MOBILE_WIDTH = 768;
 
 /** Focus sits nowhere in particular (a click on the canvas leaves it on the body). */
 const focusOnCanvas = () =>
@@ -100,6 +104,16 @@ export function FrameModeBar({ project, boardId, selection, modes, enabled }: Pr
     useYValue(project.pages.y, () => readPageLabel(project, pageId)?.name) ??
     t("canvas.frame.untitled");
   const sourceDocId = usePageSourceDocId(pageId);
+  const settings = useYValue(
+    project.meta.y,
+    () => readBreakpointSettings(project),
+    sameBreakpointSettings,
+  );
+  const viewport = frameId === null ? undefined : frameOf(frameId)?.viewport;
+  const breakpoint =
+    settings && viewport
+      ? activeBreakpoint({ breakpointId: viewport.breakpointId, width: viewport.width }, settings)
+      : null;
   // Viewers select and inspect elements without asking for the lock they could not hold.
   const role = useContext(PageLocksContext)?.role;
   const mayEdit = role === undefined || can(role, "editProject");
@@ -114,12 +128,18 @@ export function FrameModeBar({ project, boardId, selection, modes, enabled }: Pr
     modes.exit();
   };
   const escapeKey = format("escape");
-  const done = (
-    <Button size="sm" variant={mode === "edit" ? "default" : "ghost"} onClick={exit}>
-      {t("canvas.frameMode.done")}
-      <Kbd>{escapeKey}</Kbd>
-    </Button>
-  );
+  // Interaction mode shows the key; edit mode keeps it in the tooltip (mock `updateBanner`).
+  const done =
+    mode === "edit" ? (
+      <Button size="sm" tip={t("canvas.frameMode.doneTip")} kbd={escapeKey} onClick={exit}>
+        {t("canvas.frameMode.done")}
+      </Button>
+    ) : (
+      <Button size="sm" variant="ghost" onClick={exit}>
+        {t("canvas.frameMode.done")}
+        <Kbd>{escapeKey}</Kbd>
+      </Button>
+    );
 
   if (mode === "edit" && lockedBy) {
     return (
@@ -194,6 +214,22 @@ export function FrameModeBar({ project, boardId, selection, modes, enabled }: Pr
           <Icon name={editing ? "lock" : "eye"} />
         </span>
         {sentence(text)}
+        {editing && breakpoint ? (
+          <Tooltip
+            content={
+              breakpoint.base
+                ? t("canvas.frameMode.stylesBase")
+                : t("canvas.frameMode.stylesMedia", { media: breakpoint.media ?? "" })
+            }
+          >
+            <Badge tone="accent" tabIndex={0}>
+              <Icon name={breakpoint.breakpoint.width < MOBILE_WIDTH ? "mobile" : "desktop"} />
+              {breakpoint.base
+                ? t("canvas.frameMode.baseStyles")
+                : t("canvas.frameMode.mediaStyles", { name: breakpoint.breakpoint.name })}
+            </Badge>
+          </Tooltip>
+        ) : null}
         <Button
           size="sm"
           variant="ghost"

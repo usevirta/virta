@@ -37,6 +37,12 @@
   background: var(--hover);
 }
 
+/* The menu caret is drawn at the size of the mark, as in the mock. */
+.v-logo .ic {
+  width: 26px;
+  height: 26px;
+}
+
 .v-logo .v-brand {
   transition: transform var(--dur-pop) var(--ease-pop);
 }
@@ -74,6 +80,7 @@
   background: var(--hover);
 }
 
+.v-crumb__ws,
 .v-crumb__proj {
   display: block;
   max-width: 140px;

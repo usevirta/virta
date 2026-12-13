@@ -48,7 +48,12 @@ function leftPanel(project: ProjectDocAccessor, readOnly = false): LeftPanelValu
     boards: [],
     boardId: BOARD,
     onBoardChange: () => undefined,
-    selection: { getSnapshot: () => [FRAME], subscribe: () => () => undefined, set: () => {} },
+    selection: {
+      getSnapshot: () => [FRAME],
+      subscribe: () => () => undefined,
+      set: () => {},
+      has: (id: string) => id === FRAME,
+    },
     readOnly,
     pageOps: { projectId: "project-1", role: "editor", project, api: {} },
   } as unknown as LeftPanelValue;

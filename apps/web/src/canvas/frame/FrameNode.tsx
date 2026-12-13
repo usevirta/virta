@@ -7,7 +7,7 @@ import {
   readPageDatasets,
   type PageDataset,
 } from "@virta/schema/ops";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useYValue } from "../../collab/useYValue";
 import { saveRecordingDuplicate } from "../../doc/undo";
 import { ElementDrag } from "../../editor/visual/ElementDrag";
@@ -83,6 +83,8 @@ const INITIAL_STATE: FrameHostState = {
 const sameDataset = (a: PageDataset | null, b: PageDataset | null) =>
   a === b || (a !== null && b !== null && JSON.stringify(a) === JSON.stringify(b));
 
+const noopSubscribe = () => () => undefined;
+
 /** Below this width the label shows a phone icon, otherwise a desktop one. */
 const MOBILE_WIDTH = 768;
 
@@ -122,6 +124,10 @@ export function FrameNode({ id, box, node, project }: NodeRendererProps) {
   const holdsLock = useHoldsPageLock(sourceDocId);
   const [state, setState] = useState<FrameHostState>(INITIAL_STATE);
   const panel = useLeftPanel();
+  const selection = panel?.selection;
+  const selected = useSyncExternalStore(selection?.subscribe ?? noopSubscribe, () =>
+    selection?.has(id),
+  );
   const boardId = BoardId.safeParse(panel?.boardId).data;
   const origin = pageLabel?.origin;
   const section =
@@ -327,6 +333,7 @@ export function FrameNode({ id, box, node, project }: NodeRendererProps) {
         page={pageName}
         snapshot={snapshotName ?? t("canvas.frame.defaultState")}
         viewport={viewportLabel}
+        selected={selected === true}
       >
         {!recorder &&
         snapshotId &&
@@ -367,6 +374,16 @@ export function FrameNode({ id, box, node, project }: NodeRendererProps) {
             </Badge>
           </Tooltip>
         )}
+        {mode === "edit" && holdsLock ? (
+          <span
+            className="lk-badge lk-badge--mine"
+            role="img"
+            aria-label={t("canvas.frameMode.lockHeld")}
+          >
+            <Icon name="lock" />
+            <span className="lk-badge__t">{t("locks.mine")}</span>
+          </span>
+        ) : null}
         <FrameBadges
           lockedBy={lockedBy}
           errors={state.errors}

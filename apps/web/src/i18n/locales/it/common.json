@@ -748,12 +748,21 @@
       "interact": "Interagisci",
       "interactTip": "Usa la pagina",
       "done": "Fine",
+      "doneTip": "Rilascia il lock",
+      "baseStyles": "Stili base",
+      "mediaStyles": "{{name}} @media",
+      "stylesBase": "Gli stili valgono per tutte le dimensioni",
+      "stylesMedia": "Gli stili vanno in @media {{media}}",
       "close": "Chiudi",
       "lockHeld": "Detieni il lock di questa pagina",
       "viewOnly": "Sola lettura",
       "notInSource": "{{tag}} · creato dallo script della pagina",
       "dragReorder": "Trascina per riordinare tra gli elementi vicini",
       "dragPosition": "Trascina per posizionare"
+    },
+    "hint": {
+      "text": "Doppio clic su un frame per modificarlo · Clic destro per le azioni · {{key}} cambia modalità",
+      "dismiss": "Chiudi il suggerimento"
     },
     "zoom": {
       "controls": "Controlli di zoom",
@@ -784,12 +793,20 @@
       "pen": "Disegno libero",
       "image": "Immagine",
       "comment": "Commento",
+      "prototype": "Collegamenti del prototipo",
+      "tokens": "Variabili e stili",
       "shapes": "Forme"
     },
     "frameTool": {
       "creating": "Creazione pagina"
     },
     "frameMenu": {
+      "edit": "Modifica la pagina",
+      "editShort": "Modifica",
+      "editShortcut": "Doppio clic",
+      "interact": "Interagisci",
+      "present": "Presenta da qui",
+      "presentShort": "Presenta",
       "snapshot": "Snapshot",
       "duplicateAsBreakpoint": "Duplica come breakpoint",
       "duplicateAsBreakpointShort": "Device",
@@ -850,6 +867,9 @@
       "zoomKeys": "{{modifier}} + rotella, pinch"
     },
     "actions": {
+      "exports": {
+        "title": "Esporta"
+      },
       "versions": {
         "save": "Salva versione"
       },
@@ -921,6 +941,7 @@
   },
   "locks": {
     "badge": "{{name}} detiene il lock",
+    "mine": "Tu",
     "banner": "{{name}} sta modificando · sola lettura",
     "discarded": "Le tue ultime modifiche sono state scartate perché il lock è passato a un’altra persona.",
     "handedOver": "Controllo di {{page}} passato a {{name}}",
@@ -2706,6 +2727,8 @@
     "startsFrom": "Stato iniziale: {{name}}",
     "record": "Registra stato",
     "duplicate": "Duplica come stato",
+    "recordShort": "Registra",
+    "duplicateShort": "Nuovo stato",
     "unknown": "Azione sconosciuta ({{kind}})",
     "uncheck": "Deseleziona",
     "text": "Testo digitato",

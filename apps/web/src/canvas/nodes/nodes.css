@@ -69,6 +69,11 @@
   color: var(--faint);
 }
 
+.nd-flabel.is-selected .nd-flabel__main,
+.nd-flabel.is-selected .nd-flabel__main b {
+  color: var(--accent);
+}
+
 .nd-flabel__meta {
   display: contents;
 }

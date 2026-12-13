@@ -18,6 +18,7 @@ import { createPrototypeStore, PrototypeContext } from "../../canvas/prototype/p
 import { boundsOfNodes, readBoardNodes } from "../../canvas/selection/board-nodes";
 import { createSelectionStore } from "../../canvas/selection/selection-store";
 import { SelectionLayer } from "../../canvas/selection/SelectionLayer";
+import { DockExtras } from "../../canvas/tools/DockExtras";
 import { EditShortcuts } from "../../canvas/tools/EditShortcuts";
 import { FrameToolLayer } from "../../canvas/tools/FrameToolLayer";
 import { useActiveTool, useToolShortcuts } from "../../canvas/tools/tool-hooks";
@@ -486,6 +487,8 @@ export function EditorRoute({
     pageOps,
     readOnly: doc.readOnly,
     deletes,
+    modes: frameModes,
+    present: prototype.present ? (frameId) => prototype.present?.({ frameId }) : null,
   });
   // The main menu opens the project settings after the entries the app provides.
   const menu = useMemo(
@@ -637,6 +640,7 @@ export function EditorRoute({
                         showBoard ? (
                           <>
                             <Toolbar store={tools} camera={camera} />
+                            {currentBoard && <DockExtras />}
                             {currentBoard && <WorkshopMenu />}
                           </>
                         ) : null

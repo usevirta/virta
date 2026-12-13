@@ -10,6 +10,7 @@ import {
   type Insets,
 } from "./camera";
 import { CameraContext } from "./camera-hooks";
+import { CanvasHint } from "./CanvasHint";
 import { clientToScreen } from "./coords";
 import { ZoomDock, ZOOM_SHORTCUTS } from "./ZoomControls";
 import "./canvas.css";
@@ -216,6 +217,7 @@ export function Viewport({ camera, handTool = false, bounds, children, overlay }
           {children}
         </div>
         {overlay}
+        <CanvasHint />
         {mode === "classic" ? <ZoomDock camera={camera} /> : null}
       </div>
     </CameraContext>

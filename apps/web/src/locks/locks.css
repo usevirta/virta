@@ -21,6 +21,11 @@
   height: 11px;
 }
 
+.lk-badge--mine {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
 .lk-badge--agent {
   padding-left: 2px;
   background: var(--raised);
@@ -60,7 +65,7 @@
   color: var(--text);
   border-radius: var(--r-pill);
   box-shadow: var(--shadow-dock);
-  font-size: var(--fs-sm);
+  font-size: var(--fs);
   white-space: nowrap;
   pointer-events: auto;
   animation: v-pop-in var(--dur-pop) var(--ease-pop) both;

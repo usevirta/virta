@@ -95,3 +95,67 @@
   outline: none;
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
+
+/* Tip pill at the bottom left (mock shell.css .bd-hint); in Focus it clears the dock and the pills. */
+.bd-hint {
+  position: absolute;
+  z-index: var(--z-canvas-ui);
+  left: 14px;
+  bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 6px 6px 6px var(--sp-3);
+  background: color-mix(in srgb, var(--raised) 88%, transparent);
+  backdrop-filter: blur(8px);
+  border-radius: var(--r-pill);
+  box-shadow: var(--shadow-sm);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  cursor: default;
+}
+
+.bd-hint b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.bd-hint__x {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--faint);
+}
+
+.bd-hint__x:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+/* The workshop timer and results sit in the same corner: the tip steps aside. */
+.v-canvas-wrap:has(.ws-live) .bd-hint {
+  left: 112px;
+}
+
+.v-app[data-mode="focus"] .bd-hint {
+  bottom: 22px;
+  max-width: calc(50vw - 360px);
+}
+
+.v-app[data-mode="focus"] .v-canvas-wrap:has(.ws-live) .bd-hint {
+  max-width: calc(50vw - 458px);
+}
+
+.v-app[data-mode="focus"] .bd-hint span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 1320px) {
+  .v-app[data-mode="focus"] .bd-hint {
+    display: none;
+  }
+}
