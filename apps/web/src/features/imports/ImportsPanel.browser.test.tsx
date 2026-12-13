@@ -107,8 +107,7 @@ describe("ImportsManager", () => {
     const repo = "https://github.com/acme/ui";
     await userEvent.fill(screen.getByRole("textbox", { name: "Repository" }), repo);
     await userEvent.fill(screen.getByRole("textbox", { name: "Entry" }), "kit.js");
-    const rebuild = screen.getByRole("button", { name: "Rebuild" });
-    await rebuild.click();
+    await screen.getByRole("button", { name: "Build", exact: true }).click();
     await expect.element(screen.getByText("Build passed")).toBeVisible();
     await expect.element(screen.getByText("Compiled kit.js")).toBeVisible();
     expect(calls.find((call) => call.method === "POST")?.body).toEqual({
@@ -118,7 +117,7 @@ describe("ImportsManager", () => {
       entry: "kit.js",
       build: "none",
     });
-    await rebuild.click();
+    await screen.getByRole("button", { name: "Rebuild", exact: true }).click();
     await expect
       .poll(() => calls.filter((call) => call.method === "POST").map((call) => call.url))
       .toEqual([path, `${path}/${NEW}/rebuild`]);

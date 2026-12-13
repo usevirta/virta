@@ -167,6 +167,7 @@ export function ComponentEditor({
             editable={editable}
             canWriteNow={lock.canWriteNow}
             projectId={projectId}
+            libraryName={libraryName}
           />
           <SourceSection
             project={project}
@@ -197,9 +198,17 @@ type IdentityProps = {
   editable: boolean;
   canWriteNow: () => boolean;
   projectId: string | null;
+  libraryName?: string;
 };
 
-function IdentitySection({ project, component, editable, canWriteNow, projectId }: IdentityProps) {
+function IdentitySection({
+  project,
+  component,
+  editable,
+  canWriteNow,
+  projectId,
+  libraryName,
+}: IdentityProps) {
   const t = useT("common");
   const api = useApi();
   const toast = useToast();
@@ -315,7 +324,7 @@ function IdentitySection({ project, component, editable, canWriteNow, projectId 
       </Prop>
       <Prop label={t("components.editor.identity.library")}>
         <span className="ce-muted">
-          {t("components.editor.projectLibrary")}{" "}
+          {libraryName ?? t("components.editor.projectLibrary")}{" "}
           <span className="ce-faint">{t("components.editor.identity.prefix", { prefix })}</span>
         </span>
       </Prop>

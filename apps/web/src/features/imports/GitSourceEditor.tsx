@@ -130,6 +130,13 @@ function GitBuild({
               id={prefix + field}
               className="v-mono"
               required
+              placeholder={
+                field === "repo"
+                  ? t("imports.git.repoHint")
+                  : field === "entry"
+                    ? t("imports.git.entryHint")
+                    : undefined
+              }
               spellCheck={false}
               value={source[field]}
               disabled={busy || (field === "repo" && !!current)}
@@ -163,7 +170,7 @@ function GitBuild({
         <span className="imp-spacer" />
         <Button type="submit" variant="primary" disabled={busy}>
           <Icon name="replay" />
-          {t(busy ? "imports.git.progress" : "imports.git.rebuild")}
+          {t(busy ? "imports.git.progress" : current ? "imports.git.rebuild" : "imports.git.start")}
         </Button>
       </div>
       {error && <p role="alert">{error}</p>}
@@ -173,7 +180,7 @@ function GitBuild({
         </p>
       )}
       <div className="v-section__head imp-section-head">{t("imports.git.log")}</div>
-      <pre className="imp-log v-mono">{build?.log}</pre>
+      <pre className="imp-log v-mono">{build?.log || t("imports.git.logEmpty")}</pre>
     </form>
   );
 }

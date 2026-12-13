@@ -2703,6 +2703,10 @@
       "passed": "Build passed",
       "failed": "Build failed",
       "progress": "Building…",
+      "repoHint": "https://github.com/org/repo",
+      "entryHint": "src/main.ts",
+      "start": "Build",
+      "logEmpty": "No build yet. The log appears here.",
       "rebuild": "Rebuild",
       "log": "Last build log",
       "invalid": "Use a GitHub HTTPS URL, a valid ref and a relative entry path."

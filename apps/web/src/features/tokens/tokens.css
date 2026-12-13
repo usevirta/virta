@@ -245,7 +245,7 @@
 }
 
 .tk-none {
-  padding: 24px 16px;
+  padding: 24px 16px 8px;
   color: var(--muted);
   text-align: center;
 }
@@ -324,6 +324,11 @@
   width: auto;
   margin: 8px 10px;
   color: var(--muted);
+}
+
+.tk-none + .tk-addrow {
+  width: fit-content;
+  margin: 0 auto;
 }
 
 .tk-group .v-row__label {

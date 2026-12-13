@@ -2769,6 +2769,10 @@
       "passed": "Build riuscita",
       "failed": "Build fallita",
       "progress": "Build in corso…",
+      "repoHint": "https://github.com/org/repo",
+      "entryHint": "src/main.ts",
+      "start": "Avvia build",
+      "logEmpty": "Nessuna build. Il log comparirà qui.",
       "rebuild": "Ricompila",
       "log": "Log ultima build",
       "invalid": "Usa un URL HTTPS di GitHub, un riferimento valido e un percorso relativo."
