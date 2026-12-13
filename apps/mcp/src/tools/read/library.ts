@@ -11,7 +11,7 @@ export function registerLibraryReads(registry: ToolRegistry, deps: AgentApi) {
       name: "library.get",
       title: "Get library",
       description:
-        "Include versions or changes. Set draft to true to also read live library content and tokens with library scope.",
+        "Include versions or changes. Pass versionId for the changes in that publication. Set draft to true to also read live library content and tokens with library scope.",
       input: agentInputs["library.get"].extend({ draft: z.boolean().optional() }),
       permission: "read",
       draftTarget: "explicit",

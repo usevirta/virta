@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger, ServiceUnavailableException } from "@nestjs/common";
+import { usedComponentDefinitions } from "@virta/render/components";
 import {
   componentSourceDocId,
   componentSourceToJSON,
@@ -25,6 +26,7 @@ import { AuditService } from "../audit/audit.service";
 import { DocFlushService } from "../collab/doc-flush.service";
 import { DB } from "../db/db.module";
 import { LibrariesService } from "./libraries.service";
+import { LibraryContentService, versionComponentDto } from "./library-content";
 import { diffLibrary, libraryState, type LibraryChange, type LibraryState } from "./library-diff";
 
 export type LibraryVersionDto = {
@@ -39,6 +41,8 @@ export type LibraryChangesDto = {
   /** Number of the latest published version the draft is compared to; null before any. */
   base: number | null;
   changes: LibraryChange[];
+  /** Last published previews for entries no longer in the draft. */
+  removed?: { components: ReturnType<typeof versionComponentDto>[]; tokens: unknown };
 };
 
 type Executor = Pick<Db, "select">;
@@ -76,6 +80,7 @@ export class PublishService {
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(LibrariesService) private readonly libraries: LibrariesService,
     @Inject(DocFlushService) private readonly docFlush: DocFlushService,
+    @Inject(LibraryContentService) private readonly content: LibraryContentService,
   ) {}
 
   /** Published versions, newest first, for any member of the workspace. */
@@ -103,16 +108,60 @@ export class PublishService {
     }));
   }
 
+  /** Compare immutable checkpoints only on expansion. Both versions must belong to this library. */
+  async versionChanges(
+    libraryId: string,
+    versionId: string,
+    userId: string,
+  ): Promise<LibraryChangesDto> {
+    await this.libraries.resolve(this.db, libraryId, userId);
+    const [version] = await this.db
+      .select({ number: libraryVersions.number })
+      .from(libraryVersions)
+      .where(and(eq(libraryVersions.libraryId, libraryId), eq(libraryVersions.id, versionId)));
+    if (!version) throw new NotFoundError("Library version not found");
+    const [previous] = await this.db
+      .select({ id: libraryVersions.id, number: libraryVersions.number })
+      .from(libraryVersions)
+      .where(
+        and(
+          eq(libraryVersions.libraryId, libraryId),
+          eq(libraryVersions.number, version.number - 1),
+        ),
+      );
+    const [before, after] = await Promise.all([
+      previous ? this.content.content(previous.id) : null,
+      this.content.content(versionId),
+    ]);
+    return {
+      base: previous?.number ?? null,
+      changes: diffLibrary(before?.state ?? null, after.state),
+    };
+  }
+
   /** Components and tokens of the draft added, changed or removed since the latest version. */
-  async changes(libraryId: string, userId: string): Promise<LibraryChangesDto> {
+  async changes(
+    libraryId: string,
+    userId: string,
+    previewRemoved = false,
+  ): Promise<LibraryChangesDto> {
     const { library } = await this.libraries.resolve(this.db, libraryId, userId);
     const draft = await this.readDraft(library.id, library.docId);
     const latest = await this.latest(this.db, libraryId);
-    const before = latest ? await this.published(this.db, latest) : null;
-    return {
-      base: latest?.number ?? null,
-      changes: diffLibrary(before?.state ?? null, draft.state),
-    };
+    const before = latest ? await this.content.content(latest.id) : null;
+    const changes = diffLibrary(before?.state ?? null, draft.state);
+    const result = { base: latest?.number ?? null, changes };
+    // Removed entries no longer have a live document to preview.
+    if (!previewRemoved || !before || !changes.some((entry) => entry.change === "removed"))
+      return result;
+    const tags = changes.flatMap((entry) =>
+      entry.kind === "component" && entry.change === "removed" ? [entry.tag] : [],
+    );
+    // Include nested masters a removed component still needs, at the same publication.
+    const components = tags.length
+      ? usedComponentDefinitions(Array.from(before.components.values(), versionComponentDto), tags)
+      : [];
+    return { ...result, removed: { components, tokens: before.tokens } };
   }
 
   /**

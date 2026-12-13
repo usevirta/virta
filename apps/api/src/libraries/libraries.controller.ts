@@ -119,13 +119,22 @@ export class LibrariesController {
     return this.publishing.versions(libraryId, userId);
   }
 
+  @Get("versions/:versionId/changes")
+  versionChanges(
+    @Param("id", new ZodValidationPipe(IdParam)) libraryId: string,
+    @Param("versionId", new ZodValidationPipe(IdParam)) versionId: string,
+    @CurrentUser() userId: string,
+  ): Promise<LibraryChangesDto> {
+    return this.publishing.versionChanges(libraryId, versionId, userId);
+  }
+
   /** What publishing now would include: the draft compared to the latest version. */
   @Get("changes")
   changes(
     @Param("id", new ZodValidationPipe(IdParam)) libraryId: string,
     @CurrentUser() userId: string,
   ): Promise<LibraryChangesDto> {
-    return this.publishing.changes(libraryId, userId);
+    return this.publishing.changes(libraryId, userId, true);
   }
 
   /** Publishes the draft as the next version; 409 `conflict` when nothing changed. */

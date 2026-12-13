@@ -111,12 +111,17 @@ async function setup(authoring = false) {
           }
           if (table !== libraryVersions)
             return Object.assign([{ libraryId }], { for: () => [{ libraryId }] });
-          if (authoring) return { orderBy: () => ({ limit: () => [] }) };
           const { params } = new PgDialect().sqlToQuery(where);
+          if (authoring && params.length === 1) return { orderBy: () => ({ limit: () => [] }) };
           const releases = [
             { id: versionId, libraryId, number: 1 },
             { id: foreignVersionId, libraryId: "other", number: 3 },
           ];
+          if (authoring)
+            return [...releases, { id: latest.id, libraryId, number: 2 }].filter(
+              (row) =>
+                row.libraryId === params[0] && (row.number === params[1] || row.id === params[1]),
+            );
           return releases.filter(
             (row) => row.id === params[0] && (params.length === 1 || row.libraryId === params[1]),
           );
@@ -219,6 +224,7 @@ async function setup(authoring = false) {
     web: module.get(LinksController),
     links: module.get(LinksService),
     controller: module.get(AgentLibraryController),
+    publishing: module.get(PublishService),
     projects,
     libraries,
     publish,
@@ -416,4 +422,26 @@ it("rewrites nested instances once each and refuses partial replacements", () =>
   expect(html.toJSON()).toBe(
     '<local-card data-vid="12345678"><local-action></local-action></local-card><!-- <acme-card> -->',
   );
+});
+
+it("compares a publication to its predecessor for viewers and refuses a foreign version before reading its content", async () => {
+  const { publishing, membership, content } = await setup(true);
+  membership.role = "viewer";
+  const load = vi.spyOn(content, "content").mockImplementation((id) => {
+    const published = release("acme-card");
+    published.state.components.set(componentId, { name: "Card", tag: "acme-card", content: id });
+    return published;
+  });
+  await expect(
+    publishing.versionChanges(libraryId, foreignVersionId, userId),
+  ).rejects.toMatchObject({ code: "not_found" });
+  expect(load).not.toHaveBeenCalled();
+  expect(await publishing.versionChanges(libraryId, versionId, userId)).toMatchObject({
+    base: null,
+    changes: [{ change: "added", tag: "acme-card" }],
+  });
+  expect(await publishing.versionChanges(libraryId, latest.id, userId)).toMatchObject({
+    base: 1,
+    changes: [{ change: "changed", tag: "acme-card" }],
+  });
 });

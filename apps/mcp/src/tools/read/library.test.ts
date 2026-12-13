@@ -1,6 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import { MAX_INITIAL_SOURCE } from "@virta/schema";
+import {
+  createComponent,
+  createProjectDoc,
+  projectDoc,
+  newId,
+  MAX_INITIAL_SOURCE,
+} from "@virta/schema";
 import { drizzle } from "drizzle-orm/pg-proxy";
 import { expect, it, vi } from "vitest";
 import { createBearerAuthenticate } from "../../auth";
@@ -9,9 +15,10 @@ import { ToolRegistry } from "../registry";
 import { registerComponentWrites } from "../write/component";
 import { registerLibraryWrites } from "../write/library";
 import { registerTokenWrites } from "../write/tokens";
-import { registerComponentTools } from "./component";
+import { componentPage, componentPaging, registerComponentTools } from "./component";
 import { registerLibraryReads } from "./library";
 import { registerTokenTools } from "./tokens";
+import type { AgentSession } from "../../session/agent-session";
 import type { Db } from "@virta/schema/db";
 import type { LockRegistry } from "@virta/schema/lock-registry";
 import type { McpCredential } from "@virta/schema/oauth";
@@ -234,6 +241,7 @@ it("checks draft scope, workspace and membership before opening collab for reads
     connect,
   });
   const registry = new ToolRegistry({ sessions });
+  registerComponentTools(registry, { db });
   registerTokenTools(registry);
   registerTokenWrites(registry, { db });
   try {
@@ -244,6 +252,9 @@ it("checks draft scope, workspace and membership before opening collab for reads
     member.run(actor.workspaceId, actor.userId, "editor");
     const denied = async (libraryId: string, code: string, who = actor) => {
       const operation = { action: "collection.create", name: "Brand" };
+      expect(
+        (await registry.call("component.list", { libraryId }, who)).structuredContent,
+      ).toMatchObject({ code });
       expect(
         (await registry.call("tokens.get", { libraryId }, who)).structuredContent,
       ).toMatchObject({ code });
@@ -270,4 +281,67 @@ it("checks draft scope, workspace and membership before opening collab for reads
     await sessions.closeAll();
     sql.close();
   }
+});
+
+it("lists every axis value alongside the existing variant names for a library draft", async () => {
+  const doc = createProjectDoc(
+    {
+      libraryPrefix: "kit",
+      settings: {
+        breakpoints: [{ id: "desktop", name: "Desktop", width: 1280 }],
+        defaultBreakpointId: "desktop",
+        visualEditor: { writeTailwind: false },
+      },
+    },
+    "system",
+  );
+  const project = projectDoc(doc);
+  const variants = [
+    { name: "tone", values: ["primary", "inverse"] },
+    { name: "size", values: ["sm", "lg"] },
+  ];
+  const result = createComponent(
+    project,
+    { id: newId<"ComponentId">(), tag: "kit-card", name: "Card", variants },
+    {},
+    "system",
+  );
+  expect(result.ok).toBe(true);
+  const session = {
+    libraryId: target.libraryId,
+    project: () => Promise.resolve(project),
+  } as unknown as AgentSession;
+  const page = componentPaging(target.libraryId, {}, { limit: 10 });
+  expect(await componentPage({} as Db, session, page, {})).toMatchObject({
+    components: [
+      {
+        tag: "kit-card",
+        library: { kind: "draft", id: target.libraryId },
+        variants: ["tone", "size"],
+        variantAxes: variants,
+      },
+    ],
+  });
+  doc.destroy();
+});
+
+it("reads a published diff through library.get without needing draft scope", async () => {
+  const { request, actor, registry } = await setup(["read"]);
+  const input = { libraryId: target.libraryId, versionId: randomUUID() };
+  const result = {
+    id: target.libraryId,
+    name: "Kit",
+    prefix: "kit",
+    createdAt: new Date().toISOString(),
+    latestVersion: 2,
+    hasDraftChanges: null,
+    linkedProjects: 0,
+    versionChanges: {
+      base: 1,
+      changes: [{ kind: "component", id: "a", name: "Card", tag: "kit-card", change: "changed" }],
+    },
+  };
+  request.mockResolvedValueOnce(Response.json(result));
+  expect((await registry.call("library.get", input, actor)).structuredContent).toEqual(result);
+  expect(JSON.parse(request.mock.calls[0]?.[1]?.body as string)).toEqual(input);
 });

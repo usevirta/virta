@@ -27,6 +27,7 @@ function summaryOf({ library, component }: LibraryComponent) {
     library,
     props: component.props.map((prop) => prop.name),
     slots: component.slots.map((slot) => slot.name),
+    variantAxes: (component.variants ?? []).map(({ name, values }) => ({ name, values })),
     variants: (component.variants ?? []).map((axis) => axis.name),
   };
 }
@@ -113,7 +114,7 @@ export function registerComponentTools(registry: ToolRegistry, deps: { db: Db })
       name: "component.list",
       title: "List components",
       description:
-        "Components the project can use: its own library and the linked libraries (at the version the project reads), with tag, props, slots and variants. Filter by library or text; paged: pass nextCursor back as cursor.",
+        "List a workspace draft by libraryId (library scope) or project and linked components by projectId, with tags, props, slots, variant names and variantAxes with every value. Filter by library or text; paged: pass nextCursor back as cursor.",
       input: z.strictObject({
         ...contentTarget,
         library: LibraryInput.optional(),

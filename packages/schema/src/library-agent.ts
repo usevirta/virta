@@ -26,6 +26,7 @@ export const libraryInputs = {
   "library.publish": library.extend({ notes: z.string().trim().max(5000).optional() }),
   "library.list": z.strictObject({}),
   "library.get": library.extend({
+    versionId: z.uuid().optional(),
     include: z
       .array(z.enum(["versions", "changes"]))
       .max(2)
@@ -80,6 +81,10 @@ const link = position.extend({
   componentPins: z.array(z.strictObject({ componentId: ComponentId, number: count })),
   updates: count,
 });
+const changes = z.strictObject({
+  base: count.nullable(),
+  changes: z.array(z.union([token, component])),
+});
 export const libraryOutputs = {
   "library.create": library,
   "library.update": summary.extend({ prefix: z.string(), createdAt: z.iso.datetime() }),
@@ -97,9 +102,8 @@ export const libraryOutputs = {
     versions: z
       .array(version.extend({ publishedBy: z.strictObject({ id: z.uuid(), name: z.string() }) }))
       .optional(),
-    changes: z
-      .strictObject({ base: count.nullable(), changes: z.array(z.union([token, component])) })
-      .optional(),
+    changes: changes.optional(),
+    versionChanges: changes.optional(),
   }),
   "library.updates": z.strictObject({
     updates: position.extend({

@@ -726,6 +726,11 @@ describe("libraries", () => {
     };
     expect(v2.number).toBe(2);
     expect(v2.changes.map((change) => change.change)).toEqual(["changed"]);
+    const history = (id: string) =>
+      call(viewer.cookie, "GET", `/libraries/${library.id}/versions/${id}/changes`);
+    expect(await (await history(v1.id)).json()).toEqual(pending);
+    expect(await (await history(v2.id)).json()).toEqual({ base: 1, changes: v2.changes });
+    expect((await history(randomUUID())).status).toBe(404);
 
     const [row1] = await db.select().from(libraryVersions).where(eq(libraryVersions.id, v1.id));
     const [row2] = await db.select().from(libraryVersions).where(eq(libraryVersions.id, v2.id));

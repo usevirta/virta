@@ -149,7 +149,7 @@ export class AgentLibraryController {
   async get(
     @CurrentAgent() agent: McpCredential,
     @Body(new ZodValidationPipe(agentInputs["library.get"]))
-    { libraryId, include }: Input<"library.get">,
+    { libraryId, include, versionId }: Input<"library.get">,
   ) {
     const row = await this.libraries.get(
       libraryId,
@@ -161,6 +161,9 @@ export class AgentLibraryController {
       ...summary,
       prefix: row.prefix,
       createdAt: row.createdAt,
+      ...(versionId
+        ? { versionChanges: await this.publish.versionChanges(libraryId, versionId, agent.userId) }
+        : {}),
       ...(include?.includes("versions")
         ? { versions: await this.publish.versions(libraryId, agent.userId) }
         : {}),
