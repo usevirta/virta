@@ -1,4 +1,4 @@
-import { DEFAULT_MCP_SCOPES, MCP_SCOPES, effectiveScopes, can, type McpScope } from "@virta/schema";
+import { MCP_SCOPES, effectiveScopes, can, type McpScope } from "@virta/schema";
 import { useId, useRef, useState, type FormEvent } from "react";
 import { z } from "zod";
 import { useApi } from "../../app/api-context";
@@ -55,7 +55,8 @@ function isExpiryOption(value: string): value is ExpiryOption {
 type Draft = { name: string; scopes: McpScope[]; expiry: ExpiryOption };
 const emptyDraft = (): Draft => ({
   name: "",
-  scopes: [...DEFAULT_MCP_SCOPES],
+  // A token made by hand starts read-only: the user adds what the client needs.
+  scopes: ["read"],
   expiry: DEFAULT_EXPIRY,
 });
 
