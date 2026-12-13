@@ -25,6 +25,7 @@ import {
 import { linkedTokenSets, useLinkedLibraries } from "../../canvas/frame/linked-libraries";
 import { useT } from "../../i18n/hooks";
 import { useLeftPanel } from "../../panels/left/left-context";
+import { BoardPreviewSwitch } from "../../panels/right/FrameModes";
 import { definePanel } from "../../shell/panels/registry";
 import {
   Badge,
@@ -344,6 +345,7 @@ export function TokensEditorView({ projectId, project, readOnly }: Props) {
         onValueChange={setView}
         options={VIEWS.map((value) => ({ value, label: t(`tabs.${value}`) }))}
       />
+      <BoardPreviewSwitch project={project} />
       {view === "variables" && collections.length > 0 ? (
         <Search
           className="tk-search"

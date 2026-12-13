@@ -472,7 +472,7 @@ describe("AssetsDrawer", () => {
     });
     const { screen, calls } = await renderDrawer(fake, { assetId: HERO });
 
-    await expect.element(screen.getByText("asset://@logo")).toBeVisible();
+    await expect.element(screen.getByText("asset://@logo").first()).toBeVisible();
     const alias = screen.getByRole("textbox", { name: "Alias" });
     const save = screen.getByRole("button", { name: "Save alias" });
     await expect.element(alias).toHaveValue("logo");
@@ -486,7 +486,7 @@ describe("AssetsDrawer", () => {
 
     await userEvent.fill(alias, "brand");
     await save.click();
-    await expect.element(screen.getByText("asset://@brand")).toBeVisible();
+    await expect.element(screen.getByText("asset://@brand").first()).toBeVisible();
     expect(sent(calls, "PATCH", `${ALIASES}/logo`)).toEqual([{ alias: "brand" }]);
 
     await userEvent.upload(screen.getByTestId("assets-replace-file"), hello("moodboard-v2.jpg"));
@@ -496,7 +496,7 @@ describe("AssetsDrawer", () => {
       .element(screen.getByRole("status", { name: "moodboard-v2.jpg" }))
       .not.toBeInTheDocument();
     await expect.element(screen.getByText("moodboard-v2.jpg", { exact: true })).toBeVisible();
-    await expect.element(screen.getByText("asset://@brand")).toBeVisible();
+    await expect.element(screen.getByText("asset://@brand").first()).toBeVisible();
   });
 
   it("shows no upload controls to viewers", async () => {

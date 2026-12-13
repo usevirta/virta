@@ -6,7 +6,7 @@ import { useYValue } from "../../collab/useYValue";
 import { useT } from "../../i18n/hooks";
 import { useAssetUrl } from "../../panels/left/assets/AssetThumb";
 import { useLeftPanel } from "../../panels/left/left-context";
-import { Badge, Field, Select } from "../../ui";
+import { Badge, Field, Icon, Select } from "../../ui";
 import type { Asset } from "../../panels/left/assets/assets-api";
 import type { ProjectDocAccessor } from "@virta/schema";
 
@@ -79,6 +79,15 @@ export function FontSpecimen({ asset }: { asset: Asset }) {
   );
 }
 
+/** The rules as multi-line CSS for display: one declaration per line. */
+function prettyFontFaces(css: string): string {
+  return css
+    .replace(/\{\s*/g, "{\n  ")
+    .replace(/;\s*(?=\S)/g, ";\n  ")
+    .replace(/;?\s*\}/g, ";\n}")
+    .replace(/\}\s*(?=@)/g, "}\n\n");
+}
+
 export function FontsManager({ asset, editable }: { asset: Asset; editable: boolean }) {
   const t = useT("common");
   const project = useLeftPanel()?.project ?? null;
@@ -92,53 +101,68 @@ export function FontsManager({ asset, editable }: { asset: Asset; editable: bool
   return (
     <section className="as-sec" aria-label={t("assets.fonts.family")}>
       <h3 className="as-h">{t("assets.fonts.family")}</h3>
-      {face && <Badge tone="success">{t("assets.fonts.available")}</Badge>}
-      <Field
-        key={family}
-        aria-label={t("assets.fonts.family")}
-        pre={t("assets.fonts.family")}
-        disabled={!editable}
-        defaultValue={family}
-        onBlur={(event) => {
-          const result = FontFace.shape.family.safeParse(event.target.value);
-          if (result.success) save({ family: result.data });
-          else event.target.value = family;
-        }}
-      />
-      <Field
-        key={face?.weight}
-        aria-label={t("assets.fonts.weight")}
-        pre={t("assets.fonts.weight")}
-        type="number"
-        min={1}
-        max={1000}
-        disabled={!editable}
-        defaultValue={face?.weight ?? 400}
-        onBlur={(event) => {
-          const result = FontFace.shape.weight.safeParse(event.target.valueAsNumber);
-          if (result.success) save({ weight: result.data });
-          else event.target.value = String(face?.weight ?? 400);
-        }}
-      />
-      <Select
-        aria-label={t("assets.fonts.style")}
-        disabled={!editable}
-        value={face?.style ?? FontFace.shape.style.options[0]}
-        onChange={(event) => save({ style: FontFace.shape.style.parse(event.target.value) })}
-      >
-        {FontFace.shape.style.options.map((style) => (
-          <option key={style} value={style}>
-            {t(`assets.fonts.${style}`)}
-          </option>
-        ))}
-      </Select>
+      <div className="as-famrow">
+        <b style={{ fontFamily: `"${family}", Georgia, serif` }}>{family}</b>
+        {face && (
+          <Badge tone="success">
+            <Icon name="check" size="sm" />
+            {t("assets.fonts.available")}
+          </Badge>
+        )}
+      </div>
+      <div className="as-fontform">
+        <Field
+          key={family}
+          aria-label={t("assets.fonts.family")}
+          pre={t("assets.fonts.family")}
+          disabled={!editable}
+          defaultValue={family}
+          onBlur={(event) => {
+            const result = FontFace.shape.family.safeParse(event.target.value);
+            if (result.success) save({ family: result.data });
+            else event.target.value = family;
+          }}
+        />
+        <Field
+          key={face?.weight}
+          aria-label={t("assets.fonts.weight")}
+          pre={t("assets.fonts.weight")}
+          type="number"
+          min={1}
+          max={1000}
+          disabled={!editable}
+          defaultValue={face?.weight ?? 400}
+          onBlur={(event) => {
+            const result = FontFace.shape.weight.safeParse(event.target.valueAsNumber);
+            if (result.success) save({ weight: result.data });
+            else event.target.value = String(face?.weight ?? 400);
+          }}
+        />
+        <Select
+          aria-label={t("assets.fonts.style")}
+          disabled={!editable}
+          value={face?.style ?? FontFace.shape.style.options[0]}
+          onChange={(event) => save({ style: FontFace.shape.style.parse(event.target.value) })}
+        >
+          {FontFace.shape.style.options.map((style) => (
+            <option key={style} value={style}>
+              {t(`assets.fonts.${style}`)}
+            </option>
+          ))}
+        </Select>
+      </div>
       {face && (
-        <pre className="as-font-code v-mono">
-          {generateFontFaces(
-            faces.filter((f) => f.family === family),
-            (ref) => ref,
-          )}
-        </pre>
+        <>
+          <pre className="as-font-code v-mono">
+            {prettyFontFaces(
+              generateFontFaces(
+                faces.filter((f) => f.family === family),
+                (ref) => ref,
+              ),
+            )}
+          </pre>
+          <p className="v-micro">{t("assets.fonts.help")}</p>
+        </>
       )}
     </section>
   );

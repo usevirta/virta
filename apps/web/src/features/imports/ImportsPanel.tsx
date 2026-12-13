@@ -25,11 +25,10 @@ import {
   Badge,
   Button,
   Chip,
+  cx,
   Icon,
   Input,
   Modal,
-  Row,
-  RowLabel,
   Table,
   Text,
   Toggle,
@@ -76,18 +75,18 @@ export function ImportsManager({ project, assets, canEdit, initialTab = "css" }:
     <div className="imp">
       <nav className="imp__nav" aria-label={t("imports.sections")}>
         {nav.map(([id, icon]) => (
-          <Row
+          <button
             key={id}
-            as="button"
-            icon={icon}
-            active={tab === id}
+            type="button"
+            className={cx("imp__item", tab === id && "is-active")}
             aria-current={tab === id ? "true" : undefined}
             onClick={() => {
               setTab(id);
             }}
           >
-            <RowLabel>{t(`imports.${id}.nav`)}</RowLabel>
-          </Row>
+            <Icon name={icon} />
+            {t(`imports.${id}.nav`)}
+          </button>
         ))}
       </nav>
       <section className="imp__body">

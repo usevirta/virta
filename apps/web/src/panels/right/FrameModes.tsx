@@ -179,3 +179,31 @@ export function BoardTokenPreview({ project }: BoardProps) {
     </Section>
   );
 }
+
+/**
+ * Board preview of the variables panel: the first collection with several modes (the theme),
+ * with the same session-long choice as the "Variables preview" of the inspector.
+ */
+export function BoardPreviewSwitch({ project }: BoardProps) {
+  const t = useT("common");
+  const { tokens } = useTokenSheet(project);
+  const [preview, setPreview] = useTokenPreview(project);
+  const collection = switchable(tokens)[0];
+  if (!collection) return null;
+  return (
+    <div className="tk-preview">
+      <span className="v-label">{t("frameModes.boardPreview")}</span>
+      <Segmented
+        aria-label={t("frameModes.collection", { name: collection.name })}
+        value={preview[collection.id] ?? defaultMode(collection) ?? ""}
+        options={collection.modes.map((mode) => {
+          const icon = modeIcon(mode.name);
+          return { value: mode.id, label: mode.name, ...(icon ? { icon } : {}) };
+        })}
+        onValueChange={(next) => {
+          setPreview({ ...preview, [collection.id]: next as ModeId });
+        }}
+      />
+    </div>
+  );
+}

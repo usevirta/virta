@@ -60,7 +60,9 @@ export function TailwindImportEditor({
         <div className="imp-card__row">
           <div>
             <div className="v-title">{t("imports.tailwind.enable")}</div>
-            <Text variant="micro">{t("imports.tailwind.hint")}</Text>
+            <Text as="div" variant="micro">
+              {t("imports.tailwind.hint")}
+            </Text>
           </div>
           <div className="imp-switch">
             <Badge>{dependencies.tailwindcss}</Badge>
@@ -83,20 +85,22 @@ export function TailwindImportEditor({
           </div>
         </div>
       </div>
-      <div className="imp-card__row">
-        <Text variant="micro">{t("imports.tailwind.config")}</Text>
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled={!editable}
-          onClick={() => {
-            const theme = generateTailwindTheme(readTokenSet(project).tokens).css;
-            if (theme && !css.includes(theme)) update(css.trimEnd() + "\n" + theme);
-          }}
-        >
-          <Icon name="token" />
-          {t("imports.tailwind.tokens")}
-        </Button>
+      <div className="v-section__head imp-section-head">
+        {t("imports.tailwind.config")}
+        <span className="v-section__actions">
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={!editable}
+            onClick={() => {
+              const theme = generateTailwindTheme(readTokenSet(project).tokens).css;
+              if (theme && !css.includes(theme)) update(css.trimEnd() + "\n" + theme);
+            }}
+          >
+            <Icon name="token" />
+            {t("imports.tailwind.tokens")}
+          </Button>
+        </span>
       </div>
       <Textarea
         className="v-mono imp-tailwind"

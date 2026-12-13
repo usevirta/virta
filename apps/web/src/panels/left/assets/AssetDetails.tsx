@@ -1,5 +1,6 @@
 import { ASSET_ALIAS_PATTERN } from "@virta/schema/storage/keys";
 import { useId, useRef, useState } from "react";
+import { Trans } from "react-i18next";
 import { useErrorMessage } from "../../../app/use-error-message";
 import { FontsManager, FontSpecimen } from "../../../features/fonts/FontsManager";
 import { useFormat, useT } from "../../../i18n/hooks";
@@ -135,9 +136,16 @@ function AliasEditor({ assets, asset }: { assets: ProjectAssets; asset: Asset })
         className={error === null ? "v-micro as-aliasmsg" : "v-micro as-aliasmsg is-error"}
       >
         {error ??
-          (name === ""
-            ? t("assets.details.aliasNone")
-            : t("assets.details.aliasSet", { alias: name }))}
+          (name === "" ? (
+            t("assets.details.aliasNone")
+          ) : (
+            <Trans
+              i18nKey="assets.details.aliasSet"
+              ns="common"
+              values={{ alias: name }}
+              components={{ ref: <span className="v-mono" /> }}
+            />
+          ))}
       </div>
     </>
   );

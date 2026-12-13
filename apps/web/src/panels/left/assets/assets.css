@@ -690,11 +690,34 @@
   gap: var(--sp-3);
 }
 
+.as-famrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.as-famrow b {
+  font-size: 24px;
+  font-weight: 500;
+}
+
+.as-fontform {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
 .as-font-code {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  color: var(--muted);
-  font-size: var(--fs-label);
+  margin: 0 0 8px;
+  padding: 12px 14px;
+  overflow: auto;
+  border-radius: var(--r-md);
+  background: var(--sunken);
+  color: var(--text);
+  font-size: var(--fs-code);
+  line-height: 1.55;
+  white-space: pre;
 }
 
 .as-icon-tile {
