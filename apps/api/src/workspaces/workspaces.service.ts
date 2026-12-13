@@ -2,7 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import { readImportAllowlist, type ImportOriginRule, type WorkspaceRole } from "@virta/schema";
 import { workspaceMembers, workspaces, type Db } from "@virta/schema/db";
 import { ConflictError, ForbiddenError } from "@virta/schema/errors";
-import { and, asc, eq } from "drizzle-orm";
+import { sql, and, asc, eq } from "drizzle-orm";
 import { AuditService, type AuditActorKind } from "../audit/audit.service";
 import { DB } from "../db/db.module";
 import { lockWorkspaceAsAdmin, memberRole, type Tx } from "./access";
@@ -15,6 +15,7 @@ export type WorkspaceDto = {
   /** The caller's role in the workspace. */
   role: WorkspaceRole;
   createdAt: string;
+  memberCount?: number;
 };
 
 /** The import origin allowlist of a workspace (14 · Security), managed by its admins. */
@@ -84,12 +85,16 @@ export class WorkspacesService {
 
   async listForUser(userId: string): Promise<WorkspaceDto[]> {
     const rows = await this.db
-      .select({ workspace: workspaces, role: workspaceMembers.role })
+      .select({
+        workspace: workspaces,
+        memberCount: sql<number>`(select count(*)::int from ${workspaceMembers} m where m.workspace_id = ${workspaces.id})`,
+        role: workspaceMembers.role,
+      })
       .from(workspaceMembers)
       .innerJoin(workspaces, eq(workspaces.id, workspaceMembers.workspaceId))
       .where(eq(workspaceMembers.userId, userId))
       .orderBy(asc(workspaces.name), asc(workspaces.id));
-    return rows.map((row) => toDto(row.workspace, row.role));
+    return rows.map((row) => ({ ...toDto(row.workspace, row.role), memberCount: row.memberCount }));
   }
 
   async rename(

@@ -12,6 +12,8 @@ import {
   type ProjectSettings,
 } from "@virta/schema";
 import {
+  projectUserState,
+  docUpdates,
   docCheckpoints,
   docs,
   projectGuests,
@@ -21,7 +23,7 @@ import {
   type Db,
 } from "@virta/schema/db";
 import { ConflictError, ForbiddenError } from "@virta/schema/errors";
-import { and, asc, eq, isNotNull, isNull } from "drizzle-orm";
+import { sql, and, asc, eq, isNotNull, isNull } from "drizzle-orm";
 import * as Y from "yjs";
 import { AccessEventsService } from "../access/access-events.service";
 import { AuditService, type AuditActorKind } from "../audit/audit.service";
@@ -29,6 +31,7 @@ import { DB } from "../db/db.module";
 import { currentShare } from "../share-links/share-context";
 import { lockWorkspaceAsMember, memberRole, type Tx } from "../workspaces/access";
 import { slugify, withRandomSuffix } from "../workspaces/slug";
+import { ProjectHome } from "./project-home";
 
 export type ProjectDto = {
   id: string;
@@ -82,7 +85,10 @@ export class ProjectsService {
     @Inject(DB) private readonly db: Db,
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(AccessEventsService) private readonly accessEvents: AccessEventsService,
-  ) {}
+  ) {
+    this.home = new ProjectHome(db);
+  }
+  private readonly home: ProjectHome;
 
   /**
    * Creates a project with its root document and an initial checkpoint (one default board,
@@ -138,6 +144,15 @@ export class ProjectsService {
     const rows = await this.db
       .select({
         project: projects,
+        starred: projectUserState.starred,
+        opened: projectUserState.lastOpenedAt,
+        guestCount: sql<number>`(select count(*)::int from ${projectGuests} where ${projectGuests.projectId} = ${projects.id})`,
+        restricted: sql<boolean>`exists(select 1 from ${projectMembersOverride} where ${projectMembersOverride.projectId} = ${projects.id})`,
+        revision: sql<string>`concat(
+          (select max(${docUpdates.id}) from ${docUpdates} where ${docUpdates.docId} = ${docs.id}), '/',
+          (select ${docCheckpoints.id} from ${docCheckpoints} where ${docCheckpoints.docId} = ${docs.id}
+           order by ${docCheckpoints.uptoUpdateId} desc, ${docCheckpoints.createdAt} desc limit 1)
+        )`,
         rootDocId: docs.id,
         workspaceRole: workspaceMembers.role,
         guest: projectGuests.permission,
@@ -145,6 +160,10 @@ export class ProjectsService {
       })
       .from(projects)
       .innerJoin(docs, and(eq(docs.ownerId, projects.id), eq(docs.kind, "project")))
+      .leftJoin(
+        projectUserState,
+        and(eq(projectUserState.projectId, projects.id), eq(projectUserState.userId, userId)),
+      )
       .leftJoin(
         workspaceMembers,
         and(
@@ -173,7 +192,19 @@ export class ProjectsService {
 
     const visible = rows.flatMap((row) => {
       const role = resolveProjectRole(row.workspaceRole, row.guest, row.override);
-      return role === null ? [] : [toDto(row.project, role, row.rootDocId)];
+      return role === null
+        ? []
+        : [
+            {
+              ...toDto(row.project, role, row.rootDocId),
+              mine: row.project.createdBy === userId,
+              starred: row.starred ?? false,
+              lastOpenedAt: row.opened?.toISOString() ?? null,
+              restricted: row.restricted,
+              guestCount: row.guestCount,
+              revision: row.revision,
+            },
+          ];
     });
     if (visible.length === 0 && (await memberRole(this.db, workspaceId, userId)) === null) {
       const [anyGuest] = await this.db
@@ -184,7 +215,33 @@ export class ProjectsService {
         .limit(1);
       if (!anyGuest) throw new ForbiddenError("No access to this workspace");
     }
-    return visible;
+    return this.home.enrich(visible);
+  }
+
+  async open(projectId: string, userId: string) {
+    const project = await this.get(projectId, userId);
+    if (!currentShare() && !project.archivedAt) {
+      await this.db
+        .insert(projectUserState)
+        .values({ projectId, userId, lastOpenedAt: sql`now()` })
+        .onConflictDoUpdate({
+          target: [projectUserState.userId, projectUserState.projectId],
+          set: { lastOpenedAt: sql`greatest(${projectUserState.lastOpenedAt}, now())` },
+        });
+    }
+    return project;
+  }
+
+  async setStar(projectId: string, userId: string, starred: boolean) {
+    await this.resolve(this.db, projectId, userId);
+    await this.db
+      .insert(projectUserState)
+      .values({ projectId, userId, starred })
+      .onConflictDoUpdate({
+        target: [projectUserState.userId, projectUserState.projectId],
+        set: { starred },
+      });
+    return { starred };
   }
 
   async get(projectId: string, userId: string): Promise<ProjectDto> {

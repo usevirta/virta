@@ -274,7 +274,7 @@ describe("projects", () => {
   const listProjects = async (cookie: string, workspaceId: string, query = "") => {
     const res = await call(cookie, "GET", `/workspaces/${workspaceId}/projects${query}`);
     expect(res.status).toBe(200);
-    return (await res.json()) as Project[];
+    return (await res.json()) as (Project & { lastOpenedAt: string | null })[];
   };
 
   /** Owner creates a workspace with an editor and a viewer as members. */
@@ -547,6 +547,30 @@ describe("projects", () => {
     expect((await call(owner.cookie, "GET", "/projects/not-a-uuid")).status).toBe(400);
   });
 
+  it("keeps opens and stars independent per reader", async () => {
+    const { workspace, editor, viewer } = await setup();
+    const project = await createProject(editor.cookie, workspace.id);
+    const path = "/projects/" + project.id;
+    const star = (cookie: string, starred: boolean) =>
+      call(cookie, "PATCH", path + "/star", { starred });
+    expect((await star((await signIn()).cookie, true)).status).toBe(403);
+    expect((await star(viewer.cookie, true)).status).toBe(200);
+    expect(await listProjects(viewer.cookie, workspace.id)).toMatchObject([
+      { mine: false, starred: true, lastOpenedAt: null, frameCount: 0 },
+    ]);
+    expect((await call(viewer.cookie, "GET", path)).status).toBe(200);
+    const [opened] = await listProjects(viewer.cookie, workspace.id);
+    expect(opened?.lastOpenedAt).toBeTypeOf("string");
+    expect(opened).toMatchObject({ starred: true });
+    expect((await star(viewer.cookie, false)).status).toBe(200);
+    expect(await listProjects(viewer.cookie, workspace.id)).toMatchObject([
+      { starred: false, lastOpenedAt: opened?.lastOpenedAt },
+    ]);
+    expect(await listProjects(editor.cookie, workspace.id)).toMatchObject([
+      { mine: true, starred: false, lastOpenedAt: null },
+    ]);
+  });
+
   it("restricts members with overrides but never hides the project", async () => {
     const { owner, editor, workspace } = await setup();
     const project = await createProject(owner.cookie, workspace.id, "Restricted");
@@ -555,7 +579,9 @@ describe("projects", () => {
       .values({ projectId: project.id, userId: editor.id, role: "viewer" });
 
     const listed = await listProjects(editor.cookie, workspace.id);
-    expect(listed).toEqual([expect.objectContaining({ id: project.id, role: "viewer" })]);
+    expect(listed).toEqual([
+      expect.objectContaining({ id: project.id, role: "viewer", restricted: true }),
+    ]);
     expect(
       (await call(editor.cookie, "PATCH", `/projects/${project.id}`, { name: "X" })).status,
     ).toBe(403);
@@ -579,7 +605,9 @@ describe("projects", () => {
     });
 
     const listed = await listProjects(guest.cookie, workspace.id);
-    expect(listed).toEqual([expect.objectContaining({ id: shared.id, role: "guest-comment" })]);
+    expect(listed).toEqual([
+      expect.objectContaining({ id: shared.id, role: "guest-comment", guestCount: 1 }),
+    ]);
     expect((await call(guest.cookie, "GET", `/projects/${shared.id}`)).status).toBe(200);
     expect((await call(guest.cookie, "GET", `/projects/${hidden.id}`)).status).toBe(403);
     expect(

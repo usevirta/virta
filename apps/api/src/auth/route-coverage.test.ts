@@ -275,6 +275,7 @@ describe("route authentication coverage", () => {
   it("finds the routes of every controller", () => {
     expect(routes.length).toBeGreaterThan(PUBLIC_ROUTES.length);
     for (const [method, path] of [
+      ["PATCH", "/projects/:id/star"],
       ["POST", "/projects/:id/git/sync"],
       ["GET", "/projects/:id/git/sync"],
       ["POST", "/projects/:id/exports"],

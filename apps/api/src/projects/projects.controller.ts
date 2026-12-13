@@ -6,6 +6,7 @@ import { ZodValidationPipe } from "../common/zod-validation.pipe";
 import { ShareAccess } from "../share-links/share-context";
 import { ProjectsService, type ProjectDto } from "./projects.service";
 
+export const StarBody = z.strictObject({ starred: z.boolean() });
 const IdParam = z.uuid();
 export { CreateProjectBody, RenameProjectBody };
 
@@ -42,7 +43,16 @@ export class ProjectsController {
     @Param("id", new ZodValidationPipe(IdParam)) id: string,
     @CurrentUser() userId: string,
   ): Promise<ProjectDto> {
-    return this.projects.get(id, userId);
+    return this.projects.open(id, userId);
+  }
+
+  @Patch("projects/:id/star")
+  star(
+    @Param("id", new ZodValidationPipe(IdParam)) id: string,
+    @Body(new ZodValidationPipe(StarBody)) body: z.infer<typeof StarBody>,
+    @CurrentUser() userId: string,
+  ) {
+    return this.projects.setStar(id, userId, body.starred);
   }
 
   @Patch("projects/:id")
