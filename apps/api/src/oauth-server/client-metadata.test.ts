@@ -60,10 +60,20 @@ describe("metadata documents", () => {
     });
   });
 
+  it("accepts a client that prefers another auth method but supports none", () => {
+    const chatgpt = {
+      ...document,
+      token_endpoint_auth_method: "private_key_jwt",
+      token_endpoint_auth_methods_supported: ["none", "private_key_jwt"],
+    };
+    expect(parseClientMetadata(ID, chatgpt).clientName).toBe("Desk Agent");
+  });
+
   it("rejects a mismatched client_id, confidential clients and bad redirect URIs", () => {
     for (const bad of [
       { ...document, client_id: "https://other.example/meta.json" },
       { ...document, token_endpoint_auth_method: "client_secret_basic" },
+      { ...document, token_endpoint_auth_methods_supported: ["private_key_jwt"] },
       { ...document, redirect_uris: ["http://evil.example/cb"] },
       { ...document, redirect_uris: [] },
       { ...document, client_name: "" },

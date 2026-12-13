@@ -65,21 +65,30 @@ export function isLoopbackUrl(url: URL): boolean {
   return LOOPBACK_HOSTS.has(url.hostname);
 }
 
-const MetadataDocument = z.object({
-  client_id: z.string(),
-  client_name: z.string().trim().min(1).max(120),
-  redirect_uris: z.array(z.string().refine(isAllowedRedirectUri)).min(1).max(20),
-  // Only public clients: anything else needs authentication this server does not offer.
-  token_endpoint_auth_method: z.literal("none").optional(),
-  grant_types: z
-    .array(z.string())
-    .refine((types) => types.includes("authorization_code"))
-    .optional(),
-  response_types: z
-    .array(z.string())
-    .refine((types) => types.includes("code"))
-    .optional(),
-});
+const MetadataDocument = z
+  .object({
+    client_id: z.string(),
+    client_name: z.string().trim().min(1).max(120),
+    redirect_uris: z.array(z.string().refine(isAllowedRedirectUri)).min(1).max(20),
+    token_endpoint_auth_method: z.string().optional(),
+    token_endpoint_auth_methods_supported: z.array(z.string()).optional(),
+    grant_types: z
+      .array(z.string())
+      .refine((types) => types.includes("authorization_code"))
+      .optional(),
+    response_types: z
+      .array(z.string())
+      .refine((types) => types.includes("code"))
+      .optional(),
+  })
+  // Only public clients: anything else needs authentication this server does not offer. A client
+  // that prefers another method but lists "none" among the supported ones (ChatGPT) authenticates
+  // as public here, since the server metadata advertises only "none".
+  .refine((doc) =>
+    doc.token_endpoint_auth_methods_supported === undefined
+      ? (doc.token_endpoint_auth_method ?? "none") === "none"
+      : doc.token_endpoint_auth_methods_supported.includes("none"),
+  );
 
 export type FetchJsonOptions = {
   /** One deadline for the whole fetch: lookup, connection, headers and body. */
