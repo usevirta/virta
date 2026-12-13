@@ -3,53 +3,103 @@
   inset: 0;
   display: flex;
   flex-direction: column;
-  background: var(--canvas);
+  background: var(--viewer-bg);
   color: var(--text);
 }
 .pv-bar,
 .pv-actions,
+.pv-end,
 .pv-foot {
   display: flex;
   align-items: center;
-  gap: var(--sp-2);
 }
 .pv-bar {
   min-height: 56px;
-  padding: var(--sp-2) var(--sp-4);
-  border-bottom: var(--bw) solid var(--line);
+  padding: 0 14px;
+  gap: 4px 10px;
   flex-wrap: wrap;
+  border-bottom: var(--bw) solid color-mix(in srgb, var(--text) 7%, transparent);
+  flex: none;
+}
+.pv-bar .v-btn--ghost:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+.pv-bar .v-btn:not(.v-btn--ghost) {
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+  box-shadow: none;
 }
 .pv-actions {
-  margin-inline: auto;
-  flex-wrap: wrap;
+  margin-left: auto;
+  gap: 2px;
 }
-.pv-actions select {
+.pv-end {
+  margin-left: auto;
+  gap: 4px;
+}
+.pv-flows {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  color: var(--text);
+}
+.pv-flows > .ic {
+  position: absolute;
+  left: 10px;
+  width: 15px;
+  height: 15px;
+  pointer-events: none;
+}
+.pv-flows select {
+  width: auto;
   max-width: 12em;
+  padding-left: 31px;
+  border-radius: var(--r-pill);
+  background-color: transparent;
+  font-weight: 500;
+  color: inherit;
+  cursor: pointer;
+}
+.pv-flows select:hover:not(:disabled) {
+  border-color: transparent;
+  background-color: color-mix(in srgb, var(--text) 8%, transparent);
+}
+.pv-flows select:focus-visible {
+  background-color: color-mix(in srgb, var(--text) 8%, transparent);
 }
 .pv-name {
-  font: 400 var(--fs-h2)/1.1 var(--font-display);
-  max-width: 32%;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.2;
+  font: 400 19px/1.2 var(--font-display);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .pv-name small {
   display: block;
-  font: var(--fs-micro) var(--font-ui);
+  font: var(--fs-micro) / 1.2 var(--font-ui);
   color: var(--muted);
 }
 .pv-foot {
   justify-content: center;
-  gap: var(--sp-4);
-  padding: var(--sp-3);
+  gap: 18px;
+  padding: 10px;
+  flex: none;
   color: var(--muted);
   font-size: var(--fs-sm);
+}
+.pv-foot .v-kbd {
+  margin-right: 4px;
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+  color: var(--text);
+  box-shadow: none;
 }
 .pv-stage {
   flex: 1;
   min-height: 0;
   overflow: hidden;
-  padding: var(--sp-5);
+  padding: var(--sp-5) 32px 0;
   display: flex;
   justify-content: center;
 }
@@ -62,8 +112,10 @@
 }
 .pv-device {
   transform-origin: top center;
-  border-radius: var(--r-md);
-  box-shadow: var(--shadow-pop);
+  border-radius: 10px;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--text) 8%, transparent),
+    0 30px 80px -20px var(--shadow-c);
 }
 .pv-device[data-mobile="true"] {
   border-radius: calc(2 * var(--r-lg));

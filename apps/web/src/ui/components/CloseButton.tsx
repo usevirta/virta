@@ -8,7 +8,7 @@ export function CloseButton() {
   const t = useT("ui");
   return (
     <Dialog.Close asChild>
-      <Button icon variant="ghost" size="sm" aria-label={t("close")}>
+      <Button icon variant="ghost" aria-label={t("close")}>
         <Icon name="close" />
       </Button>
     </Dialog.Close>

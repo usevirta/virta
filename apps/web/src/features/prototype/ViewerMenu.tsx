@@ -37,7 +37,14 @@ export function ViewerMenu({
   const t = useT("common");
   return (
     <header className="pv-bar">
-      <Button variant="ghost" aria-label={t("viewer.close")} onClick={close}>
+      <Button
+        icon
+        variant="ghost"
+        aria-label={t("viewer.close")}
+        tip={t("viewer.close")}
+        kbd={t("viewer.esc")}
+        onClick={close}
+      >
         <Icon name="close" />
       </Button>
       <div className="pv-name">
@@ -54,46 +61,51 @@ export function ViewerMenu({
           {t("viewer.restart")}
         </Button>
         {points.length > 0 && (
-          <Select
-            size="sm"
-            aria-label={t("viewer.flows")}
-            value={selected}
-            onChange={(event) => {
-              const point = points.find((p) => p.id === event.currentTarget.value);
-              if (point) choose(point);
-            }}
-          >
-            <option disabled value="">
-              {t("viewer.flows")}
-            </option>
-            {points.map((point) => (
-              <option key={point.id} value={point.id}>
-                {point.name}
+          <span className="pv-flows">
+            <Icon name="flow" />
+            <Select
+              size="sm"
+              aria-label={t("viewer.flows")}
+              value={selected}
+              onChange={(event) => {
+                const point = points.find((p) => p.id === event.currentTarget.value);
+                if (point) choose(point);
+              }}
+            >
+              <option disabled value="">
+                {t("viewer.flows")}
               </option>
-            ))}
-          </Select>
+              {points.map((point) => (
+                <option key={point.id} value={point.id}>
+                  {point.name}
+                </option>
+              ))}
+            </Select>
+          </span>
         )}
       </div>
-      <Button size="sm" variant="ghost" active={pinned} onClick={toggle}>
-        <Icon name="target" />
-        {t("viewer.hotspots")}
-      </Button>
-      {toggleComments && (
-        <Button
-          size="sm"
-          variant="ghost"
-          active={commenting}
-          aria-pressed={commenting}
-          onClick={toggleComments}
-        >
-          <Icon name="comment" />
-          {t("viewer.comment")}
+      <div className="pv-end">
+        <Button size="sm" variant="ghost" active={pinned} onClick={toggle}>
+          <Icon name="target" />
+          {t("viewer.hotspots")}
         </Button>
-      )}
-      <Button variant="ghost" aria-label={t("shell.present")} onClick={present}>
-        <Icon name="present" />
-      </Button>
-      <ShareButton path={sharePath} />
+        {toggleComments && (
+          <Button
+            size="sm"
+            variant="ghost"
+            active={commenting}
+            aria-pressed={commenting}
+            onClick={toggleComments}
+          >
+            <Icon name="comment" />
+            {t("viewer.comment")}
+          </Button>
+        )}
+        <Button size="sm" icon variant="ghost" aria-label={t("shell.present")} onClick={present}>
+          <Icon name="present" />
+        </Button>
+        <ShareButton path={sharePath} />
+      </div>
     </header>
   );
 }
@@ -103,13 +115,20 @@ export function ViewerHints() {
   return (
     <footer className="pv-foot">
       <span>
-        <Kbd>{t("viewer.left")}</Kbd> {t("viewer.back")}
+        <Kbd>{t("viewer.click")}</Kbd>
+        {t("viewer.hintHotspots")}
       </span>
       <span>
-        <Kbd>{t("viewer.r")}</Kbd> {t("viewer.restart")}
+        <Kbd>{t("viewer.left")}</Kbd>
+        {t("viewer.hintBack")}
       </span>
       <span>
-        <Kbd>{t("viewer.esc")}</Kbd> {t("viewer.close")}
+        <Kbd>{t("viewer.r")}</Kbd>
+        {t("viewer.hintRestart")}
+      </span>
+      <span>
+        <Kbd>{t("viewer.esc")}</Kbd>
+        {t("viewer.hintClose")}
       </span>
     </footer>
   );
