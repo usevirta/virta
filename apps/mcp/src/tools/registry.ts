@@ -119,19 +119,33 @@ export function wireToolName(name: string): string {
 }
 
 /**
- * The advertised copy of an input schema, without what costs bytes and tells a client nothing
- * more: the JSON Schema dialect and the regex spelled out next to `format: "uuid"`. Arguments
- * are still validated with the full zod schema.
+ * The advertised copy of an input schema, in the subset every client accepts (ChatGPT rejects
+ * some 2020-12 keywords): no dialect, no regex next to `format: "uuid"`, `anyOf` for `oneOf`,
+ * tuples as bounded arrays, no `propertyNames` or `contentEncoding`. Arguments are still
+ * validated with the full zod schema.
  */
 export function compactSchema(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(compactSchema);
   if (value === null || typeof value !== "object") return value;
-  const uuid = (value as { format?: unknown }).format === "uuid";
-  return Object.fromEntries(
-    Object.entries(value)
-      .filter(([key]) => key !== "$schema" && !(uuid && key === "pattern"))
-      .map(([key, item]) => [key, compactSchema(item)]),
-  );
+  const schema = value as Record<string, unknown>;
+  const uuid = schema["format"] === "uuid";
+  const result: Record<string, unknown> = {};
+  for (const [key, item] of Object.entries(schema)) {
+    if (key === "$schema" || key === "propertyNames" || key === "contentEncoding") continue;
+    if (uuid && key === "pattern") continue;
+    if (key === "oneOf") {
+      result["anyOf"] = compactSchema(item);
+      continue;
+    }
+    if (key === "prefixItems" && Array.isArray(item)) {
+      result["items"] = { anyOf: compactSchema(item) };
+      result["minItems"] ??= item.length;
+      result["maxItems"] ??= item.length;
+      continue;
+    }
+    result[key] = compactSchema(item);
+  }
+  return result;
 }
 
 function requiredScopes(
