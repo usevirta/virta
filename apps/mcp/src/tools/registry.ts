@@ -118,6 +118,22 @@ export function wireToolName(name: string): string {
   return name.replaceAll(".", "_");
 }
 
+/**
+ * The advertised copy of an input schema, without what costs bytes and tells a client nothing
+ * more: the JSON Schema dialect and the regex spelled out next to `format: "uuid"`. Arguments
+ * are still validated with the full zod schema.
+ */
+export function compactSchema(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(compactSchema);
+  if (value === null || typeof value !== "object") return value;
+  const uuid = (value as { format?: unknown }).format === "uuid";
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([key]) => key !== "$schema" && !(uuid && key === "pattern"))
+      .map(([key, item]) => [key, compactSchema(item)]),
+  );
+}
+
 function requiredScopes(
   { permission, draftTarget }: ToolDefinition,
   args: unknown,
@@ -312,18 +328,22 @@ export class ToolRegistry {
     // Each credential sees only the tools its scopes can call: smaller lists for limited tokens,
     // which some clients (ChatGPT) need, and no tool advertised that would only be refused.
     server.server.use("tools/list", async (request, ctx, next) => {
-      const result = (await next(request, ctx)) as { tools?: { name: string }[] };
+      const result = (await next(request, ctx)) as {
+        tools?: { name: string; inputSchema?: unknown }[];
+      };
       const actor = actorOf(ctx);
       if (!actor || !Array.isArray(result.tools)) return result;
       return {
         ...result,
-        tools: result.tools.filter((tool) => {
-          const definition = this.tools.get(tool.name);
-          return (
-            !definition ||
-            requiredScopes(definition, {}).every((scope) => actor.scopes.includes(scope))
-          );
-        }),
+        tools: result.tools
+          .filter((tool) => {
+            const definition = this.tools.get(tool.name);
+            return (
+              !definition ||
+              requiredScopes(definition, {}).every((scope) => actor.scopes.includes(scope))
+            );
+          })
+          .map((tool) => ({ ...tool, inputSchema: compactSchema(tool.inputSchema) })),
       };
     });
     server.server.use("tools/call", async (request, ctx, next) => {
