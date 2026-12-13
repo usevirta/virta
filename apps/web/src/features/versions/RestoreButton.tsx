@@ -4,7 +4,7 @@ import { isApiError } from "../../app/api-client";
 import { useApi } from "../../app/api-context";
 import { useErrorMessage } from "../../app/use-error-message";
 import { useT } from "../../i18n/hooks";
-import { Button, Modal, HStack, Grid, Icon, List, Stack, Text, useToast } from "../../ui";
+import { Button, cx, Modal, HStack, Icon, List, Stack, Text, useToast } from "../../ui";
 
 const accepted = z.object({ requestId: z.uuid() });
 const outcome = z.discriminatedUnion("status", [
@@ -84,8 +84,7 @@ export function RestoreButton({
       {open && (
         <Modal
           open
-          title={t("versions.restore")}
-          description={t("versions.confirm", { name })}
+          title={t("versions.restoreTitle", { name })}
           onOpenChange={(v) => {
             if (!busy) setOpen(v);
           }}
@@ -103,12 +102,13 @@ export function RestoreButton({
         >
           <Stack>
             <Text tone="muted">{t("versions.preserve")}</Text>
-            <Grid columns={2}>
+            <div className="version-scope">
               {(
                 [
                   {
+                    keep: false,
                     title: t("versions.restored"),
-                    icon: <Icon name="check" />,
+                    icon: <Icon name="checkCircle" />,
                     items: [
                       t("versions.boards"),
                       t("versions.pages"),
@@ -117,6 +117,7 @@ export function RestoreButton({
                     ],
                   },
                   {
+                    keep: true,
                     title: t("versions.kept"),
                     icon: <Icon name="lock" />,
                     items: [
@@ -128,9 +129,9 @@ export function RestoreButton({
                     ],
                   },
                 ] as const
-              ).map(({ title, icon, items }) => (
-                <Stack key={title}>
-                  <HStack>
+              ).map(({ keep, title, icon, items }) => (
+                <div key={title} className={cx("version-scope__col", keep && "is-keep")}>
+                  <HStack className="version-scope__head">
                     {icon}
                     <Text variant="label">{title}</Text>
                   </HStack>
@@ -141,9 +142,13 @@ export function RestoreButton({
                       </Text>
                     ))}
                   </List>
-                </Stack>
+                </div>
               ))}
-            </Grid>
+            </div>
+            <Text tone="muted" className="version-saved-first">
+              <Icon name="check" />
+              {t("versions.savedFirst")}
+            </Text>
             {busy && <Text role="status">{t("versions.pending")}</Text>}
             {error && <Text role="alert">{error}</Text>}
           </Stack>

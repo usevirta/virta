@@ -1,5 +1,6 @@
 import { addPage, createPageSourceDoc } from "@virta/schema";
 import { frame, projectWith } from "@virta/schema/ops/test-utils";
+import { readUiPrefs } from "@virta/schema/ui-prefs";
 import { expect, it, vi } from "vitest";
 import { page as browserPage } from "vitest/browser";
 import { render } from "vitest-browser-react";
@@ -8,10 +9,35 @@ import { ApiProvider } from "../../app/api-context";
 import { FRAME, PAGE, PROJECT_DOC, SOURCE } from "../../canvas/frame/frame-test-utils";
 import { errorResponse, fakeApi, jsonResponse } from "../../test/fake-fetch";
 import { ToastProvider } from "../../ui";
+import { AuthContext } from "../auth/auth-context";
 import { HistoryContext, HistoryPanel } from "./HistoryPanel";
 import { SaveVersionDialog } from "./SaveVersionDialog";
 import { SnapshotBoard } from "./VersionPreview";
 import type { FrameEnv } from "../../canvas/frame/frame-env";
+import type { ReactNode } from "react";
+
+const ME = {
+  id: "user-maya",
+  email: "maya@example.com",
+  name: "Maya Lindqvist",
+  locale: null,
+  avatarAssetId: null,
+  uiPrefs: readUiPrefs(null),
+};
+
+function SignedIn({ children }: { children: ReactNode }) {
+  return (
+    <AuthContext
+      value={{
+        state: { status: "authenticated", user: ME },
+        reload: () => undefined,
+        signOut: () => Promise.resolve(),
+      }}
+    >
+      {children}
+    </AuthContext>
+  );
+}
 
 vi.mock("../../canvas/frame/frame-env", () => {
   const env: FrameEnv = { compose: ({ source }) => source.html };
@@ -80,32 +106,34 @@ it("lets viewers filter and preview history without offering management actions"
       }),
   });
   const panel = (editable: boolean, synced: boolean) => (
-    <ApiProvider client={api.client}>
-      <ToastProvider>
-        <HistoryContext value={{ projectId: PROJECT_DOC, editable, synced }}>
-          <HistoryPanel mode="focus" placement="drawer" close={() => {}} params={{}} />
-        </HistoryContext>
-      </ToastProvider>
-    </ApiProvider>
+    <SignedIn>
+      <ApiProvider client={api.client}>
+        <ToastProvider>
+          <HistoryContext value={{ projectId: PROJECT_DOC, editable, synced }}>
+            <HistoryPanel mode="focus" placement="drawer" close={() => {}} params={{}} />
+          </HistoryContext>
+        </ToastProvider>
+      </ApiProvider>
+    </SignedIn>
   );
   const screen = await render(panel(false, true));
   await expect.element(screen.getByText(/older than 30 days/)).toBeVisible();
   await expect.element(screen.getByText("Autosaving")).toBeVisible();
-  await expect.element(screen.getByText("Automatic version")).toBeVisible();
+  await expect.element(screen.getByText("Auto version")).toBeVisible();
   await screen.getByRole("radio", { name: "Named" }).click();
-  await expect.element(screen.getByText("Automatic version")).not.toBeInTheDocument();
+  await expect.element(screen.getByText("Auto version")).not.toBeInTheDocument();
   await screen.getByRole("button", { name: "Preview" }).click();
   await expect.element(screen.getByText("Differences from current")).toBeVisible();
   for (const name of ["Added", "Pricing", "Changed", "Header", "Removed", "Old page"])
     await expect.element(screen.getByText(name, { exact: true })).toBeVisible();
   await expect
-    .element(screen.getByRole("button", { name: "Save version" }))
+    .element(screen.getByRole("button", { name: "Name this version" }))
     .not.toBeInTheDocument();
   await expect.element(screen.getByRole("button", { name: /Restore/ })).not.toBeInTheDocument();
   await screen.rerender(panel(true, false));
   await expect.element(screen.getByText("Autosaving")).not.toBeInTheDocument();
   await screen.getByRole("button", { name: "Restore this version" }).click();
-  const dialog = browserPage.getByRole("dialog", { name: "Restore" });
+  const dialog = browserPage.getByRole("dialog", { name: /^Restore .+\?$/ });
   await expect.element(dialog.getByRole("list", { name: "Restored" })).toBeVisible();
   await expect.element(dialog.getByRole("list", { name: "Kept as they are" })).toBeVisible();
   await expect.element(dialog.getByText(/History is never rewritten/)).toBeVisible();
@@ -157,13 +185,15 @@ it("resets delete errors and polls a pending restore before showing success", as
       jsonResponse(polls++ ? { status: "ok", safetyId: PROJECT_DOC } : { status: "pending" }),
   });
   const screen = await render(
-    <ApiProvider client={api.client}>
-      <ToastProvider>
-        <HistoryContext value={{ projectId: PROJECT_DOC, editable: true, synced: true }}>
-          <HistoryPanel mode="classic" placement="drawer" close={() => {}} params={{}} />
-        </HistoryContext>
-      </ToastProvider>
-    </ApiProvider>,
+    <SignedIn>
+      <ApiProvider client={api.client}>
+        <ToastProvider>
+          <HistoryContext value={{ projectId: PROJECT_DOC, editable: true, synced: true }}>
+            <HistoryPanel mode="classic" placement="drawer" close={() => {}} params={{}} />
+          </HistoryContext>
+        </ToastProvider>
+      </ApiProvider>
+    </SignedIn>,
   );
   const openDelete = async () => {
     await screen.getByRole("button", { name: "Manage Draft" }).click();
@@ -178,7 +208,7 @@ it("resets delete errors and polls a pending restore before showing success", as
   await expect.element(modal.getByRole("alert")).not.toBeInTheDocument();
   await modal.getByRole("button", { name: "Cancel" }).click();
   await screen.getByRole("button", { name: "Restore" }).click();
-  const dialog = browserPage.getByRole("dialog", { name: "Restore" });
+  const dialog = browserPage.getByRole("dialog", { name: /^Restore .+\?$/ });
   await dialog.getByRole("button", { name: "Restore" }).click();
   await expect.element(dialog.getByRole("status")).toBeVisible();
   await expect.element(dialog.getByRole("button", { name: "Restore" })).toBeDisabled();

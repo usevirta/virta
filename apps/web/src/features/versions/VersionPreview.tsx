@@ -176,8 +176,7 @@ export function VersionPreview({
     <Stack className="version-preview">
       <HStack className="version-preview-bar">
         <Icon name="eye" />
-        <Text variant="title">{target.name}</Text>
-        <Text>{t("versions.readonly")}</Text>
+        <Text>{t("versions.previewing", { name: target.name })}</Text>
         <Spacer />
         <Button ref={exitButton} size="sm" variant="ghost" onClick={exit}>
           {t("versions.exit")}

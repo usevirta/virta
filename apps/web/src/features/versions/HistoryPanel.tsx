@@ -1,6 +1,7 @@
 import { createContext, Fragment, useContext, useState } from "react";
 import { z } from "zod";
 import { useApi } from "../../app/api-context";
+import { initialsOf } from "../../app/layout/initials";
 import { useApiResource } from "../../app/use-api-resource";
 import { useErrorMessage } from "../../app/use-error-message";
 import { useFormat, useT } from "../../i18n/hooks";
@@ -9,17 +10,16 @@ import {
   Avatar,
   Badge,
   Button,
-  Divider,
-  Dot,
+  cx,
   HStack,
   Icon,
   Menu,
   Modal,
   Segmented,
   Spacer,
-  Stack,
   Text,
 } from "../../ui";
+import { useUser } from "../auth/auth-context";
 import { RestoreButton } from "./RestoreButton";
 import { SaveVersionDialog } from "./SaveVersionDialog";
 import { VersionPreview, type PreviewTarget } from "./VersionPreview";
@@ -72,8 +72,20 @@ function Timeline({
   const [target, setTarget] = useState<PreviewTarget | null>(null);
   const rows = previous.concat(resource.status === "ready" ? resource.data.items : []);
 
+  const me = useUser();
+  const today = new Date();
+  const dayKey = (d: Date) => d.toDateString();
+  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+  /** "Today", "Yesterday" or the date: the group heading and the prefix of each row's time. */
+  const dayLabel = (d: Date, long: boolean) =>
+    dayKey(d) === dayKey(today)
+      ? t("versions.today")
+      : dayKey(d) === dayKey(yesterday)
+        ? t("versions.yesterday")
+        : fmt.date(d, long ? { dateStyle: "long" } : { month: "short", day: "numeric" });
+
   return (
-    <Stack>
+    <div className="version-list">
       {target && (
         <VersionPreview
           key={target.id}
@@ -93,98 +105,138 @@ function Timeline({
           }
         />
       )}
-      {filter === "all" && (
-        <Text tone="muted" variant="micro">
-          {t("versions.thinning")}
-        </Text>
-      )}
-      <HStack>
-        <Dot className="version-live-dot" />
-        <Text variant="title">{t("versions.current")}</Text>
-        {params.synced && <Badge tone="success">{t("versions.autosaving")}</Badge>}
-      </HStack>
-      {rows.map((v, index) => {
-        const previousRow = rows[index - 1];
-        const time = new Date(v.createdAt),
-          day = fmt.date(time, { dateStyle: "long" }),
-          group =
-            !previousRow || time.toDateString() !== new Date(previousRow.createdAt).toDateString();
-        const label = v.name ?? t("versions.auto");
-        return (
-          <Fragment key={v.id}>
-            {group && (
-              <>
-                <Divider />
-                <Text variant="label">{day}</Text>
-              </>
-            )}
-            <HStack className="version-row">
-              <Icon className="version-marker" name={v.kind === "named" ? "star" : "clock"} />
-              <Stack className="version-summary">
-                <Text variant="title">{label}</Text>
-                <HStack>
-                  <Text tone="muted">{fmt.date(time, { timeStyle: "short" })}</Text>
-                  {v.author && <Avatar size="sm" name={v.author} />}
-                  <Text tone="muted">
-                    {v.author ?? (v.kind === "auto" ? t("versions.system") : t("versions.unknown"))}
-                  </Text>
-                </HStack>
-                {v.description && <Text tone="muted">{v.description}</Text>}
-              </Stack>
-              <HStack className="version-actions">
-                <Button
+      <div className="version-timeline">
+        <div className="version-row version-row--current">
+          <span className="version-dot version-dot--live" aria-hidden="true" />
+          <div className="version-main">
+            <div className="version-title">
+              <b>{t("versions.current")}</b>
+              {params.synced && <Badge tone="success">{t("versions.autosaving")}</Badge>}
+            </div>
+            <div className="version-meta">
+              <span>{t("versions.now")}</span>
+              <span className="version-author">
+                <Avatar
                   size="sm"
-                  variant="ghost"
-                  onClick={() => setTarget({ id: v.id, name: label })}
+                  color="me"
+                  name={me.name || me.email}
+                  initials={initialsOf(me.name, me.email)}
+                />
+                <span>{me.name || me.email}</span>
+              </span>
+            </div>
+          </div>
+        </div>
+        {rows.map((v, index) => {
+          const previousRow = rows[index - 1];
+          const time = new Date(v.createdAt),
+            group =
+              !previousRow ||
+              time.toDateString() !== new Date(previousRow.createdAt).toDateString();
+          const label = v.name ?? t("versions.auto");
+          const author =
+            v.author ?? (v.kind === "auto" ? t("versions.system") : t("versions.unknown"));
+          return (
+            <Fragment key={v.id}>
+              {group && <div className="version-group">{dayLabel(time, true)}</div>}
+              <div
+                className={cx(
+                  "version-row",
+                  v.kind === "named" && "is-named",
+                  target?.id === v.id && "is-active",
+                )}
+                onClick={() => setTarget({ id: v.id, name: label })}
+              >
+                <span className="version-dot" aria-hidden="true">
+                  {v.kind === "named" && <Icon name="star" />}
+                </span>
+                <div className="version-main">
+                  <div className="version-title">
+                    {v.kind === "named" ? <b>{label}</b> : <span>{label}</span>}
+                  </div>
+                  <div className="version-meta">
+                    <span>
+                      {dayLabel(time, false)}, {fmt.date(time, { timeStyle: "short" })}
+                    </span>
+                    <span className="version-author">
+                      {v.author && (
+                        <Avatar size="sm" name={v.author} initials={initialsOf(v.author, "")} />
+                      )}
+                      <span>{author}</span>
+                    </span>
+                  </div>
+                  {v.description && (
+                    <div className="v-micro v-faint version-desc">{v.description}</div>
+                  )}
+                </div>
+                <div
+                  className="version-actions"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                  }}
                 >
-                  <Icon name="eye" />
-                  {t("versions.preview")}
-                </Button>
-                {params.editable && (
-                  <RestoreButton path={path + "/" + v.id} name={label} onRestored={refresh} />
-                )}
-                {params.editable && v.kind === "named" && (
-                  <Menu
-                    trigger={
-                      <Button size="sm" icon aria-label={t("versions.manage", { name: label })}>
-                        <Icon name="more" />
-                      </Button>
-                    }
-                    items={[
-                      { label: t("versions.rename"), onSelect: () => setEditing(v) },
-                      {
-                        label: t("versions.delete"),
-                        danger: true,
-                        onSelect: () => {
-                          setError("");
-                          setRemove(v);
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setTarget({ id: v.id, name: label })}
+                  >
+                    <Icon name="eye" />
+                    {t("versions.preview")}
+                  </Button>
+                  {params.editable && (
+                    <RestoreButton path={path + "/" + v.id} name={label} onRestored={refresh} />
+                  )}
+                  {params.editable && v.kind === "named" && (
+                    <Menu
+                      trigger={
+                        <Button size="sm" icon aria-label={t("versions.manage", { name: label })}>
+                          <Icon name="more" />
+                        </Button>
+                      }
+                      items={[
+                        { label: t("versions.rename"), onSelect: () => setEditing(v) },
+                        {
+                          label: t("versions.delete"),
+                          danger: true,
+                          onSelect: () => {
+                            setError("");
+                            setRemove(v);
+                          },
                         },
-                      },
-                    ]}
-                  />
-                )}
-              </HStack>
-            </HStack>
-          </Fragment>
-        );
-      })}
-      {resource.status === "error" && (
-        <Text role="alert">
-          {message(resource.error)} <Button onClick={reload}>{t("editor.retry")}</Button>
-        </Text>
-      )}
-      {resource.status === "loading" && <Text role="status">{t("auth.loading")}</Text>}
-      {resource.status === "ready" && !rows.length && <Text>{t("versions.empty")}</Text>}
-      {resource.status === "ready" && resource.data.nextCursor && (
-        <Button
-          onClick={() => {
-            setPrevious(rows);
-            setCursor(resource.data.nextCursor);
-          }}
-        >
-          {t("versions.more")}
-        </Button>
-      )}
+                      ]}
+                    />
+                  )}
+                </div>
+              </div>
+            </Fragment>
+          );
+        })}
+        {filter === "all" && (
+          <div className="version-thin">
+            <Icon name="info" />
+            <span>{t("versions.thinning")}</span>
+          </div>
+        )}
+      </div>
+      <div className="version-notes">
+        {resource.status === "error" && (
+          <Text role="alert">
+            {message(resource.error)} <Button onClick={reload}>{t("editor.retry")}</Button>
+          </Text>
+        )}
+        {resource.status === "loading" && <Text role="status">{t("auth.loading")}</Text>}
+        {resource.status === "ready" && !rows.length && <Text>{t("versions.empty")}</Text>}
+        {resource.status === "ready" && resource.data.nextCursor && (
+          <Button
+            onClick={() => {
+              setPrevious(rows);
+              setCursor(resource.data.nextCursor);
+            }}
+          >
+            {t("versions.more")}
+          </Button>
+        )}
+      </div>
       {editing && params.editable && (
         <SaveVersionDialog
           version={editing}
@@ -224,7 +276,7 @@ function Timeline({
           {error && <Text role="alert">{error}</Text>}
         </Modal>
       )}
-    </Stack>
+    </div>
   );
 }
 export function HistoryPanel({ params: options }: PanelProps<HistoryParams>) {
@@ -236,8 +288,8 @@ export function HistoryPanel({ params: options }: PanelProps<HistoryParams>) {
   if (!params) return null;
   const path = "/projects/" + params.projectId + "/versions";
   return (
-    <Stack className="version-history">
-      <HStack>
+    <div className="version-history">
+      <div className="version-bar">
         <Segmented
           aria-label={t("versions.history")}
           value={filter}
@@ -251,10 +303,10 @@ export function HistoryPanel({ params: options }: PanelProps<HistoryParams>) {
         {params.editable && (
           <Button variant="primary" onClick={() => setSaving(true)}>
             <Icon name="plus" />
-            {t("versions.save")}
+            {t("versions.nameThis")}
           </Button>
         )}
-      </HStack>
+      </div>
       <Timeline
         key={filter + epoch}
         params={params}
@@ -272,7 +324,7 @@ export function HistoryPanel({ params: options }: PanelProps<HistoryParams>) {
           }}
         />
       )}
-    </Stack>
+    </div>
   );
 }
 definePanel<HistoryParams>({
