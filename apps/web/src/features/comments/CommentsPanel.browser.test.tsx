@@ -5,8 +5,8 @@ import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { ApiProvider } from "../../app/api-context";
 import { fakeApi, jsonResponse } from "../../test/fake-fetch";
+import { numberThreads, type ThreadSummary } from "./CommentMode";
 import { ThreadList } from "./CommentsPanel";
-import type { ThreadSummary } from "./CommentMode";
 
 it("filters by participation, mentions, unread, status, board and page and opens lost threads", async () => {
   const node = frame("frame0000001");
@@ -14,6 +14,7 @@ it("filters by participation, mentions, unread, status, board and page and opens
   function row(text: string, day: number, patch: Partial<ThreadSummary>): ThreadSummary {
     return {
       id: crypto.randomUUID(),
+      createdAt: new Date(2026, 1, day).toISOString(),
       creatorName: "Ada",
       authorKind: "user",
       status: "open",
@@ -38,7 +39,7 @@ it("filters by participation, mentions, unread, status, board and page and opens
     anchor: { kind: "board", boardId: BoardId.parse("board0000002"), x: 0, y: 0 },
   });
   const done = row("Closed", 4, { status: "resolved" });
-  const threads = [mine, lost, row("Third", 3, { unread: true }), done];
+  const threads = numberThreads([done, lost, row("Third", 3, { unread: true }), mine]);
   const jump = vi.fn();
   const { client } = fakeApi({
     ["GET /threads/" + lost.id]: jsonResponse({ people: [], comments: [] }),
@@ -66,6 +67,11 @@ it("filters by participation, mentions, unread, status, board and page and opens
   );
   const titles = () => Array.from(document.querySelectorAll(".cm-excerpt"), (el) => el.textContent);
   expect(titles()).toEqual(["Third", "Second", "First"]);
+  expect(Array.from(document.querySelectorAll(".cm-summary b"), (el) => el.textContent)).toEqual([
+    "#3",
+    "#2",
+    "#1",
+  ]);
   const count = document.querySelector(".cm-replies");
   expect(count && getComputedStyle(count).whiteSpace).toBe("nowrap");
   await page.getByText("Oldest").click();
@@ -80,7 +86,7 @@ it("filters by participation, mentions, unread, status, board and page and opens
     expect(titles()).toEqual([title]);
   }
   await page.getByText("Closed").click();
-  expect(jump).toHaveBeenCalledWith(done);
+  expect(jump).toHaveBeenCalledWith({ ...done, number: 4 });
   await page.getByRole("button", { name: /^Open 3/ }).click();
   await page.getByRole("combobox", { name: "Board" }).selectOptions(BOARD);
   expect(titles()).toEqual(["First", "Third"]);

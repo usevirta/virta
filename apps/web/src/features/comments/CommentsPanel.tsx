@@ -241,6 +241,7 @@ export function ThreadList({
               />
               <span className="cm-summary">
                 <span className="cm-head-line">
+                  {r.number && <b className="cm-number">#{r.number}</b>}
                   {r.unread && (
                     <span
                       className="cm-unread"

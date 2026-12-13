@@ -1,10 +1,11 @@
 import { CommentBody } from "@virta/schema";
 import { useId, useRef, useState } from "react";
 import { z } from "zod";
+import { initialsOf } from "../../app/layout/initials";
 import { useErrorMessage } from "../../app/use-error-message";
 import { useT } from "../../i18n/hooks";
 import { AssetPickerButton } from "../../panels/left/assets/AssetPicker";
-import { Button, Icon, Input, Textarea } from "../../ui";
+import { Avatar, Button, Icon, Input, Textarea } from "../../ui";
 import {
   deserialize,
   edit,
@@ -20,6 +21,7 @@ import {
 import { CommentContent } from "./CommentContent";
 
 type Props = {
+  selfName?: string;
   initial?: CommentBody;
   people: Person[];
   name: (id: string) => string;
@@ -29,7 +31,7 @@ type Props = {
 };
 const link = z.url({ protocol: /^https?$/ }).max(2048);
 
-export function CommentComposer({ initial, people, name, onSend, cancel, reply }: Props) {
+export function CommentComposer({ selfName, initial, people, name, onSend, cancel, reply }: Props) {
   const t = useT(),
     errorMessage = useErrorMessage();
   const input = useRef<HTMLTextAreaElement>(null);
@@ -122,7 +124,10 @@ export function CommentComposer({ initial, people, name, onSend, cancel, reply }
           ))}
         </div>
       ) : null}
-      <div className="cm-line">
+      <div className="cm-line cm-reply">
+        {selfName && (
+          <Avatar size="sm" color="me" name={selfName} initials={initialsOf(selfName, "")} />
+        )}
         <Textarea
           ref={input}
           rows={1}

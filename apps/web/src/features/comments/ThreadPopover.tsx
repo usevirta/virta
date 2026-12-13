@@ -1,11 +1,12 @@
 import { CommentBody } from "@virta/schema";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { useApi } from "../../app/api-context";
 import { useApiResource } from "../../app/use-api-resource";
 import { useErrorMessage } from "../../app/use-error-message";
 import { useFormat, useT } from "../../i18n/hooks";
 import { Avatar, Badge, Button, Icon, Menu, Modal } from "../../ui";
+import { AuthContext } from "../auth/auth-context";
 import { CommentComposer } from "./CommentComposer";
 import { CommentContent } from "./CommentContent";
 import { Reactions } from "./Reactions";
@@ -46,6 +47,8 @@ export function ThreadPopover({
   refresh,
 }: Props) {
   const api = useApi();
+  const auth = useContext(AuthContext)?.state;
+  const user = auth?.status === "authenticated" && auth.user.id === self ? auth.user : null;
   const t = useT(),
     fmt = useFormat(),
     errorMessage = useErrorMessage();
@@ -120,8 +123,11 @@ export function ThreadPopover({
   return (
     <section className="cm-thread">
       <header className="cm-head">
-        <Icon name="comment" />
-        <strong>{thread ? t("thread.title") : t("pins.new")}</strong>
+        {thread?.number ? (
+          <strong>#{thread.number}</strong>
+        ) : (
+          <strong>{thread ? t("thread.title") : t("pins.new")}</strong>
+        )}
         <span className="v-micro">
           {
             {
@@ -240,6 +246,7 @@ export function ThreadPopover({
         <CommentComposer
           key={editing ?? "reply"}
           {...(original ? { initial: original, cancel: () => setEditing(null) } : {})}
+          selfName={user?.name || names.get(self) || user?.email.split("@")[0]}
           reply={!!route}
           people={people}
           name={name}

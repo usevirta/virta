@@ -13,8 +13,9 @@ it("inserts a mention node by keyboard and sends its project user id", async () 
   const person = { id: crypto.randomUUID(), name: "Ada" };
   const send = vi.fn(() => Promise.resolve());
   const screen = await render(
-    <CommentComposer name={() => person.name} people={[person]} onSend={send} />,
+    <CommentComposer selfName="Grace" name={() => person.name} people={[person]} onSend={send} />,
   );
+  await expect.element(page.getByRole("img", { name: "Grace" })).toBeVisible();
   await page.getByRole("textbox").fill("Hi @ad");
   await expect.element(page.getByRole("option", { name: "Ada" })).toBeVisible();
   await userEvent.keyboard("{Enter}");
@@ -81,6 +82,7 @@ it("marks a view-only guest's thread read without offering writes or fetching su
       <ThreadPopover
         anchor={anchor}
         thread={{
+          number: 12,
           id,
           anchor,
           creatorName: "Ada",
@@ -100,6 +102,7 @@ it("marks a view-only guest's thread read without offering writes or fetching su
       />
     </ApiProvider>,
   );
+  await expect.element(page.getByText("#12")).toBeVisible();
   await expect.element(page.getByText("A note")).toBeVisible();
   await expect.element(page.getByText("Agent", { exact: true })).toBeVisible();
   await expect.poll(() => calls.map((c) => c.method)).toEqual(["GET", "PUT"]);

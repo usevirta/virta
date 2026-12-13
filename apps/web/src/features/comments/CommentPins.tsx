@@ -218,6 +218,7 @@ export function PinLayer({
     const name = thread?.creatorName ?? t("pins.new");
     const label = [
       t("pins.open", { name }),
+      thread?.number ? `#${thread.number}` : "",
       thread?.unread ? t("pins.unread") : "",
       pos.missing ? t("pins.missing") : "",
     ]

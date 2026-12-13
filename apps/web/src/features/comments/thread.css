@@ -128,7 +128,17 @@
   border-top: 1px solid var(--line);
   position: relative;
 }
+.cm-line.cm-reply {
+  align-items: flex-end;
+  gap: 8px;
+}
+.cm-reply .v-avatar {
+  margin-bottom: 5px;
+  flex: none;
+}
 .cm-compose .v-textarea {
+  min-width: 0;
+  flex: 1;
   resize: none;
   field-sizing: content;
   min-height: 34px;

@@ -28,7 +28,16 @@ const ThreadList = z.array(
     unread: z.boolean(),
   }),
 );
-export type ThreadSummary = z.infer<typeof ThreadList>[number];
+export type ThreadSummary = z.infer<typeof ThreadList>[number] & { number?: number };
+
+// Number the entire project before board, status, and viewer filters or activity sorting.
+export function numberThreads(threads: ThreadSummary[]): ThreadSummary[] {
+  const ordered = [...threads].sort(
+    (a, b) => (a.createdAt ?? "").localeCompare(b.createdAt ?? "") || a.id.localeCompare(b.id),
+  );
+  const numbers = new Map(ordered.map((thread, index) => [thread.id, index + 1]));
+  return threads.map((thread) => ({ ...thread, number: numbers.get(thread.id) }));
+}
 const EMPTY: ThreadSummary[] = [];
 export const CommentFrames = createContext<{
   pickers: Map<string, CommentPick>;
@@ -57,7 +66,8 @@ export function useCommentMode(
   const [showResolved, setShowResolved] = useState(false);
   const path = `/projects/${projectId}/threads`;
   const { resource, reload } = useApiResource(project ? path : null, ThreadList);
-  const threads = resource.status === "ready" ? resource.data : EMPTY;
+  const data = resource.status === "ready" ? resource.data : EMPTY;
+  const threads = useMemo(() => numberThreads(data), [data]);
   const frames = useMemo(() => new Map<string, CommentPick>(), []);
   const context = useMemo(
     () => ({
