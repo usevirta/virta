@@ -60,10 +60,11 @@
   display: grid;
   place-items: center;
   color: var(--accent);
-  margin-right: -4px;
 }
 
 .v-menu__check .ic {
+  width: 13px;
+  height: 13px;
   color: var(--accent);
 }
 

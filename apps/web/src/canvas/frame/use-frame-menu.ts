@@ -18,6 +18,7 @@ import { openBoardMenu, type BoardMenuEntry } from "../../shell/context-menu";
 import { useShortcutFormat } from "../../shortcuts/useShortcut";
 import { useToast } from "../../ui";
 import { readPageLabel } from "./frame-props";
+import type { FrameModeStore } from "./frame-mode";
 import type { DeleteRequests } from "../../doc/node-ops";
 import type { SelectionStore } from "../selection/selection-store";
 
@@ -29,6 +30,10 @@ type Props = {
   selection: SelectionStore;
   pageOps: PageOpsContext | null;
   readOnly: boolean;
+  /** Starts edit and interaction mode on a frame; without it those two entries are left out. */
+  modes?: FrameModeStore;
+  /** Starts the prototype viewer on a frame; without it "Present from here" is left out. */
+  present?: ((frameId: NodeId) => void) | null;
   /** Asks before a delete that takes flows or starting points along; without it deletes run at once. */
   deletes?: DeleteRequests | null;
 };
@@ -47,6 +52,8 @@ export function useFrameMenu({
   readOnly,
   deletes = null,
   recordFrame,
+  modes,
+  present = null,
 }: Props) {
   const t = useT("common");
   const toast = useToast();
@@ -123,6 +130,41 @@ export function useFrameMenu({
               : null) === snapshotId,
         );
       const entries: BoardMenuEntry[] = [
+        ...(modes
+          ? [
+              {
+                label: t("canvas.frameMenu.edit"),
+                radialLabel: t("canvas.frameMenu.editShort"),
+                icon: "design" as const,
+                shortcut: t("canvas.frameMenu.editShortcut"),
+                disabled: !editable,
+                onSelect: () => {
+                  modes.enter(target, "edit");
+                },
+              },
+              {
+                label: t("canvas.frameMenu.interact"),
+                icon: "cursorClick" as const,
+                shortcut: format("enter"),
+                onSelect: () => {
+                  modes.enter(target, "interact");
+                },
+              },
+            ]
+          : []),
+        ...(present
+          ? [
+              {
+                label: t("canvas.frameMenu.present"),
+                radialLabel: t("canvas.frameMenu.presentShort"),
+                icon: "play" as const,
+                onSelect: () => {
+                  present(target);
+                },
+              },
+            ]
+          : []),
+        ...(modes || present ? [{ separator: true as const }] : []),
         {
           label: t("canvas.frameMenu.snapshot"),
           icon: "layers",
@@ -144,6 +186,7 @@ export function useFrameMenu({
           ? [
               {
                 label: t("recorder.record"),
+                radialLabel: t("recorder.recordShort"),
                 icon: "record" as const,
                 disabled: !editable,
                 onSelect: () => {
@@ -152,6 +195,7 @@ export function useFrameMenu({
               },
               {
                 label: t("recorder.duplicate"),
+                radialLabel: t("recorder.duplicateShort"),
                 icon: "duplicate" as const,
                 disabled: !editable,
                 onSelect: () => {
@@ -209,6 +253,8 @@ export function useFrameMenu({
       t,
       deletes,
       recordFrame,
+      modes,
+      present,
     ],
   );
 }
