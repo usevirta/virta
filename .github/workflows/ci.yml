@@ -64,6 +64,10 @@ jobs:
       - name: Integration tests
         run: pnpm test:integration
 
+      # Integration tests use their own databases; the servers under e2e use the main one.
+      - name: Apply database migrations
+        run: pnpm db:migrate
+
       - name: End-to-end tests
         run: pnpm e2e
 
