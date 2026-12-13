@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
-import { frameIds } from "./project-home";
+import { coverFrameId, frameIds } from "./project-home";
 import { StarBody } from "./projects.controller";
 
 describe("project home", () => {
@@ -8,6 +8,12 @@ describe("project home", () => {
     expect(StarBody.parse({ starred: false })).toEqual({ starred: false });
     expect(StarBody.safeParse({ starred: "false" }).success).toBe(false);
     expect(StarBody.safeParse({ starred: true, userId: "other" }).success).toBe(false);
+  });
+  it("prefers an available cover and requests a first frame on a cold miss", () => {
+    const covers = new Set(["other/a", "root/b"]);
+    expect(coverFrameId(["a", "b"], "root", covers)).toBe("b");
+    expect(coverFrameId(["a", "c"], "root", covers)).toBe("a");
+    expect(coverFrameId([], "root", covers)).toBeNull();
   });
   it("counts frames across boards after replaying updates", () => {
     const doc = new Y.Doc();

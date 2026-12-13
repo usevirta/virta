@@ -11,6 +11,11 @@ import {
 import { and, asc, desc, eq, gt, inArray, isNotNull, max, or } from "drizzle-orm";
 import * as Y from "yjs";
 
+// A cold cover still needs a frame ID so the thumbnail GET can enqueue or retry it.
+export function coverFrameId(frames: readonly string[], root: string, covers: ReadonlySet<string>) {
+  return frames.find((id) => covers.has(root + "/" + id)) ?? frames[0] ?? null;
+}
+
 export function frameIds(state: Parameters<typeof applyStoredDoc>[1]) {
   const doc = new Y.Doc();
   try {
@@ -142,7 +147,7 @@ export class ProjectHome {
         editedAt: history[0]?.at?.toISOString() ?? project.createdAt,
         editors: history.flatMap(({ id, name }) => (id && name ? [{ id, name }] : [])).slice(0, 4),
         frameCount: frames.length,
-        coverFrameId: frames.find((id) => covers.has(project.rootDocId + "/" + id)) ?? null,
+        coverFrameId: coverFrameId(frames, project.rootDocId, covers),
       });
     }
     return result;
