@@ -39,6 +39,12 @@ export function createTextEditStore(): TextEditStore {
     editing = null;
     return true;
   };
+  // A request that no renderer picked up in the same turn is stale (the node is gone).
+  const expire = (id: NodeId) => {
+    setTimeout(() => {
+      if (pending === id && !locks.has(id)) pending = null;
+    }, 0);
+  };
   const start = (id: NodeId, lock: TextEditLock) => {
     if (!lock.begin()) return false;
     editing = id;
@@ -74,8 +80,12 @@ export function createTextEditStore(): TextEditStore {
       return () => {
         if (locks.get(id) !== lock) return;
         locks.delete(id);
-        if (pending === id) pending = null;
-        if (editing === id && finish()) emit();
+        const wasEditing = editing === id;
+        // A renderer that remounts (the node was re-keyed after the CRDT insert) offers its
+        // lock again right away: keep the request so the editor reopens instead of being lost.
+        pending = wasEditing || pending === id ? id : null;
+        if (pending === id) expire(id);
+        if (wasEditing && finish()) emit();
       };
     },
   };
