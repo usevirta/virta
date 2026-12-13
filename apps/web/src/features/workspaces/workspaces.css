@@ -116,6 +116,17 @@
 
 .ws-invite__email {
   flex: 1;
+  height: 34px;
+}
+
+.ws-invite__row .ws-role {
+  width: auto;
+  min-width: 104px;
+  height: 34px;
+}
+
+.ws-invite__row .v-btn {
+  height: 34px;
 }
 
 .ws-role {

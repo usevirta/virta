@@ -102,7 +102,7 @@ export function PreferencesModal({ close }: PanelProps) {
           <h3 className="v-title">{t("preferences.language.title")}</h3>
           <p className="v-muted">{t("preferences.language.body")}</p>
         </div>
-        <LocaleSwitcher variant="segmented" />
+        <LocaleSwitcher variant="segmented" names />
       </section>
       <section className="pref-row pref-row--col">
         <div className="pref-row__text">

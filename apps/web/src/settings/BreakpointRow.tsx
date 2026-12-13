@@ -51,7 +51,6 @@ export function BreakpointRow({
     <div className={cx("bp-row", error && "is-error")} role="group" aria-label={breakpoint.name}>
       <Input
         ref={nameRef}
-        size="sm"
         aria-label={t("settings.breakpoints.name")}
         aria-invalid={error === "name_empty" || error === "name_taken" || undefined}
         maxLength={BREAKPOINT_NAME_MAX}

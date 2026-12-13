@@ -12,17 +12,32 @@
   margin-top: var(--sp-1);
 }
 .sl-form {
-  display: grid;
-  gap: var(--sp-3);
-  padding: var(--sp-3);
-  margin-block: var(--sp-2);
-  border: var(--bw) solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  margin-block: var(--sp-2) 10px;
   border-radius: var(--r-md);
+  background: var(--sunken);
+}
+.sl-form .sl-row {
+  display: grid;
+  grid-template-columns: 104px 1fr;
+  min-height: 30px;
+  gap: 8px;
+}
+.sl-form .sl-row > .v-field {
+  grid-column: 1 / -1;
+}
+.sl-form .v-segmented {
+  width: 100%;
 }
 .sl-form .sl-row:last-child {
+  display: flex;
   justify-content: flex-end;
+  gap: 6px;
 }
 .sl-form .sl-expiry {
   width: auto;
-  max-width: 100%;
+  max-width: 180px;
 }

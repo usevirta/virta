@@ -5,10 +5,12 @@ import { useLocale, useT } from "./hooks";
 export type LocaleSwitcherProps = {
   /** `select` for toolbars, `segmented` for spots with room for both codes in view. */
   variant?: "select" | "segmented";
+  /** Segmented only: show the language names instead of the two-letter codes. */
+  names?: boolean;
 };
 
 /** Language picker built from the design system; the choice applies without a reload. */
-export function LocaleSwitcher({ variant = "select" }: LocaleSwitcherProps) {
+export function LocaleSwitcher({ variant = "select", names }: LocaleSwitcherProps) {
   const t = useT("common");
   const { locale, setLocale } = useLocale();
 
@@ -20,7 +22,10 @@ export function LocaleSwitcher({ variant = "select" }: LocaleSwitcherProps) {
         onValueChange={(next) => {
           void setLocale(next);
         }}
-        options={SUPPORTED_LOCALES.map((code) => ({ value: code, label: code.toUpperCase() }))}
+        options={SUPPORTED_LOCALES.map((code) => ({
+          value: code,
+          label: names ? t(`locale.name.${code}`) : code.toUpperCase(),
+        }))}
       />
     );
   }
