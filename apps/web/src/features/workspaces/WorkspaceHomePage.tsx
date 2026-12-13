@@ -174,6 +174,9 @@ function WorkspaceHome({ workspaceId }: { workspaceId: string }) {
   }
 
   if (!workspace) return null;
+  const openSettings = can(workspace.role, "manageMembers")
+    ? () => void navigate(workspacePath(workspace.slug, "settings"))
+    : null;
   const canCreate = can(workspace.role, "createProject");
 
   function report(promise: Promise<unknown>) {
@@ -191,6 +194,7 @@ function WorkspaceHome({ workspaceId }: { workspaceId: string }) {
           onSelect={(next) => {
             void navigate(workspacePath(next.slug));
           }}
+          onRename={openSettings}
           onCreate={() => {
             setDialog({ kind: "newWorkspace" });
           }}
@@ -209,13 +213,8 @@ function WorkspaceHome({ workspaceId }: { workspaceId: string }) {
           <Icon name="library" />
           {t("libraries.title")}
         </Button>
-        {can(workspace.role, "manageMembers") ? (
-          <Button
-            ref={settingsButton}
-            onClick={() => {
-              void navigate(workspacePath(workspace.slug, "settings"));
-            }}
-          >
+        {openSettings ? (
+          <Button ref={settingsButton} onClick={openSettings}>
             <Icon name="settings" />
             {t("workspaces.settings.open")}
           </Button>

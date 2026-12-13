@@ -13,8 +13,8 @@ import {
 } from "../imports/import-allowlist";
 import { parseOrigins } from "../imports/import-input";
 import { workspacePath } from "./workspace-paths";
+import { WORKSPACE_NAME_MAX, type Workspace } from "./workspace-schemas";
 import { useWorkspaces } from "./workspaces-context";
-import type { Workspace } from "./workspace-schemas";
 import type { HomeOutletContext } from "./WorkspaceHomePage";
 import "./workspaces.css";
 
@@ -38,8 +38,75 @@ export function WorkspaceSettingsModal() {
       title={t("workspaces.settings.title")}
       description={workspace.name}
     >
+      <WorkspaceName key={workspace.id} workspace={workspace} />
       <ImportOrigins workspace={workspace} />
     </Modal>
+  );
+}
+
+function WorkspaceName({ workspace }: { workspace: Workspace }) {
+  const t = useT("common");
+  const { rename } = useWorkspaces();
+  const toast = useToast();
+  const errorMessage = useErrorMessage();
+  const titleId = useId();
+  const errorId = useId();
+  const [name, setName] = useState(workspace.name);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const trimmed = name.trim();
+  const disabled = saving || !trimmed || trimmed === workspace.name;
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (disabled) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const updated = await rename(workspace, trimmed);
+      setName(updated.name);
+      toast({ message: t("workspaces.settings.name.saved"), icon: "check" });
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <section className="ws-settings-section" aria-labelledby={titleId}>
+      <div className="v-title" id={titleId}>
+        {t("workspaces.settings.name.title")}
+      </div>
+      {can(workspace.role, "manageMembers") ? (
+        <form className="ws-invite__row" onSubmit={(event) => void submit(event)}>
+          <Field
+            className="ws-invite__email"
+            aria-labelledby={titleId}
+            value={name}
+            maxLength={WORKSPACE_NAME_MAX}
+            disabled={saving}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? errorId : undefined}
+            onChange={(event) => {
+              setName(event.target.value);
+              setError(null);
+            }}
+          />
+          <Button type="submit" variant="primary" disabled={disabled}>
+            {t("actions.save")}
+          </Button>
+        </form>
+      ) : (
+        <span>{workspace.name}</span>
+      )}
+      {error ? (
+        <p className="ws-form-error" role="alert" id={errorId}>
+          <Icon name="warning" />
+          <span>{error}</span>
+        </p>
+      ) : null}
+    </section>
   );
 }
 
@@ -111,7 +178,7 @@ function ImportOrigins({ workspace }: { workspace: Workspace }) {
   }
 
   return (
-    <section className="ws-origins" aria-labelledby={`${inputId}-title`}>
+    <section className="ws-settings-section" aria-labelledby={`${inputId}-title`}>
       <div className="ws-origins__head">
         <div>
           <div className="v-title" id={`${inputId}-title`}>

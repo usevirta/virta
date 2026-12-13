@@ -424,6 +424,35 @@ describe("workspace settings", () => {
     };
   }
 
+  it("renames a workspace from the switcher and updates the header", async () => {
+    const { calls } = await renderApp("/w/acme", {
+      ...settings("admin"),
+      "GET /workspaces": jsonResponse([{ ...workspace("admin"), memberCount: 2 }]),
+      [`GET ${ORIGINS}`]: jsonResponse({ origins: [] }),
+      [`PATCH /workspaces/${WS}`]: jsonResponse({ ...workspace("admin"), name: "Acme Studio" }),
+    });
+    const switcher = page.getByRole("button", { name: "Switch workspace" });
+    await switcher.click();
+    await page.getByRole("menuitem", { name: "Rename workspace" }).click();
+    const section = page.getByRole("region", { name: "Name" });
+    const input = section.getByRole("textbox", { name: "Name" });
+    const save = section.getByRole("button", { name: "Save" });
+    await expect.element(input).toHaveValue("Acme");
+    await expect.element(save).toBeDisabled();
+    await userEvent.fill(input, "   ");
+    await expect.element(save).toBeDisabled();
+    await userEvent.fill(input, "  Acme Studio  ");
+    await expect.element(save).toBeEnabled();
+    await userEvent.keyboard("{Enter}");
+    await expect.element(page.getByText("Workspace renamed")).toBeVisible();
+    expect(calls.find((call) => call.method === "PATCH")?.body).toEqual({ name: "Acme Studio" });
+    await expect.element(input).toHaveValue("Acme Studio");
+    await expect.element(save).toBeDisabled();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(switcher).toMatchTextContent(/Acme Studio/);
+    await expect.element(switcher).toMatchTextContent(/2 members/);
+  });
+
   it("lets an admin allow import domains, with requests for some, and saves them", async () => {
     let origins = [{ origin: "https://fonts.example.com", allowConnect: false }];
     const { calls } = await renderApp("/w/acme", {
@@ -437,7 +466,9 @@ describe("workspace settings", () => {
     await page.getByRole("button", { name: "Settings" }).click();
     const dialog = page.getByRole("dialog", { name: "Workspace settings" });
     await expect.element(dialog.getByText("https://fonts.example.com")).toBeVisible();
-    const save = dialog.getByRole("button", { name: "Save" });
+    const save = dialog
+      .getByRole("region", { name: "Allowed import domains" })
+      .getByRole("button", { name: "Save" });
     await expect.element(save).toBeDisabled();
 
     const input = dialog.getByRole("textbox", { name: "Domain to allow" });
@@ -465,7 +496,7 @@ describe("workspace settings", () => {
     expect(page.getByRole("button", { name: "Settings" }).query()).toBeNull();
   });
 
-  it("shows the allowed domains read-only to a non-admin", async () => {
+  it("shows the name and allowed domains read-only to a non-admin", async () => {
     await renderApp("/w/acme/settings", {
       ...settings("editor"),
       [`GET ${ORIGINS}`]: jsonResponse({
@@ -473,6 +504,9 @@ describe("workspace settings", () => {
       }),
     });
     const dialog = page.getByRole("dialog", { name: "Workspace settings" });
+    const section = dialog.getByRole("region", { name: "Name" });
+    await expect.element(section.getByText("Acme")).toBeVisible();
+    expect(section.getByRole("textbox").query()).toBeNull();
     await expect.element(dialog.getByText(/Only workspace admins can change/)).toBeVisible();
     await expect.element(dialog.getByRole("switch")).toBeDisabled();
     expect(dialog.getByRole("button", { name: "Save" }).query()).toBeNull();

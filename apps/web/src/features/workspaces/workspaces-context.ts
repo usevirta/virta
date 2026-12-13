@@ -6,6 +6,7 @@ export type WorkspacesContextValue = {
   reload?: () => void;
   /** Creates a workspace (the caller becomes its admin) and adds it to the list. */
   create: (name: string) => Promise<Workspace>;
+  rename: (workspace: Workspace, name: string) => Promise<Workspace>;
 };
 
 export const WorkspacesContext = createContext<WorkspacesContextValue | null>(null);

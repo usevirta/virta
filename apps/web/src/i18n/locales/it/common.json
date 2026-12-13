@@ -319,7 +319,8 @@
     },
     "switcher": {
       "label": "Cambia workspace",
-      "heading": "Workspace"
+      "heading": "Workspace",
+      "rename": "Rinomina workspace"
     },
     "create": {
       "action": "Crea workspace",
@@ -367,6 +368,10 @@
     "settings": {
       "open": "Impostazioni",
       "title": "Impostazioni del workspace",
+      "name": {
+        "title": "Nome",
+        "saved": "Il workspace è stato rinominato"
+      },
       "origins": {
         "title": "Domini consentiti per gli import",
         "body": "Gli import esterni dei progetti di questo workspace possono caricare stili, font, immagini e media solo da questi domini. Le richieste (fetch, WebSocket) richiedono un permesso a parte. Gli script arrivano sempre da Virta.",

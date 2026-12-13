@@ -21,6 +21,7 @@ const BOARD_ROUTE = "p/:projectId";
 const VIEWER_ROUTE = BOARD_ROUTE + "/proto/:boardId";
 const scopedWorkspaces = {
   workspaces: [],
+  rename: () => Promise.reject(new Error("Share access only")),
   create: () => Promise.reject(new Error("Share access only")),
 };
 

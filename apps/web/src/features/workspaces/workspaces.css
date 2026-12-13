@@ -184,7 +184,11 @@
   gap: var(--sp-2);
 }
 
-.ws-origins {
+.ws-settings-section + .ws-settings-section {
+  margin-top: var(--sp-4);
+}
+
+.ws-settings-section {
   display: flex;
   flex-direction: column;
   gap: 12px;

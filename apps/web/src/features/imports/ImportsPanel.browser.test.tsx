@@ -66,7 +66,11 @@ async function renderImports(
   const screen = await render(
     <MemoryRouter>
       <WorkspacesContext
-        value={{ workspaces: [workspace], create: () => Promise.reject(new Error()) }}
+        value={{
+          workspaces: [workspace],
+          create: () => Promise.reject(new Error()),
+          rename: () => Promise.reject(new Error()),
+        }}
       >
         <ImportAllowlistContext value={{ workspaceId: WORKSPACE_ID, rules }}>
           <ThemeProvider defaultTheme="light">

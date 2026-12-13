@@ -317,7 +317,8 @@
     },
     "switcher": {
       "label": "Switch workspace",
-      "heading": "Workspaces"
+      "heading": "Workspaces",
+      "rename": "Rename workspace"
     },
     "create": {
       "action": "Create workspace",
@@ -364,6 +365,10 @@
     "settings": {
       "open": "Settings",
       "title": "Workspace settings",
+      "name": {
+        "title": "Name",
+        "saved": "Workspace renamed"
+      },
       "origins": {
         "title": "Allowed import domains",
         "body": "External imports in this workspace's projects can load styles, fonts, images and media only from these domains. Requests (fetch, WebSocket) need their own permission. Scripts always come from Virta.",

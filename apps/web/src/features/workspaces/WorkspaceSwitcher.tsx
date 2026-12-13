@@ -6,6 +6,7 @@ export type WorkspaceSwitcherProps = {
   current: Workspace;
   workspaces: readonly Workspace[];
   onSelect: (workspace: Workspace) => void;
+  onRename: (() => void) | null;
   onCreate: () => void;
 };
 
@@ -14,6 +15,7 @@ export function WorkspaceSwitcher({
   current,
   workspaces,
   onSelect,
+  onRename,
   onCreate,
 }: WorkspaceSwitcherProps) {
   const t = useT("common");
@@ -27,6 +29,7 @@ export function WorkspaceSwitcher({
       },
     })),
     { separator: true },
+    ...(onRename ? [{ label: t("workspaces.switcher.rename"), onSelect: onRename }] : []),
     { label: t("workspaces.create.action"), icon: "plus", onSelect: onCreate },
   ];
 

@@ -32,6 +32,13 @@ export function WorkspacesProvider({ children }: { children: ReactNode }) {
         setData((current) => [...current, { ...created, memberCount: 1 }]);
         return created;
       },
+      async rename({ id }, name) {
+        const updated = await api.json("PATCH", `/workspaces/${id}`, WorkspaceSchema, { name });
+        setData((current) =>
+          current.map((item) => (item.id === id ? { ...item, ...updated } : item)),
+        );
+        return updated;
+      },
     };
   }, [workspaces, api, setData, reload]);
 
