@@ -36,6 +36,7 @@ import {
   type PanelLibrary,
 } from "./components-model";
 import { createFrameSlots, useFrameSlot, type FrameSlots } from "./frame-slots";
+import { thumbnail } from "./thumbnail";
 import { useInstanceCounts } from "./useInstanceCounts";
 import "./components-panel.css";
 
@@ -363,7 +364,7 @@ function ComponentCard({
         {live ? (
           <PreviewFrame
             project={project}
-            html={`<div class="pv-thumb">${instanceMarkup(component)}</div>`}
+            {...thumbnail(component)}
             title={t("left.components.thumbnail", { name: component.name })}
             className="cp-comp__frame"
             fit="fill"

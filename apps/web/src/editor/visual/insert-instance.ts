@@ -42,6 +42,7 @@ export function instanceAttributes(
  */
 export function instanceMarkup(
   component: Pick<Component, "tag" | "props" | "slots" | "variants">,
+  mode: "insert" | "preview" = "insert",
 ): string {
   if (!COMPONENT_TAG_PATTERN.test(component.tag)) throw new Error("Invalid component tag");
   const content = component.slots
@@ -49,6 +50,8 @@ export function instanceMarkup(
     .map((slot) => {
       const text = escapeText(slot.default ?? "");
       if (slot.name === "") return text;
+      // An absent child lets the engine render the template fallback, including nested markup.
+      if (mode === "preview" && text === "") return "";
       const placeholder = text === "" ? escapeText(slot.name) : text;
       return `<span slot="${escapeAttribute(slot.name)}">${placeholder}</span>`;
     })
