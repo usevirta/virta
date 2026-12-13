@@ -42,6 +42,12 @@
   background: var(--accent-hover);
 }
 
+.v-btn--primary:disabled {
+  background: color-mix(in srgb, var(--accent) 16%, var(--raised));
+  color: color-mix(in srgb, var(--accent) 70%, var(--text));
+  opacity: 1;
+}
+
 .v-btn--soft {
   background: var(--accent-soft);
   color: var(--accent);

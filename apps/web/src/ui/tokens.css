@@ -123,7 +123,7 @@ html[data-theme="light"],
   --line-strong: #b9bec6;
   --text: #16191e;
   --muted: #5f6772;
-  --faint: #959ca7;
+  --faint: #6c737e;
   --accent: #5b3df5;
   --accent-hover: #4c2fe0;
   --accent-soft: #ece8fe;
@@ -141,7 +141,7 @@ html[data-theme="light"],
   --grid-overlay: #e5484d;
   --c1: #c94f0a;
   --c2: #0a845b;
-  --c3: #d33a82;
+  --c3: #cc3579;
   --agent: #06677f;
   --agent-ink: #ffffff;
   --me: #5b3df5;
@@ -183,7 +183,7 @@ html[data-theme="dark"],
   --line-strong: #3e444c;
   --text: #e7e9ec;
   --muted: #8c949f;
-  --faint: #636b76;
+  --faint: #858d98;
   --accent: #9582ff;
   --accent-hover: #9f8eff;
   --accent-soft: #2a2550;

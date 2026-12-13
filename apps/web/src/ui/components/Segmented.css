@@ -33,6 +33,13 @@
   box-shadow: var(--shadow-lift);
 }
 
+html[data-theme="dark"] .v-seg > button.is-active,
+[data-theme-scope="dark"] .v-seg > button.is-active {
+  box-shadow:
+    var(--shadow-lift),
+    inset 0 0 0 1px var(--line-strong);
+}
+
 .v-seg > button .ic {
   width: 14px;
   height: 14px;

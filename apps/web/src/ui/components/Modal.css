@@ -41,6 +41,12 @@
 
 .v-modal--xl {
   width: min(1120px, 100%);
+  max-height: min(820px, calc(100vh - 48px));
+}
+
+/* Two-pane managers deliberately keep a fixed height. */
+.v-modal:has(.v-modal__body > .cl-mgr),
+.v-modal:has(.v-modal__body > .imp) {
   height: min(820px, calc(100vh - 48px));
 }
 

@@ -149,6 +149,8 @@ const FIXED_FOR_CONTRAST: Record<
   "--muted": { documented: ["#646C78", "#8C949F"], fixed: ["#5F6772", "#8C949F"] },
   "--c1": { documented: ["#E8590C", "#FF8A3D"], fixed: ["#C94F0A", "#FF8A3D"] },
   "--c2": { documented: ["#0F9D6E", "#2FD08F"], fixed: ["#0A845B", "#2FD08F"] },
+  "--faint": { documented: ["#959CA7", "#636B76"], fixed: ["#6C737E", "#858D98"] },
+  "--c3": { documented: ["#D33A82", "#F062A8"], fixed: ["#CC3579", "#F062A8"] },
 };
 
 const tokens = parseTokens();
