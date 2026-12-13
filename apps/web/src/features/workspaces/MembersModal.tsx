@@ -210,7 +210,7 @@ function MembersDialog({
           </Tab>
           <Tab value={rolesTab}>{t("directory.roles")}</Tab>
         </TabList>
-        <TabPanel value={membersTab}>
+        <TabPanel value={membersTab} className="ws-tabpanel">
           {admin ? (
             <InviteForm
               workspaceId={workspace.id}
@@ -244,7 +244,7 @@ function MembersDialog({
             </p>
           ) : null}
           {resource.status === "ready" ? (
-            <Table aria-label={t("workspaces.members.tableLabel")} className="ws-members">
+            <Table aria-label={t("workspaces.members.tableLabel")} className="ws-members ws-roster">
               <thead>
                 <tr>
                   <th scope="col">{t("workspaces.members.column.member")}</th>
@@ -337,7 +337,7 @@ function MembersDialog({
             </Table>
           ) : null}
         </TabPanel>
-        <TabPanel value={pendingTab}>
+        <TabPanel value={pendingTab} className="ws-tabpanel">
           {details ? (
             details.pending.length ? (
               <>
@@ -401,7 +401,7 @@ function MembersDialog({
             t("auth.loading")
           ) : null}
         </TabPanel>
-        <TabPanel value={rolesTab}>
+        <TabPanel value={rolesTab} className="ws-tabpanel">
           <PermissionMatrix current={workspace.role} />
         </TabPanel>
       </Tabs>
@@ -415,11 +415,11 @@ function ProjectAccess({ projects }: { projects: z.infer<typeof MemberDirectory>
   const label = t("directory.count", { count: projects.length });
   if (!projects.length) return label;
   return (
-    <details onToggle={(event) => setExpanded(event.currentTarget.open)}>
+    <details className="ws-access" onToggle={(event) => setExpanded(event.currentTarget.open)}>
       <summary>{label}</summary>
       {expanded &&
         projects.map((project) => (
-          <div key={project.id} className="v-micro">
+          <div key={project.id} className="v-micro ws-access__item" title={project.name}>
             {project.name}
           </div>
         ))}

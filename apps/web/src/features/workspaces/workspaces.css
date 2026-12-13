@@ -276,6 +276,9 @@
 .ws-danger:hover {
   background: var(--danger-soft);
 }
+.ws-matrix {
+  margin-top: var(--sp-2);
+}
 .ws-matrix th,
 .ws-matrix td {
   text-align: center;
@@ -314,6 +317,39 @@
 }
 .ws-members td {
   overflow-wrap: anywhere;
+}
+/* A stable column grid only where the table has room; narrow screens keep the automatic layout. */
+@media (min-width: 900px) {
+  .ws-roster {
+    table-layout: fixed;
+  }
+  .ws-roster th:nth-child(1) {
+    width: 32%;
+  }
+  .ws-roster th:nth-child(2) {
+    width: 140px;
+  }
+  .ws-roster th:nth-child(4) {
+    width: 22%;
+  }
+  .ws-roster th:nth-child(5) {
+    width: 52px;
+  }
+}
+.ws-members td {
+  font-variant-numeric: tabular-nums;
+}
+.ws-tabpanel {
+  min-height: 360px;
+}
+.ws-access[open] {
+  padding-block: var(--sp-2);
+}
+.ws-access__item {
+  padding-block: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .ws-matrix :is(td, th):nth-child(5) {
   border-left: 1px solid var(--line);

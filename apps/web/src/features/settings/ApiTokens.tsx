@@ -510,10 +510,10 @@ function AgentsAccessPanel({ params }: PanelProps<{ workspaceId: string }>) {
         <Tab value={TOKENS_TAB}>{t("mcpAccess.tabTokens")}</Tab>
         <Tab value={MCP_TAB}>{t("mcpAccess.tabMcp")}</Tab>
       </TabList>
-      <TabPanel value={TOKENS_TAB}>
+      <TabPanel value={TOKENS_TAB} className="tok-tabpanel">
         <ApiTokens workspace={workspace} />
       </TabPanel>
-      <TabPanel value={MCP_TAB}>
+      <TabPanel value={MCP_TAB} className="tok-tabpanel">
         <McpAccess workspace={workspace} />
       </TabPanel>
     </Tabs>

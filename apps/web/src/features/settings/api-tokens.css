@@ -259,3 +259,7 @@
   color: var(--muted);
   font-size: var(--fs-sm);
 }
+
+.tok-tabpanel {
+  min-height: 260px;
+}
