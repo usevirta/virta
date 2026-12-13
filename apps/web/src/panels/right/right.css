@@ -210,13 +210,11 @@
 
 .ow-issue .v-micro {
   color: inherit;
-  opacity: 0.8;
 }
 
 .ow-issue .v-mono {
   font-size: var(--fs-code);
   word-break: break-word;
-  opacity: 0.85;
 }
 
 .ow-more {

@@ -95,6 +95,7 @@
   --section-gray: #646c78;
   --section-green: #0f9d6e;
   --section-ink: #fff;
+  --section-ink-on-light: #16191e;
 }
 
 @media (width < 1360px) {
@@ -123,7 +124,7 @@ html[data-theme="light"],
   --line-strong: #b9bec6;
   --text: #16191e;
   --muted: #5f6772;
-  --faint: #6c737e;
+  --faint: #656c77;
   --accent: #5b3df5;
   --accent-hover: #4c2fe0;
   --accent-soft: #ece8fe;

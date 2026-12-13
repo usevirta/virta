@@ -9,6 +9,12 @@
     color-mix(in srgb, var(--sec) 30%, transparent);
 }
 
+/* Light section fills take a dark chip ink to stay above AA. */
+.nd-section[data-color="green"],
+.nd-section[data-color="yellow"] {
+  --section-ink: var(--section-ink-on-light);
+}
+
 /* Title above the section: constant screen size through the inverse zoom. */
 .nd-section__title {
   position: absolute;

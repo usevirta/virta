@@ -31,6 +31,12 @@
   color: var(--text);
 }
 
+.v-tab:disabled {
+  opacity: 1;
+  color: var(--faint);
+  cursor: not-allowed;
+}
+
 .v-tab[data-state="active"] {
   background: var(--hover);
   color: var(--text);

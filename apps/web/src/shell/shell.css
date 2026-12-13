@@ -258,6 +258,11 @@
   flex: none;
 }
 
+/* Four tabs must fit the inspector width in every language. */
+.ins-tabs .v-tab {
+  padding-inline: 8px;
+}
+
 .ins-tabs .v-tab.ins-tab--flow[data-state="active"] {
   background: var(--flow-soft);
   color: var(--flow);
