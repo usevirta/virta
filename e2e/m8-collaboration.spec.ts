@@ -189,8 +189,8 @@ async function seedFrame(page: Page, name: string): Promise<string> {
   return id;
 }
 
-/** Clicks the middle of the frame once the camera has stopped moving; the selection layer above the nodes takes the pointer. */
-async function selectFrame(page: Page, frameId: string) {
+/** The selection layer takes the pointer. Double-click the center to enter edit mode. */
+async function selectFrame(page: Page, frameId: string, clickCount = 1) {
   const node = page.locator(`[data-node-id="${frameId}"]`);
   let previous = "";
   await expect
@@ -206,7 +206,7 @@ async function selectFrame(page: Page, frameId: string) {
     .toBe(true);
   const box = await node.boundingBox();
   if (!box) throw new Error("The frame is not on screen");
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { clickCount });
 }
 
 /** Opens the "Request control" dialog from the lock banner (which may still be animating in). */
@@ -413,6 +413,24 @@ test("page lock: banner, request control, grant, force release and expiry", asyn
     await editorOf(editor.page).getByRole("button", { name: "Zoom to fit" }).click();
     const banner = (seat: Seat, holder: Seat) =>
       seat.page.getByRole("status").filter({ hasText: `${holder.name} is editing · view only` });
+
+    await test.step("the frame label shows the owner's lock while the editor stays on the board", async () => {
+      const label = editor.page.locator(`[data-node-id="${frameId}"] .nd-flabel`);
+      const badge = label.getByRole("img", { name: `${owner.name} holds the lock`, exact: true });
+      const editing = owner.page.getByRole("status").filter({ hasText: "Editing Pricing" });
+      await expect(label).toBeVisible();
+      await expect(label).toContainText("Pricing");
+      await expect(badge).toHaveCount(0);
+
+      await selectFrame(owner.page, frameId, 2);
+      await expect(editing).toBeVisible();
+      await expect(badge).toBeVisible({ timeout: 5_000 });
+
+      await editing.getByRole("button", { name: "Done", exact: true }).click();
+      await expect(editing).toBeHidden();
+      await expect(badge).toHaveCount(0, { timeout: 5_000 });
+      await expect(label).toBeVisible();
+    });
 
     await test.step("the admin edits a page: others see it live under a view only banner", async () => {
       await selectFrame(owner.page, frameId);
