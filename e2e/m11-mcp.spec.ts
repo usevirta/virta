@@ -80,7 +80,7 @@ test.describe("M11 MCP", () => {
       agent = await connectWithSecret(secret, "e2e-client");
       const { tools } = await agent.listTools();
       expect(tools.map((tool) => tool.name)).toEqual(
-        expect.arrayContaining(["page.update", "page.render", "comment.create", "flow.create"]),
+        expect.arrayContaining(["page_update", "page_render", "comment_create", "flow_create"]),
       );
     });
 
