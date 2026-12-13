@@ -84,7 +84,15 @@ describe("OIDC configuration", () => {
   };
   it("defaults to email and supports an empty provider in .env", () => {
     expect(
-      loadConfig({ ...valid, OIDC_ISSUER: "", OIDC_CLIENT_ID: "", OIDC_CLIENT_SECRET: "" }),
+      loadConfig({
+        ...valid,
+        OIDC_ISSUER: "",
+        OIDC_CLIENT_ID: "",
+        OIDC_CLIENT_SECRET: "",
+        AUTH_MAGIC_LINK: "",
+        OIDC_DISPLAY_NAME: " ",
+        OIDC_SCOPES: "",
+      }),
     ).toMatchObject({
       AUTH_MAGIC_LINK: true,
       OIDC_ISSUER: undefined,

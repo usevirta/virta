@@ -18,6 +18,10 @@ import { z } from "zod";
 export const CONFIG = Symbol("CONFIG");
 
 /** An optional secret where an empty value (`NAME=` in an env file) counts as not set. */
+/** Compose passes unset variables as empty strings: treat them as unset so defaults apply. */
+const emptyAsUnset = (value: unknown) =>
+  typeof value === "string" && value.trim() === "" ? undefined : value;
+
 const optionalSecret = z.preprocess(
   (value) => (value === "" ? undefined : value),
   z.string().min(1).optional(),
@@ -112,10 +116,13 @@ const EnvSchema = z.object({
    * to persist its buffered updates before failing with a retryable error.
    */
   COLLAB_FLUSH_TIMEOUT_MS: z.coerce.number().int().min(1).default(3000),
-  AUTH_MAGIC_LINK: z
-    .enum(["true", "false"])
-    .default("true")
-    .transform((value) => value === "true"),
+  AUTH_MAGIC_LINK: z.preprocess(
+    emptyAsUnset,
+    z
+      .enum(["true", "false"])
+      .default("true")
+      .transform((value) => value === "true"),
+  ),
   OIDC_ISSUER: z.preprocess(
     (value) => (value === "" ? undefined : value),
     OidcEndpoint.max(1024)
@@ -124,13 +131,16 @@ const EnvSchema = z.object({
   ),
   OIDC_CLIENT_ID: optionalSecret,
   OIDC_CLIENT_SECRET: optionalSecret,
-  OIDC_DISPLAY_NAME: z.string().trim().min(1).max(64).default("SSO"),
-  OIDC_SCOPES: z
-    .string()
-    .trim()
-    .transform((value) => value.split(/\s+/).join(" "))
-    .refine((value) => value.split(" ").includes("openid"), "must include openid")
-    .default("openid email profile"),
+  OIDC_DISPLAY_NAME: z.preprocess(emptyAsUnset, z.string().trim().min(1).max(64).default("SSO")),
+  OIDC_SCOPES: z.preprocess(
+    emptyAsUnset,
+    z
+      .string()
+      .trim()
+      .transform((value) => value.split(/\s+/).join(" "))
+      .refine((value) => value.split(" ").includes("openid"), "must include openid")
+      .default("openid email profile"),
+  ),
   OIDC_ALLOWED_DOMAINS: z
     .string()
     .default("")
