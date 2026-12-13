@@ -30,11 +30,13 @@ export function UiPrefsProvider({ saved, save, children }: Props) {
   const toast = useToast();
   const { theme, setTheme } = useTheme();
   const [mode, setMode] = useState<UiMode>(() => initialMode(saved));
+  const [home, setHome] = useState<UiPrefsPatch>(saved ?? {});
   const [appliedSaved, setAppliedSaved] = useState(saved);
 
   // A newly loaded account copy (sign-in, another account) replaces what this browser had.
   if (saved !== appliedSaved) {
     setAppliedSaved(saved);
+    setHome(saved ?? {});
     if (saved) setMode(saved.mode);
   }
 
@@ -46,6 +48,7 @@ export function UiPrefsProvider({ saved, save, children }: Props) {
 
   const update = useCallback(
     (patch: UiPrefsPatch) => {
+      setHome((current) => ({ ...current, ...patch }));
       if (patch.theme) setTheme(patch.theme);
       if (patch.mode) {
         setMode(patch.mode);
@@ -59,8 +62,8 @@ export function UiPrefsProvider({ saved, save, children }: Props) {
   );
 
   const value = useMemo<UiPrefsApi>(
-    () => ({ prefs: { mode, theme }, update }),
-    [mode, theme, update],
+    () => ({ prefs: { ...home, mode, theme }, update }),
+    [home, mode, theme, update],
   );
   return <UiPrefsContext value={value}>{children}</UiPrefsContext>;
 }

@@ -8,6 +8,7 @@ export type SegmentedOption<V extends string> = {
   value: V;
   /** Visible text, or the accessible name and tooltip when `iconOnly`. */
   label: string;
+  count?: number;
   icon?: IconName;
   iconOnly?: boolean;
 };
@@ -58,6 +59,11 @@ export function Segmented<V extends string>({
           >
             {option.icon ? <Icon name={option.icon} /> : null}
             {option.iconOnly ? null : <span>{option.label}</span>}
+            {option.count !== undefined ? (
+              <span aria-hidden="true" className="v-micro">
+                {option.count}
+              </span>
+            ) : null}
           </ToggleGroup.Item>
         );
         return option.iconOnly ? (

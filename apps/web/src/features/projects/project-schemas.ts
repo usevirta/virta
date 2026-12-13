@@ -14,7 +14,20 @@ export const ProjectSchema = z.object({
   archivedAt: z.string().nullable(),
 });
 export type Project = z.infer<typeof ProjectSchema>;
-export const ProjectListSchema = z.array(ProjectSchema);
+export const StarSchema = z.object({ starred: z.boolean() });
+const HomeProjectSchema = ProjectSchema.extend({
+  mine: z.boolean().default(false),
+  starred: z.boolean().default(false),
+  lastOpenedAt: z.string().nullable().default(null),
+  editedAt: z.string().optional(),
+  frameCount: z.number().default(0),
+  coverFrameId: z.string().nullable().default(null),
+  restricted: z.boolean().default(false),
+  guestCount: z.number().default(0),
+  editors: z.array(z.object({ id: z.string(), name: z.string() })).default([]),
+});
+export type HomeProject = z.infer<typeof HomeProjectSchema>;
+export const ProjectListSchema = z.array(HomeProjectSchema);
 
 export const PROJECT_NAME_MAX = 80;
 

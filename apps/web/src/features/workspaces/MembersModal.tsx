@@ -68,6 +68,7 @@ function MembersDialog({
   const toast = useToast();
   const errorMessage = useErrorMessage();
   const me = useUser();
+  const { reload: reloadWorkspaces } = useWorkspaces();
   const { resource, reload } = useApiResource(
     `/workspaces/${workspace.id}/members`,
     MemberListSchema,
@@ -111,6 +112,7 @@ function MembersDialog({
     try {
       await api.send("DELETE", `/workspaces/${workspace.id}/members/${member.userId}`);
       reload();
+      reloadWorkspaces?.();
       toast({
         message: t("workspaces.members.removed", { name: member.name || member.email }),
         icon: "trash",
@@ -139,6 +141,7 @@ function MembersDialog({
         <InviteForm
           workspaceId={workspace.id}
           onInvited={(member) => {
+            reloadWorkspaces?.();
             reload();
             toast({
               message: t("workspaces.members.invited", { email: member.email }),

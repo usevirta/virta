@@ -6,6 +6,7 @@ export const WorkspaceSchema = z.object({
   name: z.string(),
   slug: z.string(),
   role: z.enum(WORKSPACE_ROLES),
+  memberCount: z.number().optional(),
   createdAt: z.string(),
 });
 export type Workspace = z.infer<typeof WorkspaceSchema>;

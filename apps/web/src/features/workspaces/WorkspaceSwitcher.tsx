@@ -41,7 +41,11 @@ export function WorkspaceSwitcher({
           </span>
           <span className="ws-switch__text">
             <span className="ws-switch__name">{current.name}</span>
-            <span className="v-micro">{t(`workspaces.role.${current.role}`)}</span>
+            <span className="v-micro">
+              {current.memberCount === undefined
+                ? t(`workspaces.role.${current.role}`)
+                : t("projects.members", { count: current.memberCount })}
+            </span>
           </span>
           <Icon name="chevD" />
         </button>

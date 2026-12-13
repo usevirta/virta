@@ -20,7 +20,7 @@ function PanelBody({ def, entry, mode }: { def: PanelDef; entry: OpenPanel; mode
   );
 }
 
-function OverlayPanel({ entry, mode }: { entry: OpenPanel; mode: UiMode }) {
+export function OverlayPanel({ entry, mode }: { entry: OpenPanel; mode: UiMode }) {
   const t = useT("common");
   const def = getPanel(entry.id);
   if (!def) return null;

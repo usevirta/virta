@@ -377,8 +377,10 @@
     "loadFailed": "Non siamo riusciti a caricare i progetti",
     "filter": {
       "label": "Mostra",
-      "active": "Attivi",
-      "archived": "Archiviati"
+      "active": "Tutti",
+      "archived": "Archiviati",
+      "mine": "Miei",
+      "starred": "Preferiti"
     },
     "empty": {
       "title": "Ancora nessun progetto",
@@ -462,7 +464,35 @@
       "restricted": "{{name}} è limitato a {{role}} su {{project}}",
       "restrictionRemoved": "Restrizione rimossa per {{name}}",
       "cannotRaise": "Una restrizione può solo ridurre l'accesso. Per dare a {{name}} più accesso a questo progetto, invitala come ospite."
-    }
+    },
+    "clearSearch": "Cancella ricerca",
+    "recent": "Recenti",
+    "mine": "Creati da me",
+    "sort": "Ordina progetti",
+    "lastEdited": "Ultima modifica",
+    "name": "Nome",
+    "createdSort": "Creazione",
+    "view": "Vista progetti",
+    "grid": "Griglia",
+    "list": "Elenco",
+    "people": "Persone",
+    "edited": "Modificato",
+    "frames": "Frame",
+    "actions": "Azioni",
+    "star": "Aggiungi ai preferiti",
+    "unstar": "Rimuovi dai preferiti",
+    "restricted": "Limitato",
+    "restrictedHint": "Alcuni membri hanno solo accesso in lettura",
+    "editedWhen": "Modificato {{when}}",
+    "members_one": "{{count}} membro",
+    "members_many": "{{count}} membri",
+    "members_other": "{{count}} membri",
+    "frameCount_one": "{{count}} frame",
+    "frameCount_many": "{{count}} frame",
+    "frameCount_other": "{{count}} frame",
+    "guestsCount_one": "{{count}} ospite",
+    "guestsCount_many": "{{count}} ospiti",
+    "guestsCount_other": "{{count}} ospiti"
   },
   "branch": {
     "item": "{{index}} · {{name}}",
@@ -3018,7 +3048,6 @@
     "auto": "Sincronizzazione automatica delle versioni con nome",
     "autoHint": "Invia un commit ogni volta che viene creata una versione con nome.",
     "rootWarning": "Confermo di aver capito che sincronizzare nella radice del repository sostituisce tutti i file, anche tramite una pull request unita.",
-
     "sync": "Sincronizza",
     "settings": "Impostazioni",
     "syncNow": "Sincronizza ora",

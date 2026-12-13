@@ -375,8 +375,10 @@
     "loadFailed": "We couldn't load the projects",
     "filter": {
       "label": "Show",
-      "active": "Active",
-      "archived": "Archived"
+      "active": "All",
+      "archived": "Archived",
+      "mine": "Mine",
+      "starred": "Starred"
     },
     "empty": {
       "title": "No projects yet",
@@ -459,7 +461,32 @@
       "restricted": "{{name}} is limited to {{role}} on {{project}}",
       "restrictionRemoved": "Restriction removed for {{name}}",
       "cannotRaise": "A restriction can only lower access. To give {{name}} more access on this project, invite them as a guest."
-    }
+    },
+    "clearSearch": "Clear search",
+    "recent": "Recent",
+    "mine": "Created by me",
+    "sort": "Sort projects",
+    "lastEdited": "Last edited",
+    "name": "Name",
+    "createdSort": "Created",
+    "view": "Project view",
+    "grid": "Grid",
+    "list": "List",
+    "people": "People",
+    "edited": "Edited",
+    "frames": "Frames",
+    "actions": "Actions",
+    "star": "Star",
+    "unstar": "Remove from starred",
+    "restricted": "Restricted",
+    "restrictedHint": "Some members are limited to view only",
+    "editedWhen": "Edited {{when}}",
+    "members_one": "{{count}} member",
+    "members_other": "{{count}} members",
+    "frameCount_one": "{{count}} frame",
+    "frameCount_other": "{{count}} frames",
+    "guestsCount_one": "{{count}} guest",
+    "guestsCount_other": "{{count}} guests"
   },
   "branch": {
     "item": "{{index}} · {{name}}",
@@ -2958,7 +2985,6 @@
     "auto": "Auto-sync on named versions",
     "autoHint": "Push a commit each time a named version is created.",
     "rootWarning": "I understand that syncing to the repository root replaces all files, including through a merged pull request.",
-
     "sync": "Sync",
     "settings": "Settings",
     "syncNow": "Sync now",

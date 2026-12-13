@@ -71,6 +71,58 @@ describe("workspace home", () => {
     await expect.element(page.getByRole("button", { name: "New project" })).toBeVisible();
   });
 
+  it("filters recent projects, stars cards and saves the sort and view", async () => {
+    const mine = project({
+      mine: true,
+      frameCount: 3,
+      restricted: true,
+      guestCount: 2,
+      editors: [{ id: BOB.userId, name: BOB.name }],
+      lastOpenedAt: "2026-10-04T10:00:00.000Z",
+      coverFrameId: "frame",
+    });
+    const other = project({ id: "second", name: "Alpha" });
+    const { calls } = await renderApp("/w/acme", {
+      "GET /auth/me": jsonResponse({ ...ADA, uiPrefs: { mode: "focus", theme: "dark" } }),
+      "GET /workspaces": jsonResponse([{ ...workspace("admin"), memberCount: 2 }]),
+      [`GET /workspaces/${WS}/projects`]: (call: FakeCall) =>
+        jsonResponse(call.search?.includes("archived=true") ? [] : [mine, other]),
+      [`GET /projects/${mine.id}/frames/frame/thumbnail`]: jsonResponse({ url: null }),
+      [`PATCH /projects/${mine.id}/star`]: jsonResponse({ starred: true }),
+      "PATCH /me/preferences": () =>
+        jsonResponse({ mode: "focus", theme: "dark", projectView: "list", projectSort: "name" }),
+      [`GET /workspaces/${WS}/libraries`]: jsonResponse([]),
+    });
+    await expect.element(page.getByText("2 members")).toBeVisible();
+    await expect.element(page.getByRole("heading", { name: "Recent" })).toBeVisible();
+    await expect.element(page.getByText(/Edited .* · 3 frames/)).toBeVisible();
+    await expect.element(page.getByText("Restricted")).toBeVisible();
+    await expect.element(page.getByText("2 guests")).toBeVisible();
+    await expect.element(page.getByRole("img", { name: BOB.name })).toBeVisible();
+    await page.getByRole("radio", { name: "Mine" }).click();
+    await expect.element(page.getByRole("heading", { name: "Recent" })).not.toBeInTheDocument();
+    await expect.element(page.getByRole("link", { name: "Alpha" })).not.toBeInTheDocument();
+    await page.getByRole("button", { name: "Star", exact: true }).click();
+    await expect
+      .element(page.getByRole("button", { name: "Remove from starred" }))
+      .toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("radio", { name: "Starred" }).click();
+    await expect.element(page.getByRole("link", { name: "Checkout" })).toBeVisible();
+    await page.getByRole("radio", { name: "All", exact: true }).click();
+    await page.getByRole("radio", { name: "List" }).click();
+    await page.getByRole("combobox", { name: "Sort projects" }).selectOptions("Name");
+    await expect
+      .element(page.getByRole("table").getByRole("link").first())
+      .toHaveTextContent("Alpha");
+    expect(calls.filter((c) => c.method === "PATCH").map((c) => c.body)).toEqual([
+      { starred: true },
+      { projectView: "list" },
+      { projectSort: "name" },
+    ]);
+    await page.getByRole("button", { name: "Libraries" }).click();
+    await expect.element(page.getByRole("dialog", { name: "Libraries" })).toBeVisible();
+  });
+
   it("creates a project and shows it in the list", async () => {
     const created = project({
       id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",

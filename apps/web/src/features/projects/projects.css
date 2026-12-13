@@ -2,7 +2,7 @@
   list-style: none;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
-  gap: 20px var(--sp-4);
+  gap: 20px 18px;
 }
 
 /* Look from the mock (workspace.css .ws-card): the thumbnail carries the frame, the text sits on the page. */
@@ -49,7 +49,7 @@
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  padding-right: 32px;
+  justify-content: space-between;
 }
 
 .proj-card__name {
@@ -79,10 +79,11 @@
 }
 
 /* The menu button shows on hover and focus, as in the mock. */
-.proj-card__more {
+.proj-card .proj-card__star,
+.proj-card .proj-card__more {
   position: absolute;
   top: var(--sp-2);
-  right: var(--sp-2);
+
   z-index: 1;
   width: 28px;
   height: 28px;
@@ -96,6 +97,9 @@
     transform var(--dur) var(--ease);
 }
 
+.proj-card:hover .proj-card__star,
+.proj-card:focus-within .proj-card__star,
+.proj-card .proj-card__star[aria-pressed="true"],
 .proj-card:hover .proj-card__more,
 .proj-card:focus-within .proj-card__more,
 .proj-card__more[aria-expanded="true"] {
@@ -209,4 +213,84 @@
 .share__note .ic {
   flex: none;
   margin-top: 1px;
+}
+.proj-card__media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  min-height: 0;
+}
+.proj-card .proj-card__star {
+  left: var(--sp-2);
+}
+.proj-card .proj-card__more {
+  right: var(--sp-2);
+}
+.proj-card__star[aria-pressed="true"] {
+  color: var(--warning);
+}
+.proj-card__star[aria-pressed="true"] .ic {
+  fill: currentColor;
+}
+.proj-card__flags {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+.proj-card__flags:empty {
+  display: none;
+}
+.proj-card__row .v-avatars {
+  flex: none;
+  pointer-events: none;
+}
+.proj-card__row .v-avatar + .v-avatar,
+.proj-row .v-avatar + .v-avatar {
+  margin-left: -4px;
+}
+.proj-table {
+  overflow: auto;
+}
+.proj-row {
+  position: relative;
+}
+.proj-row td {
+  height: 58px;
+  white-space: nowrap;
+}
+.proj-row__name {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.proj-row__name .proj-card__media {
+  width: 62px;
+  flex: none;
+  border-radius: 8px;
+}
+.proj-row__name .proj-card__name {
+  max-width: min(45vw, 500px);
+}
+.proj-row .proj-card__flags {
+  margin-top: 3px;
+}
+.proj-row .proj-card__more,
+.proj-row .proj-card__star {
+  position: relative;
+  z-index: 1;
+}
+.proj-row:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.proj-row td:last-child {
+  width: 1%;
+}
+@media (hover: none) {
+  .proj-card .proj-card__more,
+  .proj-card .proj-card__star {
+    opacity: 1;
+    transform: none;
+  }
 }

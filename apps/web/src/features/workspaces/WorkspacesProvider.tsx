@@ -26,13 +26,14 @@ export function WorkspacesProvider({ children }: { children: ReactNode }) {
     if (!workspaces) return null;
     return {
       workspaces,
+      reload,
       async create(name) {
         const created = await api.json("POST", "/workspaces", WorkspaceSchema, { name });
-        setData((current) => [...current, created]);
+        setData((current) => [...current, { ...created, memberCount: 1 }]);
         return created;
       },
     };
-  }, [workspaces, api, setData]);
+  }, [workspaces, api, setData, reload]);
 
   if (resource.status === "loading") {
     return (
