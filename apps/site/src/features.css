@@ -68,9 +68,6 @@
   object-position: 65% center;
 }
 .art {
-  --pine: #16453a;
-  --snow: #f7f9f1;
-  --meadow: #d2ef92;
   background-color: var(--canvas);
 }
 .example {
@@ -119,7 +116,7 @@
   font: 400 2.7em/1 var(--font-display);
 }
 .examples .study {
-  height: 24em;
+  height: 26.5em;
   display: grid;
   place-items: center;
   font-size: min(3.125cqw, 16px);
@@ -129,8 +126,8 @@
 }
 .master {
   margin: auto;
-  width: 21em;
-  padding: 0.9em 1.25em;
+  width: 26em;
+  padding: 0.75em 1.15em;
 }
 .master .line {
   color: var(--accent-hover);
@@ -138,14 +135,26 @@
   border-bottom: 1px solid var(--line);
   font-weight: 650;
 }
+.master .line b {
+  margin-left: auto;
+}
 .master div + div {
-  display: grid;
-  grid-template-columns: 6.5em 4.5em 1fr;
-  margin-top: 0.5em;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-top: 0.28em;
+}
+.master code,
+.master .axes {
+  font-size: 0.92em;
 }
 .master span {
-  grid-column: 2;
   color: var(--secondary);
+}
+.master div.axes {
+  border-top: 1px solid var(--line);
+  padding-top: 0.55em;
+  margin-top: 0.55em;
 }
 .instances > svg {
   display: block;
@@ -158,20 +167,24 @@
 }
 .copies > div {
   position: relative;
-  width: 12.2em;
+  width: 13.25em;
   padding: 1em 1.3em;
-  color: var(--pine);
-  background: var(--snow);
+  color: var(--alto-ink);
+  background: var(--alto-paper);
   box-shadow: var(--frame-shadow);
 }
 .copies strong {
-  font-size: 2em;
+  font: 400 1.76em/1 var(--alto-heading);
+  letter-spacing: -0.05em;
+}
+.copies > div:first-child strong {
+  font: 700 1.5em/1.2 var(--font-ui);
+  letter-spacing: -0.04em;
 }
 .instance-button {
   margin-top: 0.9em;
-  border: 1px solid var(--pine);
-  background: var(--pine);
-  color: var(--snow);
+  background: var(--alto-ink);
+  color: var(--alto-paper);
   font-weight: 600;
   padding: 0.65em 1.1em;
   border-radius: var(--r-pill);
@@ -184,8 +197,8 @@
   outline-offset: 0.22em;
 }
 .example:has(label:last-child :checked) .instance-button {
-  background: var(--snow);
-  color: var(--pine);
+  background: white;
+  color: var(--alto-ink);
 }
 .collection {
   width: 27em;
@@ -193,7 +206,7 @@
 }
 .collection > div {
   display: grid;
-  grid-template-columns: 1.1fr 1fr 1fr;
+  grid-template-columns: 0.75fr 1fr 1fr;
 }
 .collection > div + div {
   border-top: 1px solid var(--line);
@@ -202,7 +215,7 @@
   display: flex;
   gap: 0.45em;
   align-items: center;
-  padding: 0.48em 0.75em;
+  padding: 0.36em 0.65em;
 }
 .collection code {
   font-size: 0.94em;
@@ -218,35 +231,48 @@
   background: var(--accent-soft);
   color: var(--accent-hover);
 }
-.altitude {
-  margin: 1.6em auto 0;
-  position: relative;
-  background: var(--snow);
-  color: var(--pine);
-  width: 21em;
-  height: 9em;
-  padding: 1em 1.4em;
-  display: flex;
-  justify-content: space-between;
+.journal {
+  margin: 1.2em auto 0;
+  background: var(--alto-paper);
+  color: var(--alto-ink);
+  width: 25em;
+  padding: 1em;
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 1em;
   box-shadow: var(--frame-shadow);
 }
-.altitude .icon {
-  margin-top: 0.5em;
-  font-size: 1.35em;
+.journal span {
+  display: inline-block;
+  color: var(--alto-pine);
+  border: 1px solid;
+  border-radius: var(--r-pill);
+  padding: 0.4em 0.85em;
+  font-size: 0.8em;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  font-weight: 600;
 }
-.altitude > svg {
-  position: absolute;
-  inset: auto 0 0;
-  width: 100%;
-  height: 52%;
-  color: var(--meadow);
+.journal strong {
+  display: block;
+  margin-top: 0.28em;
+  font: italic 400 2.2em/0.98 var(--alto-heading);
+  letter-spacing: -0.055em;
 }
-.example:has(label:last-child :checked) .altitude {
-  color: var(--snow);
-  background: #0c2b2a;
+.journal img {
+  position: static;
+  z-index: auto;
+  object-position: 72% center;
+  height: 7em;
+  border-radius: 0.85em;
 }
-.example:has(label:last-child :checked) .altitude > svg {
-  color: #327365;
+.example:has(label:first-child :checked) .journal {
+  color: var(--alto-dark-ink);
+  background: var(--alto-dark-paper);
+}
+.example:has(label:first-child :checked) .journal span {
+  color: var(--alto-dark-pine);
 }
 .history {
   display: flex;
@@ -306,10 +332,10 @@
   isolation: isolate;
   overflow: hidden;
   color: white;
-  background: var(--pine);
+  background: var(--alto-home);
   box-shadow: var(--frame-shadow);
   width: 13.5em;
-  height: 17.5em;
+  height: 19em;
   padding: 1.1em;
 }
 .snapshot b {
@@ -323,29 +349,52 @@
   display: block;
   margin-top: 1.65em;
   text-align: center;
+  font: 400 2.5em/1 var(--alto-heading);
+  letter-spacing: -0.05em;
 }
 .snapshot .trail-photo {
-  opacity: 0.63;
+  opacity: 0.7;
 }
 .snapshot > div > span {
   position: absolute;
-  inset: 0;
-  padding: 4.6em 1.15em 0;
-  font-size: 1.2em;
+  inset: 3.5em 1em auto 2.8em;
+  padding: 0.85em 1em;
   line-height: 2.1;
-  text-align: right;
-  background: var(--pine);
-  transform: translateY(-100%);
+  background: color-mix(in srgb, var(--alto-surface) 92%, transparent);
+  color: var(--alto-ink);
+  border-radius: 0.85em;
+  box-shadow: 0 0.4em 1.4em var(--alto-shade);
+  backdrop-filter: blur(16px);
 }
-.example:has(label:last-child :checked) .snapshot > div > span {
-  transform: none;
+.itinerary > div {
+  background: var(--alto-paper);
+  color: var(--alto-ink);
+  line-height: 1.22;
 }
-.study :is(.icon-moon, .snapshot .icon-close, .pr),
-.example:has(label:last-child :checked) :is(.icon-sun, .icon-menu, .sync .success) {
+.itinerary small {
+  color: var(--alto-pine);
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+}
+.itinerary strong {
+  font-size: 1.9em;
+  text-align: left;
+  margin: 0.25em 0;
+}
+.itinerary b {
+  justify-content: start;
+  align-items: center;
+  font-size: 0.95em;
+  margin-bottom: 0.45em;
+}
+.itinerary b:first-of-type {
+  border-block: 1px solid;
+  padding-block: 0.65em;
+  font-size: 0.89em;
+}
+.example:has(label:first-child :checked) :is(.itinerary, .commit),
+.example:has(label:last-child :checked) :is(.snapshot:not(.itinerary), .download) {
   display: none;
-}
-.example:has(label:last-child :checked) :is(.icon-moon, .snapshot .icon-close, .pr) {
-  display: flex;
 }
 .handoff {
   width: 27.5em;
@@ -371,12 +420,13 @@
 .profiles .icon {
   font-size: 1.45em;
 }
-.profiles div:nth-child(2) {
+.profiles div:first-child {
   background: var(--accent-soft);
   color: var(--accent-hover);
   box-shadow: inset 0 0 0 1.5px var(--accent);
 }
 .handoff code,
+.download .icon-check,
 .sync span {
   margin-left: auto;
 }
@@ -394,21 +444,32 @@
   margin-top: 0.55em;
   height: 2em;
 }
-.pr {
-  color: var(--accent-hover);
-  align-items: center;
-  gap: 0.3em;
+.handoff .line + .line {
+  margin-top: 0.65em;
+  min-height: 1.8em;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .altitude,
-  .altitude > svg,
+  .journal,
+  .journal span,
   .instance-button {
     transition:
       color 0.28s,
       background-color 0.28s;
   }
-  .snapshot > div > span {
-    transition: transform 320ms var(--ease-out);
+  .snapshot > div > span,
+  .itinerary > div {
+    animation: open-snapshot 320ms var(--ease-out);
+  }
+  @keyframes open-snapshot {
+    from {
+      opacity: 0;
+      transform: translateY(-1.5em);
+    }
+  }
+}
+@container (max-width: 325px) {
+  .choices label {
+    padding-inline: 9px;
   }
 }
 @media (max-width: 740px) {

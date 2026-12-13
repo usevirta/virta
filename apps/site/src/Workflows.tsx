@@ -2,22 +2,37 @@ import { Cursor } from "./Demo";
 import { Example, TrailPhoto } from "./Examples";
 import { Icon } from "./Icon";
 
-const ideas = [
-  { title: "Trail guide", author: "Maya", color: "yellow", votes: 4 },
-  { title: "Save a hike", author: "Noa", color: "pink", votes: 3 },
-  { title: "Share a route", author: "Mira", color: "green", votes: 2 },
-];
+const stages = [
+  ["Discover", "Lead with the view from the pass.", "Show the nearest village.", "yellow", 1, 0],
+  [
+    "Compare",
+    "Show walking time before distance.",
+    "Add total ascent to every card.",
+    "green",
+    2,
+    1,
+  ],
+  ["Choose", "Keep the day plan one tap away.", "Name the lunch stop.", "blue", 1, 0],
+  ["Reserve", "Show remaining places by date.", "Ask for an email only.", "pink", 1, 0],
+] as const;
+
+const ideas = stages.flatMap(([, idea, detail, color, votes, extra], i) => [
+  { title: idea, author: "Maya", color, votes },
+  { title: detail, author: "Theo", color: i % 2 ? "violet" : "yellow", votes: extra },
+]);
+const total = ideas.reduce((sum, idea) => sum + idea.votes, 0);
+const winner = ideas.reduce((best, idea) => (idea.votes > best.votes ? idea : best));
 
 function Workshop() {
   return (
     <Example
       name="Workshop"
-      description="Three signed sticky notes in the Trail ideas section. Trail guide wins the vote and leads to a two-step flow from Trails to Guide."
+      description={`Trail planning workshop. 01 · The hiker’s journey. Discover to Compare to Choose to Reserve. ${ideas.map(({ author, title, votes }) => author + " — " + title + " (" + votes + ")").join(" ")} 02 · Photo direction and voting. Six votes from two participants. Timer paused at eight minutes.`}
     >
       <div className="workshop">
         <b className="section-title">
           <Icon name="section" />
-          Trail ideas
+          01 · The hiker’s journey
         </b>
         <div className="board-tools panel">
           <Icon name="box" />
@@ -44,6 +59,13 @@ function Workshop() {
             </div>
           ))}
         </div>
+        <div className="journey">
+          {stages.map(([title]) => (
+            <span className="shape" key={title}>
+              {title}
+            </span>
+          ))}
+        </div>
         <svg
           className="connectors"
           viewBox="0 0 320 300"
@@ -51,37 +73,43 @@ function Workshop() {
           stroke="currentColor"
           strokeLinecap="round"
           strokeLinejoin="round"
-          strokeWidth="1.8"
+          strokeWidth="1.5"
         >
-          <path d="M66 128C66 154 106 133 106 163" pathLength="1" />
-          <path d="m101 157 5 6 5-6" />
-          <path d="M106 198C106 222 33 193 33 223m-5-6 5 6 5-6" />
+          <path d="M79 124h15m58.5 0h15m58.5 0h15" pathLength="1" />
+          <path d="M91 121l3 3-3 3m73.5-6 3 3-3 3m73.5-6 3 3-3 3" />
+          {[50, 123, 197, 270].map((x) => (
+            <path
+              key={x}
+              transform={"translate(" + x + " 0)"}
+              d="M0 104v10m-3-3 3 3 3-3M0 134v10m-3-3 3 3 3-3"
+            />
+          ))}
         </svg>
-        <span className="shape trails-shape">Trails</span>
-        <span className="shape guide-shape">Guide</span>
+        <div className="photo-vote">
+          <b className="section-title">
+            <Icon name="section" />
+            02 · Photo direction and voting
+          </b>
+          <TrailPhoto />
+          <span>Which details help hikers decide?</span>
+        </div>
         <div className="results panel">
           <div className="line">
             <strong>Results</strong>
             <span className="success">Ended</span>
           </div>
           <div className="totals">
-            <span>Votes · 9</span> Participants · 3
+            <span>Votes · {total}</span> Participants · 2
           </div>
-          {ideas.map(({ title, color, votes }, i) => (
-            <div className="ranking" key={title}>
-              <b>{i + 1}</b>
-              <i style={{ background: "var(--sticky-" + color + ")" }} />
-              {title}
-              <span>
-                <i style={{ width: votes * 25 + "%" }} />
-              </span>
-              <b>{votes}</b>
-            </div>
-          ))}
+          <div className="ranking">
+            <i style={{ background: "var(--sticky-" + winner.color + ")" }} />
+            {winner.title}
+            <b>{winner.votes}</b>
+          </div>
         </div>
         <b className="timer panel">
           <Icon name="timer" />
-          04:28
+          08:00 <Icon name="pause" />
         </b>
         <Cursor />
       </div>
@@ -89,53 +117,104 @@ function Workshop() {
   );
 }
 
-function TrailScreen({ detail = false }: { detail?: boolean }) {
+function TrailScreen({ detail = false, present = false }: { detail?: boolean; present?: boolean }) {
   return (
     <div className={detail ? "trail-screen detail" : "trail-screen"}>
       <TrailPhoto />
-      <strong>Seceda</strong>
-      <label className="guide-link" htmlFor="present-flow">
-        Trail guide <Icon name="arrow" />
+      <strong aria-hidden={detail}>Dolomites</strong>
+      <label aria-hidden={detail} className="guide-link" htmlFor="present-flow">
+        Explore trails <Icon name="arrow" />
       </label>
-      <div className="trail-info">
-        <span>
-          <Icon name="back" /> Trails
-        </span>
-        <b>Dolomites</b>
-        <span>Italy</span>
-        <div>
-          Save trail <Icon name="plus" />
-        </div>
+      <div aria-hidden={!detail} className="trail-info">
+        {!present && (
+          <span>
+            <Icon name="back" /> Back
+          </span>
+        )}
+        <strong>Destinations</strong>
+        <b>Fanes plateau</b>
+        <small>6 hours · 14 km</small>
+        {present ? (
+          <button type="button" data-page="Trail detail" data-transition="slide-left">
+            View trail <Icon name="arrow" />
+          </button>
+        ) : (
+          <div>
+            View trail <Icon name="arrow" />
+          </div>
+        )}
       </div>
     </div>
   );
 }
 
+const pages = [
+  {
+    name: "Trail detail",
+    title: "Fanes plateau",
+    tag: "Day hike",
+    copy: "6 hours · 14 km · ↑ 780 m",
+    extra: "€145 per person",
+    next: "Booking",
+    action: "Choose dates",
+    transition: "slide-up",
+  },
+  {
+    name: "Booking",
+    title: "Plan your walk",
+    tag: "Small groups",
+    copy: "Pick a departure for the Fanes plateau. We’ll confirm the meeting point by email.",
+    extra: "14 June · 3 spaces",
+    next: "Trail detail",
+    action: "Return to itinerary",
+    transition: "slide-right",
+  },
+  {
+    name: "Journal",
+    title: "Before the valley wakes",
+    tag: "Field notes / 07",
+    copy: "The first sound at the hut is a spoon tapping the side of a coffee pot.",
+    next: "About",
+    action: "Meet the guides",
+    transition: "dissolve",
+  },
+  {
+    name: "About",
+    title: "Our corner of the Alps",
+    tag: "Based in Badia",
+    copy: "We’re Lea and Nico. We started Alto with a single Sunday walk from our family’s kitchen in Badia.",
+    next: "Destinations",
+    action: "Walk with us",
+    transition: "smart",
+  },
+];
+
 function Prototype() {
   return (
     <Example
       name="Prototype"
+      interactive
       choices={["Canvas", "Present"]}
       choiceIds={["flow-canvas", "present-flow"]}
-      description="The Trail guide hotspot opens Guide. Present plays the flow, moving the Seceda photo and title into the guide."
+      description="Discover the Dolomites starts on Home. Explore trails uses Smart animate to open Destinations. Book a day hike starts on Trail detail."
     >
       <div className="prototype">
         <div className="flow-map">
           <div className="flow-from">
             <span className="caption">
               <Icon name="frame" />
-              Trails
+              Home
             </span>
             <TrailScreen />
             <label className="start-flag" htmlFor="present-flow">
               <Icon name="play" />
-              Trail flow
+              Discover the Dolomites
             </label>
           </div>
           <div className="flow-to">
             <span className="caption">
               <Icon name="frame" />
-              Guide
+              Destinations
             </span>
             <TrailScreen detail />
           </div>
@@ -153,16 +232,45 @@ function Prototype() {
               <circle cx="202" cy="81" r="4" />
             </g>
           </svg>
-          <b className="flow-tag">click · Smart animate</b>
+          <b className="flow-tag">Smart animate · 420 ms</b>
         </div>
         <div className="viewer" data-theme-scope="dark">
           <div className="line">
-            Alto <span>Trail flow</span>
-            <label htmlFor="flow-canvas">
+            <button type="button" data-page="Destinations" aria-pressed="true">
+              Discover the Dolomites
+            </button>
+            <button type="button" data-page="Trail detail" aria-pressed="false">
+              Book a day hike
+            </button>
+            <label htmlFor="flow-canvas" aria-label="Return to canvas">
               <Icon name="close" />
             </label>
           </div>
-          <TrailScreen detail />
+          <div className="present-frame" aria-live="polite">
+            <div data-screen="Destinations">
+              <TrailScreen detail present />
+            </div>
+            {pages.map(({ name, title, tag, copy, extra, next, action, transition }) => (
+              <div key={name} data-screen={name} hidden className="present-page">
+                {name !== "Booking" && <TrailPhoto />}
+                <small>{tag}</small>
+                <strong>{title}</strong>
+                <span>{copy}</span>
+                {extra && <b>{extra}</b>}
+                <button type="button" data-page={next} data-transition={transition}>
+                  {action}
+                  <Icon name="arrow" />
+                </button>
+              </div>
+            ))}
+          </div>
+          <div className="present-nav">
+            {["Destinations", "Journal", "About"].map((name) => (
+              <button type="button" key={name} data-page={name} data-transition="dissolve">
+                {name}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
     </Example>
@@ -173,7 +281,7 @@ function Presence() {
   return (
     <Example
       name="Collaboration"
-      description="Following Maya as she edits the locked Trails frame. Mira and an MCP agent are on the canvas. Thread #7 is pinned to the page."
+      description="Following Maya on Home. Sam asks Theo, “Can we make this action easier to find on a phone?” Theo replies, “I’ll bring this to our next usability session.”"
     >
       <div className="presence">
         <div className="follow panel">
@@ -182,31 +290,31 @@ function Presence() {
         </div>
         <div className="shared-frame">
           <div className="caption">
-            <Icon name="frame" /> Trails{" "}
+            <Icon name="frame" /> Home{" "}
             <b>
               <Icon name="lock" />
               Editing · Maya
             </b>
           </div>
           <TrailPhoto />
-          <strong>Seceda</strong>
+          <strong>Dolomites</strong>
           <span>
-            Trail guide <Icon name="arrow" />
+            Explore trails <Icon name="arrow" />
           </span>
         </div>
         <Cursor name="Maya" />
         <Cursor />
         <Cursor agent />
         <div className="pin">
-          <b>M</b>
+          <b>S</b>
         </div>
         <div className="thread panel">
           <div className="line">
-            <b>#7</b> Element <Icon name="check" />
+            <b>Home</b> Element <Icon name="check" />
             <Icon name="close" />
           </div>
-          <b>Mira</b>Can we show the region here?
-          <b>Maya</b>I’ll put it under the title.
+          <b>Sam</b>@Theo Can we make this action easier to find on a phone?
+          <b>Theo</b>I’ll bring this to our next usability session.
           <div>Reply… Use @ to mention</div>
         </div>
       </div>
@@ -220,16 +328,16 @@ function Source() {
       <div className="study">
         <div className="source-frame" role="radiogroup" aria-label="Select an element">
           <span className="caption">
-            <Icon name="frame" /> Trails
+            <Icon name="frame" /> Home
           </span>
           <TrailPhoto />
           <label>
             <input id="select-title" type="radio" name="element" defaultChecked />
-            Seceda
+            Dolomites
           </label>
           <label>
             <input id="select-action" type="radio" name="element" />
-            Trail guide
+            Explore trails
           </label>
         </div>
         <div className="editor panel">
@@ -244,29 +352,30 @@ function Source() {
             </label>
           </div>
           <code className="html-lines">
-            <span>&lt;main&gt;</span>
+            <span>&lt;section&gt;</span>
             <label htmlFor="select-title">
-              {"  "}&lt;h1&gt;<b>Seceda</b>&lt;/h1&gt;
+              {"  "}&lt;h1&gt;<b>Dolomites</b>&lt;/h1&gt;
             </label>
             <label htmlFor="select-action">
-              {"  "}&lt;button&gt;{"\n    "}
-              <b>Trail guide</b>
-              {"\n  "}&lt;/button&gt;
+              {"  "}&lt;alto-button{"\n    "}kind=&quot;light&quot;{"\n    "}
+              size=&quot;large&quot;&gt;{"\n    "}
+              <b>Explore trails</b>
+              {"\n  "}&lt;/alto-button&gt;
             </label>
-            <span>&lt;/main&gt;</span>
+            <span>&lt;/section&gt;</span>
           </code>
           <code className="css-lines">
             <span>
-              h1 {"{"}
+              .home h1 {"{"}
               {"\n  "}
-              <b>color:</b> #fff;{"\n"}
+              <b>margin:</b> 0 0 36px;{"\n"}
               {"}"}
             </span>
             <span>
-              button {"{"}
+              :host([kind=light]){"\n"}.action {"{"}
               {"\n  "}
-              <b>color:</b> #16453a;{"\n  "}
-              <b>background:</b> #f7f9f1;{"\n"}
+              <b>color:</b> #152c38;{"\n  "}
+              <b>background:</b> white;{"\n"}
               {"}"}
             </span>
           </code>
@@ -279,12 +388,12 @@ function Source() {
 const workflows = [
   {
     title: "Sketch together",
-    body: "Set a timer and vote on sticky notes. When the results are in, connect shapes to map out the winning idea.",
+    body: "Map the hiker’s journey on the Trail planning workshop board. Maya and Theo each have three votes. Walking time wins with two.",
     Art: Workshop,
   },
   {
     title: "Test a flow",
-    body: "Set a starting point and link a hotspot to another frame. Choose Present to see Smart animate carry the photo and title into the trail guide.",
+    body: "Choose Present to follow “Discover the Dolomites” from Home to Destinations. Open the trail or start “Book a day hike” to choose dates.",
     Art: Prototype,
   },
   {
@@ -327,22 +436,29 @@ export function Proposals() {
       <div className="study">
         <div className="wire-section">
           <b className="section-title">
-            <Icon name="section" /> Trails · Wireframe
+            <Icon name="section" /> 03 · From trail to date
           </b>
           <div className="sketch">
-            <svg viewBox="0 0 64 36" stroke="currentColor">
-              <path d="M0 0 64 36M64 0 0 36" />
-            </svg>
-            <b>Seceda</b>
-            <span>Trail guide</span>
+            <b>Pick a walk</b>
+            <span>{"{{trail}}"}</span>
+            <span>Plateau view</span>
+            <span>{"{{duration}} · {{price}}"}</span>
+            <span>See dates</span>
+          </div>
+          <div className="sketch">
+            <b>Pick a date</b>
+            <span>Choose a date</span>
+            <span>{"{{date}} · {{places}} left"}</span>
+            <span>Contact email</span>
+            <span>Change walk</span>
           </div>
           <div className="readout panel">
             <b>What the agent reads</b>
-            <span>1 screen</span>
-            <span>1 sketch</span>
-            <span>3 blocks</span>
-            <span>0 links</span>
-            <span>0 placeholders</span>
+            <span>2 screens</span>
+            <span>2 sketches</span>
+            <span>8 blocks</span>
+            <span>2 links</span>
+            <span>5 placeholders</span>
           </div>
         </div>
         <div className="compare-title">
@@ -350,24 +466,32 @@ export function Proposals() {
           Compare proposals
         </div>
         <div className="compare">
-          {["A", "B"].map((letter) => (
-            <div className="proposal panel" key={letter}>
-              <div className="line">
-                Proposal {letter}
-                <button type="button" aria-pressed="false" aria-label={"Adopt proposal " + letter}>
-                  <Icon name="check" />
-                  <span>Adopt</span>
-                </button>
+          {["A", "B"].map((letter) => {
+            const adopted = letter === "A";
+            const label = adopted ? "Adopted" : "Adopt";
+            return (
+              <div className="proposal panel" key={letter}>
+                <div className="line">
+                  Proposal {letter}
+                  <button
+                    type="button"
+                    aria-pressed={adopted}
+                    aria-label={label + " proposal " + letter}
+                  >
+                    <Icon name="check" />
+                    <span>{label}</span>
+                  </button>
+                </div>
+                <div className="proposal-frame">
+                  <small>Alto / Option {letter}</small>
+                  <strong>Fanes plateau</strong>
+                  <TrailPhoto />
+                  <b>6 hours · €145</b>
+                  <span>See dates</span>
+                </div>
               </div>
-              <div className="proposal-frame">
-                <TrailPhoto />
-                <strong>Seceda</strong>
-                <span>
-                  Trail guide <Icon name="arrow" />
-                </span>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
     </div>

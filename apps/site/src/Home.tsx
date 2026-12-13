@@ -1,5 +1,6 @@
 import { REPO_URL, SIGNUP_URL } from "./config";
 import { Demo } from "./Demo";
+import { altoPalette } from "./Examples";
 import { Features } from "./Features";
 import { Icon } from "./Icon";
 import { composeStart, Snippet } from "./Setup";
@@ -14,10 +15,24 @@ function Agents() {
             Design with your <em>agent.</em>
           </h2>
           <p>
-            Sketch the trail page in blocks. Your agent reads the wireframe over MCP and returns
-            HTML. Compare the proposals side by side, then adopt the one you want to keep working
-            on.
+            Sketch “Pick a walk” and “Pick a date” in blocks. Your agent reads the wireframe over
+            MCP and returns HTML. Compare the photo-led proposal with the compact itinerary, then
+            adopt your pick.
           </p>
+          <div className="workshop-thread">
+            <div>
+              <Icon name="comment" /> Trail planning workshop
+            </div>
+            <p>
+              <b>Maya</b> @Theo Should the trail card show the walking time before the distance?
+            </p>
+            <p>
+              <b>
+                Theo <Icon name="agent" size={16} /> Agent
+              </b>{" "}
+              Walking time won the vote. Both options now show six hours before the date picker.
+            </p>
+          </div>
           <a href="/docs/mcp/">
             Connect an agent <Icon name="arrow" />
           </a>
@@ -80,7 +95,7 @@ function OpenSource() {
 
 export function Home() {
   return (
-    <main id="main">
+    <main id="main" style={altoPalette}>
       <div className="intro wrap">
         <h1>
           Design in real <em>HTML &amp; CSS</em>

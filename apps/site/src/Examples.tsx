@@ -1,4 +1,20 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
+
+// Keep the swatches and the example frames on the same Alto collection.
+export const colors = [
+  ["ink", "#152c38", "#f7f5ed"],
+  ["paper", "#f7f5ed", "#122732"],
+  ["surface", "#ffffff", "#203c47"],
+  ["pine", "#245c4c", "#b8e4bf"],
+  ["shade", "#10263526", "#00000050"],
+] as const;
+
+export const altoPalette: CSSProperties = Object.fromEntries(
+  colors.flatMap(([name, light, dark]) => [
+    ["--alto-" + name, light],
+    ["--alto-dark-" + name, dark],
+  ]),
+);
 
 export function TrailPhoto() {
   return (
@@ -17,15 +33,23 @@ export function TrailPhoto() {
 type ExampleProps = {
   name: string;
   description: string;
+  interactive?: boolean;
   choices?: readonly [string, string];
   choiceIds?: readonly [string, string];
   children: ReactNode;
 };
 
-export function Example({ name, description, choices, choiceIds, children }: ExampleProps) {
+export function Example({
+  name,
+  description,
+  interactive,
+  choices,
+  choiceIds,
+  children,
+}: ExampleProps) {
   return (
     <div className="art example">
-      <div className="study" role="img" aria-label={description}>
+      <div className="study" role={interactive ? "group" : "img"} aria-label={description}>
         {children}
       </div>
       {choices && (

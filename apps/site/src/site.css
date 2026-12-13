@@ -343,6 +343,11 @@ summary::-webkit-details-marker {
 .workflow-list p {
   padding: 0 18px 24px 0;
 }
+/* The embedded pages keep their frame modes independently of the site theme. */
+#main {
+  --alto-heading: Georgia, serif;
+  --alto-home: #173453;
+}
 .art {
   background-color: var(--chrome);
   position: relative;
@@ -368,6 +373,27 @@ summary::-webkit-details-marker {
 }
 .agents > .wrap:first-child {
   padding-bottom: 32px;
+}
+.workshop-thread {
+  margin-top: 28px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line-strong);
+}
+.workshop-thread div,
+.workshop-thread b {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--text);
+}
+.workshop-thread p {
+  margin-top: 14px;
+  font-size: 16px;
+  line-height: 1.45;
+}
+.workshop-thread b {
+  margin-bottom: 2px;
 }
 .agents > .agent-steps {
   border-top: 1px solid var(--line-strong);

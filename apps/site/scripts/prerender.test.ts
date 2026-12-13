@@ -67,6 +67,50 @@ describe("prerender", () => {
       expect(home.some((el) => attr(el, "id") === id && attr(el, "type") === "radio")).toBe(true);
     }
   });
+  it("starts with the adopted photo-led proposal and the Alto snapshot and export choices", () => {
+    const home = documents.get("/") ?? [];
+    const proposals = home.filter((el) => attr(el, "aria-label")?.includes(" proposal "));
+    expect(proposals.map((el) => [attr(el, "aria-label"), attr(el, "aria-pressed")])).toEqual([
+      ["Adopted proposal A", "true"],
+      ["Adopt proposal B", "false"],
+    ]);
+    const choices = home.filter((el) => attr(el, "type") === "radio" && attr(el, "value"));
+    expect(choices.map((el) => attr(el, "value"))).toEqual([
+      "Canvas",
+      "Present",
+      "Solid",
+      "Light",
+      "Dark",
+      "Light",
+      "Menu open",
+      "Itinerary expanded",
+      "Download",
+      "Commit",
+    ]);
+  });
+  it("links each presented Alto page to its seeded destination and transition", () => {
+    const home = documents.get("/") ?? [];
+    const screens = home.filter((el) => attr(el, "data-screen"));
+    expect(
+      screens.map((screen) => {
+        const action = elements(screen).find((el) => el.tagName === "button")!;
+        return [
+          attr(screen, "data-screen"),
+          attr(action, "data-page"),
+          attr(action, "data-transition"),
+        ];
+      }),
+    ).toEqual([
+      ["Destinations", "Trail detail", "slide-left"],
+      ["Trail detail", "Booking", "slide-up"],
+      ["Booking", "Trail detail", "slide-right"],
+      ["Journal", "About", "dissolve"],
+      ["About", "Destinations", "smart"],
+    ]);
+    const targets = screens.map((screen) => attr(screen, "data-screen"));
+    for (const element of home.filter((el) => attr(el, "data-page")))
+      expect(targets).toContain(attr(element, "data-page"));
+  });
   it("keeps the home quick start in step with the self-host guide", () => {
     function commands(path: string) {
       return (documents.get(path) ?? [])

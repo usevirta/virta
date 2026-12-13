@@ -206,6 +206,32 @@ for (const item of document.querySelectorAll<HTMLDetailsElement>(".workflow-list
   });
 }
 
+const viewer = document.querySelector(".prototype .viewer");
+const frame = viewer?.querySelector<HTMLElement>(".present-frame");
+if (viewer && frame) {
+  const starts = viewer.querySelectorAll<HTMLButtonElement>(".line button");
+  const screens = frame.querySelectorAll<HTMLElement>("[data-screen]");
+  const present = (button: HTMLButtonElement) => {
+    const { page, transition } = button.dataset;
+    if (!transition) {
+      for (const start of starts) start.setAttribute("aria-pressed", String(start === button));
+    }
+    // The discovery start plays the opening Home → Destinations transition.
+    if (transition) frame.dataset.motion = transition;
+    else delete frame.dataset.motion;
+    for (const screen of screens) {
+      screen.hidden = screen.dataset.screen !== page;
+      if (!screen.hidden && frame.contains(button)) {
+        screen.querySelector("button")?.focus({ preventScroll: true });
+      }
+    }
+  };
+  for (const button of viewer.querySelectorAll<HTMLButtonElement>("button[data-page]")) {
+    button.addEventListener("click", () => present(button));
+  }
+  document.querySelector("#flow-canvas")?.addEventListener("change", () => present(starts[0]!));
+}
+
 for (const compare of document.querySelectorAll(".compare")) {
   const options = compare.querySelectorAll("button");
   for (const button of options) {

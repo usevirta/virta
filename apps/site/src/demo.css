@@ -79,14 +79,14 @@
   position: relative;
   height: 100%;
   color: white;
-  background: #173453 url(/dolomites.webp) center / cover;
+  background: var(--alto-home) url(/dolomites.webp) center / cover;
   overflow: hidden;
 }
 .landscape::before {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(#0e284747, transparent 28%, #051d3429 60%, #0b1c3059);
+  background: linear-gradient(#0e28476b, transparent 35%, #051d3429 60%, #0b1c306b);
 }
 .phone .landscape {
   background-position: 66% center;
@@ -138,8 +138,8 @@
   text-align: center;
 }
 .travel-title {
-  font: 400 10em/1 var(--font-display);
-  letter-spacing: -0.035em;
+  font: 400 8.6em/1 var(--alto-heading);
+  letter-spacing: -0.05em;
   text-shadow: 0 0.02em 0.22em #101c3b38;
   position: relative;
   animation: typeset 16s infinite;
@@ -173,7 +173,7 @@
   align-items: center;
   gap: 1.4em;
   background: white;
-  color: #101a24;
+  color: var(--alto-ink);
   border-radius: 4em;
   line-height: 1;
   padding: 1em 1.45em;
@@ -182,7 +182,7 @@
   font-weight: 600;
 }
 .travel-action svg,
-.trails .icon-external {
+.trail-card .icon {
   width: 1.2em;
   height: 1.2em;
 }
@@ -191,7 +191,7 @@
   font-size: 0.7em;
 }
 .phone .travel-title {
-  font-size: 3.75em;
+  font-size: 3.2em;
 }
 .phone .travel-action {
   font-size: 0.76em;
@@ -199,37 +199,64 @@
 }
 .phone .travel-footer {
   inset: auto 9% 5%;
-  font-size: 0.69em;
+  font-size: 0.56em;
 }
 .trails {
   animation: destination 16s infinite;
   opacity: 0;
   display: grid;
-  grid-template-columns: 1fr 1fr;
   width: 38%;
   height: 25em;
   left: 104%;
   top: 11em;
-  background: #faf5eb;
-  color: #19261f;
+  background: var(--alto-paper);
+  color: var(--alto-ink);
+  padding: 1.8em;
+  gap: 1.8em;
+  line-height: 1.4;
+  grid-template-columns: 0.9fr 1.1fr;
 }
 .trails-photo {
-  background: url(/dolomites.webp) 83% center/cover;
+  background: url(/dolomites.webp) 66% center/cover;
+  border-radius: 50% 50% 0.5em 0.5em;
 }
 .trails > div:last-child {
   display: flex;
   flex-direction: column;
-  padding: 2em;
+  justify-content: center;
+  gap: 0.85em;
+  font-size: 0.95em;
+}
+.trails small {
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  font-weight: 600;
 }
 .trails strong {
-  font: 4.7em/0.93 var(--font-display);
-  margin: auto 0;
+  font: 400 3.2em/0.98 var(--alto-heading);
+  letter-spacing: -0.055em;
 }
-.trails span:not(.frame-label) {
-  border-block-start: 1px solid #ccc9c0;
-  display: flex;
-  justify-content: space-between;
-  padding-block: 0.85em;
+.trail-card {
+  background: var(--alto-surface);
+  border-radius: 0.95em;
+  box-shadow: 0 0.4em 1.4em var(--alto-shade);
+  padding: 1em;
+  font-size: 0.9em;
+}
+.trail-card b {
+  font-size: 1.45em;
+  letter-spacing: -0.04em;
+}
+.trail-card span {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.5em;
+  margin-top: 0.9em;
+  padding: 0.6em 1.2em;
+  border-radius: var(--r-pill);
+  background: var(--alto-ink);
+  color: var(--alto-paper);
+  font-weight: 600;
 }
 .mobile-flow {
   display: none;
@@ -324,7 +351,7 @@
 .typing {
   display: inline-block;
   position: relative;
-  animation: typing 16s steps(13) infinite;
+  animation: typing 16s steps(24) infinite;
 }
 .typing::after {
   content: "";
@@ -706,18 +733,20 @@
     display: none;
   }
   .travel-title {
-    font-size: 15em;
+    font-size: 13em;
   }
   .travel-action {
     font-size: 1.7em;
   }
   .phone .travel-title {
-    font-size: 6em;
+    font-size: 5em;
   }
   .phone .travel-action,
-  .phone .travel-nav,
-  .phone .travel-footer {
+  .phone .travel-nav {
     font-size: 1.2em;
+  }
+  .phone .travel-footer {
+    font-size: 0.92em;
   }
   .code-window {
     top: 22.6em;
@@ -732,7 +761,7 @@
   .file {
     padding: 0.72em 1.25em;
   }
-  .source > div:nth-child(-n + 7) {
+  .code-window .source > div:nth-child(-n + 7) {
     display: none;
   }
   .cursor {
@@ -807,10 +836,6 @@
 .still .frame-label {
   font-size: 1em;
 }
-.trails svg:not(.icon) {
-  width: 3.3em;
-  height: auto;
-}
 .trail-source {
   border-radius: var(--r-md);
   box-shadow: var(--shadow-dock);
@@ -820,10 +845,12 @@
 }
 .trail-source .source {
   padding: 1.1em 0;
-  line-height: 1.65;
+  line-height: 1.52;
+  font-size: 0.93em;
 }
 .trail-source .source > div {
   padding-inline: 1.4em;
+  white-space: pre-wrap;
   display: block;
 }
 .trail-source .source > div::before {
@@ -854,7 +881,7 @@
     width: 87%;
   }
   .trail-source {
-    width: 84%;
+    width: 95%;
     justify-self: end;
     margin-top: -12px;
     position: relative;
@@ -904,7 +931,7 @@
     width: 35%;
     right: 5%;
     top: 23.5cqw;
-    margin-top: -10em;
+    margin-top: -12em;
   }
   .inspect p {
     position: absolute;

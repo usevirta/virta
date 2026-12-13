@@ -1,5 +1,13 @@
-import { Example, TrailPhoto } from "./Examples";
+import { colors, Example, TrailPhoto } from "./Examples";
 import { Icon } from "./Icon";
+
+const library = [
+  ["alto-button", "default"],
+  ["alto-card", "heading · default · action"],
+  ["alto-nav", "brand · default · menu"],
+  ["alto-tag", "default"],
+  ["alto-input", "None"],
+] as const;
 
 function Instances() {
   return (
@@ -7,35 +15,38 @@ function Instances() {
       <div className="master panel">
         <div className="line">
           <Icon name="component" />
-          <code>&lt;alto-button&gt;</code>
-        </div>
-        <div>
-          <b>Variant axes</b>
-          <span>variant</span> Solid · Outline
-        </div>
-        <div>
-          <span>size</span> sm · md · lg
-        </div>
-        <div>
+          Alto Outdoors
           <b>Slots</b>
-          <code>label</code>
-          <code>icon</code>
+        </div>
+        {library.map(([tag, slots]) => (
+          <div key={tag}>
+            <code>&lt;{tag}&gt;</code>
+            <span>{slots}</span>
+          </div>
+        ))}
+        <div className="axes">
+          <b>alto-button</b>
+          <span>kind</span> solid · light
+          <span>size</span> large · small
         </div>
       </div>
       <svg viewBox="0 0 320 40" fill="none" stroke="var(--accent)" strokeDasharray="3 2">
         <path d="M160 0V6Q160 13 153 13H112Q102 13 102 23V40M160 6Q160 13 167 13H256Q266 13 266 23V40" />
       </svg>
       <div className="copies">
-        {["Trails", "Guide"].map((name, i) => (
+        {[
+          ["Destinations", "View trail"],
+          ["Trail detail", "Choose dates"],
+        ].map(([name, action]) => (
           <div key={name}>
             <span className="caption">
               <Icon name="frame" />
               {name}
             </span>
-            <strong>{i ? "Seceda" : "Dolomites"}</strong>
+            <strong>Fanes plateau</strong>
             <span className="instance-button">
-              {i ? "Save trail" : "View trail"}
-              <Icon name={i ? "plus" : "arrow"} />
+              {action}
+              <Icon name="arrow" />
             </span>
           </div>
         ))}
@@ -44,25 +55,19 @@ function Instances() {
   );
 }
 
-const tokens = [
-  ["Surface", "#F7F9F1", "#0C2B2A"],
-  ["Text", "#16453A", "#F7F9F1"],
-  ["Ridge", "#D2EF92", "#327365"],
-] as const;
-
 function Modes() {
   return (
     <div className="modes">
       <div className="collection panel">
         <div>
-          <b>Trail colors</b>
-          <b>Light</b>
+          <b>Alto</b>
           <b>Dark</b>
+          <b>Light</b>
         </div>
-        {tokens.map(([name, light, dark]) => (
+        {colors.map(([name, light, dark]) => (
           <div key={name}>
             <span>{name}</span>
-            {[light, dark].map((value) => (
+            {[dark, light].map((value) => (
               <code key={value}>
                 <i style={{ background: value }} />
                 {value}
@@ -71,20 +76,12 @@ function Modes() {
           </div>
         ))}
       </div>
-      <div className="altitude">
-        <strong>Seceda</strong>
-        <Icon name="sun" />
-        <Icon name="moon" />
-        <svg viewBox="0 0 260 65" preserveAspectRatio="none">
-          <path
-            d="M0 56 13 48 20 49 37 31 45 38 55 27 68 39 85 22 91 23 114 4 120 14 128 11 151 40 158 34 174 51 203 18 215 27 221 24 239 46 246 43 260 54V65H0Z"
-            fill="currentColor"
-          />
-          <path
-            d="M0 44 31 54 44 47 71 59 107 30 128 41 143 37 160 54 184 38 218 55 240 52 260 39V65H0Z"
-            fill="var(--pine)"
-          />
-        </svg>
+      <div className="journal">
+        <div>
+          <span>Field notes / 07</span>
+          <strong>Before the valley wakes</strong>
+        </div>
+        <TrailPhoto />
       </div>
     </div>
   );
@@ -97,33 +94,51 @@ function Snapshot() {
         <b>Version history</b>
         <div>Current version</div>
         <div>
-          Trail guide<small>Maya</small>
+          Approved for release<small>Maya</small>
         </div>
         <div>
-          Mobile menu<small>Mira</small>
+          Photo-led booking adopted<small>Theo</small>
         </div>
         <div>
-          First sketch<small>Noa</small>
+          Trail workshop<small>Theo</small>
         </div>
       </div>
       <div className="snapshot">
         <span className="caption">
           <Icon name="frame" />
-          Home
+          Home / Mobile
         </span>
         <div>
           <TrailPhoto />
           <b>
             Alto <Icon name="menu" />
-            <Icon name="close" />
           </b>
           <strong>Dolomites</strong>
           <span>
+            Home
+            <br />
             Destinations
-            <br /> Journal
+            <br />
+            Journal
             <br />
             About
           </span>
+        </div>
+      </div>
+      <div className="snapshot itinerary">
+        <span className="caption">
+          <Icon name="frame" />
+          Trail detail / Mobile
+        </span>
+        <div>
+          <small>Day hike</small>
+          <strong>Fanes plateau</strong>
+          <b>6 hours · 14 km · ↑ 780 m</b>
+          <b>
+            <Icon name="down" /> Day itinerary
+          </b>
+          Meet at the trailhead at 08:00. Cross the plateau for a bowl of dumplings at noon, then
+          follow the stream down to the valley.
         </div>
       </div>
     </div>
@@ -148,22 +163,44 @@ function Git() {
           Agent
         </div>
       </div>
-      <div className="line">
-        <Icon name="github" />
-        alto / trails <code>main</code>
-      </div>
-      <div className="sync">
-        <b>Sync history</b>
+      <div className="download">
         <div className="line">
-          <Icon name="git" />
-          Trail guide
-          <span className="success">
-            <Icon name="check" />
-            Pushed
-          </span>
-          <span className="pr">
-            PR #12 <Icon name="external" />
-          </span>
+          <Icon name="frame" />
+          Trail detail <code>Summer</code>
+        </div>
+        <div className="line">
+          <Icon name="connector" />
+          Static links <Icon name="check" />
+        </div>
+        <div className="sync">
+          <b>Export history</b>
+          <div className="line">
+            Approved for release{" "}
+            <span className="success">
+              <Icon name="check" />
+              Ready
+            </span>
+          </div>
+        </div>
+      </div>
+      <div className="commit">
+        <div className="line">
+          <Icon name="github" />
+          org/site <code>main</code>
+        </div>
+        <div className="line">
+          Path prefix <code>alto</code>
+        </div>
+        <div className="sync">
+          <b>Sync history</b>
+          <div className="line">
+            <Icon name="git" />
+            Approved for release{" "}
+            <span className="success">
+              <Icon name="check" />
+              Pushed
+            </span>
+          </div>
         </div>
       </div>
     </div>
@@ -173,34 +210,34 @@ function Git() {
 const features = [
   {
     title: "Components",
-    body: "Define a button in the project library. Switch its variant on both frames and see how each instance overrides the label and icon slots.",
+    body: "Switch between the solid and light buttons in Alto Outdoors. Each page keeps its own text and arrow in the default slot.",
     description:
-      "The alto-button component has variant and size axes. Trails uses View trail with an arrow. Guide uses Save trail with a plus.",
-    choices: ["Solid", "Outline"],
+      "Alto Outdoors includes alto-button, alto-card, alto-nav, alto-tag and alto-input. Buttons have kind and size variants. Destinations uses View trail and Trail detail uses Choose dates.",
+    choices: ["Solid", "Light"],
     Art: Instances,
   },
   {
     title: "Tokens and modes",
-    body: "Set a light and dark value for each color in a collection. Switch the frame’s mode to see its CSS variables update.",
+    body: "The Journal frame opens in Dark. Switch to Light to see how Alto’s colors change while the body text stays in Instrument Sans.",
     description:
-      "The Trail colors table gives Surface, Text and Ridge a value for each mode. The landscape below uses all three.",
-    choices: ["Light", "Dark"],
+      "The Alto collection gives ink, paper, surface, pine and shade a value for each mode. The Journal headline reads Before the valley wakes.",
+    choices: ["Dark", "Light"],
     Art: Modes,
   },
   {
     title: "Versions and visual snapshots",
-    body: "Save named versions to revisit a project. Record a snapshot to show the same page in a different state, like a menu left open.",
+    body: "Revisit a named version or open a recorded state. See the menu on Home or read the expanded day itinerary on Trail detail.",
     description:
-      "The timeline lists Trail guide, Mobile menu and First sketch. The Home snapshot opens the navigation over the photo.",
-    choices: ["Default", "Menu open"],
+      "Maya saved Approved for release. Theo saved Photo-led booking adopted and Trail workshop. The mobile snapshots show Home with its menu open and Trail detail with its itinerary expanded.",
+    choices: ["Menu open", "Itinerary expanded"],
     Art: Snapshot,
   },
   {
     title: "Export and Git sync",
-    body: "Download a static site, a Vite project or a bundle for a coding agent. Sync a named version to GitHub with a commit or a pull request.",
+    body: "Download “Approved for release” as a static site with the Summer dataset, or sync that version to the alto folder on main.",
     description:
-      "Vite is selected alongside Static and Agent. Sync history shows the Trail guide version pushed to main or opened as PR #12.",
-    choices: ["Commit", "Pull request"],
+      "The static export has links enabled and uses Summer for Trail detail. Git sync shows Approved for release pushed to org/site on main under alto.",
+    choices: ["Download", "Commit"],
     Art: Git,
   },
 ] as const;

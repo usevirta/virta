@@ -1,6 +1,6 @@
 import { Icon } from "./Icon";
 
-export function Cursor({ agent = false, name = "Mira" }: { agent?: boolean; name?: string }) {
+export function Cursor({ agent = false, name = "Theo" }: { agent?: boolean; name?: string }) {
   return (
     <span className={agent ? "cursor machine" : "cursor designer"}>
       <svg viewBox="0 0 24 26" width="24" height="26" aria-hidden="true">
@@ -39,7 +39,7 @@ function Frame({ mobile = false }: { mobile?: boolean }) {
     <div className={mobile ? "frame phone" : "frame desktop"}>
       <span className="frame-label">
         <Icon name="frame" />
-        Home / {mobile ? "Mobile" : "Desktop"}
+        {!mobile && "Alto · Website / "}Home / {mobile ? "Mobile" : "Desktop"}
       </span>
       <div className="landscape">
         <div className="travel-nav">
@@ -68,7 +68,7 @@ function Frame({ mobile = false }: { mobile?: boolean }) {
         </div>
         <div className="travel-footer">
           <span>Italy</span>
-          {!mobile && <span>46°25′ N 11°51′ E</span>}
+          <span>46°25′ N 11°51′ E</span>
         </div>
       </div>
     </div>
@@ -79,12 +79,11 @@ function CodeWindow() {
   return (
     <div className="code-window">
       <div className="file">
-        <Icon name="code" /> index.html<span>···</span>
+        <Icon name="code" /> home.html<span>···</span>
       </div>
       <div className="source">
         <div>
-          <b>&lt;section</b> <em>class</em>=<i>&quot;hero&quot;</i>
-          <b>&gt;</b>
+          <b>&lt;section&gt;</b>
         </div>
         <div>
           {"  "}
@@ -92,7 +91,11 @@ function CodeWindow() {
         </div>
         <div>
           {"  "}
-          <b>&lt;a</b> <em>href</em>=<i>&quot;/trails&quot;</i>
+          <b>&lt;alto-button</b> <em>kind</em>=<i>&quot;light&quot;</i>
+        </div>
+        <div>
+          {"    "}
+          <em>href</em>=<i>&quot;destinations.html&quot;</i>
           <b>&gt;</b>
         </div>
         <div>
@@ -101,24 +104,23 @@ function CodeWindow() {
         </div>
         <div>
           {"  "}
-          <b>&lt;/a&gt;</b>
+          <b>&lt;/alto-button&gt;</b>
         </div>
         <div>
           <b>&lt;/section&gt;</b>
         </div>
-        <div> </div>
         <div>
-          <b>.hero h1</b>
+          <b>.home h1</b>
           {" {"}
         </div>
         <div>
           {"  "}
-          <em>font-size</em>: <i>8rem</i>;
+          <em>margin</em>: <i>0 0 36px</i>;
         </div>
         <div>
           <span className="typing">
             {"  "}
-            <em>color</em>: <i>#fff</i>;
+            <em>letter-spacing</em>: <i>-.05em</i>;
           </span>
         </div>
         <div>{"}"}</div>
@@ -127,27 +129,28 @@ function CodeWindow() {
   );
 }
 
-const routes = [
-  { path: "/tre-cime", name: "Tre Cime" },
-  { path: "/seceda", name: "Seceda" },
-];
-
-function Trails() {
+function Destinations() {
   return (
     <div className="frame trails">
       <span className="frame-label">
         <Icon name="frame" />
-        Trails / Desktop
+        Destinations / Desktop
       </span>
       <div className="trails-photo" />
       <div>
-        <MountainMark />
-        <strong>Alpine trails</strong>
-        {routes.map(({ name }) => (
-          <span key={name}>
-            {name} <Icon name="external" />
+        <small>South Tyrol / 01</small>
+        <strong>Destinations</strong>
+        <div>
+          From the larch woods of San Cassiano to the open pastures of Fanes. Join a local guide for
+          a day above the valley.
+        </div>
+        <div className="trail-card">
+          <b>Fanes plateau</b>
+          <div>6 hours · 14 km · Lunch at the hut</div>
+          <span>
+            View trail <Icon name="arrow" />
           </span>
-        ))}
+        </div>
       </div>
     </div>
   );
@@ -157,32 +160,59 @@ function FrameSource() {
   return (
     <div className="inspect">
       <div aria-hidden="true" className="still">
-        <Trails />
+        <Destinations />
       </div>
       <div className="trail-source">
         <div className="file">
-          <Icon name="code" /> trails.html
+          <Icon name="code" /> destinations.html
         </div>
         <div className="source">
           <div>
-            <b>&lt;h1&gt;</b>Alpine trails<b>&lt;/h1&gt;</b>
+            <b>&lt;h1&gt;</b>Destinations<b>&lt;/h1&gt;</b>
           </div>
           <div>
-            <b>&lt;nav&gt;</b>
+            <b>&lt;alto-card&gt;</b>
           </div>
-          {routes.map(({ path, name }) => (
-            <div key={path}>
-              {"  "}
-              <b>&lt;a</b> <em>href</em>=<i>&quot;{path}&quot;</i>
-              <b>&gt;</b>
-              {"\n    "}
-              {name}
-              {"\n  "}
-              <b>&lt;/a&gt;</b>
-            </div>
-          ))}
           <div>
-            <b>&lt;/nav&gt;</b>
+            {"  "}
+            <b>&lt;h2</b> <em>slot</em>=<i>&quot;heading&quot;</i>
+            <b>&gt;</b>
+          </div>
+          <div>{"    "}Fanes plateau</div>
+          <div>
+            {"  "}
+            <b>&lt;/h2&gt;</b>
+          </div>
+          <div>
+            {"  "}
+            <b>&lt;p&gt;</b>6 hours · 14 km · Lunch at the hut<b>&lt;/p&gt;</b>
+          </div>
+          <div>
+            {"  "}
+            <b>&lt;div</b> <em>slot</em>=<i>&quot;action&quot;</i>
+            <b>&gt;</b>
+          </div>
+          <div>
+            {"    "}
+            <b>&lt;alto-button</b> <em>kind</em>=<i>&quot;solid&quot;</i> <em>size</em>=
+            <i>&quot;small&quot;</i>
+          </div>
+          <div>
+            {"      "}
+            <em>href</em>=<i>&quot;trail-detail.html&quot;</i>
+            <b>&gt;</b>
+          </div>
+          <div>{"      "}View trail</div>
+          <div>
+            {"    "}
+            <b>&lt;/alto-button&gt;</b>
+          </div>
+          <div>
+            {"  "}
+            <b>&lt;/div&gt;</b>
+          </div>
+          <div>
+            <b>&lt;/alto-card&gt;</b>
           </div>
         </div>
       </div>
@@ -195,20 +225,23 @@ function FrameSource() {
 
 export function Demo() {
   return (
-    <section className="stage" aria-label="Animated example of editing HTML on a Virta board">
+    <section
+      className="stage"
+      aria-label="Alto · Complete showcase — editing HTML on Alto · Website"
+    >
       <div className="board" data-demo="">
         <div className="play-area">
           <div
             className="scene"
             role="img"
-            aria-label="Mira selects the Dolomites heading. An agent edits the CSS via MCP. Both the desktop and mobile frames update on the board."
+            aria-label="Theo selects the Dolomites heading. An agent edits the CSS via MCP. Both the desktop and mobile frames update on the board."
           >
             <div className="world">
               <div className="home-frames">
                 <Frame />
                 <Frame mobile />
               </div>
-              <Trails />
+              <Destinations />
               <svg className="flow-line desktop-flow" viewBox="0 0 495 155">
                 <path
                   d="M6 8H52Q70 8 70 26V116Q70 134 88 134H444Q462 134 462 116V42Q462 24 478 24H490m-10-9 10 9-10 9"
