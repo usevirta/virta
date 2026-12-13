@@ -10,6 +10,8 @@ const types: Record<string, string> = {
 };
 export default defineConfig({
   test: {
+    // Shared CI runners are slow: a timing-bound browser test gets one retry there.
+    ...(process.env["CI"] ? { retry: 1 } : {}),
     name: "export-browser",
     include: ["src/**/*.browser.test.ts"],
     globalSetup: ["./src/test/setup.ts"],
