@@ -36,7 +36,7 @@ export function renderInviteMail(i18n: I18nService, input: InviteMailInput): Out
   const subject = own("subject");
   const body = own("body");
   const action = own("action");
-  const expiry = t("expiry");
+  const expiry = t(new URL(input.link).searchParams.has("token") ? "expiry" : "providerLogin");
   const ignore = t("ignore");
   const signature = i18n.t(locale, "common.signature");
 

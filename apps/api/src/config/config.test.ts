@@ -75,6 +75,57 @@ describe("loadConfig", () => {
   });
 });
 
+describe("OIDC configuration", () => {
+  const oidc = {
+    ...valid,
+    OIDC_ISSUER: "https://auth.example.com/application/o/virta/",
+    OIDC_CLIENT_ID: "client",
+    OIDC_CLIENT_SECRET: "secret",
+  };
+  it("defaults to email and supports an empty provider in .env", () => {
+    expect(
+      loadConfig({ ...valid, OIDC_ISSUER: "", OIDC_CLIENT_ID: "", OIDC_CLIENT_SECRET: "" }),
+    ).toMatchObject({
+      AUTH_MAGIC_LINK: true,
+      OIDC_ISSUER: undefined,
+      OIDC_DISPLAY_NAME: "SSO",
+      OIDC_SCOPES: "openid email profile",
+      OIDC_ALLOWED_DOMAINS: [],
+    });
+  });
+  it("preserves the issuer path and normalizes scopes and exact domains", () => {
+    expect(
+      loadConfig({
+        ...oidc,
+        AUTH_MAGIC_LINK: "false",
+        OIDC_SCOPES: " openid   email ",
+        OIDC_ALLOWED_DOMAINS: "Example.com, corp.example",
+      }),
+    ).toMatchObject({
+      AUTH_MAGIC_LINK: false,
+      OIDC_ISSUER: oidc.OIDC_ISSUER,
+      OIDC_SCOPES: "openid email",
+      OIDC_ALLOWED_DOMAINS: ["example.com", "corp.example"],
+    });
+  });
+  it.each([
+    { OIDC_CLIENT_ID: "" },
+    { OIDC_CLIENT_SECRET: "" },
+    { OIDC_ISSUER: "" },
+    { OIDC_ISSUER: "invalid" },
+    { OIDC_ISSUER: "http://auth.example.com" },
+    { OIDC_ISSUER: "https://auth.example.com/?q=x" },
+    { OIDC_SCOPES: "profile email" },
+    { OIDC_ALLOWED_DOMAINS: "*.example.com" },
+    { AUTH_MAGIC_LINK: "no" },
+  ])("rejects incomplete or invalid settings %o", (patch) => {
+    expect(() => loadConfig({ ...oidc, ...patch })).toThrow(ConfigError);
+  });
+  it("prevents disabling the only login method", () => {
+    expect(() => loadConfig({ ...valid, AUTH_MAGIC_LINK: "false" })).toThrow(/AUTH_MAGIC_LINK/);
+  });
+});
+
 describe("asset URL signing settings", () => {
   const secret = "s".repeat(32);
   const production = {

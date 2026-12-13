@@ -37,6 +37,8 @@ export const EXTRA_ERROR_KEYS = [
   "oauth_failed",
   "oauth_denied",
   "oauth_email_unverified",
+  "oauth_invalid_state",
+  "oauth_domain_not_allowed",
 ];
 /** Keys that exist for demos and tests only, so source scanning cannot see them. */
 export const ALLOW_UNUSED = ["common:demo.*", "common:items.*"];

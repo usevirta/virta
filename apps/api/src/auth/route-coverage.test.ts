@@ -17,6 +17,7 @@ import { CONFIG, type Config } from "../config/config";
 import { DB } from "../db/db.module";
 import { REDIS } from "../redis/redis.module";
 import { AuthGuard } from "./auth.guard";
+import { ProviderParam } from "./oauth/oauth.controller";
 import { IS_PUBLIC } from "./public.decorator";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 
@@ -105,6 +106,7 @@ const AGENT_ROUTES = {
  */
 const PUBLIC_ROUTES = [
   "GET /.well-known/oauth-authorization-server",
+  "GET /auth/config",
   "GET /auth/magic-link/verify",
   "GET /auth/oauth/:provider/callback",
   "GET /auth/oauth/:provider/start",
@@ -329,6 +331,17 @@ describe("route authentication coverage", () => {
       .filter((route) => !route.guarded && !route.isPublic)
       .map((route) => `${route.method} ${route.path}`);
     expect(uncovered).toEqual([]);
+  });
+
+  it.each(["start", "callback"])("serves public GET /auth/oauth/oidc/%s", (action) => {
+    expect(ProviderParam.parse("oidc")).toBe("oidc");
+    expect(routes).toContainEqual(
+      expect.objectContaining({
+        method: "GET",
+        path: `/auth/oauth/:provider/${action}`,
+        isPublic: true,
+      }),
+    );
   });
 
   it("marks exactly the reviewed routes as public", () => {

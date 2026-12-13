@@ -1,6 +1,6 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { can, resolveProjectRole, type AuditAction } from "@virta/schema";
-import { auditLog, workspaceMembers, type Db } from "@virta/schema/db";
+import { auditLog, projectGuests, projects, workspaceMembers, type Db } from "@virta/schema/db";
 import { ForbiddenError, ValidationError } from "@virta/schema/errors";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { DB } from "../db/db.module";
@@ -82,6 +82,23 @@ export class AuditService {
       target: input.target ?? null,
       meta: redactMeta(input.meta ?? {}) as Record<string, unknown>,
     });
+  }
+
+  /** One entry per workspace, including guest-only access across multiple projects. */
+  async recordOidcLogin(userId: string): Promise<void> {
+    const action: AuditAction = "auth.login";
+    await this.db.execute(sql`
+      insert into ${auditLog} (workspace_id, actor_id, actor_kind, action, meta)
+      select workspace_id, ${userId}, 'user', ${action}, '{"method":"oidc"}'::jsonb
+      from (
+        select ${workspaceMembers.workspaceId} from ${workspaceMembers}
+        where ${workspaceMembers.userId} = ${userId}
+        union
+        select ${projects.workspaceId} from ${projects}
+        join ${projectGuests} on ${projectGuests.projectId} = ${projects.id}
+        where ${projectGuests.userId} = ${userId}
+      ) as memberships
+    `);
   }
 
   /** Newest first, keyset-paginated on (created_at, id). Workspace admins only. */

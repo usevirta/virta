@@ -3,6 +3,7 @@
     "subject": "{{inviter}} ti ha invitato in {{workspace}} su Virta",
     "body": "{{inviter}} ti ha invitato a unirti allo spazio di lavoro {{workspace}}.",
     "action": "Apri Virta",
+    "providerLogin": "Accedi con l’account associato all’indirizzo email che ha ricevuto questo invito.",
     "expiry": "Questo link di accesso funziona una sola volta. Se è scaduto, richiedine uno nuovo dalla pagina di accesso.",
     "ignore": "Se non aspettavi questo invito, puoi ignorare questa email."
   },

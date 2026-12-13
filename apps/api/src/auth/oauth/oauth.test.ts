@@ -6,6 +6,7 @@ import { GOOGLE_AUTHORIZE_URL, GOOGLE_TOKEN_URL, GoogleStrategy } from "./google
 import { codeChallenge, OAuthError, type OAuthProvider } from "./oauth-provider";
 import { OAuthController } from "./oauth.controller";
 import { createOAuthProviders, OAuthService } from "./oauth.service";
+import type { AuditService } from "../../audit/audit.service";
 import type { Config } from "../../config/config";
 import type { UsersService } from "../../users/users.service";
 import type { RateLimiter } from "../rate-limiter";
@@ -164,7 +165,12 @@ describe("GET /auth/providers", () => {
     );
     return {
       service,
-      controller: new OAuthController(service, {} as SessionService, config as Config),
+      controller: new OAuthController(
+        service,
+        {} as SessionService,
+        config as Config,
+        {} as AuditService,
+      ),
     };
   };
 

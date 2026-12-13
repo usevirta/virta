@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
+import type { OidcStrategy } from "./oidc.strategy";
 import type { z } from "zod";
 
-export const OAUTH_PROVIDER_IDS = ["google", "github"] as const;
+export const OAUTH_PROVIDER_IDS = ["google", "github", "oidc"] as const;
 export type OAuthProviderId = (typeof OAUTH_PROVIDER_IDS)[number];
 
 /** HTTP client used to reach provider endpoints; injectable so tests never touch the network. */
@@ -10,7 +11,8 @@ export type OAuthFetch = typeof fetch;
 
 /** Configured providers, keyed by id. A provider is absent when its credentials are not set. */
 export const OAUTH_PROVIDERS = Symbol("OAUTH_PROVIDERS");
-export type OAuthProviders = ReadonlyMap<OAuthProviderId, OAuthProvider>;
+export type SignInProvider = OAuthProvider | OidcStrategy;
+export type OAuthProviders = ReadonlyMap<OAuthProviderId, SignInProvider>;
 
 export type OAuthClient = { clientId: string; clientSecret: string };
 
@@ -18,14 +20,14 @@ export type AuthorizationRequest = { state: string; codeChallenge: string; redir
 export type CodeExchange = { code: string; codeVerifier: string; redirectUri: string };
 
 export interface OAuthProvider {
-  readonly id: OAuthProviderId;
+  readonly id: Exclude<OAuthProviderId, "oidc">;
   /** Where to send the browser to ask the user for consent. */
   authorizationUrl(request: AuthorizationRequest): URL;
   /** Exchanges the code and returns the account's email, only if the provider marks it verified. */
   verifiedEmail(exchange: CodeExchange): Promise<string>;
 }
 
-export type OAuthFailure = "provider_error" | "email_unverified";
+export type OAuthFailure = "provider_error" | "email_unverified" | "domain_not_allowed";
 
 /** A provider-side failure. Messages never carry codes, tokens or provider-supplied text. */
 export class OAuthError extends Error {

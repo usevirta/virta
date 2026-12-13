@@ -1,6 +1,6 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { isLocale, type Locale } from "@virta/schema";
-import { UnauthenticatedError } from "@virta/schema/errors";
+import { NotFoundError, UnauthenticatedError } from "@virta/schema/errors";
 import { z } from "zod";
 import { apiUrl, CONFIG, type Config } from "../config/config";
 import { I18nService } from "../i18n/i18n.service";
@@ -53,6 +53,7 @@ export class MagicLinkService {
    * (accounts are created on verification), so the endpoint reveals nothing about registered emails.
    */
   async request({ email: rawEmail, locale, ip }: MagicLinkRequest): Promise<void> {
+    if (this.config.AUTH_MAGIC_LINK === false) throw new NotFoundError("Email login disabled");
     const email = normalizeEmail(rawEmail);
     const windowSeconds = this.config.MAGIC_LINK_RATE_WINDOW_SECONDS;
     await this.rateLimiter.hit({
@@ -92,6 +93,13 @@ export class MagicLinkService {
     landing?: string,
     inviteId?: string,
   ): Promise<string> {
+    if (this.config.AUTH_MAGIC_LINK === false) {
+      // Invitations still reach the login screen, but cannot create an email session.
+      const login = new URL("/login", this.config.WEB_URL);
+      if (inviteId) login.searchParams.set("invite", inviteId);
+      if (landing?.startsWith("/p/")) login.searchParams.set("project", landing.slice(3));
+      return login.toString();
+    }
     const token = generateToken();
     await this.redis.set(
       linkKey(token),
@@ -114,6 +122,7 @@ export class MagicLinkService {
    * with the web app path to open next.
    */
   async verify(token: string): Promise<{ user: UserProfile; landing: string }> {
+    if (this.config.AUTH_MAGIC_LINK === false) throw new NotFoundError("Email login disabled");
     const raw = await this.redis.getdel(linkKey(token));
     if (raw === null) throw new UnauthenticatedError("Invalid or expired sign-in link");
     let value: unknown;

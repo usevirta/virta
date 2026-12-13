@@ -4,6 +4,7 @@
  * rows survive removals.
  */
 export const AUDIT_ACTIONS = [
+  "auth.login",
   "workspace.create",
   "workspace.update",
   "workspace.delete",

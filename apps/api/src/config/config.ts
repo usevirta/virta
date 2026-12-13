@@ -34,6 +34,12 @@ const gitKey = z
   .regex(/^[a-f0-9]{64}$/i)
   .optional();
 
+export const OidcEndpoint = z.url({ protocol: /^https$/ }).refine((value) => {
+  if (!URL.canParse(value)) return false;
+  const url = new URL(value);
+  return !url.username && !url.password && !value.includes("#");
+}, "must be an HTTPS URL without credentials or fragment");
+
 const EnvSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   API_PORT: z.coerce.number().int().min(1).max(65535).default(3101),
@@ -106,6 +112,32 @@ const EnvSchema = z.object({
    * to persist its buffered updates before failing with a retryable error.
    */
   COLLAB_FLUSH_TIMEOUT_MS: z.coerce.number().int().min(1).default(3000),
+  AUTH_MAGIC_LINK: z
+    .enum(["true", "false"])
+    .default("true")
+    .transform((value) => value === "true"),
+  OIDC_ISSUER: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    OidcEndpoint.max(1024)
+      .refine((value) => !value.includes("?"), "issuer must not include a query")
+      .optional(),
+  ),
+  OIDC_CLIENT_ID: optionalSecret,
+  OIDC_CLIENT_SECRET: optionalSecret,
+  OIDC_DISPLAY_NAME: z.string().trim().min(1).max(64).default("SSO"),
+  OIDC_SCOPES: z
+    .string()
+    .trim()
+    .transform((value) => value.split(/\s+/).join(" "))
+    .refine((value) => value.split(" ").includes("openid"), "must include openid")
+    .default("openid email profile"),
+  OIDC_ALLOWED_DOMAINS: z
+    .string()
+    .default("")
+    .transform((value) =>
+      value.trim() ? value.split(",").map((domain) => domain.trim().toLowerCase()) : [],
+    )
+    .pipe(z.array(z.hostname())),
   GOOGLE_CLIENT_ID: optionalSecret,
   GOOGLE_CLIENT_SECRET: optionalSecret,
   GITHUB_APP_ID: z
@@ -245,6 +277,19 @@ const ConfigSchema = EnvSchema.superRefine((env, ctx) => {
     secrets: [["RENDER_SIGNING_SECRET", env.RENDER_SIGNING_SECRET]],
   });
   for (const { path, message } of signing) ctx.addIssue({ code: "custom", path: [path], message });
+  const oidc = ["OIDC_ISSUER", "OIDC_CLIENT_ID", "OIDC_CLIENT_SECRET"] as const;
+  if (oidc.some((key) => env[key] !== undefined)) {
+    for (const key of oidc) {
+      if (!env[key]) ctx.addIssue({ code: "custom", path: [key], message: "is required for OIDC" });
+    }
+  }
+  if (!env.AUTH_MAGIC_LINK && !env.OIDC_ISSUER && !env.GOOGLE_CLIENT_ID && !env.GITHUB_CLIENT_ID) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["AUTH_MAGIC_LINK"],
+      message: "configure a sign-in provider before disabling email links",
+    });
+  }
   for (const [id, secret] of OAUTH_CREDENTIAL_PAIRS) {
     if ((env[id] === undefined) !== (env[secret] === undefined)) {
       const missing = env[id] === undefined ? id : secret;

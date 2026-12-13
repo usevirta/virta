@@ -6,7 +6,7 @@ import {
   type UiPrefsPatch,
   type Locale,
 } from "@virta/schema";
-import { workspaceInvites, users, type Db } from "@virta/schema/db";
+import { identities, workspaceInvites, users, type Db } from "@virta/schema/db";
 import { NotFoundError } from "@virta/schema/errors";
 import { and, isNull, eq, sql } from "drizzle-orm";
 import { DB } from "../db/db.module";
@@ -67,21 +67,58 @@ export class UsersService {
   }
 
   /** Email comparison is case-insensitive (citext). */
-  async findByEmail(email: string): Promise<UserProfile | null> {
-    const rows = await this.db.select(profileColumns).from(users).where(eq(users.email, email));
+  async findByEmail(email: string, db: Pick<Db, "select"> = this.db): Promise<UserProfile | null> {
+    const rows = await db.select(profileColumns).from(users).where(eq(users.email, email));
     return rows[0] ? toProfile(rows[0]) : null;
   }
 
   /** Returns the account for an email, creating it with a default name and the given locale. */
-  async findOrCreateByEmail(email: string, locale: Locale | null): Promise<UserProfile> {
-    const created = await this.db
+  async findOrCreateByEmail(
+    email: string,
+    locale: Locale | null,
+    db: Pick<Db, "insert" | "select"> = this.db,
+  ): Promise<UserProfile> {
+    const created = await db
       .insert(users)
       .values({ email, name: defaultNameFromEmail(email), locale })
       .onConflictDoNothing({ target: users.email })
       .returning(profileColumns);
-    const user = created[0] ? toProfile(created[0]) : await this.findByEmail(email);
+    const user = created[0] ? toProfile(created[0]) : await this.findByEmail(email, db);
     if (!user) throw new Error("User vanished right after an email conflict");
     return user;
+  }
+
+  /** A changed provider email must never move a binding to another Virta account. */
+  async findOrLinkIdentity({
+    issuer,
+    subject,
+    email,
+  }: {
+    issuer: string;
+    subject: string;
+    email: string;
+  }): Promise<UserProfile | null> {
+    return this.db.transaction(async (tx) => {
+      // Serialize first logins even if concurrent tokens carry different emails.
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtextextended(${JSON.stringify([issuer, subject])}, 0))`,
+      );
+      const [linked] = await tx
+        .select(profileColumns)
+        .from(identities)
+        .innerJoin(users, eq(users.id, identities.userId))
+        .where(and(eq(identities.issuer, issuer), eq(identities.subject, subject)));
+      if (linked) return toProfile(linked);
+
+      const user = await this.findOrCreateByEmail(email, null, tx);
+      const inserted = await tx
+        .insert(identities)
+        .values({ issuer, subject, userId: user.id })
+        .onConflictDoNothing()
+        .returning({ userId: identities.userId });
+      // Reject a new subject claiming an email already bound at this issuer.
+      return inserted.length ? user : null;
+    });
   }
 
   async setLocale(

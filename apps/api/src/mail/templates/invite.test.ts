@@ -20,6 +20,16 @@ describe("renderInviteMail", () => {
     expect(mail.html).toContain('lang="en"');
   });
 
+  it("asks the recipient to sign in when the invitation contains no magic link", () => {
+    const mail = renderInviteMail(i18n, {
+      ...base,
+      locale: "en",
+      link: "https://app.example/login?invite=abc",
+    });
+    expect(mail.text).toContain("Sign in with the account");
+    expect(mail.text).not.toContain("works once");
+  });
+
   it("renders Italian for locale it", () => {
     const mail = renderInviteMail(i18n, { ...base, locale: "it" });
     expect(mail.subject).toBe("Ada <b> ti ha invitato in Studio su Virta");

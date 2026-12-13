@@ -6,6 +6,7 @@ import {
   type NestModule,
 } from "@nestjs/common";
 import { APP_GUARD } from "@nestjs/core";
+import { AuditModule } from "../audit/audit.module";
 import { CONFIG, type Config } from "../config/config";
 import { UsersModule } from "../users/users.module";
 import { AuthController } from "./auth.controller";
@@ -24,7 +25,7 @@ import { SessionService } from "./session.service";
  */
 @Global()
 @Module({
-  imports: [UsersModule],
+  imports: [UsersModule, AuditModule],
   controllers: [AuthController, OAuthController],
   providers: [
     SessionService,

@@ -16,10 +16,11 @@ import {
   OAUTH_PROVIDERS,
   OAuthError,
   type OAuthFetch,
-  type OAuthProvider,
+  type SignInProvider,
   type OAuthProviderId,
   type OAuthProviders,
 } from "./oauth-provider";
+import { OidcStrategy } from "./oidc.strategy";
 import type { Redis } from "ioredis";
 
 /** The only error codes an OAuth callback ever puts in the redirect to the web app. */
@@ -27,12 +28,14 @@ export const OAUTH_ERROR_CODES = [
   "oauth_failed",
   "oauth_denied",
   "oauth_email_unverified",
+  "oauth_invalid_state",
+  "oauth_domain_not_allowed",
 ] as const;
 export type OAuthErrorCode = (typeof OAUTH_ERROR_CODES)[number];
 
 /** Builds the providers whose client id and secret are both configured. */
 export function createOAuthProviders(config: Config, fetchFn: OAuthFetch): OAuthProviders {
-  const providers = new Map<OAuthProviderId, OAuthProvider>();
+  const providers = new Map<OAuthProviderId, SignInProvider>();
   if (config.GOOGLE_CLIENT_ID && config.GOOGLE_CLIENT_SECRET) {
     const client = { clientId: config.GOOGLE_CLIENT_ID, clientSecret: config.GOOGLE_CLIENT_SECRET };
     providers.set("google", new GoogleStrategy(client, fetchFn));
@@ -41,10 +44,31 @@ export function createOAuthProviders(config: Config, fetchFn: OAuthFetch): OAuth
     const client = { clientId: config.GITHUB_CLIENT_ID, clientSecret: config.GITHUB_CLIENT_SECRET };
     providers.set("github", new GithubStrategy(client, fetchFn));
   }
+  if (config.OIDC_ISSUER && config.OIDC_CLIENT_ID && config.OIDC_CLIENT_SECRET) {
+    providers.set(
+      "oidc",
+      new OidcStrategy(
+        {
+          issuer: config.OIDC_ISSUER,
+          clientId: config.OIDC_CLIENT_ID,
+          clientSecret: config.OIDC_CLIENT_SECRET,
+          scopes: config.OIDC_SCOPES,
+          allowedDomains: config.OIDC_ALLOWED_DOMAINS,
+        },
+        fetchFn,
+      ),
+    );
+  }
   return providers;
 }
 
-const PendingSignIn = z.object({
+export const InvitationQuery = z.object({
+  invite: z.uuid().optional(),
+  project: z.uuid().optional(),
+});
+
+const PendingSignIn = InvitationQuery.extend({
+  nonce: z.string().min(43).optional(),
   provider: z.enum(OAUTH_PROVIDER_IDS),
   codeVerifier: z.string().min(43).max(128),
 });
@@ -61,11 +85,12 @@ export type OAuthCallback = {
   state?: string | undefined;
   /** `state` held by the browser's short-lived cookie. */
   cookieState?: string | undefined;
+  iss?: string | undefined;
   code?: string | undefined;
   error?: string | undefined;
 };
 
-export type OAuthResult = { user: UserProfile } | { error: OAuthErrorCode };
+export type OAuthResult = { user: UserProfile; landing: string } | { error: OAuthErrorCode };
 
 /**
  * Authorization code flow with PKCE (S256). The state is random, single use, stored server-side
@@ -98,7 +123,11 @@ export class OAuthService {
   }
 
   /** Starts a sign-in: stores state and verifier, returns the state and the provider URL. */
-  async start(id: OAuthProviderId, ip: string): Promise<{ state: string; url: URL }> {
+  async start(
+    id: OAuthProviderId,
+    ip: string,
+    invitation: z.infer<typeof InvitationQuery> = {},
+  ): Promise<{ state: string; url: URL }> {
     const provider = this.provider(id);
     await this.rateLimiter.hit({
       key: `oauth:ip:${ip}`,
@@ -107,17 +136,19 @@ export class OAuthService {
     });
     const state = generateToken();
     const codeVerifier = generateToken();
-    await this.redis.set(
-      stateKey(state),
-      JSON.stringify({ provider: id, codeVerifier }),
-      "EX",
-      this.stateTtlSeconds,
-    );
-    const url = provider.authorizationUrl({
+    const nonce = generateToken();
+    const url = await provider.authorizationUrl({
       state,
+      nonce,
       codeChallenge: codeChallenge(codeVerifier),
       redirectUri: this.redirectUri(id),
     });
+    await this.redis.set(
+      stateKey(state),
+      JSON.stringify({ ...invitation, provider: id, codeVerifier, nonce }),
+      "EX",
+      this.stateTtlSeconds,
+    );
     return { state, url };
   }
 
@@ -136,7 +167,7 @@ export class OAuthService {
       !sameSecret(callback.state, callback.cookieState)
     ) {
       this.logger.warn({ msg: "oauth state rejected", provider: id });
-      return { error: "oauth_failed" };
+      return { error: id === "oidc" ? "oauth_invalid_state" : "oauth_failed" };
     }
     if (callback.error !== undefined) {
       this.logger.warn({ msg: "oauth provider returned an error", provider: id });
@@ -144,24 +175,39 @@ export class OAuthService {
     }
     if (!callback.code) return { error: "oauth_failed" };
 
-    let email: string;
+    const exchange = {
+      code: callback.code,
+      codeVerifier: pending.codeVerifier,
+      redirectUri: this.redirectUri(id),
+    };
+    let user: UserProfile | null;
     try {
-      email = await provider.verifiedEmail({
-        code: callback.code,
-        codeVerifier: pending.codeVerifier,
-        redirectUri: this.redirectUri(id),
-      });
+      if (provider.id === "oidc") {
+        if (
+          !pending.nonce ||
+          (callback.iss !== undefined && callback.iss !== this.config.OIDC_ISSUER)
+        )
+          return { error: "oauth_failed" };
+        const identity = await provider.verifiedIdentity(exchange, pending.nonce);
+        user = await this.users.findOrLinkIdentity(identity);
+      } else {
+        const email = await provider.verifiedEmail(exchange);
+        user = await this.users.findOrCreateByEmail(normalizeEmail(email), null);
+      }
     } catch (error) {
       if (!(error instanceof OAuthError)) throw error;
-      this.logger.warn({ msg: "oauth sign-in failed", provider: id, reason: error.message });
+      this.logger.warn({ msg: "oauth sign-in failed", provider: id, reason: error.reason });
+      if (error.reason === "domain_not_allowed") return { error: "oauth_domain_not_allowed" };
       return {
         error: error.reason === "email_unverified" ? "oauth_email_unverified" : "oauth_failed",
       };
     }
-    return { user: await this.users.findOrCreateByEmail(normalizeEmail(email), null) };
+    if (!user) return { error: "oauth_failed" };
+    if (pending.invite) await this.users.acceptInvite(pending.invite, user.email);
+    return { user, landing: pending.project ? `/p/${pending.project}` : "/" };
   }
 
-  private provider(id: OAuthProviderId): OAuthProvider {
+  private provider(id: OAuthProviderId): SignInProvider {
     const provider = this.providers.get(id);
     if (!provider) throw new NotFoundError("Sign-in provider not configured");
     return provider;

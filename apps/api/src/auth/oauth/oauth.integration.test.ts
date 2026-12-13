@@ -4,14 +4,26 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { Test } from "@nestjs/testing";
-import { createDb, users, type Db } from "@virta/schema/db";
+import {
+  auditLog,
+  createDb,
+  projectGuests,
+  projects,
+  users,
+  workspaceInvites,
+  workspaceMembers,
+  workspaces,
+  type Db,
+} from "@virta/schema/db";
 import { eq } from "drizzle-orm";
 import { Redis } from "ioredis";
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { AppModule } from "../../app.module";
+import { AuditService } from "../../audit/audit.service";
 import { configureHttp } from "../../common/http";
 import { CONFIG, loadConfig, type Config } from "../../config/config";
+import { UsersService } from "../../users/users.service";
 import { fakeProviders, type FakeAccounts } from "./fake-providers.fixtures";
 import { GITHUB_TOKEN_URL } from "./github.strategy";
 import { GOOGLE_TOKEN_URL } from "./google.strategy";
@@ -98,6 +110,10 @@ describe("auth: OAuth sign-in with mocked providers", () => {
       REDIS_URL: redisUrl,
       TRUST_PROXY: "true",
       SESSION_COOKIE_SECURE: "false",
+      AUTH_MAGIC_LINK: "true",
+      OIDC_ISSUER: "",
+      OIDC_CLIENT_ID: "",
+      OIDC_CLIENT_SECRET: "",
       GOOGLE_CLIENT_ID: "google-client",
       GOOGLE_CLIENT_SECRET: "google-secret",
       GITHUB_CLIENT_ID: "github-client",
@@ -154,6 +170,69 @@ describe("auth: OAuth sign-in with mocked providers", () => {
     const state = location.searchParams.get("state") ?? "";
     expect(await redis.keys("oauth-state:*")).not.toContain(`oauth-state:${state}`);
     expect(await redis.keys("oauth-state:*")).toHaveLength(1);
+  });
+
+  it("keeps a pending member and guest linked across OIDC email changes", async () => {
+    const accounts = app.get(UsersService);
+    const address = email();
+    const user = await accounts.findOrCreateByEmail(address, null);
+    const owner = await accounts.findOrCreateByEmail(email(), null);
+    const membership = randomUUID();
+    const guest = randomUUID();
+    const projectId = randomUUID();
+    const inviteId = randomUUID();
+    await db
+      .insert(workspaces)
+      .values([membership, guest].map((id) => ({ id, name: "Team", slug: id })));
+    await db
+      .insert(workspaceMembers)
+      .values({ workspaceId: membership, userId: user.id, role: "viewer" });
+    await db.insert(workspaceInvites).values({
+      id: inviteId,
+      workspaceId: membership,
+      userId: user.id,
+      email: address,
+      role: "viewer",
+    });
+    await db.insert(projects).values({
+      id: projectId,
+      workspaceId: guest,
+      slug: projectId,
+      name: "Design",
+      createdBy: owner.id,
+    });
+    await db
+      .insert(projectGuests)
+      .values({ projectId, userId: user.id, invitedBy: owner.id, permission: "view" });
+    const identity = {
+      issuer: "https://auth.example.com/",
+      subject: randomUUID(),
+      email: address.toUpperCase(),
+    };
+    expect(await accounts.findOrLinkIdentity(identity)).toMatchObject({ id: user.id });
+    expect(await accounts.acceptInvite(inviteId, user.email)).toBe(true);
+    expect(await accounts.findOrLinkIdentity({ ...identity, email: owner.email })).toMatchObject({
+      id: user.id,
+      email: address,
+    });
+    expect(await accounts.findOrLinkIdentity({ ...identity, subject: randomUUID() })).toBeNull();
+    await app.get(AuditService).recordOidcLogin(user.id);
+    const rows = await db.select().from(auditLog).where(eq(auditLog.actorId, user.id));
+    expect(rows.map((row) => row.workspaceId).sort()).toEqual([membership, guest].sort());
+    for (const row of rows)
+      expect(row).toMatchObject({ action: "auth.login", meta: { method: "oidc" } });
+  });
+
+  it("serializes concurrent first sign-ins for the same OIDC subject", async () => {
+    const accounts = app.get(UsersService);
+    const identity = { issuer: "https://auth.example.com/", subject: randomUUID(), email: email() };
+    const [first, second] = await Promise.all([
+      accounts.findOrLinkIdentity(identity),
+      accounts.findOrLinkIdentity(identity),
+    ]);
+    expect(first?.id).toBeDefined();
+    expect(second?.id).toBe(first?.id);
+    expect(await usersWithEmail(identity.email)).toHaveLength(1);
   });
 
   it("creates a new user from a verified Google email and opens a session", async () => {

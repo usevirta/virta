@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { UnauthenticatedError } from "@virta/schema/errors";
+import { NotFoundError, UnauthenticatedError } from "@virta/schema/errors";
 import { expect, it, vi } from "vitest";
 import { MagicLinkService } from "./magic-link.service";
 import type { RateLimiter } from "./rate-limiter";
@@ -8,6 +8,27 @@ import type { I18nService } from "../i18n/i18n.service";
 import type { MailerService } from "../mail/mailer.service";
 import type { UsersService } from "../users/users.service";
 import type { Redis } from "ioredis";
+
+it("blocks email sign-in and sends invitations to provider login when disabled", async () => {
+  const service = new MagicLinkService(
+    {} as Redis,
+    { AUTH_MAGIC_LINK: false, WEB_URL: "https://app.example" } as Config,
+    {} as RateLimiter,
+    {} as UsersService,
+    {} as I18nService,
+    {} as MailerService,
+  );
+  const email = "ada@example.com";
+  await expect(service.request({ email, ip: "local" })).rejects.toBeInstanceOf(NotFoundError);
+  await expect(service.verify("old-link")).rejects.toBeInstanceOf(NotFoundError);
+  const id = randomUUID();
+  expect(await service.issueLink(email, null, 120, undefined, id)).toBe(
+    `https://app.example/login?invite=${id}`,
+  );
+  expect(await service.issueLink(email, null, 120, `/p/${id}`)).toBe(
+    `https://app.example/login?project=${id}`,
+  );
+});
 
 it("binds resends to the same invitation and leaves independent sign-in links alone", async () => {
   const links = new Map<string, string>();
