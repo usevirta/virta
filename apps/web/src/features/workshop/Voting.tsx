@@ -37,6 +37,7 @@ import { Timer } from "./Timer";
 import { TIMER, useVoting, VOTING, WorkshopContext, type Workshop } from "./workshop";
 import "./workshop.css";
 
+const SETUP_ROWS = 5;
 function choices({ board }: Workshop) {
   return votingChoices(board).map(({ node, ...choice }) => {
     const color = choice.type === "sticky" ? stickyFill(stickyColorOf(node.get("color"))) : null;
@@ -53,17 +54,19 @@ function Step({
   disabled,
   click,
   label,
+  outlined,
 }: {
   add: boolean;
   disabled: boolean;
   click: () => void;
   label: string;
+  outlined?: boolean;
 }) {
   return (
     <Button
       icon
       size="sm"
-      variant={add ? "soft" : "ghost"}
+      variant={outlined ? undefined : add ? "soft" : "ghost"}
       disabled={disabled}
       onClick={click}
       aria-label={label}
@@ -114,35 +117,37 @@ export function Voting({ scope, close }: { scope: Workshop; close: () => void })
         <>
           <p className="v-muted">{t("workshop.intro")}</p>
           <HStack className="ws-box">
-            <strong>{t("workshop.per")}</strong>
-            <Spacer />
-            <Step
-              add={false}
-              label={t("workshop.fewer")}
-              disabled={!editor || limit <= VOTING_LIMIT.min}
-              click={() => setLimit(limit - 1)}
-            />
-            <output>{limit}</output>
-            <Step
-              add
-              label={t("workshop.more")}
-              disabled={!editor || limit >= VOTING_LIMIT.max}
-              click={() => setLimit(limit + 1)}
-            />
-          </HStack>
-          <HStack>
-            <strong>{t("workshop.included")}</strong>
-            <Spacer />
-            <Badge>{rows.length}</Badge>
+            <div className="ws-grow">
+              <strong>{t("workshop.per")}</strong>
+              <div className="v-muted ws-sub">{t("workshop.perHint")}</div>
+            </div>
+            <HStack className="ws-stepper">
+              <Step
+                outlined
+                add={false}
+                label={t("workshop.fewer")}
+                disabled={!editor || limit <= VOTING_LIMIT.min}
+                click={() => setLimit(limit - 1)}
+              />
+              <output>{limit}</output>
+              <Step
+                outlined
+                add
+                label={t("workshop.more")}
+                disabled={!editor || limit >= VOTING_LIMIT.max}
+                click={() => setLimit(limit + 1)}
+              />
+            </HStack>
           </HStack>
         </>
       ) : results ? (
         <HStack>
-          <strong>{t("workshop.results")}</strong>
-          <span className="v-muted">
-            {t("workshop.summary", { total: tally?.total, people: tally?.used.size })}
-          </span>
-          <Spacer />
+          <div className="ws-grow">
+            <div className="ws-big">{t("workshop.results")}</div>
+            <div className="v-muted ws-sub">
+              {t("workshop.summary", { total: tally?.total, people: tally?.used.size })}
+            </div>
+          </div>
           <Badge tone="success">{t("workshop.ended")}</Badge>
         </HStack>
       ) : (
@@ -167,18 +172,25 @@ export function Voting({ scope, close }: { scope: Workshop; close: () => void })
         </>
       )}
       {!rows.length && <p className="v-muted">{t("workshop.empty")}</p>}
-      <div>
-        {rows.map(({ id, color, label }, i) => {
+      <div className={current ? undefined : "ws-box ws-box--line"}>
+        {!current && (
+          <HStack className="ws-head">
+            <strong>{t("workshop.included")}</strong>
+            <Spacer />
+            <Badge>{rows.length}</Badge>
+          </HStack>
+        )}
+        {(current ? rows : rows.slice(0, SETUP_ROWS)).map(({ id, color, label }, i) => {
           const mine = editor ? (tally?.votes[id]?.[editor] ?? 0) : 0;
           const name = label || t("workshop.node", { number: i + 1 });
           return (
             <HStack key={id} className="ws-row">
-              {results && <b>{i + 1}</b>}
+              {results && <b className="ws-rank">{i + 1}</b>}
               {color && <Swatch color={color} />}
               <span className="v-ellipsis ws-label">{name}</span>
               {results ? (
                 <>
-                  <div className="ws-progress">
+                  <div className="ws-progress" data-top={i === 0 && score(id) > 0}>
                     <span style={{ width: (score(id) / Math.max(1, max)) * 100 + "%" }} />
                   </div>
                   <b>{score(id)}</b>
@@ -208,6 +220,11 @@ export function Voting({ scope, close }: { scope: Workshop; close: () => void })
             </HStack>
           );
         })}
+        {!current && rows.length > SETUP_ROWS && (
+          <div className="v-muted ws-sub ws-more">
+            {t("workshop.others", { count: rows.length - SETUP_ROWS })}
+          </div>
+        )}
       </div>
       {!editor && !results && <span className="v-muted">{t("workshop.editor")}</span>}
       <HStack className="ws-actions">
@@ -223,7 +240,11 @@ export function Voting({ scope, close }: { scope: Workshop; close: () => void })
           </Button>
         )}
         <Button variant={results ? "primary" : "ghost"} onClick={close}>
-          {current?.active ? t("workshop.hide") : t("thread.close")}
+          {current?.active
+            ? t("workshop.hide")
+            : results
+              ? t("workshop.finish")
+              : t("workshop.cancel")}
         </Button>
         {editor &&
           (!current ? (
@@ -319,6 +340,40 @@ function VoteTargets({ scope, session }: { scope: Workshop; session: BoardVoting
     </>
   );
 }
+/** The dots a finished vote left on each item, shown at the bottom of the item on the board. */
+function VoteResults({ scope, session }: { scope: Workshop; session: BoardVoting }) {
+  const { board, project, boardId } = scope;
+  const camera = useCamera(scope.camera);
+  const nodes = useYValue(board.y, () => readBoardNodes(project, boardId), sameBoardNodes);
+  const totals = useMemo(() => tallyVotes(session).totals, [session]);
+  return (
+    <>
+      {nodes?.map(({ id, box }) => {
+        const count = totals.get(id) ?? 0;
+        if (!count) return null;
+        const p = boardToScreen(box, camera);
+        return (
+          <div
+            key={id}
+            className="ws-target ws-result"
+            aria-hidden="true"
+            style={{
+              left: p.x,
+              top: p.y,
+              width: box.w * camera.zoom,
+              height: box.h * camera.zoom,
+              transform: "rotate(" + box.rotation + "deg)",
+            }}
+          >
+            {Array.from({ length: Math.min(12, count) }, (_, i) => (
+              <Dot key={i} />
+            ))}
+          </div>
+        );
+      })}
+    </>
+  );
+}
 export function WorkshopLayer({ select }: { select: boolean }) {
   const scope = useContext(WorkshopContext);
   return scope ? <Live scope={scope} select={select} /> : null;
@@ -331,6 +386,7 @@ function Live({ scope, select }: { scope: Workshop; select: boolean }) {
   return (
     <div className="ws-layer">
       {session?.active && select && scope.editor && <VoteTargets scope={scope} session={session} />}
+      {session && !session.active && <VoteResults scope={scope} session={session} />}
       <HStack className="ws-live">
         {session && (
           <Button size="sm" onClick={() => openPanel(VOTING)}>

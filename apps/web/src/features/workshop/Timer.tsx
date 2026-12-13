@@ -3,7 +3,7 @@ import { useContext, useEffect, useState } from "react";
 import { useYValue } from "../../collab/useYValue";
 import { useT } from "../../i18n/hooks";
 import { definePanel, openPanel } from "../../shell/panels/registry";
-import { Button, Icon, Input, Stack } from "../../ui";
+import { Button, Field, Icon, Stack } from "../../ui";
 import { clock } from "./clock";
 import { TIMER, WorkshopContext, type Workshop } from "./workshop";
 import "./workshop.css";
@@ -32,18 +32,22 @@ function useRemaining(timer: BoardTimer, offset: number) {
 function Countdown({ timer, chip, scope }: { timer: BoardTimer; chip: boolean; scope: Workshop }) {
   const t = useT(),
     left = useRemaining(timer, scope.offset);
-  const display = left ? clock(left) : t("workshop.done");
+  const display = clock(left);
   const paused = timer.endsAt === null;
+  const note = !left ? t("workshop.done") : paused ? t("workshop.paused") : null;
   if (chip)
     return (
       <Button
         size="sm"
+        className="ws-chip"
+        data-done={!left}
         onClick={() => openPanel(TIMER)}
         tip={t("workshop.timer")}
-        aria-label={t("workshop.timerLabel", { time: display })}
+        aria-label={t("workshop.timerLabel", { time: left ? display : t("workshop.done") })}
       >
         <Icon name={paused ? "pause" : "timer"} />
-        <span role="timer">{display}</span>
+        <b role="timer">{display}</b>
+        {note && <span className="v-muted">{note}</span>}
       </Button>
     );
   if (!left) return <Setup scope={scope} expired />;
@@ -53,7 +57,7 @@ function Countdown({ timer, chip, scope }: { timer: BoardTimer; chip: boolean; s
   const action = paused ? "resume" : "pause";
   return (
     <>
-      <div className="ws-clock" role="timer">
+      <div className="ws-clock" role="timer" data-paused={paused}>
         {clock(left)}
       </div>
       <div className="ws-progress">
@@ -114,16 +118,19 @@ function Setup({
               </Button>
             ))}
           </div>
-          <label className="ws-center">
-            {t("workshop.custom")}
-            <Input
+          <div className="ws-center">
+            <span className="v-muted">{t("workshop.customLabel")}</span>
+            <Field
+              className="ws-custom"
               type="number"
               min={1}
               max={120}
+              aria-label={t("workshop.custom")}
+              post={t("workshop.unit")}
               value={duration ?? "5"}
               onChange={(e) => setDuration(e.currentTarget.value)}
             />
-          </label>
+          </div>
           <div className="ws-center">
             <Button
               variant="primary"
