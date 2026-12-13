@@ -58,7 +58,7 @@ export type PageLock = {
   recheck: () => void;
   /** Gives the lock up while `suspended`, keeping consumers; takes it again afterwards. */
   setSuspended: (reason: SuspendReason, suspended: boolean) => void;
-  /** No consumer and no watcher: the owner may drop it. */
+  /** No consumer, watcher or pending acquisition. The owner may drop it. */
   unused: () => boolean;
   /** Releases a held lock and stops every timer; the lock cannot be used afterwards. */
   dispose: () => void;
@@ -70,6 +70,7 @@ export type PageLockOptions = {
   /** The signed-in user, to tell their own locks apart. */
   selfId: string | null;
   timings?: Partial<PageLockTimings>;
+  onUnused?: () => void;
 };
 
 const IDLE: PageLockSnapshot = { status: "idle", holder: null };
@@ -82,7 +83,13 @@ const errorCode = (error: unknown) => (isApiError(error) ? error.code : null);
  * the last one leaves. A stale grant (409, e.g. the TTL ran out while the machine slept) is
  * re-acquired once; a 423 exposes the holder and retries every `retryMs` until the lock is free.
  */
-export function createPageLock({ api, objectId, selfId, timings }: PageLockOptions): PageLock {
+export function createPageLock({
+  api,
+  objectId,
+  selfId,
+  timings,
+  onUnused,
+}: PageLockOptions): PageLock {
   const { heartbeatMs, retryMs } = { ...DEFAULT_LOCK_TIMINGS, ...timings };
   const listeners = new Set<() => void>();
   const suspended = new Set<SuspendReason>();
@@ -194,6 +201,7 @@ export function createPageLock({ api, objectId, selfId, timings }: PageLockOptio
         if (!wanted()) {
           releaseGrant(suspended.has("unload"));
           update();
+          if (!consumers && !watchers) onUnused?.();
           return;
         }
         set({ status: "held", holder: holderInfo(granted, selfId) });
@@ -203,6 +211,7 @@ export function createPageLock({ api, objectId, selfId, timings }: PageLockOptio
         acquiring = false;
         if (!wanted()) {
           update();
+          if (!consumers && !watchers) onUnused?.();
           return;
         }
         const code = errorCode(error);
@@ -308,7 +317,7 @@ export function createPageLock({ api, objectId, selfId, timings }: PageLockOptio
       // Coming back: a lock that was denied stays denied, anything else is asked for again.
       update();
     },
-    unused: () => consumers === 0 && watchers === 0,
+    unused: () => !acquiring && consumers === 0 && watchers === 0,
     dispose: () => {
       if (disposed) return;
       disposed = true;

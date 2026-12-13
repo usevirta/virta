@@ -7,6 +7,7 @@ import {
   projectDoc,
   readComponent,
 } from "@virta/schema";
+import { StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
@@ -102,34 +103,36 @@ async function setup(
   );
   expect(created.ok).toBe(true);
   const screen = await render(
-    <ThemeProvider defaultTheme="light">
-      <ToastProvider>
-        <ApiProvider client={client}>
-          <SubdocPoolContext value={pool}>
-            <ProjectDocIdContext value={PROJECT_DOC}>
-              <PageLocksContext
-                value={{
-                  locks,
-                  project,
-                  role: "admin",
-                  requests: createLockRequestApi(client, PROJECT),
-                }}
-              >
-                <AssetUrlStoreContext value={assets}>
-                  <ComponentEditor
-                    project={project}
-                    componentId={BUTTON}
-                    projectId={PROJECT}
-                    projectDocId={PROJECT_DOC}
-                    canEdit
-                  />
-                </AssetUrlStoreContext>
-              </PageLocksContext>
-            </ProjectDocIdContext>
-          </SubdocPoolContext>
-        </ApiProvider>
-      </ToastProvider>
-    </ThemeProvider>,
+    <StrictMode>
+      <ThemeProvider defaultTheme="light">
+        <ToastProvider>
+          <ApiProvider client={client}>
+            <SubdocPoolContext value={pool}>
+              <ProjectDocIdContext value={PROJECT_DOC}>
+                <PageLocksContext
+                  value={{
+                    locks,
+                    project,
+                    role: "admin",
+                    requests: createLockRequestApi(client, PROJECT),
+                  }}
+                >
+                  <AssetUrlStoreContext value={assets}>
+                    <ComponentEditor
+                      project={project}
+                      componentId={BUTTON}
+                      projectId={PROJECT}
+                      projectDocId={PROJECT_DOC}
+                      canEdit
+                    />
+                  </AssetUrlStoreContext>
+                </PageLocksContext>
+              </ProjectDocIdContext>
+            </SubdocPoolContext>
+          </ApiProvider>
+        </ToastProvider>
+      </ThemeProvider>
+    </StrictMode>,
   );
   await expect.poll(() => collab.subdoc(SOURCE) !== undefined).toBe(true);
   const template = collab.subdoc(SOURCE)!.getText("template");
@@ -142,6 +145,18 @@ async function setup(
 }
 
 describe("ComponentEditor", () => {
+  it("keeps the component grant through StrictMode replay and a variant re-render", async () => {
+    const { screen, calls } = await setup();
+    const axis = screen.getByRole("button", { name: "Axis" });
+    await axis.click();
+    await expect.element(screen.getByText("4 variants")).toBeVisible();
+    await expect.element(axis).toBeEnabled();
+    const requests = () => calls.filter((call) => call.url === LOCK).map((call) => call.method);
+    expect(requests()).toEqual(["POST"]);
+    await screen.unmount();
+    await expect.poll(requests).toEqual(["POST", "DELETE"]);
+  });
+
   it("adds the values of a new variant axis to the playground", async () => {
     const { screen, project } = await setup();
     const playground = screen.getByRole("group", { name: "Playground" });

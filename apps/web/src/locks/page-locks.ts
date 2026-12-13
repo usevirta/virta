@@ -163,10 +163,26 @@ export function createPageLocks({
     suspendAll("unload", false);
   };
 
+  const drop = (lock: PageLock) => {
+    if (lock.unused() && locks.get(lock.objectId) === lock) {
+      locks.delete(lock.objectId);
+      lock.dispose();
+    }
+  };
+
   const lease = (objectId: string, claim: (lock: PageLock) => () => void): PageLockLease => {
     let lock = locks.get(objectId);
     if (lock === undefined) {
-      lock = createPageLock({ api, objectId, selfId, timings });
+      // A remount during acquire must share the pending request. The server returns the
+      // same token to the same user, so releasing an orphan grant would revoke both.
+      const created = createPageLock({
+        api,
+        objectId,
+        selfId,
+        timings,
+        onUnused: () => drop(created),
+      });
+      lock = created;
       for (const reason of suspendedFor) lock.setSuspended(reason, true);
       locks.set(objectId, lock);
     }
@@ -176,10 +192,7 @@ export function createPageLocks({
       lock: owned,
       release: () => {
         done();
-        if (owned.unused() && locks.get(objectId) === owned) {
-          locks.delete(objectId);
-          owned.dispose();
-        }
+        drop(owned);
       },
     };
   };

@@ -99,6 +99,19 @@ const MAYA: LockHolder = {
 };
 
 describe("createPageLocks", () => {
+  it("reuses a pending acquisition across a transient unsubscribe", async () => {
+    const { locks, calls } = setup();
+    locks.start();
+    locks.retain(PAGE_A).release();
+    const next = locks.retain(PAGE_A);
+    await flush();
+    expect(next.lock.getSnapshot().status).toBe("held");
+    expect(calls).toEqual([`acquire ${PAGE_A} -> t1`]);
+    next.release();
+    expect(calls.at(-1)).toBe("release t1");
+    locks.stop();
+  });
+
   it("polls the project once for every watched page and only while someone watches", async () => {
     const { locks, calls, setListed, tab } = setup();
     locks.start();
