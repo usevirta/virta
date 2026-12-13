@@ -265,6 +265,9 @@ export class AgentCollabClient {
     const provider = new HocuspocusProvider({
       websocketProvider: this.socket,
       name: documentName(docId),
+      // CLOSE is processed asynchronously. Give each attachment its own routing key so a
+      // reopen cannot land on the closing connection or receive its late replies.
+      sessionAwareness: true,
       document: new Y.Doc(),
       token: agentCollabToken({
         sessionId: this.options.sessionId,

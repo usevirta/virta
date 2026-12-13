@@ -777,6 +777,28 @@ describe("agent sessions as multiplayer actors", () => {
     await sessions.closeAll();
   });
 
+  it("immediately transacts on a page source released by a read on the same socket", async () => {
+    const sessions = makeSessions();
+    try {
+      const agent = await sessions.forProject(actor(ids.liveToken), ids.project);
+      const id = ids.pageDoc;
+      await agent.lock(id);
+      const before = await agent.read(id, (doc) => doc.getText("html").toJSON());
+      await agent.transact(
+        id,
+        (doc) => {
+          doc.getText("html").insert(0, "<p>Reopened</p>");
+        },
+        { objectId: id },
+      );
+      expect(await agent.read(id, (doc) => doc.getText("html").toJSON())).toBe(
+        `<p>Reopened</p>${before}`,
+      );
+    } finally {
+      await sessions.closeAll();
+    }
+  });
+
   it("drops a write refused after the lock was lost, then reads the server's copy", async () => {
     const sessions = makeSessions();
     const registry = tools(new ToolRegistry({ sessions }));

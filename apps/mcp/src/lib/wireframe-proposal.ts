@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { DocId, pageSourceDoc, projectDoc, type PageSource } from "@virta/schema";
+import { DocId, pageSourceDoc, pageSourceToJSON, projectDoc, type PageSource } from "@virta/schema";
 import { docs, type Db } from "@virta/schema/db";
 import { ConflictError, ForbiddenError, NotFoundError } from "@virta/schema/errors";
 import {
@@ -54,8 +54,7 @@ export function createWireframeProposal(db: Db, agent: AgentSession, input: Prop
     return withLocks(agent, [...ids.values()].sort(), async () => {
       const current = new Map<DocId, PageSource>();
       for (const page of ready.existing.values()) {
-        // Kept open: closing a source and reopening it right away for the write is never acknowledged.
-        current.set(page.sourceDocId, pageSourceDoc(await agent.doc(page.sourceDocId)).toJSON());
+        current.set(page.sourceDocId, await agent.read(page.sourceDocId, pageSourceToJSON));
       }
       const sources = planProposalSources(ready, current);
       assertNoProposalOrphans(await agent.project(), ready, sources);
@@ -68,8 +67,6 @@ export function createWireframeProposal(db: Db, agent: AgentSession, input: Prop
             parentDocId: agent.rootDocId,
           })),
         );
-      // Stay open for the rollback write too (see above).
-      for (const id of ids.values()) await agent.doc(id);
       const written = new Map<DocId, PageSource>();
       let result: ReturnType<typeof publishProposal> | undefined;
       try {
