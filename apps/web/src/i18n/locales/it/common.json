@@ -2364,6 +2364,7 @@
         "webp": "Dimensione originale"
       },
       "sanitization": "Pulizia",
+      "registeredFamily": "Famiglia registrata",
       "sanitizedBadge": "SVG ripulito",
       "sanitized": {
         "title": "SVG ripulito prima del salvataggio.",
@@ -2469,6 +2470,10 @@
     }
   },
   "libraryPage": {
+    "action": "Pagina della libreria",
+    "manage": "Gestisci",
+    "globalDraft": "Globale · bozza",
+    "projectDraft": "Progetto · bozza",
     "title": "Libreria",
     "summary_one": "{{count}} componente · generata in automatico",
     "summary_many": "{{count}} componenti · generata in automatico",
@@ -2722,6 +2727,25 @@
     }
   },
   "imports": {
+    "git": {
+      "nav": "Sorgente Git",
+      "body": "Virta clona il repository al riferimento indicato, esegue la build in un worker isolato e salva i risultati come risorse con versioni.",
+      "loading": "Caricamento sorgenti…",
+      "new": "Nuova sorgente",
+      "repo": "Repository",
+      "ref": "Ref",
+      "entry": "Ingresso",
+      "build": "Build",
+      "none": "Nessuna",
+      "vite": "Vite",
+      "building": "In corso",
+      "passed": "Build riuscita",
+      "failed": "Build fallita",
+      "progress": "Build in corso…",
+      "rebuild": "Ricompila",
+      "log": "Log ultima build",
+      "invalid": "Usa un URL HTTPS di GitHub, un riferimento valido e un percorso relativo."
+    },
     "title": "Import esterni",
     "sections": "Tipi di import",
     "actions": "Azioni",

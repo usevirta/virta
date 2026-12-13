@@ -357,6 +357,9 @@ export function AssetDetails({
             <Icon name={KIND_ICON[asset.kind]} size="sm" />
             {t(`assets.kind.${asset.kind}`)}
           </Badge>
+          {asset.kind === "font" && (
+            <Badge tone="accent">{t("assets.details.registeredFamily")}</Badge>
+          )}
           {svg && !pending ? (
             <Badge tone="success">
               <Icon name="checkCircle" size="sm" />

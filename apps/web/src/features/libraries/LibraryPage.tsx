@@ -1,5 +1,9 @@
 import { can, readComponents, type Component, type ProjectDocAccessor } from "@virta/schema";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useApi } from "../../app/api-context";
+import { useApiResource } from "../../app/use-api-resource";
+import { ProjectDocIdContext, SubdocPoolContext } from "../../collab/usePageSource";
+import { useProjectDoc } from "../../collab/useProjectDoc";
 import { useYValue } from "../../collab/useYValue";
 import { useT } from "../../i18n/hooks";
 import {
@@ -9,7 +13,7 @@ import {
 } from "../../panels/left/components/frame-slots";
 import { useInstanceCounts } from "../../panels/left/components/useInstanceCounts";
 import { useLeftPanel } from "../../panels/left/left-context";
-import { definePanel, openPanel } from "../../shell/panels/registry";
+import { definePanel, openPanel, type PanelProps } from "../../shell/panels/registry";
 import {
   Badge,
   Button,
@@ -33,6 +37,7 @@ import {
   type PreviewSurface,
   propAttribute,
 } from "../components/editor/playground";
+import { librariesApi, LibraryListSchema, type Library } from "./libraries-api";
 import {
   libraryLayout,
   moveLibraryComponent,
@@ -40,9 +45,12 @@ import {
   resetLibraryOrder,
   type LibrarySection,
 } from "./library-board";
+import { LIBRARY_COMPONENT_EDITOR } from "./LibraryComponentPage";
 import "./library-page.css";
 
 export const LIBRARY_PAGE = "library.page";
+const PROJECT_LIBRARY = "project";
+export const LIBRARIES_MANAGER = "libraries.manager";
 
 /**
  * Live section previews at once: each runs the engine over up to `MAX_LIBRARY_CELLS` cells. More
@@ -153,7 +161,12 @@ function SectionPreview({
 
 type PageProps = {
   project: ProjectDocAccessor;
-  projectId: string;
+  projectId: string | null;
+  navigation?: {
+    workspaceId: string;
+    options: { value: string; label: string }[];
+    library?: Library;
+  };
   /** The user may edit the project: reordering writes it. */
   canEdit: boolean;
   libraryName: string;
@@ -165,7 +178,7 @@ type PageProps = {
  * category. It regenerates from the components on each change; the order set by hand (drag by
  * the handle or the arrows) is stored and wins over the generated one until "Regenerate".
  */
-export function LibraryPage({ project, projectId, canEdit, libraryName }: PageProps) {
+export function LibraryPage({ project, projectId, canEdit, libraryName, navigation }: PageProps) {
   const t = useT("common");
   const toast = useToast();
   const [surface, setSurface] = useState<PreviewSurface>("light");
@@ -191,9 +204,26 @@ export function LibraryPage({ project, projectId, canEdit, libraryName }: PagePr
   return (
     <div className="lp">
       <div className="lp-bar">
-        <Badge>
-          <Icon name="folder" size="sm" />
-          {libraryName}
+        {navigation && (
+          <Segmented
+            className="lp-switcher"
+            aria-label={t("libraryPage.title")}
+            value={navigation.library?.id ?? PROJECT_LIBRARY}
+            options={navigation.options}
+            onValueChange={(value) =>
+              openPanel(LIBRARY_PAGE, {
+                workspaceId: navigation.workspaceId,
+                libraryId: value === PROJECT_LIBRARY ? undefined : value,
+              })
+            }
+          />
+        )}
+        <Badge tone={navigation?.library ? "accent" : undefined}>
+          {navigation
+            ? navigation.library
+              ? t("libraryPage.globalDraft")
+              : t("libraryPage.projectDraft")
+            : libraryName}
         </Badge>
         <Text variant="micro">{t("libraryPage.summary", { count: components.length })}</Text>
         <span className="lp-spacer" />
@@ -219,6 +249,20 @@ export function LibraryPage({ project, projectId, canEdit, libraryName }: PagePr
           <Icon name="replay" />
           {t("libraryPage.regenerate")}
         </Button>
+        {navigation && (
+          <Button
+            size="sm"
+            onClick={() =>
+              openPanel(LIBRARIES_MANAGER, {
+                workspaceId: navigation.workspaceId,
+                libraryId: navigation.library?.id,
+              })
+            }
+          >
+            <Icon name="library" />
+            {t("libraryPage.manage")}
+          </Button>
+        )}
       </div>
       {components.length === 0 ? (
         <div className="lp-canvas">
@@ -333,6 +377,13 @@ export function LibraryPage({ project, projectId, canEdit, libraryName }: PagePr
                             <Button
                               size="sm"
                               onClick={() => {
+                                if (navigation?.library) {
+                                  openPanel(LIBRARY_COMPONENT_EDITOR, {
+                                    libraryId: navigation.library.id,
+                                    componentId: component.id,
+                                  });
+                                  return;
+                                }
                                 openPanel(COMPONENT_EDITOR, {
                                   componentId: component.id,
                                 } satisfies ComponentEditorParams);
@@ -374,13 +425,71 @@ export function LibraryPage({ project, projectId, canEdit, libraryName }: PagePr
   );
 }
 
-function LibraryPagePanel() {
+type LibraryPageParams = { workspaceId?: string; libraryId?: string };
+
+function WorkspaceLibraryPage({
+  library,
+  navigation,
+}: {
+  library: Library;
+  navigation: NonNullable<PageProps["navigation"]>;
+}) {
+  const t = useT("common");
+  const doc = useProjectDoc(library.docId);
+  if (doc.denied || doc.failure !== null || doc.openable === false) {
+    return (
+      <EmptyState icon="warning" title={t("libraries.unavailable.title")}>
+        {t("libraries.unavailable.body")}
+      </EmptyState>
+    );
+  }
+  if (!doc.project || doc.openable === null) return <p role="status">{t("libraries.loading")}</p>;
+  return (
+    <ProjectDocIdContext value={library.docId}>
+      <SubdocPoolContext value={doc.subdocs}>
+        <LibraryPage
+          project={doc.project}
+          projectId={null}
+          libraryName={library.name}
+          canEdit={!doc.readOnly && can(library.role, "editGlobalLibrary")}
+          navigation={{ ...navigation, library }}
+        />
+      </SubdocPoolContext>
+    </ProjectDocIdContext>
+  );
+}
+
+function LibraryPagePanel({ params }: PanelProps<LibraryPageParams>) {
   const t = useT("common");
   const panel = useLeftPanel();
-  if (!panel) {
+  const api = useApi();
+  const workspaceId = params?.workspaceId ?? panel?.workspaceId;
+  const { resource } = useApiResource(
+    workspaceId ? librariesApi(api).listPath(workspaceId) : null,
+    LibraryListSchema,
+  );
+  const list = resource.status === "ready" ? resource.data : [];
+  const libraryName = t("left.components.projectLibrary");
+  const options = [
+    ...(panel ? [{ value: PROJECT_LIBRARY, label: libraryName }] : []),
+    ...list.map(({ id, name }) => ({ value: id, label: name })),
+  ];
+  if (params?.libraryId && workspaceId) {
+    if (resource.status === "loading") return <p role="status">{t("libraries.loading")}</p>;
+    const library = list.find((item) => item.id === params.libraryId);
+    if (library)
+      return (
+        <WorkspaceLibraryPage
+          key={library.id}
+          library={library}
+          navigation={{ workspaceId, options }}
+        />
+      );
+  }
+  if (!panel || params?.libraryId) {
     return (
-      <EmptyState icon="library" title={t("libraryPage.empty.title")}>
-        {t("libraryPage.empty.body")}
+      <EmptyState icon="library" title={t("libraries.unavailable.title")}>
+        {t("libraries.unavailable.body")}
       </EmptyState>
     );
   }
@@ -389,12 +498,13 @@ function LibraryPagePanel() {
       project={panel.project}
       projectId={panel.pageOps.projectId}
       canEdit={!panel.readOnly && can(panel.pageOps.role, "editProject")}
-      libraryName={t("left.components.projectLibrary")}
+      libraryName={libraryName}
+      {...(workspaceId ? { navigation: { workspaceId, options } } : {})}
     />
   );
 }
 
-definePanel({
+definePanel<LibraryPageParams>({
   id: LIBRARY_PAGE,
   titleKey: "libraryPage.title",
   icon: "library",

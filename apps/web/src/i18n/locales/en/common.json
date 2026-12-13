@@ -2313,6 +2313,7 @@
         "webp": "Original size"
       },
       "sanitization": "Sanitization",
+      "registeredFamily": "Registered family",
       "sanitizedBadge": "SVG sanitized",
       "sanitized": {
         "title": "SVG sanitized before saving.",
@@ -2415,6 +2416,10 @@
     }
   },
   "libraryPage": {
+    "action": "Library page",
+    "manage": "Manage",
+    "globalDraft": "Global · draft",
+    "projectDraft": "Project · draft",
     "title": "Library",
     "summary_one": "{{count}} component · auto-generated",
     "summary_other": "{{count}} components · auto-generated",
@@ -2657,6 +2662,25 @@
     }
   },
   "imports": {
+    "git": {
+      "nav": "Git source",
+      "body": "Virta clones the repo at the given ref, builds it in an isolated worker and stores the output as versioned assets.",
+      "loading": "Loading sources…",
+      "new": "New source",
+      "repo": "Repository",
+      "ref": "Ref",
+      "entry": "Entry",
+      "build": "Build",
+      "none": "None",
+      "vite": "Vite",
+      "building": "Building",
+      "passed": "Build passed",
+      "failed": "Build failed",
+      "progress": "Building…",
+      "rebuild": "Rebuild",
+      "log": "Last build log",
+      "invalid": "Use a GitHub HTTPS URL, a valid ref and a relative entry path."
+    },
     "title": "External imports",
     "sections": "Import kinds",
     "actions": "Actions",

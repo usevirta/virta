@@ -101,6 +101,7 @@ for (const mode of ["classic", "focus"] as const) {
         );
         openPanel(ASSETS_PANEL, { assetId: font.id });
         await expect.element(page.getByText("Available in text styles")).toBeVisible();
+        await expect.element(page.getByText("Registered family")).toBeVisible();
         const section = page.getByRole("region", { name: "Font family" }).element();
         expect(section.closest(".v-drawer")).toBeTruthy();
         expect(document.documentElement.dataset.theme).toBe(theme);

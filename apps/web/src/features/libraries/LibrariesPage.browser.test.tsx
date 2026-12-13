@@ -85,6 +85,24 @@ beforeEach(async () => {
 });
 
 describe("libraries manager", () => {
+  it("opens the selected draft, switches libraries and returns to the manager", async () => {
+    await renderApp(
+      `/p/${PID}`,
+      routes("editor", {
+        [`GET /workspaces/${WS}/libraries`]: jsonResponse([library()]),
+      }),
+      fakeCollab(projectFixture(), { status: "synced" }),
+    );
+    const dialog = await openLibraries();
+    await dialog.getByRole("button", { name: "Library page" }).click();
+    await expect.element(page.getByText("Global · draft")).toBeVisible();
+    await page.getByRole("radio", { name: "Project library" }).click();
+    await expect.element(page.getByText("Project · draft")).toBeVisible();
+    await page.getByRole("radio", { name: "Acme UI" }).click();
+    await page.getByRole("button", { name: "Manage", exact: true }).click();
+    await expect.element(dialog.getByRole("heading", { name: "Acme UI" })).toBeVisible();
+  });
+
   it("creates a library and explains a prefix already in use", async () => {
     let posts = 0;
     const { calls } = await renderApp(

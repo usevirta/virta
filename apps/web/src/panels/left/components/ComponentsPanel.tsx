@@ -239,7 +239,9 @@ function ComponentsList({ project, projectId, canEdit, libraryName }: ListProps)
                   onClick={() => {
                     if (library.scope === "external") {
                       openPanel(IMPORTS_PANEL, { tab: "esm" } satisfies ImportsParams);
-                    } else openPanel(LIBRARY_PAGE);
+                    } else if (library.scope === "linked")
+                      openPanel(LIBRARY_PAGE, { libraryId: library.id });
+                    else openPanel(LIBRARY_PAGE);
                   }}
                 >
                   <Icon name="library" size="sm" />

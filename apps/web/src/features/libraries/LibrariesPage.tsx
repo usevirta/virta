@@ -54,6 +54,7 @@ import {
   type LibraryVersion,
 } from "./libraries-api";
 import { LIBRARY_COMPONENT_EDITOR } from "./LibraryComponentPage";
+import { LIBRARIES_MANAGER, LIBRARY_PAGE } from "./LibraryPage";
 import { LibraryUpdates, type LinkProject } from "./LibraryUpdates";
 import { notifyLinksChanged } from "./LinkedLibrariesLoader";
 import { PublishDialog } from "./PublishDialog";
@@ -239,6 +240,16 @@ export function LibrariesPage({
               </div>
             </div>
             <div className="cl-pane__actions">
+              <Button
+                size="sm"
+                onClick={() => {
+                  close();
+                  openPanel(LIBRARY_PAGE, { workspaceId, libraryId: selected.id });
+                }}
+              >
+                <Icon name="page" />
+                {t("libraryPage.action")}
+              </Button>
               {linkProject?.canEdit && (
                 <Button
                   size="sm"
@@ -836,7 +847,7 @@ function LibrariesPanel({ params, close }: PanelProps<LibrariesParams>) {
 }
 
 export const LIBRARIES_PANEL = definePanel<LibrariesParams>({
-  id: "libraries.manager",
+  id: LIBRARIES_MANAGER,
   titleKey: "libraries.title",
   icon: "library",
   placement: "modal",

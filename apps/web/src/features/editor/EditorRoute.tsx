@@ -480,6 +480,7 @@ export function EditorRoute({
       doc.project && pageOps
         ? {
             project: doc.project,
+            workspaceId: project.workspaceId,
             boards,
             boardId: activeId ?? null,
             onBoardChange: setActiveBoard,
@@ -496,6 +497,7 @@ export function EditorRoute({
         : null,
     [
       doc.project,
+      project.workspaceId,
       boards,
       activeId,
       selection,

@@ -12,7 +12,7 @@ export const RECOUNT_DELAY_MS = 800;
  * panel calls after an insert. The last counts stay shown while a new count is under way.
  */
 export function useInstanceCounts(
-  projectId: string,
+  projectId: string | null,
   key: string,
 ): { counts: Readonly<Record<string, number>> | null; recount: () => void } {
   const api = useApi();
@@ -20,6 +20,7 @@ export function useInstanceCounts(
   const [version, setVersion] = useState(0);
   const timer = useRef<number | null>(null);
   useEffect(() => {
+    if (projectId === null) return;
     let live = true;
     componentsApi(api)
       .instanceCounts(projectId)

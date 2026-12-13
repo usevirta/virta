@@ -17,6 +17,11 @@
   border-bottom: 1px solid var(--line);
 }
 
+.lp-switcher {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
 .lp-spacer {
   flex: 1;
 }

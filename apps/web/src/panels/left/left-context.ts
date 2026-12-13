@@ -8,6 +8,7 @@ import type { PageOpsContext, BoardSummary } from "@virta/schema/ops";
 /** What the left panel needs from the editor: the document, the active board and the selection. */
 export type LeftPanelValue = {
   project: ProjectDocAccessor;
+  workspaceId?: string;
   boards: readonly BoardSummary[];
   /** Active board; null while the project has none. */
   boardId: string | null;
