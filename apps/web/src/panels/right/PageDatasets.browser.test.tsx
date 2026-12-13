@@ -140,6 +140,8 @@ describe("dataset editor", () => {
       false,
     );
     await expect.element(screen.getByText("Page Pricing has 2 placeholders:")).toBeVisible();
+    const preview = () => document.querySelector<HTMLIFrameElement>(".pd-preview iframe")?.srcdoc;
+    await expect.poll(preview).toContain("Hi Zed");
     // The old dataset has no total: it is flagged as missing.
     await expect.element(screen.getByText("{{total}}").nth(2)).toHaveClass(/pd-ph--missing/);
 
@@ -158,6 +160,8 @@ describe("dataset editor", () => {
     await values.fill('{"name": "Ada", "total": 9}');
     await screen.getByRole("textbox", { name: "Dataset name" }).fill("Paid");
 
+    await expect.poll(preview).toContain("Hi Ada, total 9");
+    expect(readPageDatasets(project, PAGE)).toEqual([{ name: "Old", values: { name: "Zed" } }]);
     // Delete the old one, then save: one write with both changes.
     await screen.getByRole("button", { name: "Old" }).click();
     await screen.getByRole("button", { name: "Delete dataset" }).click();

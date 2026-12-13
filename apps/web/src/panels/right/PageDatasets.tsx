@@ -17,6 +17,7 @@ import {
   type PageDataset,
 } from "@virta/schema/ops";
 import { useId, useMemo, useState } from "react";
+import { LivePage } from "../../canvas/frame/LivePage";
 import { usePageSource } from "../../collab/usePageSource";
 import { useYValue } from "../../collab/useYValue";
 import { useT } from "../../i18n/hooks";
@@ -494,6 +495,21 @@ export function PageDatasets({ params, close }: PanelProps<DatasetsParams>) {
                     : t("datasets.errors.object")}
                 </p>
               ) : null}
+              {parsed.values && (
+                <>
+                  <span className="pd-label">{t("datasets.preview", { name: draft.name })}</span>
+                  <div className="pd-preview" inert>
+                    <LivePage
+                      project={project}
+                      pageId={pageId}
+                      values={parsed.values}
+                      width={864}
+                      height={320}
+                      title={t("datasets.preview", { name: draft.name })}
+                    />
+                  </div>
+                </>
+              )}
               {missing.length > 0 ? (
                 <p className="pd-note pd-note--warn">
                   <Icon name="warning" size="sm" />
