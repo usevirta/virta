@@ -11,6 +11,7 @@ import {
 import { buildWireframeReadModel } from "@virta/schema/ops";
 import * as Y from "yjs";
 import { catalog } from "../apps/api/src/demo/content";
+import { checkAltoProducts } from "./helpers/alto-products";
 import { magicLinkFor } from "./helpers/mail";
 import { API_URL, callTool, connectAgent } from "./helpers/mcp";
 
@@ -48,17 +49,19 @@ async function checkAlto(request: APIRequestContext, projectId: string) {
   const website = Object.values(boards).find((b) => b.order === 0)!;
   const workshop = Object.values(boards).find((b) => b.order === 1)!;
   const frames = Object.values(website.nodes).filter((n) => n.type === "frame");
-  const collection = Object.values(tokens.collections)[0]!;
-  expect(collection.modes.map((m) => m.name)).toEqual(["Light", "Dark"]);
+  const collection = Object.values(tokens.collections).find((c) => c.name === "Alto")!;
+  checkAltoProducts({ boards, pages, tokens, snapshots }, state.sources);
+  expect(collection.modes.map((m) => m.name)).toEqual(["Light", "Dark", "High contrast"]);
   expect(
     Object.values(collection.variables).some((v) =>
       Object.values(v.values).some((value) => typeof value === "object" && value.alias),
     ),
   ).toBe(true);
-  for (const styles of [tokens.textStyles, tokens.effectStyles, tokens.gridStyles])
-    expect(Object.keys(styles)).toHaveLength(2);
+  expect(Object.keys(tokens.textStyles)).toHaveLength(8);
+  for (const styles of [tokens.effectStyles, tokens.gridStyles])
+    expect(Object.keys(styles)).toHaveLength(5);
   expect(frames.some((f) => f.modes?.[collection.id] === collection.modes[1]!.id)).toBe(true);
-  const sitePages = Object.values(pages).filter((p) => !p.origin);
+  const sitePages = Object.values(pages).filter((p) => frames.some((f) => f.pageId === p.id));
   expect(sitePages.map((p) => p.name).sort()).toEqual([...catalog.alto.screens].sort());
   for (const page of sitePages) {
     const pair = frames.filter((f) => f.pageId === page.id && !f.snapshotId);
@@ -89,12 +92,11 @@ async function checkAlto(request: APIRequestContext, projectId: string) {
   expect(Object.values(website.flows).some((f) => "action" in f.to && f.to.action === "back")).toBe(
     true,
   );
-  expect(
-    Object.values(snapshots)
-      .map((s) => s.name)
-      .sort(),
-  ).toEqual(["Itinerary expanded", "Menu open"]);
-  for (const snapshot of Object.values(snapshots)) {
+  const websiteStates = Object.values(snapshots).filter((s) =>
+    sitePages.some((p) => p.id === s.pageId),
+  );
+  expect(websiteStates.map((s) => s.name).sort()).toEqual(["Itinerary expanded", "Menu open"]);
+  for (const snapshot of websiteStates) {
     expect(snapshot.actions).toMatchObject([{ t: "click" }]);
     expect(frames.some((f) => f.snapshotId === snapshot.id)).toBe(true);
   }
@@ -110,16 +112,24 @@ async function checkAlto(request: APIRequestContext, projectId: string) {
   expect(Object.values(library.iconSets)[0]?.icons).toHaveProperty("peak");
   expect(Object.values(library.fonts!)[0]?.family).toBe("Instrument Sans");
   const [kit] = await get<{ components: Component[] }[]>("libraries/content");
-  expect(kit!.components.map((c) => c.tag).sort()).toEqual([
-    "alto-button",
-    "alto-card",
-    "alto-input",
-    "alto-nav",
-    "alto-tag",
-  ]);
+  expect(kit!.components).toHaveLength(30);
+  expect(kit!.components.map((c) => c.tag)).toEqual(
+    expect.arrayContaining([
+      "alto-button",
+      "alto-card",
+      "alto-input",
+      "alto-nav",
+      "alto-tag",
+      "alto-hut",
+      "alto-modal",
+      "alto-elevation",
+      "alto-guide",
+      "alto-tabs",
+    ]),
+  );
   expect(
     kit!.components.find((c) => c.tag === "alto-button")?.variants?.map((axis) => axis.name),
-  ).toEqual(["kind", "size"]);
+  ).toEqual(["kind", "size", "state"]);
   const nodes = Object.values(workshop.nodes);
   const stickies = nodes.filter((n) => n.type === "sticky");
   expect(new Set(stickies.map((s) => s.author)).size).toBe(2);
@@ -182,7 +192,8 @@ async function checkAlto(request: APIRequestContext, projectId: string) {
       "project.get",
       { projectId },
     );
-    expect(structure.pages).toHaveLength(10);
+    expect(structure.pages).toHaveLength(Object.keys(pages).length);
+    expect(structure.pages.length).toBeGreaterThanOrEqual(44);
     expect(structure.libraries).toContainEqual(
       expect.objectContaining({ kind: "linked", name: "Alto Outdoors", version: 1 }),
     );

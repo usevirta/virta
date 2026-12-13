@@ -29,6 +29,8 @@ import { normalizeVids } from "@virta/schema/vid";
 import { altoSystem, type AltoAssets, type altoLibrary } from "./alto-system";
 import { catalog } from "./content";
 
+export { prepareProducts } from "./alto-products";
+
 export const screens = catalog.alto.screens;
 export type Screen = (typeof screens)[number];
 
@@ -183,7 +185,7 @@ export function buildAlto(
 ) {
   const boardId = BoardId.parse(project.boards.ids()[0]);
   renameBoard(project, boardId, "Alto · Website");
-  const { collectionId, dark } = altoSystem(project, assets);
+  const { collectionId, dark, contrast } = altoSystem(project, assets);
   updateBreakpoint(project, "desktop", { height: 960 });
   updateBreakpoint(project, "mobile", { height: 844 });
   const pages = screens.map((name) =>
@@ -269,5 +271,5 @@ export function buildAlto(
     }
   }
   if (!frameId) throw new Error("Missing desktop start");
-  return { boardId, frameId, collectionId };
+  return { boardId, frameId, collectionId, dark, contrast };
 }

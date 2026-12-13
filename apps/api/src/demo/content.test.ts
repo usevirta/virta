@@ -129,6 +129,7 @@ it("renders Alto's published component definitions, slots, overrides and detache
   expect(components.get("alto-button")?.variants.map((axis) => axis.name)).toEqual([
     "kind",
     "size",
+    "state",
   ]);
   expect(
     Object.values(library.components)
@@ -235,16 +236,17 @@ it("persists Alto's modes, site, hotspots, recorded states and workshop proposal
   Y.applyUpdate(restored, Y.encodeStateAsUpdate(doc));
   const { tokens, library, pages, boards, snapshots } = projectDocToJSON(restored);
   const collection = tokens.collections[site.collectionId]!;
-  expect(collection.modes.map((m) => m.name)).toEqual(["Light", "Dark"]);
-  expect(Object.keys(collection.variables)).toHaveLength(14);
+  expect(collection.modes.map((m) => m.name)).toEqual(["Light", "Dark", "High contrast"]);
+  expect(Object.keys(collection.variables)).toHaveLength(19);
   const vars = generateTokenCss(tokens);
   expect(vars.issues).toEqual([]);
   expect(vars.css).toContain("--action: var(--ink)");
-  expect(vars.css).toContain("--space-gutter: 24px");
-  expect(vars.css).toContain("--radius-card: 18px");
+  expect(vars.css).toContain("--space-gutter: var(--space-large)");
+  expect(vars.css).toContain("--radius-card: var(--radius-round)");
   expect(generateStylesCss(tokens).issues).toEqual([]);
-  for (const styles of [tokens.textStyles, tokens.gridStyles, tokens.effectStyles])
-    expect(Object.keys(styles)).toHaveLength(2);
+  expect(Object.keys(tokens.textStyles)).toHaveLength(8);
+  for (const styles of [tokens.gridStyles, tokens.effectStyles])
+    expect(Object.keys(styles)).toHaveLength(5);
   expect(Object.values(library.fonts!)[0]?.family).toBe("Instrument Sans");
   expect(Object.values(library.iconSets)[0]?.icons).toEqual(assets.icons);
   const website = boards[site.boardId]!;

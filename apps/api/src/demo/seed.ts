@@ -51,7 +51,7 @@ import { RestoreService } from "../versions/restore.service";
 import { VersionsService } from "../versions/versions.service";
 import { MembersService } from "../workspaces/members.service";
 import { WorkspacesService } from "../workspaces/workspaces.service";
-import { buildAlto, altoSource, screens, type Screen } from "./alto";
+import { buildAlto, altoSource, prepareProducts, screens, type Screen } from "./alto";
 import { altoLibrary } from "./alto-system";
 import { altoWorkshop, completeAltoWorkshop } from "./alto-workshop";
 import { buildBoard, palette } from "./board";
@@ -344,6 +344,7 @@ export async function seedDemo(simulation: Simulation) {
         };
         const sources = new Map<Screen, DocId>();
         for (const name of screens) sources.set(name, await page(altoSource(name, kit)));
+        const addProducts = await prepareProducts(kit, page);
         const { site, workshop } = await edit(rootDocId, editor, (doc) => {
           const project = projectDoc(doc);
           const site = buildAlto(project, sources, assets);
@@ -355,6 +356,7 @@ export async function seedDemo(simulation: Simulation) {
             site.collectionId,
             design.id,
           );
+          addProducts(project, site);
           return { site, workshop };
         });
         const options = await completeAltoWorkshop(workshop, {
