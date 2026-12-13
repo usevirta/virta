@@ -15,11 +15,11 @@ import {
   type Anchor,
   type PageSource,
 } from "@virta/schema";
-import { exportJobs, type Db } from "@virta/schema/db";
+import { exportJobs, users, type Db } from "@virta/schema/db";
 import { ProjectVersions } from "@virta/schema/db/project-versions";
 import { RateLimitedError } from "@virta/schema/errors";
 import { exportRequest, type ExportJobPayload } from "@virta/schema/queues";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import * as Y from "yjs";
 import { AppModule } from "../app.module";
 import { AliasesService } from "../assets/aliases.service";
@@ -46,7 +46,7 @@ import { GuestsService } from "../projects/guests.service";
 import { ProjectsService } from "../projects/projects.service";
 import { REDIS } from "../redis/redis.module";
 import { STORAGE } from "../storage/storage.module";
-import { UsersService } from "../users/users.service";
+import { defaultNameFromEmail, UsersService } from "../users/users.service";
 import { RestoreService } from "../versions/restore.service";
 import { VersionsService } from "../versions/versions.service";
 import { MembersService } from "../workspaces/members.service";
@@ -257,6 +257,10 @@ export async function seedDemo(simulation: Simulation) {
     const workspace = await new DemoWorkspaceService(db, app.get(WorkspacesService)).recreate(
       admin,
     );
+    await db
+      .update(users)
+      .set({ name: "Maya Lin" })
+      .where(and(eq(users.id, admin), eq(users.name, defaultNameFromEmail(people.admin))));
     const members = app.get(MembersService);
     const editor = (await members.add(workspace, admin, { email: people.editor, role: "editor" }))
       .userId;
