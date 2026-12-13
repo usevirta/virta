@@ -84,7 +84,6 @@ export function preview(
     ...(profile === "agent"
       ? [
           "AGENTS.md",
-          "CLAUDE.md",
           "design/flows.md",
           "design/states.md",
           "design/screens/",

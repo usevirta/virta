@@ -31,10 +31,10 @@ function fixture(count = 2, missing = false) {
   };
 }
 
-it("adds matching guides, readable interactions and private-value-free steps to Vite", async () => {
+it("adds one guide, readable interactions and private-value-free steps to Vite", async () => {
   const input = fixture();
   const { tree } = await runExport(input, { profile: "agent" });
-  expect(tree.get("AGENTS.md")).toEqual(tree.get("CLAUDE.md"));
+  expect([...tree.keys()].filter((path) => /^[^/]+\.md$/.test(path))).toEqual(["AGENTS.md"]);
   expect(tree.get("AGENTS.md")).toContain("src/tokens/tokens.css");
   expect(tree.get("AGENTS.md")).toContain("src/pages/cafe.html");
   expect(tree.has("vite.config.js")).toBe(true);

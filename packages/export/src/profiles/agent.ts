@@ -184,7 +184,6 @@ export async function packageAgent(
   const guide =
     template("agent/guide.txt") + entries.map(({ path }) => `\n- \`${path}\``).join("") + "\n";
   tree.set("AGENTS.md", guide);
-  tree.set("CLAUDE.md", guide);
   const pages = new Map(entries.map((entry) => [entry.page.id, entry]));
   const labels = new Map(
     entries.map(({ page }) => [page.id, pageLabels(sources.get(page.id)!.html)]),

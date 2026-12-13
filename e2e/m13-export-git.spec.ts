@@ -360,7 +360,6 @@ test.describe("M13 export and Git", () => {
       expect(Object.keys(files)).toEqual(
         expect.arrayContaining([
           "AGENTS.md",
-          "CLAUDE.md",
           "design/states.md",
           "design/flows.md",
           "src/pages/home.html",
@@ -371,7 +370,6 @@ test.describe("M13 export and Git", () => {
       expect(guide).toContain("Vite export");
       expect(guide).toContain("`src/pages/home.html`");
       expect(guide).toContain("`emails/welcome-mail.html`");
-      expect(decode(files["CLAUDE.md"])).toBe(guide);
       const states = decode(files["design/states.md"]);
       expect(states).toContain("## Home (home)");
       expect(states).toContain("### Toggled");
