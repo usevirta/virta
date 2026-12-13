@@ -23,6 +23,9 @@
   margin: auto;
   container-type: inline-size;
 }
+.play-area {
+  position: relative;
+}
 .scene {
   height: 47cqw;
   font-size: 1cqw;
@@ -687,7 +690,7 @@
     top: 41em;
   }
   .world {
-    --overview: translate3d(-12%, -5%, 0) scale(0.73);
+    --overview: translate3d(-9.7%, -16.7%, 0) scale(0.645);
   }
   .frame-label {
     font-size: 2.7em;
@@ -777,5 +780,294 @@
   }
   .demo-controls .playback {
     display: none;
+  }
+}
+
+/* The split view is also the static layout on small screens and with reduced motion. */
+.inspect {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  align-items: center;
+  gap: 4cqw;
+  padding: 6cqw 5cqw 0;
+}
+.still {
+  position: relative;
+  aspect-ratio: 38 / 25;
+  container-type: inline-size;
+}
+.still .trails {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  font-size: calc(100cqw / 38);
+  opacity: 1;
+  animation: none;
+}
+.still .frame-label {
+  font-size: 1em;
+}
+.trails svg:not(.icon) {
+  width: 3.3em;
+  height: auto;
+}
+.trail-source {
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-dock);
+  background: var(--raised);
+  font-size: clamp(11px, 1.25cqw, 16px);
+  transform-origin: left center;
+}
+.trail-source .source {
+  padding: 1.1em 0;
+  line-height: 1.65;
+}
+.trail-source .source > div {
+  padding-inline: 1.4em;
+  display: block;
+}
+.trail-source .source > div::before {
+  content: none;
+}
+.trail-source .source div:first-child {
+  background: var(--code-hl);
+}
+.inspect p {
+  grid-column: 1 / -1;
+  font-size: clamp(28px, 3.3cqw, 42px);
+  font-weight: 550;
+  letter-spacing: -0.035em;
+  text-align: center;
+  line-height: 1.1;
+}
+.inspect em {
+  color: var(--accent);
+  font: italic 1.12em var(--font-display);
+}
+@media (max-width: 740px) {
+  .inspect {
+    grid-template-columns: 100%;
+    padding: 48px var(--gutter) 0;
+    gap: 24px;
+  }
+  .still {
+    width: 87%;
+  }
+  .trail-source {
+    width: 84%;
+    justify-self: end;
+    margin-top: -12px;
+    position: relative;
+    font-size: clamp(12px, 3vw, 15px);
+  }
+  .trail-source .source {
+    line-height: 1.4;
+  }
+}
+
+/* The inset matches the sticky board, so the contain range is exactly its travel. */
+@media (min-width: 741px) and (min-height: 560px) and (prefers-reduced-motion: no-preference) {
+  .stage {
+    --board-height: min(47vw, 601.6px);
+    --pin: clamp(0px, (100svh - var(--board-height)) / 2, 300px);
+    --travel: min(85svh, 850px);
+
+    view-timeline-name: --board;
+    view-timeline-inset: var(--pin) calc(100svh - var(--pin) - var(--board-height));
+  }
+  .stage::after {
+    content: "";
+    display: block;
+    height: var(--travel);
+  }
+  @media (max-width: 900px) {
+    .stage {
+      --board-height: 55vw;
+    }
+  }
+  .board {
+    position: sticky;
+    top: var(--pin);
+  }
+  .still {
+    display: none;
+  }
+  .inspect {
+    position: absolute;
+    inset: 0;
+    padding: 0;
+    display: block;
+    pointer-events: none;
+  }
+  .trail-source {
+    position: absolute;
+    width: 35%;
+    right: 5%;
+    top: 23.5cqw;
+    margin-top: -10em;
+  }
+  .inspect p {
+    position: absolute;
+    width: 100%;
+    bottom: 0;
+  }
+  .world {
+    --loop: tour;
+    --scroll: focus-trails;
+  }
+  .home-frames {
+    --loop: none;
+    --scroll: leave-home;
+  }
+  .world .trails {
+    --loop: destination;
+    --scroll: show-trails;
+  }
+  .desktop-flow {
+    --loop: connect;
+    --scroll: trace-flow;
+  }
+  .edit-tools,
+  .demo-controls {
+    --scroll: put-away;
+  }
+  .trail-source {
+    --scroll: unfold;
+  }
+  .trail-source .source {
+    --scroll: reveal-markup;
+  }
+  .inspect p {
+    --scroll: caption;
+  }
+  .stage .board .designer {
+    --loop: human;
+    --scroll: put-away;
+  }
+  .stage [data-wide] .scene :is(.world, .trails, .desktop-flow, .designer) {
+    --loop: none;
+  }
+  .stage [data-running] .scene {
+    --tour-state: running;
+  }
+  @supports (animation-timeline: view()) and (animation-range: contain) and
+    (view-timeline-inset: 10px) {
+    .stage {
+      --story-state: running;
+      --story-duration: auto;
+      --story-timeline: --board;
+    }
+  }
+  .stage
+    .board
+    :is(
+      .world,
+      .home-frames,
+      .world .trails,
+      .desktop-flow,
+      .designer,
+      .edit-tools,
+      .demo-controls,
+      .trail-source,
+      .trail-source .source,
+      .inspect p
+    ) {
+    animation:
+      var(--loop, none) 16s cubic-bezier(0.61, 0, 0.19, 1) infinite,
+      var(--scroll) var(--story-duration, 1s) linear both;
+    animation-timeline: auto, var(--story-timeline, auto);
+    animation-range:
+      normal,
+      contain 0% contain 100%;
+    animation-play-state: var(--tour-state, paused), var(--story-state, paused);
+  }
+  .scroll-cue {
+    pointer-events: none;
+    position: absolute;
+    top: 0;
+    height: calc(var(--travel) * 0.2);
+    width: 1px;
+  }
+}
+@keyframes focus-trails {
+  28%,
+  39% {
+    transform: var(--overview);
+    animation-timing-function: cubic-bezier(0.35, 0, 0.2, 1);
+  }
+  82%,
+  100% {
+    transform: translate3d(-120%, 0, 0) scale(1.38);
+  }
+}
+@keyframes leave-home {
+  0%,
+  41% {
+    opacity: 1;
+  }
+  65%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes show-trails {
+  26%,
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes trace-flow {
+  28%,
+  41% {
+    opacity: 1;
+  }
+  58%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes put-away {
+  0% {
+    opacity: 1;
+  }
+  20%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes unfold {
+  0%,
+  62% {
+    opacity: 0;
+    transform: perspective(70em) rotateY(-76deg) translateX(-8%);
+  }
+  85%,
+  100% {
+    opacity: 1;
+    transform: perspective(70em) rotateY(0deg) translateX(0);
+  }
+}
+@keyframes reveal-markup {
+  0%,
+  71% {
+    opacity: 0;
+    transform: translateY(1.5em);
+  }
+  90%,
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes caption {
+  0%,
+  79% {
+    opacity: 0;
+    transform: translateY(0.45em);
+  }
+  95%,
+  100% {
+    opacity: 1;
+    transform: translateY(0);
   }
 }

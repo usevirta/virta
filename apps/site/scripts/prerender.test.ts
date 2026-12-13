@@ -20,6 +20,50 @@ const documents = new Map(
 );
 
 describe("prerender", () => {
+  it("only preloads the hero and reserves space for lazy images", () => {
+    for (const [path, nodes] of documents) {
+      const preloads = nodes.filter((el) => attr(el, "rel") === "preload");
+      expect(preloads.map((el) => attr(el, "href"))).toEqual(
+        path === "/" ? ["/dolomites.webp"] : [],
+      );
+      for (const image of nodes.filter((el) => el.tagName === "img")) {
+        expect(attr(image, "loading")).toBe("lazy");
+        expect(Number(attr(image, "width"))).toBeGreaterThan(0);
+        expect(Number(attr(image, "height"))).toBeGreaterThan(0);
+      }
+    }
+  });
+  it("renders independent example controls with one initial choice per group", () => {
+    const home = documents.get("/") ?? [];
+    const groups = home.filter((el) => attr(el, "role") === "radiogroup");
+    expect(groups).toHaveLength(6);
+    const names = groups.map((group) => {
+      expect(attr(group, "aria-label")).toBeTruthy();
+      const inputs = elements(group).filter((el) => attr(el, "type") === "radio");
+      expect(inputs).toHaveLength(2);
+      expect(inputs.filter((input) => attr(input, "checked") !== undefined)).toHaveLength(1);
+      const names = inputs.map((el) => attr(el, "name"));
+      expect(names[0]).toBeTruthy();
+      expect(names[0]).toEqual(names[1]);
+      return names[0];
+    });
+    expect(new Set(names).size).toBe(groups.length);
+  });
+  it("keeps the home quick start in step with the self-host guide", () => {
+    function commands(path: string) {
+      return (documents.get(path) ?? [])
+        .filter((el) => el.tagName === "pre")
+        .flatMap((pre) =>
+          elements(pre)
+            .filter((el) => el.tagName === "code")
+            .map((el) => el.childNodes.map((node) => ("value" in node ? node.value : "")).join("")),
+        );
+    }
+    const guide = commands("/docs/self-host/");
+    const start = guide.findIndex((text) => text.startsWith("docker compose up"));
+    expect(start).toBeGreaterThan(-1);
+    expect(commands("/")).toEqual([guide.slice(start, start + 2).join("\n")]);
+  });
   it("includes the overview and every guide exactly once", () => {
     expect([...documents.keys()].sort()).toEqual([
       "/",

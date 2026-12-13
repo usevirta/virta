@@ -2,6 +2,7 @@ import "../../web/src/ui/tokens.css";
 import "../../web/src/ui/components/Logo.css";
 import "./site.css";
 import "./demo.css";
+import "./features.css";
 import "./docs.css";
 
 const scheme = matchMedia("(prefers-color-scheme: dark)");
@@ -65,8 +66,72 @@ function activateDemo(board: HTMLElement) {
   }).observe(board);
 }
 
+function activateScroll(stage: HTMLElement, board: HTMLElement) {
+  const cue = stage.querySelector<HTMLElement>(".scroll-cue");
+  const controls = board.querySelector<HTMLElement>(".demo-controls");
+  if (!cue || !controls) return;
+  let observer: IntersectionObserver | undefined;
+  let frame = 0;
+  let pin = 0;
+  let travel = 0;
+  let effects: Animation[] = [];
+  // Only the fallback scrubs the paused, one-second copy of the CSS sequence.
+  function scrub() {
+    frame = 0;
+    const elapsed = (pin - stage.getBoundingClientRect().top) / travel;
+    for (const effect of effects) effect.currentTime = Math.max(0, Math.min(1, elapsed)) * 1000;
+  }
+  function schedule() {
+    if (!frame) frame = requestAnimationFrame(scrub);
+  }
+  function track(visible: boolean) {
+    if (visible && travel) {
+      window.addEventListener("scroll", schedule, { passive: true });
+      schedule();
+    } else {
+      window.removeEventListener("scroll", schedule);
+      cancelAnimationFrame(frame);
+      frame = 0;
+      if (travel) scrub();
+    }
+  }
+  const measure = () => {
+    observer?.disconnect();
+    travel = stage.offsetHeight - board.offsetHeight;
+    if (!travel) {
+      controls.inert = false;
+      track(false);
+      return;
+    }
+    const style = getComputedStyle(board);
+    pin = parseFloat(style.top);
+    const native = !!style.getPropertyValue("--story-timeline");
+    if (!native) {
+      effects = board
+        .getAnimations({ subtree: true })
+        .filter((effect) => effect.effect?.getTiming().duration === 1000);
+    }
+    observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.target === cue) controls.inert = entry.boundingClientRect.bottom <= pin;
+          else track(entry.isIntersecting);
+        }
+      },
+      { rootMargin: `-${pin}px 0px 0px` },
+    );
+    observer.observe(cue);
+    if (!native) observer.observe(stage);
+  };
+  new ResizeObserver(measure).observe(stage);
+  window.addEventListener("resize", measure);
+}
+
 const demo = document.querySelector<HTMLElement>("[data-demo]");
-if (demo) activateDemo(demo);
+if (demo?.parentElement) {
+  activateDemo(demo);
+  activateScroll(demo.parentElement, demo);
+}
 
 const reveal = new IntersectionObserver(
   (entries) => {

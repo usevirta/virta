@@ -17,6 +17,12 @@ export function Snippet({ children }: { children: string }) {
   );
 }
 
+const storageCommands = `docker compose up -d
+pnpm dev:bootstrap
+pnpm db:migrate`;
+const appCommand = "docker compose --profile app up --build -d";
+export const composeStart = `${storageCommands}\n${appCommand}`;
+
 export function SelfHost() {
   return (
     <>
@@ -46,9 +52,7 @@ pnpm install --frozen-lockfile`}</Snippet>
       </p>
       <Snippet>openssl rand -base64 32</Snippet>
       <h2 id="storage">Start storage and mail</h2>
-      <Snippet>{`docker compose up -d
-pnpm dev:bootstrap
-pnpm db:migrate`}</Snippet>
+      <Snippet>{storageCommands}</Snippet>
       <p>
         The default services are PostgreSQL, Redis, Garage and Mailpit. The bootstrap script
         configures the Garage layout, imports the S3 key, creates the bucket and sets permissions
@@ -56,7 +60,7 @@ pnpm db:migrate`}</Snippet>
         local environment.
       </p>
       <h2 id="app">Start the app profile</h2>
-      <Snippet>docker compose --profile app up --build -d</Snippet>
+      <Snippet>{appCommand}</Snippet>
       <p>
         Open <a href={LOCAL_APP}>{LOCAL_APP}</a> and request a sign-in link. Open{" "}
         <a href={MAILPIT}>Mailpit at {MAILPIT}</a> to read the email. Caddy keeps the editor, API at{" "}

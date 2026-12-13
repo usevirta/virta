@@ -1,6 +1,8 @@
 import { REPO_URL, SIGNUP_URL } from "./config";
 import { Cursor, Demo } from "./Demo";
+import { Features, TrailPhoto } from "./Features";
 import { Icon } from "./Icon";
+import { composeStart, Snippet } from "./Setup";
 
 function Workshop() {
   return (
@@ -67,6 +69,7 @@ function Prototype() {
   return (
     <div className="prototype">
       <div className="preview-photo">
+        <TrailPhoto />
         Seceda
         <span>
           Trail guide <Icon name="arrow" />
@@ -166,15 +169,11 @@ function Agents() {
       <div className="wrap" data-reveal="">
         <div>
           <h2>
-            Give your agent a <em>cursor.</em>
+            Design with your <em>agent.</em>
           </h2>
           <p>
-            Connect an AI agent through MCP. Ask it to turn a wireframe into HTML, then compare
-            proposals on the board with your team.
-          </p>
-          <p>
-            Agents appear in multiplayer and follow the same permissions, locks and confirmation
-            rules as people. You choose which actions to allow.
+            Ask an AI agent to turn a wireframe into HTML, then compare proposals on the board with
+            your team.
           </p>
           <a href="/docs/mcp/">
             Connect an agent <Icon name="arrow" />
@@ -188,6 +187,7 @@ function Agents() {
             <b />
           </div>
           <div className="preview-photo">
+            <TrailPhoto />
             Seceda
             <span>
               Trail guide <Icon name="arrow" />
@@ -195,6 +195,56 @@ function Agents() {
           </div>
           <Cursor agent />
         </div>
+      </div>
+      <div className="agent-steps wrap">
+        <h3>How agents work in Virta</h3>
+        <ol>
+          <li>
+            <strong>Connect via MCP</strong>Use OAuth or an API token to choose what your agent can
+            do.
+          </li>
+          <li>
+            <strong>Keep control</strong>The same permissions, source locks and confirmation rules
+            apply to people and agents.
+          </li>
+          <li>
+            <strong>Watch edits live</strong>See your agent in the project alongside teammates as
+            the frames update.
+          </li>
+        </ol>
+      </div>
+    </section>
+  );
+}
+
+function OpenSource() {
+  return (
+    <section className="wrap hosting" data-reveal="">
+      <div>
+        <h2>
+          Open source and <em>free.</em>
+        </h2>
+        <p>
+          Self-host Virta with Docker Compose to keep your projects, assets and version history on
+          your own infrastructure.
+        </p>
+        <div className="resources">
+          <a href={REPO_URL}>
+            <Icon name="github" />
+            Repository
+          </a>
+          <a href="/docs/self-host/">
+            Self-hosting guide <Icon name="arrow" />
+          </a>
+        </div>
+      </div>
+      <div className="quick-start">
+        <h3>Run Virta locally</h3>
+        <p>
+          First, <a href="/docs/self-host/#environment">prepare your environment</a> and set the
+          signing secret. Then run these commands from the repository root.
+        </p>
+        <Snippet>{composeStart}</Snippet>
       </div>
     </section>
   );
@@ -223,7 +273,9 @@ export function Home() {
       </div>
       <Demo />
       <Workflows />
+      <Features />
       <Agents />
+      <OpenSource />
       <section className="start wrap" data-reveal="">
         <h2>
           Start with <em>Virta.</em>

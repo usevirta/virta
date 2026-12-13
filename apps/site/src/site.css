@@ -272,7 +272,10 @@ footer nav {
 }
 .workflows,
 .start,
+.features,
+.hosting,
 .agents > .wrap {
+  --section-gap: clamp(56px, 6vw, 88px);
   width: min(calc(100% - var(--gutter) * 2), 1090px);
   padding-block: var(--section-gap);
 }
@@ -326,7 +329,8 @@ summary::-webkit-details-marker {
   color: var(--accent);
 }
 .workflow-list p,
-.agents p {
+.agents p,
+.hosting p {
   line-height: 1.6;
   color: var(--secondary);
   max-width: 46ch;
@@ -545,10 +549,18 @@ summary::-webkit-details-marker {
   font-size: 9em;
 }
 .preview-photo {
-  background:
-    linear-gradient(#09192b22, #09192b66),
-    url(/dolomites.webp) 65% center/cover;
+  isolation: isolate;
   color: #fff;
+}
+.preview-photo::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#09192b22, #09192b66);
+  z-index: -1;
+}
+.preview-photo .trail-photo {
+  z-index: -2;
 }
 .preview-photo span {
   background: white;
@@ -604,19 +616,82 @@ summary::-webkit-details-marker {
   background: var(--sunken);
   color: var(--text);
 }
-.agents > .wrap,
+.agents > .wrap:first-child,
+.hosting,
 .start {
   display: grid;
   align-items: center;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 9%;
 }
 .agents h2 {
   max-width: 13ch;
   margin-bottom: 28px;
 }
-.agents p + p {
-  margin-top: 1em;
+.agents > .wrap:first-child {
+  padding-bottom: 32px;
+}
+.agents > .agent-steps {
+  border-top: 1px solid var(--line-strong);
+  padding-block: 36px var(--section-gap);
+}
+.agent-steps h3,
+.quick-start h3 {
+  font-size: clamp(24px, 2.2vw, 32px);
+  letter-spacing: -0.025em;
+}
+.agent-steps ol {
+  margin: 28px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5%;
+  color: var(--secondary);
+}
+.agent-steps strong {
+  display: block;
+  color: var(--text);
+  font-weight: 600;
+  font-size: 18px;
+  margin-bottom: 6px;
+}
+.hosting h2 {
+  margin-bottom: 24px;
+}
+.hosting .quick-start p {
+  margin: 14px 0 18px;
+  font-size: 16px;
+}
+.quick-start a {
+  text-decoration: underline;
+  color: var(--accent-hover);
+}
+.quick-start .snippet pre {
+  padding: 48px 20px 20px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.resources,
+.resources a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+.resources {
+  margin-top: 24px;
+  flex-wrap: wrap;
+  gap: 14px 24px;
+}
+.resources a:last-child {
+  color: var(--accent-hover);
+}
+.resources a:hover {
+  text-decoration: underline;
+}
+.start {
+  border-top: 1px solid var(--line);
 }
 .agents a {
   display: inline-flex;
@@ -632,7 +707,7 @@ summary::-webkit-details-marker {
 }
 .agent-art {
   height: 100%;
-  min-height: 420px;
+  min-height: min(390px, 38vw);
   isolation: isolate;
   background-color: transparent;
   mask-image: linear-gradient(transparent, black 10%, black 90%, transparent);
@@ -706,7 +781,8 @@ summary::-webkit-details-marker {
   .intro p {
     max-width: 510px;
   }
-  .agents > .wrap,
+  .agents > .wrap:first-child,
+  .hosting,
   .start {
     gap: 6%;
   }
@@ -794,10 +870,15 @@ summary::-webkit-details-marker {
     transform: none;
     margin-bottom: 24px;
   }
-  .agents > .wrap,
+  .agents > .wrap:first-child,
+  .hosting,
   .start {
     grid-template-columns: 100%;
     gap: 36px;
+  }
+  .agent-steps ol {
+    grid-template-columns: 1fr;
+    gap: 22px;
   }
   .agent-art {
     aspect-ratio: 1.12;
