@@ -1,5 +1,7 @@
 import {
   useEffect,
+  useImperativeHandle,
+  type Ref,
   useMemo,
   useRef,
   useState,
@@ -37,7 +39,13 @@ export type PinDetail = {
   close: () => void;
   created: (id: string) => void;
 };
+export type CommentPinActions = {
+  showResolved: boolean;
+  toggleResolved: () => void;
+  createAt: (point: Point) => void;
+};
 type Props = {
+  actions?: Ref<CommentPinActions>;
   project: ProjectDocAccessor;
   boardId: BoardId;
   store: PrototypeStore;
@@ -64,6 +72,7 @@ export function CommentPins({
   renderThread,
   jump,
   onJump,
+  actions,
 }: Props) {
   const cameraStore = useCameraStore();
   const camera = useCamera(cameraStore);
@@ -83,6 +92,7 @@ export function CommentPins({
         renderThread,
         jump,
         onJump,
+        actions,
         cameraStore,
         camera,
         nodes,
@@ -109,6 +119,7 @@ export function PinLayer({
   renderThread,
   jump,
   onJump,
+  actions,
   cameraStore,
   camera,
   nodes,
@@ -121,6 +132,17 @@ export function PinLayer({
   const active = mode.context.active;
   const [show, setShow] = useState(false);
   const [open, setOpen] = useState<string | Anchor | null>(null);
+  useImperativeHandle(
+    actions,
+    () => ({
+      showResolved: show,
+      toggleResolved: () => setShow((value) => !value),
+      createAt: (point: Point) => {
+        if (writable) setOpen({ kind: "board", boardId, ...point });
+      },
+    }),
+    [show, boardId, writable],
+  );
   const [drag, setDrag] = useState<Drag | null>(null);
   const request = useRef(0);
   useEffect(
@@ -319,7 +341,7 @@ export function PinLayer({
           ? pin(thread.anchor, thread)
           : null,
       )}
-      {creating && open && typeof open !== "string" ? pin(open, null) : null}
+      {writable && open && typeof open !== "string" ? pin(open, null) : null}
       {cameraStore && active && (
         <div className="cm-filter">
           <Button size="sm" variant="ghost" onClick={openComments}>

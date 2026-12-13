@@ -18,6 +18,7 @@ export type BoardMenuEntry = BoardMenuItem | Exclude<MenuEntry, MenuItem>;
 
 export type BoardMenuState = {
   entries: readonly BoardMenuEntry[];
+  radial?: readonly BoardMenuItem[];
   point: { x: number; y: number };
   instance: number;
 };
@@ -137,8 +138,12 @@ export function createShellStore() {
       const reopen = anchor !== null && state.inspectorAnchor === null;
       set({ inspectorAnchor: anchor, ...(reopen ? { inspectorOpen: true } : {}) });
     },
-    openBoardMenu: (entries: readonly BoardMenuEntry[], point: { x: number; y: number }): void => {
-      set({ boardMenu: { entries, point, instance: nextInstance() } });
+    openBoardMenu: (
+      entries: readonly BoardMenuEntry[],
+      point: { x: number; y: number },
+      radial?: readonly BoardMenuItem[],
+    ): void => {
+      set({ boardMenu: { entries, point, radial, instance: nextInstance() } });
     },
     closeBoardMenu: (): void => {
       if (state.boardMenu) set({ boardMenu: null });

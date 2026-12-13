@@ -1,5 +1,6 @@
 import { addBoard, BoardId, Vid } from "@virta/schema";
 import { BOARD, frame, projectWith } from "@virta/schema/ops/test-utils";
+import { createRef } from "react";
 import { expect, inject, it, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
@@ -13,7 +14,7 @@ import {
 } from "../../canvas/frame/frame-test-utils";
 import { createPrototypeStore, PrototypeContext } from "../../canvas/prototype/prototype-store";
 import { CommentFrames, type ThreadSummary } from "./CommentMode";
-import { CommentPins, type PinDetail } from "./CommentPins";
+import { CommentPins, type CommentPinActions, type PinDetail } from "./CommentPins";
 import type { FrameEnv } from "../../canvas/frame/frame-env";
 import type { CommentPick } from "../../canvas/frame/FrameHost";
 
@@ -192,5 +193,47 @@ it("waits for the destination frame measurement when jumping across boards", asy
   await expect.poll(() => renderThread.mock.calls[0]?.[0].thread?.id).toBe(thread.id);
   expect(camera.getSnapshot()).toEqual({ zoom: 1, x: -1630, y: -700 });
   expect(onJump).toHaveBeenCalledExactlyOnceWith(null);
+  await screen.unmount();
+});
+
+it("opens a board draft and toggles resolved pins outside comment mode", async () => {
+  const actions = createRef<CommentPinActions>();
+  const camera = createCameraStore({ x: 0, y: 0, zoom: 1 });
+  const renderThread = vi.fn((_detail: PinDetail) => null);
+  const thread: ThreadSummary = {
+    id: crypto.randomUUID(),
+    creatorName: "Ada",
+    authorKind: "user",
+    count: 1,
+    status: "resolved",
+    unread: false,
+    anchor: { kind: "board", boardId: BOARD, x: 100, y: 100 },
+  };
+  const screen = await render(
+    <CameraContext value={camera}>
+      <CommentPins
+        actions={actions}
+        project={projectWith([])}
+        boardId={BOARD}
+        store={createPrototypeStore()}
+        writable
+        renderThread={renderThread}
+        mode={{
+          context: { active: false, pickers: new Map(), tracked: new Set() },
+          threads: [thread],
+          path: "",
+          reload: vi.fn(),
+          error: null,
+        }}
+      />
+    </CameraContext>,
+  );
+  expect(document.querySelector(".cm-marker")).toBeNull();
+  actions.current?.toggleResolved();
+  await expect.poll(() => document.querySelector(".cm-marker")).toBeTruthy();
+  actions.current?.createAt({ x: 230, y: 75 });
+  await expect
+    .poll(() => renderThread.mock.calls[0]?.[0].anchor)
+    .toEqual({ kind: "board", boardId: BOARD, x: 230, y: 75 });
   await screen.unmount();
 });

@@ -3,7 +3,7 @@ import { type PageOpsContext } from "@virta/schema/ops";
 import { createSnapshot, readFrameNode } from "@virta/schema/ops";
 import { BOARD, DESKTOP, frame, MOBILE, projectWith, TABLET } from "@virta/schema/ops/test-utils";
 import { MemoryRouter } from "react-router";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { Shell } from "../../shell/Shell";
@@ -25,12 +25,16 @@ function Editor({
   selection,
   pageOps,
   recording,
+  comment,
+  openExport,
   readOnly,
 }: {
   project: ProjectDocAccessor;
   selection: SelectionStore;
   pageOps: PageOpsContext;
   recording?: FrameModeStore;
+  comment: () => void;
+  openExport: () => void;
   readOnly: boolean;
 }) {
   const onContextMenu = useFrameMenu({
@@ -40,6 +44,8 @@ function Editor({
     pageOps,
     readOnly,
     recordFrame: recording?.record,
+    comment,
+    openExport,
   });
   return (
     <Shell
@@ -66,7 +72,12 @@ function Editor({
 }
 
 async function setup(
-  options: { mode?: "classic" | "focus"; readOnly?: boolean; recording?: FrameModeStore } = {},
+  options: {
+    role?: PageOpsContext["role"];
+    mode?: "classic" | "focus";
+    readOnly?: boolean;
+    recording?: FrameModeStore;
+  } = {},
 ) {
   const project = projectWith(
     [
@@ -99,11 +110,13 @@ async function setup(
   const copy = () => Promise.resolve(DocId.parse(crypto.randomUUID()));
   const pageOps: PageOpsContext = {
     projectId: "6f1c1b7e-3c55-4a8e-9a43-1b2f0f6f1a10",
-    role: "editor",
+    role: options.role ?? "editor",
     project,
     api: { create: copy, duplicate: copy },
   };
   const selection = createSelectionStore();
+  const comment = vi.fn(),
+    openExport = vi.fn();
   await render(
     <ThemeProvider>
       <ToastProvider>
@@ -113,6 +126,8 @@ async function setup(
               project={project}
               selection={selection}
               recording={options.recording}
+              comment={comment}
+              openExport={openExport}
               pageOps={pageOps}
               readOnly={options.readOnly ?? false}
             />
@@ -122,7 +137,7 @@ async function setup(
     </ThemeProvider>,
   );
   await expect.poll(() => document.querySelector(".sel")).not.toBeNull();
-  return { project, selection };
+  return { project, selection, comment, openExport };
 }
 
 const frames = (project: ProjectDocAccessor) =>
@@ -157,14 +172,31 @@ describe("frame context menu", () => {
     await expect
       .element(menu.getByRole("menuitem", { name: "Duplicate as breakpoint" }))
       .toBeVisible();
+    for (const name of ["Comment here", "Inspect", "Export frame…", "Copy link to frame"]) {
+      await expect.element(menu.getByRole("menuitem", { name })).toBeVisible();
+    }
     await expect.element(menu.getByRole("menuitem", { name: "Duplicate page" })).toBeVisible();
     await expect.element(menu.getByRole("menuitem", { name: /Delete/ })).toBeVisible();
   });
 
-  it("leaves the browser menu alone on empty canvas", async () => {
+  it("opens board actions on empty canvas", async () => {
     await setup();
     const event = rightClick({ x: 900, y: 700 });
-    expect(event.defaultPrevented).toBe(false);
+    expect(event.defaultPrevented).toBe(true);
+    await expect.element(page.getByRole("menuitem", { name: "Add sticky here" })).toBeVisible();
+  });
+
+  it("switches the frame to a project breakpoint", async () => {
+    const { project } = await setup();
+    rightClick({ x: 200, y: 200 });
+    await page.getByRole("menuitem", { name: "Breakpoint", exact: true }).click();
+    await expect
+      .element(page.getByRole("menuitemcheckbox", { name: "Desktop 1440" }))
+      .toHaveAttribute("aria-checked", "true");
+    await page.getByRole("menuitemcheckbox", { name: "Tablet 768" }).click();
+    await expect
+      .poll(() => readFrameNode(project, BOARD, FIRST)?.viewport.breakpointId)
+      .toBe("tablet");
   });
 
   it("duplicates as breakpoint: one extra frame per missing breakpoint, selected", async () => {
@@ -205,6 +237,39 @@ describe("frame context menu", () => {
     expect(frames(project).map((f) => f.id)).toEqual(expect.arrayContaining([FIRST, SECOND]));
     expect(readFrameNode(project, BOARD, copy!)).toBeNull();
     expect(project.snapshots.ids()).toHaveLength(0);
+  });
+
+  it("copies a project link to the clicked frame", async () => {
+    await setup();
+    const write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+    try {
+      rightClick({ x: 200, y: 200 });
+      await page.getByRole("menuitem", { name: "Copy link to frame" }).click();
+      expect(write).toHaveBeenCalledWith(
+        `${location.origin}/p/6f1c1b7e-3c55-4a8e-9a43-1b2f0f6f1a10?board=${BOARD}&frame=${FIRST}`,
+      );
+    } finally {
+      write.mockRestore();
+    }
+  });
+
+  it("lets a viewer open export and comment without editing", async () => {
+    const { openExport, comment } = await setup({ role: "viewer", readOnly: true });
+    rightClick({ x: 200, y: 200 });
+    await page.getByRole("menuitem", { name: "Export frame…" }).click();
+    expect(openExport).toHaveBeenCalledOnce();
+    rightClick({ x: 200, y: 200 });
+    await page.getByRole("menuitem", { name: "Comment here" }).click();
+    expect(comment).toHaveBeenCalledOnce();
+  });
+
+  it("disables comments and export for a view-only guest", async () => {
+    await setup({ role: "guest-view", readOnly: true });
+    rightClick({ x: 200, y: 200 });
+    for (const name of ["Comment here", "Export frame…", "Breakpoint"])
+      await expect
+        .element(page.getByRole("menuitem", { name, exact: true }))
+        .toHaveAttribute("aria-disabled", "true");
   });
 
   it("deletes the frame", async () => {
@@ -256,10 +321,11 @@ describe("frame context menu", () => {
     const { project } = await setup({ mode: "focus" });
     rightClick({ x: 200, y: 200 });
     const radial = page.getByRole("menu", { name: "Board actions" });
-    await expect.element(radial.getByRole("menuitem", { name: "Devices" })).toBeVisible();
+    await expect.element(radial.getByRole("menuitem", { name: "More" })).toBeVisible();
     await expect.element(radial.getByRole("menuitem", { name: "Duplicate" })).toBeVisible();
     await expect.element(radial.getByRole("menuitem", { name: "Delete" })).toBeVisible();
-    await radial.getByRole("menuitem", { name: "Devices" }).click();
+    await radial.getByRole("menuitem", { name: "More" }).click();
+    await page.getByRole("menuitem", { name: "Duplicate as breakpoint" }).click();
     await expect.poll(() => frames(project)).toHaveLength(4);
   });
 

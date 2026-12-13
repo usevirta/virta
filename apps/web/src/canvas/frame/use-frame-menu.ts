@@ -6,6 +6,8 @@ import {
   duplicateFramePage,
   duplicateStateFrame,
   readFrameNode,
+  readBreakpointSettings,
+  setFrameBreakpoint,
   readPageSnapshots,
   setFramesSnapshot,
 } from "@virta/schema/ops";
@@ -13,16 +15,21 @@ import { type PageOpsContext } from "@virta/schema/ops";
 import { useCallback } from "react";
 import { useErrorMessage } from "../../app/use-error-message";
 import { beginRecordingDuplicate } from "../../doc/undo";
+import { projectPath } from "../../features/projects/project-schemas";
 import { useT } from "../../i18n/hooks";
-import { openBoardMenu, type BoardMenuEntry } from "../../shell/context-menu";
+import { openBoardMenu, type BoardMenuItem, type BoardMenuEntry } from "../../shell/context-menu";
+import { openPanel } from "../../shell/panels/registry";
 import { useShortcutFormat } from "../../shortcuts/useShortcut";
 import { useToast } from "../../ui";
+import { selectionActions } from "../tools/use-edit-shortcuts";
 import { readPageLabel } from "./frame-props";
 import type { FrameModeStore } from "./frame-mode";
 import type { DeleteRequests } from "../../doc/node-ops";
 import type { SelectionStore } from "../selection/selection-store";
 
 type Props = {
+  comment?: () => void;
+  openExport?: () => void;
   recordFrame?: (id: NodeId, kind: "source" | "duplicate", discard?: () => void) => void;
   /** Null while the document is not open: there is no menu yet. */
   project: ProjectDocAccessor | null;
@@ -38,12 +45,8 @@ type Props = {
   deletes?: DeleteRequests | null;
 };
 
-/**
- * The right-click menu of frames (03 · Frame, mock `frameItems`): Snapshot, Duplicate as
- * breakpoint, Duplicate page and Delete, shown as a context menu in Classic and as the radial menu
- * in Focus. It acts on every selected frame (Snapshot only when they all show the same page); the selection layer selects the clicked frame first when it
- * was not selected. Returns the handler for `SelectionLayer`'s `onContextMenu`.
- */
+/** SelectionLayer selects the clicked frame before dispatch. Batch actions use the selected
+ * frames, while inspection, presentation and links refer to the clicked frame. */
 export function useFrameMenu({
   project,
   boardId,
@@ -52,6 +55,8 @@ export function useFrameMenu({
   readOnly,
   deletes = null,
   recordFrame,
+  comment,
+  openExport,
   modes,
   present = null,
 }: Props) {
@@ -105,16 +110,18 @@ export function useFrameMenu({
         })();
       };
 
-      const remove = () => {
-        const done = (ids: readonly NodeId[]) => {
-          const removed = new Set<string>(ids);
-          selection.set(selection.getSnapshot().filter((id) => !removed.has(id)));
-        };
-        const ids = frames();
-        if (deletes) deletes.request({ project, boardId, ids, onDeleted: done });
-        else done(deleteNodes(project, boardId, ids));
+      const { remove, duplicate } = selectionActions({ project, boardId, selection, deletes });
+      const copyLink = async () => {
+        const url = new URL(projectPath(pageOps.projectId), window.location.origin);
+        url.searchParams.set("board", boardId);
+        url.searchParams.set("frame", target);
+        try {
+          await navigator.clipboard.writeText(url.href);
+          toast({ message: t("links.copied"), icon: "link" });
+        } catch {
+          toast({ message: t("links.copyFailed"), icon: "error" });
+        }
       };
-
       // The states of the selected frames' page (M6-07), checked when every frame shows it; a
       // snapshot that is gone reads as the default state. Frames of several pages share none.
       const selected = frames();
@@ -129,7 +136,7 @@ export function useFrameMenu({
               ? frame.snapshotId
               : null) === snapshotId,
         );
-      const entries: BoardMenuEntry[] = [
+      const primary: BoardMenuItem[] = [
         ...(modes
           ? [
               {
@@ -164,7 +171,58 @@ export function useFrameMenu({
               },
             ]
           : []),
+      ];
+      const recording: BoardMenuItem[] = recordFrame
+        ? [
+            {
+              label: t("recorder.record"),
+              radialLabel: t("recorder.recordShort"),
+              icon: "record" as const,
+              disabled: !editable,
+              onSelect: () => {
+                recordFrame(target, "source");
+              },
+            },
+            {
+              label: t("recorder.duplicate"),
+              radialLabel: t("recorder.duplicateShort"),
+              icon: "duplicate" as const,
+              disabled: !editable,
+              onSelect: () => {
+                const frame = beginRecordingDuplicate(project, () =>
+                  duplicateStateFrame(project, boardId, target),
+                );
+                if (frame)
+                  recordFrame(frame.id, "duplicate", () => {
+                    transact(project.doc, "system", () =>
+                      deleteNodes(project, boardId, [frame.id]),
+                    );
+                    if (selection.getSnapshot().includes(frame.id)) selection.set([target]);
+                  });
+              },
+            },
+          ]
+        : [];
+      const breakpoints = readBreakpointSettings(project).breakpoints;
+      const commentItem: BoardMenuItem = {
+        label: t("canvas.boardMenu.commentHere"),
+        radialLabel: t("canvas.tools.comment"),
+        icon: "comment",
+        disabled: !comment || !can(pageOps.role, "comment"),
+        onSelect: comment,
+      };
+      const deleteItem: BoardMenuItem = {
+        label: t("canvas.frameMenu.delete"),
+        icon: "trash",
+        danger: true,
+        shortcut: format("backspace"),
+        disabled: !editable,
+        onSelect: () => remove(frames()),
+      };
+      const entries: BoardMenuEntry[] = [
+        ...primary,
         ...(modes || present ? [{ separator: true as const }] : []),
+        ...recording,
         {
           label: t("canvas.frameMenu.snapshot"),
           icon: "layers",
@@ -182,38 +240,19 @@ export function useFrameMenu({
             })),
           ],
         },
-        ...(recordFrame
-          ? [
-              {
-                label: t("recorder.record"),
-                radialLabel: t("recorder.recordShort"),
-                icon: "record" as const,
-                disabled: !editable,
-                onSelect: () => {
-                  recordFrame(target, "source");
-                },
-              },
-              {
-                label: t("recorder.duplicate"),
-                radialLabel: t("recorder.duplicateShort"),
-                icon: "duplicate" as const,
-                disabled: !editable,
-                onSelect: () => {
-                  const frame = beginRecordingDuplicate(project, () =>
-                    duplicateStateFrame(project, boardId, target),
-                  );
-                  if (frame)
-                    recordFrame(frame.id, "duplicate", () => {
-                      transact(project.doc, "system", () =>
-                        deleteNodes(project, boardId, [frame.id]),
-                      );
-                      if (selection.getSnapshot().includes(frame.id)) selection.set([target]);
-                    });
-                },
-              },
-            ]
-          : []),
-        { separator: true },
+        {
+          label: t("canvas.boardMenu.breakpoint"),
+          icon: "breakpoint",
+          disabled: !editable || !breakpoints.length || targetFrames.some((frame) => frame.locked),
+          items: breakpoints.map(({ id, name, width }) => ({
+            label: t("canvas.frame.breakpoint", { name, width }),
+            checked: targetFrames.every((frame) => frame.viewport.breakpointId === id),
+            onSelect: () =>
+              transact(project.doc, "user", () => {
+                for (const frameId of targets) setFrameBreakpoint(project, boardId, frameId, id);
+              }),
+          })),
+        },
         {
           label: t("canvas.frameMenu.duplicateAsBreakpoint"),
           radialLabel: t("canvas.frameMenu.duplicateAsBreakpointShort"),
@@ -229,16 +268,37 @@ export function useFrameMenu({
           onSelect: asPages,
         },
         { separator: true },
+        commentItem,
         {
-          label: t("canvas.frameMenu.delete"),
-          icon: "trash",
-          danger: true,
-          shortcut: format("backspace"),
-          disabled: !editable,
-          onSelect: remove,
+          label: t("shell.tabs.inspect"),
+          icon: "inspect",
+          onSelect: () => {
+            selection.set([target]);
+            openPanel("inspector.inspect");
+          },
         },
+        {
+          label: t("canvas.boardMenu.export"),
+          icon: "upload",
+          disabled: !openExport || !can(pageOps.role, "export"),
+          onSelect: openExport,
+        },
+        { label: t("canvas.boardMenu.copy"), icon: "link", onSelect: () => void copyLink() },
+        { separator: true },
+        deleteItem,
       ];
-      openBoardMenu(entries, point);
+      openBoardMenu(entries, point, [
+        ...primary,
+        ...recording.slice(0, 1),
+        commentItem,
+        {
+          label: t("left.pages.duplicate"),
+          icon: "duplicate",
+          disabled: !editable,
+          onSelect: () => duplicate(frames()),
+        },
+        deleteItem,
+      ]);
       return true;
     },
     [
@@ -253,6 +313,8 @@ export function useFrameMenu({
       t,
       deletes,
       recordFrame,
+      comment,
+      openExport,
       modes,
       present,
     ],

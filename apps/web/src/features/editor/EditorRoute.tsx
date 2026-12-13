@@ -1,6 +1,7 @@
 import { UserId, can, type BoardId, type NodeId } from "@virta/schema";
 import { ensureBoard, readBoards, type BoardSummary } from "@virta/schema/ops";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useLocation } from "react-router";
 import { useApi } from "../../app/api-context";
 import { useApiResource } from "../../app/use-api-resource";
 import { createCameraStore } from "../../canvas/camera";
@@ -78,7 +79,7 @@ import { useShortcut, useShortcutFormat } from "../../shortcuts/useShortcut";
 import { Badge, Button, EmptyState, Icon, useToast } from "../../ui";
 import { AuthContext } from "../auth/auth-context";
 import { CommentFrames, useCommentMode, type ThreadSummary } from "../comments/CommentMode";
-import { CommentPins } from "../comments/CommentPins";
+import { CommentPins, type CommentPinActions } from "../comments/CommentPins";
 import { ThreadPopover } from "../comments/ThreadPopover";
 import { EXPORT_PANEL } from "../export/ExportDialog";
 import { GIT_PANEL } from "../git/GitConnection";
@@ -396,6 +397,20 @@ export function EditorRoute({
     },
     [activeId, selection, camera, doc.project],
   );
+  const { search } = useLocation();
+  const linkedFrame = useRef<string | null>(null);
+  useEffect(() => {
+    if (!doc.openable || !activeId || linkedFrame.current === search) return;
+    const params = new URLSearchParams(search);
+    const boardId = params.get("board");
+    const nodeId = params.get("frame");
+    // Wait for Viewport to publish its bounds before centering the linked frame.
+    const request = requestAnimationFrame(() => {
+      linkedFrame.current = search;
+      if (boardId && nodeId) reveal({ boardId, nodeId });
+    });
+    return () => cancelAnimationFrame(request);
+  }, [search, doc.openable, activeId, reveal]);
   useBoardUndo(doc.project, doc.readOnly, pageUndoLive);
   useToolShortcuts(tools);
   useDevHandle(doc.project);
@@ -417,6 +432,7 @@ export function EditorRoute({
   };
 
   const ready = doc.project !== null && doc.openable === true;
+  const pins = useRef<CommentPinActions>(null);
   const canComment = can(project.role, "comment");
   const [jumpThread, setJumpThread] = useState<ThreadSummary | null>(null);
   const comments = useCommentMode(doc.project, project.id, doc.events, tool === "comment");
@@ -480,6 +496,8 @@ export function EditorRoute({
     ],
   );
   const onFrameMenu = useFrameMenu({
+    comment: canComment ? () => tools.set("comment") : undefined,
+    openExport: canExport ? openExport : undefined,
     recordFrame,
     project: doc.project,
     boardId: activeId ?? null,
@@ -695,8 +713,15 @@ export function EditorRoute({
                                     project={doc.project}
                                     boardId={currentBoard.id}
                                     store={selection}
-                                    readOnly={doc.readOnly}
+                                    readOnly={!editable}
                                     enabled={tool === "select"}
+                                    boardActions={{
+                                      tools,
+                                      deletes,
+                                      canComment,
+                                      pins,
+                                      spotlight: presence ? follow : undefined,
+                                    }}
                                     onContextMenu={onFrameMenu}
                                     frameModes={frameModes}
                                     onEditText={(id) =>
@@ -768,6 +793,7 @@ export function EditorRoute({
                                   />
                                   <WorkshopLayer select={tool === "select"} />
                                   <CommentPins
+                                    actions={pins}
                                     key={currentBoard.id}
                                     project={doc.project}
                                     boardId={currentBoard.id}

@@ -1,8 +1,7 @@
-import { markWireframe, setShapeSemantic } from "@virta/schema/ops";
+import { setShapeSemantic } from "@virta/schema/ops";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useYValue } from "../../collab/useYValue";
 import { useAnnotateAction } from "../../features/wireframe/AnnotateAction";
-import { openBrief } from "../../features/wireframe/WireframePanel";
 import { useT } from "../../i18n/hooks";
 import { openBoardMenu } from "../../shell/context-menu";
 import { useShell } from "../../shell/shell-context";
@@ -64,6 +63,7 @@ import {
   type HandleId,
 } from "./transform";
 import { SelectionOutline, TransformHandles, type ScreenBox } from "./TransformHandles";
+import { useBoardMenu, type BoardActions } from "./use-board-menu";
 import type { SelectionStore } from "./selection-store";
 import type { BoardId, NodeId, ProjectDocAccessor } from "@virta/schema";
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
@@ -112,6 +112,7 @@ type Props = {
    * Right-click on a node: it is selected first when it was not. Return true when a menu was
    * opened, so the browser's own menu stays closed (`point` is in window coordinates).
    */
+  boardActions?: BoardActions;
   onContextMenu?: (target: NodeId, point: Point) => boolean;
   /**
    * Frame modes (03 · Frame modes): a double click on a frame enters edit mode at the element
@@ -246,10 +247,12 @@ export function SelectionLayer({
   store,
   readOnly = false,
   enabled = true,
+  boardActions,
   onContextMenu,
   frameModes = null,
   onEditText,
 }: Props) {
+  const menu = useBoardMenu(project, boardId, store, readOnly, onEditText, boardActions);
   const annotate = useAnnotateAction(project, boardId, store, onEditText);
   const camera = useCameraStore();
   const cam = useCamera(camera);
@@ -512,14 +515,34 @@ export function SelectionLayer({
     if (!enabled) return;
     const hit = nodeAt(event.clientX, event.clientY);
     const target = hit === null ? null : pickTarget(indexRef.current, hit, store.getSnapshot());
-    if (target === null) return;
-    // Ctrl+click on macOS presses first: drop the press that has not become a drag.
+    const point = { x: event.clientX, y: event.clientY };
     const current = gesture.current;
     if (current?.kind === "move" && !current.moved) finish(null);
+    setHover(null);
+    if (target === null) {
+      menu.canvas(point, toBoard(point.x, point.y));
+      event.preventDefault();
+      return;
+    }
     const annotation = readOnly ? null : annotate(target, store.getSnapshot());
     if (!store.has(target)) store.set([target]);
-    setHover(null);
-    const point = { x: event.clientX, y: event.clientY };
+    if (
+      menu.nodeMenu(
+        target,
+        point,
+        annotation,
+        () => {
+          surfaceRef.current
+            ?.closest(".cv")
+            ?.querySelector(`[data-node-id="${CSS.escape(target)}"]`)
+            ?.dispatchEvent(new CustomEvent(SECTION_RENAME_EVENT));
+        },
+        () => store.set(indexRef.current.children.get(target) ?? []),
+      )
+    ) {
+      event.preventDefault();
+      return;
+    }
     const node = board?.record("nodes")?.at(target)?.y;
     if (
       !readOnly &&
@@ -546,24 +569,6 @@ export function SelectionLayer({
     }
     if (annotation) {
       openBoardMenu([annotation], point);
-      event.preventDefault();
-      return;
-    }
-    if (node?.get("type") === "section" && (!readOnly || node.get("role") === "wireframe")) {
-      const marked = node.get("role") === "wireframe";
-      openBoardMenu(
-        [
-          {
-            label: marked ? t("wireframe.title") : t("wireframe.mark"),
-            icon: "wireframe",
-            onSelect: () => {
-              if (!marked && !readOnly) markWireframe(project, boardId, target, true);
-              openBrief({ boardId, nodeId: target });
-            },
-          },
-        ],
-        point,
-      );
       event.preventDefault();
       return;
     }

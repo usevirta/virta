@@ -11,6 +11,7 @@ import {
 } from "@virta/schema";
 import { readBoards } from "@virta/schema/ops";
 import { readUiPrefs } from "@virta/schema/ui-prefs";
+import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
@@ -60,7 +61,13 @@ async function open(
       <ToastProvider>
         <UiPrefsProvider saved={null}>
           <CollabContext value={{ connect: collab.connect }}>
-            <EditorRoute project={PROJECT} onLeave={onLeave} connectTimeoutMs={connectTimeoutMs} />
+            <MemoryRouter>
+              <EditorRoute
+                project={PROJECT}
+                onLeave={onLeave}
+                connectTimeoutMs={connectTimeoutMs}
+              />
+            </MemoryRouter>
           </CollabContext>
         </UiPrefsProvider>
       </ToastProvider>
@@ -356,7 +363,9 @@ describe("editor route", () => {
               }}
             >
               <CollabContext value={{ connect: collab.connect }}>
-                <EditorRoute project={PROJECT} onLeave={() => undefined} />
+                <MemoryRouter>
+                  <EditorRoute project={PROJECT} onLeave={() => undefined} />
+                </MemoryRouter>
               </CollabContext>
             </AuthContext>
           </UiPrefsProvider>

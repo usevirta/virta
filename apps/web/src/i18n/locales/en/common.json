@@ -791,6 +791,27 @@
     "frameTool": {
       "creating": "Creating page"
     },
+    "boardMenu": {
+      "sticky": "Add sticky here",
+      "comment": "Add comment here",
+      "frame": "New frame (page)",
+      "links": "Show prototype links",
+      "resolved": "Show resolved comments",
+      "whiteboard": "Whiteboard",
+      "allComments": "All comments",
+      "stickyShort": "Sticky",
+      "frameShort": "Frame",
+      "linksShort": "Links",
+      "commentHere": "Comment here",
+      "breakpoint": "Breakpoint",
+      "export": "Export frame…",
+      "copy": "Copy link to frame",
+      "edit": "Edit text",
+      "vote": "Start dot voting",
+      "contents": "Select contents",
+      "brief": "Open wireframe brief",
+      "assets": "Show in assets"
+    },
     "frameMenu": {
       "edit": "Edit page",
       "editShort": "Edit",

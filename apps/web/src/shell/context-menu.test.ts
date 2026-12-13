@@ -27,6 +27,19 @@ describe("radialItems", () => {
     expect(items.map((item) => item.label)).toEqual(["A1", "A2", "A3", "A4", "A5", "A6", "A7"]);
   });
 
+  it("keeps a custom Focus order, omits unavailable actions and always offers More", () => {
+    const { items, overflow } = radialItems(
+      [action("Inspect")],
+      [
+        { label: "Edit", disabled: true },
+        { label: "Duplicate", icon: "duplicate" },
+        { label: "Show prototype links", radialLabel: "Links", icon: "flow" },
+      ],
+    );
+    expect(items.map((item) => item.label)).toEqual(["Duplicate", "Links"]);
+    expect(overflow).toBe(true);
+  });
+
   it("shows exactly eight actions without More", () => {
     const { items, overflow } = radialItems(
       Array.from({ length: 8 }, (_, index) => action(`A${index + 1}`)),

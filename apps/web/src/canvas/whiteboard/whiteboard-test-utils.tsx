@@ -88,6 +88,7 @@ function Editor({ project, selection, tools, edits, awareness, camera, readOnly 
               store={selection}
               readOnly={readOnly}
               enabled={tool === "select"}
+              boardActions={{ tools, canComment: !readOnly }}
               onEditText={(id) => editNodeText(project, BOARD, edits, id)}
             />
             <WhiteboardToolLayer

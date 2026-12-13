@@ -48,20 +48,9 @@ export function useEditShortcuts({
       run(selection.getSnapshot());
     },
   });
-  // Locked nodes survive a delete, so they stay selected.
-  const removed = (ids: readonly string[]) => {
-    const gone = new Set(ids);
-    selection.set(selection.getSnapshot().filter((id) => !gone.has(id)));
-  };
-  const remove = (ids: Ids) => {
-    if (deletes) deletes.request({ project, boardId, ids, onDeleted: removed });
-    else removed(deleteNodes(project, boardId, ids));
-  };
+  const { duplicate, remove } = selectionActions({ project, boardId, selection, deletes });
   useShortcuts([
-    command("edit.duplicate", "mod+d", 10, (ids) => {
-      const copies = duplicateNodes(project, boardId, ids);
-      if (copies.length > 0) selection.set(copies);
-    }),
+    command("edit.duplicate", "mod+d", 10, duplicate),
     command("edit.delete", "delete", 11, remove),
     command("edit.delete", "backspace", 11, remove),
     command("edit.group", "mod+g", 20, (ids) => {
@@ -73,4 +62,26 @@ export function useEditShortcuts({
       if (freed.length > 0) selection.set(freed);
     }),
   ]);
+}
+
+export function selectionActions({
+  project,
+  boardId,
+  selection,
+  deletes,
+}: Pick<Props, "project" | "boardId" | "selection" | "deletes">) {
+  // Locked nodes survive a delete, so they stay selected.
+  const removed = (ids: readonly string[]) => {
+    const gone = new Set(ids);
+    selection.set(selection.getSnapshot().filter((id) => !gone.has(id)));
+  };
+  const remove = (ids: Ids) => {
+    if (deletes) deletes.request({ project, boardId, ids, onDeleted: removed });
+    else removed(deleteNodes(project, boardId, ids));
+  };
+  const duplicate = (ids: Ids) => {
+    const copies = duplicateNodes(project, boardId, ids);
+    if (copies.length > 0) selection.set(copies);
+  };
+  return { duplicate, remove };
 }

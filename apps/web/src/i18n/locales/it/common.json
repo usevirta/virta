@@ -800,6 +800,27 @@
     "frameTool": {
       "creating": "Creazione pagina"
     },
+    "boardMenu": {
+      "sticky": "Aggiungi nota qui",
+      "comment": "Aggiungi commento qui",
+      "frame": "Nuovo frame (pagina)",
+      "links": "Mostra collegamenti del prototipo",
+      "resolved": "Mostra commenti risolti",
+      "whiteboard": "Lavagna",
+      "allComments": "Tutti i commenti",
+      "stickyShort": "Nota",
+      "frameShort": "Frame",
+      "linksShort": "Link",
+      "commentHere": "Commenta qui",
+      "breakpoint": "Breakpoint",
+      "export": "Esporta frame…",
+      "copy": "Copia link al frame",
+      "edit": "Modifica testo",
+      "vote": "Avvia votazione a punti",
+      "contents": "Seleziona contenuto",
+      "brief": "Apri brief del wireframe",
+      "assets": "Mostra nelle risorse"
+    },
     "frameMenu": {
       "edit": "Modifica la pagina",
       "editShort": "Modifica",

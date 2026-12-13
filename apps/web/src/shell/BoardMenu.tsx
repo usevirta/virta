@@ -24,7 +24,7 @@ export function BoardMenu() {
       />
     );
   }
-  const { items, overflow } = radialItems(menu.entries);
+  const { items, overflow } = radialItems(menu.entries, menu.radial);
   const slots: RadialItem[] = overflow
     ? [...items, { label: "", icon: "more", more: true }]
     : items;
