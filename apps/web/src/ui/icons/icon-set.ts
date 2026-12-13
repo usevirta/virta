@@ -188,6 +188,29 @@ export const ICON_PATHS = {
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   drag: '<circle class="s" cx="9" cy="7" r="1.3"/><circle class="s" cx="15" cy="7" r="1.3"/><circle class="s" cx="9" cy="12" r="1.3"/><circle class="s" cx="15" cy="12" r="1.3"/><circle class="s" cx="9" cy="17" r="1.3"/><circle class="s" cx="15" cy="17" r="1.3"/>',
   wait: '<path class="f" d="M7 3.5h10M7 20.5h10M8 3.5c0 4 4 5 4 8.5s-4 4.5-4 8.5h8c0-4-4-5-4-8.5s4-4.5 4-8.5"/>',
+  wfHeading: '<path d="M5 6v12M13 6v12M5 12h8M17 10.5l2.5-1.5v9"/>',
+  wfVideo: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M10 9.5v5l4.5-2.5z"/>',
+  wfChart: '<path d="M4 20h16M7 16v-4M12 16V8M17 16V5"/>',
+  wfMap: '<path d="M9 4L3 6.5V20l6-2.5 6 2.5 6-2.5V4l-6 2.5z"/><path d="M9 4v13.5M15 6.5V20"/>',
+  wfButton: '<rect x="3" y="8" width="18" height="8" rx="4"/><path d="M9 12h6"/>',
+  wfInput: '<rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 10v4"/>',
+  wfSelect: '<rect x="3" y="7" width="18" height="10" rx="2"/><path d="M14 11l2 2 2-2"/>',
+  wfCheckbox: '<rect x="4" y="4" width="16" height="16" rx="3.5"/><path d="M8 12l3 3 5-6"/>',
+  wfRadio: '<circle cx="12" cy="12" r="8"/><circle class="f" cx="12" cy="12" r="3.5"/>',
+  wfToggle:
+    '<rect x="2.5" y="7" width="19" height="10" rx="5"/><circle class="f" cx="16.5" cy="12" r="3"/>',
+  wfList:
+    '<path d="M9 7h11M9 12h11M9 17h8"/><circle cx="5" cy="7" r="1.3"/><circle cx="5" cy="12" r="1.3"/><circle cx="5" cy="17" r="1.3"/>',
+  wfBadge: '<rect x="4" y="8" width="16" height="8" rx="4"/><path d="M8.5 12h7"/>',
+  wfDivider: '<path d="M3 12h18"/><path d="M7 7h10M7 17h6" opacity=".45"/>',
+  wfFooter: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 15h18"/>',
+  wfHero: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M7 10h10M8.5 13.5h7"/>',
+  wfTabs: '<path d="M3 18h18M4 18v-7h6v7"/><path d="M10 13h5v5M15 13h5v5" opacity=".55"/>',
+  wfCrumb: '<path d="M3 12h3M15 12h6M10 9.5l2.5 2.5-2.5 2.5"/>',
+  wfPages:
+    '<rect x="3" y="9" width="5" height="6" rx="1.5"/><rect x="10" y="9" width="5" height="6" rx="1.5"/><path d="M18.5 10l2 2-2 2"/>',
+  wfModal:
+    '<rect x="3" y="3" width="18" height="18" rx="2.5" opacity=".35"/><rect x="6" y="7" width="12" height="10" rx="2"/><path d="M14.5 9.5l1.5 1.5M16 9.5l-1.5 1.5"/>',
 } as const;
 
 export type IconName = keyof typeof ICON_PATHS;

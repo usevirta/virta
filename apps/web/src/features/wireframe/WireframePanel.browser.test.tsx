@@ -67,7 +67,7 @@ it("edits a wireframe brief, rejects invalid sample data and reveals a proposal 
     "agent",
   );
   const drawer = page.getByRole("dialog");
-  await drawer.getByRole("combobox", { name: "Default breakpoint" }).selectOptions(mobile);
+  await drawer.getByRole("radio", { name: "Mobile · 390" }).click();
   await drawer.getByText("Email", { exact: true }).click();
   await drawer.getByRole("textbox", { name: "Brief", exact: true }).fill("Checkout\nTwo steps");
   await drawer.getByRole("checkbox", { name: "Theme" }).click();

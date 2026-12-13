@@ -60,9 +60,9 @@ it("places the selected catalogue item with W in Focus", async () => {
   await page.viewport(1280, 800);
   const { project, tools } = await renderWhiteboard([], { mode: "focus", theme: "dark" });
   await page.getByRole("button", { name: "Wireframe block" }).click();
-  await menuItem("Controls").hover();
-  await choose("Search");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
   expect(tools.getSnapshot()).toBe("wire");
+  expect(tools.getBlock()).toBe("search");
   tools.reset();
   await userEvent.keyboard("w");
   await expect.poll(() => tools.getSnapshot()).toBe("wire");

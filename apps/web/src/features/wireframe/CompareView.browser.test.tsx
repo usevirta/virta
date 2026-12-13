@@ -63,8 +63,8 @@ it.each(["archive", "delete"])(
     selection.set([section.id]);
     await page.getByRole("button", { name: "Wireframe brief" }).click();
     await page.getByRole("button", { name: "Compare", exact: true }).click();
-    await page.getByRole("combobox", { name: "Screen", exact: true }).selectOptions("Cart");
-    await page.getByRole("combobox", { name: "Breakpoint", exact: true }).selectOptions(mobile);
+    await page.getByRole("radio", { name: "Cart", exact: true }).click();
+    await page.getByRole("radio", { name: "Mobile · 390", exact: true }).click();
     await expect
       .poll(() => document.querySelector(`.wf-compare [data-node-id="${target}"]`))
       .toBeTruthy();

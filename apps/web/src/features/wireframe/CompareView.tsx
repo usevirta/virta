@@ -19,7 +19,7 @@ import {
   sameBreakpointSettings,
   type WfNode,
 } from "@virta/schema/ops";
-import { useContext, useRef, useState, useLayoutEffect } from "react";
+import { useContext, useRef, useState, useLayoutEffect, type CSSProperties } from "react";
 import { createCameraStore } from "../../canvas/camera";
 import { CameraContext } from "../../canvas/camera-hooks";
 import { useFrameEnv } from "../../canvas/frame/frame-env";
@@ -34,7 +34,7 @@ import { useT } from "../../i18n/hooks";
 import { PageLocksContext, usePageLock } from "../../locks/usePageLock";
 import { useLeftPanel } from "../../panels/left/left-context";
 import { definePanel, openPanel } from "../../shell/panels/registry";
-import { Badge, Button, Icon, Modal, Segmented, Select, Skeleton, Text } from "../../ui";
+import { Badge, Button, Icon, Modal, Segmented, Skeleton, Spacer, Text } from "../../ui";
 import { useTailwindCss } from "../tailwind/useTailwindCss";
 import { reviewSources } from "./review-sources";
 import "./compare.css";
@@ -42,6 +42,13 @@ import "./compare.css";
 type Target = { boardId: BoardId; nodeId: NodeId };
 export const openComparison = (target: Target) => openPanel("wireframe.compare", target);
 const equal = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const created = (iso: string) =>
+  new Intl.DateTimeFormat(document.documentElement.lang || undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(new Date(iso));
 
 function Sketch({
   project,
@@ -70,7 +77,10 @@ function Sketch({
     <CameraContext value={camera}>
       <svg
         viewBox={`${Number(source?.get("x"))} ${Number(source?.get("y"))} ${root.w} ${root.h}`}
-        style={{ backgroundColor: typeof fill === "string" ? fill : undefined }}
+        style={{
+          backgroundColor: typeof fill === "string" ? fill : undefined,
+          maxWidth: root.w,
+        }}
       >
         <SvgLayers entries={entries} project={project} renderHtml={() => null} />
       </svg>
@@ -120,7 +130,7 @@ function LivePage({
   }, [width]);
   const h = height ?? measured ?? frame?.h ?? AUTO_FRAME_HEIGHT;
   return (
-    <div ref={container} className="wf-live" style={{ height: h * scale }}>
+    <div ref={container} className="wf-live" style={{ height: h * scale, maxWidth: width }}>
       {!page || env === "failed" ? (
         <Text>{t("viewer.unavailable")}</Text>
       ) : !env ? (
@@ -254,41 +264,45 @@ function CompareView({ boardId, nodeId, close }: Target & { close: () => void })
   return (
     <div className="wf-compare">
       <div className="wf-row wf-compare-bar">
-        <Badge>
+        <Badge tone="accent">
           <Icon name="wireframe" size="sm" />
           {model.section.name}
         </Badge>
-        <Select
+        <Segmented
+          className="wf-compare-seg wf-compare-keys"
           aria-label={t("wireframe.kinds.screen")}
           value={screen.key}
-          onChange={(event) => setScreen(event.target.value)}
-        >
-          {model.screens.map((s) => (
-            <option key={s.key} value={s.key}>
-              {s.key}
-            </option>
-          ))}
-        </Select>
-        <Select
+          onValueChange={setScreen}
+          options={model.screens.map((s) => ({ value: s.key, label: s.key }))}
+        />
+        <Segmented
+          className="wf-compare-seg"
           aria-label={t("blocks.screen.breakpoint")}
           value={sketch.breakpointId}
-          onChange={(event) => setBreakpoint(event.target.value)}
-        >
-          {screen.sketches.map(({ breakpointId }) => {
+          onValueChange={setBreakpoint}
+          options={screen.sketches.map(({ breakpointId }) => {
             const option = settings?.breakpoints.find((b) => b.id === breakpointId);
-            return (
-              <option key={breakpointId} value={breakpointId}>
-                {option ? `${option.name} · ${option.width}` : t("wireframe.missing")}
-              </option>
-            );
+            return {
+              value: breakpointId,
+              label: option ? `${option.name} · ${option.width}` : t("wireframe.missing"),
+            };
           })}
-        </Select>
+        />
         {failed && <span role="alert">{t("wireframe.changed")}</span>}
       </div>
-      <div className="wf-comparisons">
-        <section>
-          <div className="wf-row">
-            <Badge tone="accent">{t("wireframe.section")}</Badge>
+      <div className="wf-comparisons" style={{ "--n": active.length + 1 } as CSSProperties}>
+        <section className="wf-col wf-col--sketch">
+          <div className="wf-col-head">
+            <span className="wf-letter">
+              <Icon name="wireframe" size="sm" />
+            </span>
+            <div className="wf-col-title">
+              <b>{t("wireframe.sketch")}</b>
+              <small>
+                {screen.key}
+                {bp ? ` · ${bp.name} ${bp.width}` : ""}
+              </small>
+            </div>
           </div>
           <div className="wf-live" inert>
             <Sketch project={project} boardId={boardId} root={sketch.root} />
@@ -301,9 +315,15 @@ function CompareView({ boardId, nodeId, close }: Target & { close: () => void })
             (f) => f.pageId === pageId && f.viewport.breakpointId === bp?.id,
           );
           return (
-            <section key={proposal.id}>
-              <div className="wf-row">
-                <strong>{title}</strong>
+            <section className="wf-col" key={proposal.id}>
+              <div className="wf-col-head">
+                <span className="wf-letter">{proposal.label}</span>
+                <div className="wf-col-title">
+                  <b>{title}</b>
+                  <small>{created(proposal.createdAt)}</small>
+                </div>
+                <Badge tone="accent">{t(`wireframe.status.${proposal.status}`)}</Badge>
+                <Spacer />
                 {editable && (
                   <Button
                     size="sm"
@@ -325,6 +345,7 @@ function CompareView({ boardId, nodeId, close }: Target & { close: () => void })
                       }
                     }}
                   >
+                    <Icon name="check" />
                     {t("wireframe.adopt")}
                   </Button>
                 )}
@@ -396,7 +417,7 @@ function CompareView({ boardId, nodeId, close }: Target & { close: () => void })
 
 definePanel<Target>({
   id: "wireframe.compare",
-  titleKey: "wireframe.compare",
+  titleKey: "wireframe.compareTitle",
   icon: "wireframe",
   placement: "page",
   component: function Comparison({ params, close }) {

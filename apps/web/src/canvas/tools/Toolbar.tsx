@@ -1,11 +1,11 @@
 import { useSyncExternalStore, Fragment } from "react";
 import { openTemplates } from "../../features/wireframe/TemplatePicker";
+import { WirePalette } from "../../features/wireframe/WirePalette";
 import { useT } from "../../i18n/hooks";
 import { useLeftPanel } from "../../panels/left/left-context";
 import { useShell } from "../../shell/shell-context";
 import { useShortcutFormat } from "../../shortcuts/useShortcut";
 import { Menu, ToolButton, type MenuEntry } from "../../ui";
-import { blockItems } from "../whiteboard/ShapeSemanticMenu";
 import { useActiveTool } from "./tool-hooks";
 import { TOOLS, toolDef, type ToolDef, type ToolStore } from "./tool-store";
 import type { CameraStore } from "../camera";
@@ -48,22 +48,15 @@ export function Toolbar({ store, camera }: Props) {
       ) : null;
       if (tool.id === "wire")
         return (
-          <Menu
+          <WirePalette
             key={tool.id}
-            items={[
-              ...blockItems(t, block, store.setBlock),
-              { separator: true },
-              {
-                label: t("wireframe.fromTemplate"),
-                icon: "wireframe",
-                disabled: !camera || !panel?.boardId || panel.readOnly,
-                onSelect: () => {
-                  if (camera && panel?.boardId && !panel.readOnly)
-                    openTemplates({ camera, tools: store, boardId: panel.boardId });
-                },
-              },
-            ]}
-            aria-label={t("blocks.type")}
+            current={block}
+            choose={store.setBlock}
+            template={
+              camera && panel?.boardId && !panel.readOnly
+                ? () => openTemplates({ camera, tools: store, boardId: panel.boardId! })
+                : null
+            }
             placement={dock ? "top-start" : "bottom-start"}
             trigger={
               <ToolButton

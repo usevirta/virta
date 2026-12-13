@@ -4,7 +4,7 @@ import { expect, it } from "vitest";
 import { page } from "vitest/browser";
 import { renderWhiteboard } from "../../canvas/whiteboard/whiteboard-test-utils";
 
-const menu = () => page.getByRole("menuitem", { name: "New wireframe from template" });
+const menu = () => page.getByRole("button", { name: "New wireframe from template" });
 it("inserts fresh checkout trees at the viewport center using the current project default", async () => {
   await page.viewport(1440, 900);
   const { project, selection, camera } = await renderWhiteboard([], {
@@ -37,5 +37,5 @@ it("inserts fresh checkout trees at the viewport center using the current projec
 it("disables insertion for read-only boards", async () => {
   await renderWhiteboard([], { readOnly: true });
   await page.getByRole("button", { name: "Wireframe block" }).click();
-  await expect.element(menu()).toHaveAttribute("aria-disabled", "true");
+  await expect.element(menu()).toBeDisabled();
 });

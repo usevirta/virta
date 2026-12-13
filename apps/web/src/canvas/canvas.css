@@ -134,18 +134,26 @@
   color: var(--text);
 }
 
-/* The workshop timer and results sit in the same corner: the tip steps aside. */
-.v-canvas-wrap:has(.ws-live) .bd-hint {
-  left: 112px;
-}
-
 .v-app[data-mode="focus"] .bd-hint {
   bottom: 22px;
   max-width: calc(50vw - 360px);
 }
 
-.v-app[data-mode="focus"] .v-canvas-wrap:has(.ws-live) .bd-hint {
-  max-width: calc(50vw - 458px);
+/* The workshop timer and results sit in the same corner: the tip stacks above them. */
+.v-canvas-wrap:has(.ws-live > :first-child) .bd-hint {
+  bottom: 62px;
+}
+
+.v-canvas-wrap:has(.ws-live > :nth-child(2)) .bd-hint {
+  bottom: 104px;
+}
+
+.v-app[data-mode="focus"] .v-canvas-wrap:has(.ws-live > :first-child) .bd-hint {
+  bottom: 70px;
+}
+
+.v-app[data-mode="focus"] .v-canvas-wrap:has(.ws-live > :nth-child(2)) .bd-hint {
+  bottom: 112px;
 }
 
 .v-app[data-mode="focus"] .bd-hint span {

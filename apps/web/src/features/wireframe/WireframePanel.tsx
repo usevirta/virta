@@ -22,7 +22,18 @@ import { useYValue } from "../../collab/useYValue";
 import { useT } from "../../i18n/hooks";
 import { useLeftPanel } from "../../panels/left/left-context";
 import { definePanel, openPanel } from "../../shell/panels/registry";
-import { Badge, Button, Checkbox, Icon, Prop, Segmented, Select, Textarea, Toggle } from "../../ui";
+import {
+  Badge,
+  Button,
+  Checkbox,
+  Icon,
+  Prop,
+  Segmented,
+  Select,
+  Spacer,
+  Textarea,
+  Toggle,
+} from "../../ui";
 import { openComparison } from "./CompareView";
 import "./wireframe.css";
 
@@ -143,39 +154,51 @@ function Proposals({
   );
   return (
     <div className="wf-field">
-      <strong>{t("wireframe.proposals")}</strong>
-      {!proposals.length ? t("wireframe.empty") : null}
+      {!proposals.length ? <p className="wf-empty">{t("wireframe.empty")}</p> : null}
       {proposals.map((proposal) => (
-        <div className="wf-row" key={proposal.id}>
-          <b>{proposal.label}</b>
-          <Badge>{t(`wireframe.status.${proposal.status}`)}</Badge>
-          {proposal.pages.map((page) => {
-            const matches = frames?.filter((frame) => frame.pageId === page.pageId);
-            return (
-              <div className="wf-row" key={page.pageId}>
-                {matches?.length ? (
-                  matches.map((frame) => (
-                    <Button
-                      key={frame.id}
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => {
-                        close();
-                        if (panel?.reveal) panel.reveal({ boardId, nodeId: frame.id });
-                        else panel?.selection.set([frame.id]);
-                      }}
-                    >
-                      <Icon name="frame" size="sm" />
-                      {page.screenKey} {frame.width}
-                    </Button>
-                  ))
-                ) : (
-                  <span>{page.screenKey}</span>
-                )}
-                <PagePhase project={project} pageId={page.pageId} />
-              </div>
-            );
-          })}
+        <div className="wf-proposal" data-status={proposal.status} key={proposal.id}>
+          <span className="wf-letter">{proposal.label}</span>
+          <div className="wf-proposal-body">
+            <b>{t("wireframe.proposalLabel", { label: proposal.label })}</b>
+            {proposal.pages.map((page) => {
+              const matches = frames?.filter((frame) => frame.pageId === page.pageId);
+              return (
+                <div className="wf-row" key={page.pageId}>
+                  {matches?.length ? (
+                    matches.map((frame) => (
+                      <Button
+                        key={frame.id}
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          close();
+                          if (panel?.reveal) panel.reveal({ boardId, nodeId: frame.id });
+                          else panel?.selection.set([frame.id]);
+                        }}
+                      >
+                        <Icon name="frame" size="sm" />
+                        {page.screenKey} {frame.width}
+                      </Button>
+                    ))
+                  ) : (
+                    <span>{page.screenKey}</span>
+                  )}
+                  <PagePhase project={project} pageId={page.pageId} />
+                </div>
+              );
+            })}
+          </div>
+          <Badge
+            tone={
+              proposal.status === "adopted"
+                ? "success"
+                : proposal.status === "active"
+                  ? "accent"
+                  : undefined
+            }
+          >
+            {t(`wireframe.status.${proposal.status}`)}
+          </Badge>
         </div>
       ))}
     </div>
@@ -190,6 +213,7 @@ export function WireframePanel({
   close,
 }: Props & { close?: () => void }) {
   const t = useT();
+  const panel = useLeftPanel();
   const node = project.boards.at(boardId)?.record("nodes")?.at(nodeId)?.y ?? null;
   const pasteButton = useRef<HTMLButtonElement>(null);
   const [paste, setPaste] = useState(false);
@@ -216,10 +240,25 @@ export function WireframePanel({
   return (
     <div className={close ? "wf-stack wf-drawer" : "wf-stack"}>
       {close ? (
-        <Badge tone="accent">
-          <Icon name="wireframe" size="sm" />
-          {typeof name === "string" ? name : label}
-        </Badge>
+        <div className="wf-row wf-top">
+          <Badge tone="accent">
+            <Icon name="wireframe" size="sm" />
+            {typeof name === "string" ? name : label}
+          </Badge>
+          <Spacer />
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              close();
+              if (panel?.reveal) panel.reveal({ boardId, nodeId });
+              else panel?.selection.set([nodeId]);
+            }}
+          >
+            <Icon name="target" />
+            {t("wireframe.show")}
+          </Button>
+        </div>
       ) : null}
       <Prop label={label}>
         <Toggle
@@ -233,23 +272,38 @@ export function WireframePanel({
         <>
           <div className="wf-field">
             <span>{t("wireframe.target")}</span>
-            <Select
-              aria-label={t("wireframe.target")}
-              value={meta.target.breakpointId}
-              disabled={readOnly}
-              onChange={(event) => save({ target: { breakpointId: event.target.value } })}
-            >
-              {!settings.breakpoints.some((bp) => bp.id === meta.target.breakpointId) ? (
-                <option disabled value={meta.target.breakpointId}>
-                  {t("wireframe.missing")}
-                </option>
-              ) : null}
-              {settings.breakpoints.map((bp) => (
-                <option key={bp.id} value={bp.id}>
-                  {bp.name} · {bp.width}
-                </option>
-              ))}
-            </Select>
+            {settings.breakpoints.length <= 3 &&
+            settings.breakpoints.some((bp) => bp.id === meta.target.breakpointId) ? (
+              <Segmented
+                block
+                aria-label={t("wireframe.target")}
+                disabled={readOnly}
+                value={meta.target.breakpointId}
+                options={settings.breakpoints.map((bp) => ({
+                  value: bp.id,
+                  label: `${bp.name} · ${bp.width}`,
+                }))}
+                onValueChange={(breakpointId) => save({ target: { breakpointId } })}
+              />
+            ) : (
+              <Select
+                aria-label={t("wireframe.target")}
+                value={meta.target.breakpointId}
+                disabled={readOnly}
+                onChange={(event) => save({ target: { breakpointId: event.target.value } })}
+              >
+                {!settings.breakpoints.some((bp) => bp.id === meta.target.breakpointId) ? (
+                  <option disabled value={meta.target.breakpointId}>
+                    {t("wireframe.missing")}
+                  </option>
+                ) : null}
+                {settings.breakpoints.map((bp) => (
+                  <option key={bp.id} value={bp.id}>
+                    {bp.name} · {bp.width}
+                  </option>
+                ))}
+              </Select>
+            )}
           </div>
           <div className="wf-field">
             <span>{t("wireframe.kind")}</span>
@@ -326,8 +380,21 @@ export function WireframePanel({
                 disabled={readOnly}
                 save={(dataset) => save({ dataset })}
               />
-              {!readOnly ? (
-                <>
+              <div className="wf-row wf-proposals-head">
+                <h3 className="wf-h">{t("wireframe.proposals")}</h3>
+                {meta.proposals.some((p) => p.status === "active") && (
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      close();
+                      openComparison({ boardId, nodeId });
+                    }}
+                  >
+                    <Icon name="layoutCol" size="sm" />
+                    {t("wireframe.compare")}
+                  </Button>
+                )}
+                {!readOnly ? (
                   <Button
                     size="sm"
                     ref={pasteButton}
@@ -338,32 +405,21 @@ export function WireframePanel({
                     <Icon name="code" size="sm" />
                     {t("wireframe.paste.title")}
                   </Button>
-                  {paste ? (
-                    <Suspense fallback={t("code.loading")}>
-                      <PasteHtmlDialog
-                        sectionId={nodeId}
-                        boardId={boardId}
-                        meta={meta}
-                        close={() => {
-                          setPaste(false);
-                          pasteButton.current?.focus();
-                        }}
-                      />
-                    </Suspense>
-                  ) : null}
-                </>
+                ) : null}
+              </div>
+              {!readOnly && paste ? (
+                <Suspense fallback={t("code.loading")}>
+                  <PasteHtmlDialog
+                    sectionId={nodeId}
+                    boardId={boardId}
+                    meta={meta}
+                    close={() => {
+                      setPaste(false);
+                      pasteButton.current?.focus();
+                    }}
+                  />
+                </Suspense>
               ) : null}
-              {meta.proposals.some((p) => p.status === "active") && (
-                <Button
-                  block
-                  onClick={() => {
-                    close();
-                    openComparison({ boardId, nodeId });
-                  }}
-                >
-                  {t("wireframe.compare")}
-                </Button>
-              )}
               <Proposals
                 project={project}
                 boardId={boardId}
