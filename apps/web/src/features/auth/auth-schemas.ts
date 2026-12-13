@@ -41,8 +41,9 @@ export function invitationQuery(params: URLSearchParams): string {
 
 export type LoginConfig = z.infer<typeof LoginConfigSchema>;
 
-/** Error codes the OAuth callback can send back in `?authError=`; anything else is ignored. */
+/** Error codes sign-in redirects can send back in `?authError=`; anything else is ignored. */
 export const AUTH_ERRORS = [
+  "magic_link_invalid",
   "oauth_failed",
   "oauth_denied",
   "oauth_email_unverified",

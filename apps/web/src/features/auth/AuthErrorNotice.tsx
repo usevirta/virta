@@ -3,7 +3,7 @@ import { Icon } from "../../ui";
 import type { AuthError } from "./auth-schemas";
 import "./auth.css";
 
-/** Failure handed back by the OAuth callback; the code comes from a fixed allowlist. */
+/** Failure handed back by a sign-in redirect; the code comes from a fixed allowlist. */
 export function AuthErrorNotice({ code }: { code: AuthError }) {
   const message = useErrorMessage();
   return (

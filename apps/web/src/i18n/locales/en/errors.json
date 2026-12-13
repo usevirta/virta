@@ -8,6 +8,7 @@
   "orphaned_refs": "This can't be done because other items still depend on it.",
   "rate_limited": "Too many attempts. Please wait a few minutes and try again.",
   "internal": "Something went wrong on our side. Please try again.",
+  "magic_link_invalid": "This sign-in link has expired or was already used. Enter your email to get a new one.",
   "oauth_failed": "Sign-in with that provider didn't complete. Please try again.",
   "oauth_invalid_state": "This sign-in request expired or belongs to another browser. Start again.",
   "oauth_domain_not_allowed": "Your organization does not allow sign-in from this email domain.",

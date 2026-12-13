@@ -165,6 +165,18 @@ describe("LoginCard", () => {
       .toHaveTextContent("Sign-in was cancelled at the provider.");
   });
 
+  it("explains an invalid link and lets the user request another", async () => {
+    await renderCard(ACCEPTED, { authError: "magic_link_invalid" });
+    await expect
+      .element(page.getByRole("alert").first())
+      .toMatchTextContent("expired or was already used. Enter your email to get a new one.");
+    await expect.element(emailField()).toBeVisible();
+    await expect.element(submitButton()).toBeVisible();
+    await emailField().fill("ada@example.com");
+    await submitButton().click();
+    await expect.element(page.getByRole("heading", { name: "Check your inbox" })).toBeVisible();
+  });
+
   it("submits with the keyboard", async () => {
     const api = await renderCard(ACCEPTED);
     await userEvent.click(emailField());

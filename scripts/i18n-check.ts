@@ -34,6 +34,7 @@ const PANEL_TITLE_NAMESPACE = "common";
 /** Error codes that are translated but not part of the shared API error code list. */
 export const EXTRA_ERROR_KEYS = [
   "network",
+  "magic_link_invalid",
   "oauth_failed",
   "oauth_denied",
   "oauth_email_unverified",

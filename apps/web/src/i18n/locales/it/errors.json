@@ -8,6 +8,7 @@
   "orphaned_refs": "Non è possibile perché altri elementi dipendono ancora da questo.",
   "rate_limited": "Troppi tentativi. Attendi qualche minuto e riprova.",
   "internal": "Qualcosa è andato storto da parte nostra. Riprova.",
+  "magic_link_invalid": "Questo link di accesso è scaduto o è già stato utilizzato. Inserisci il tuo indirizzo email per riceverne uno nuovo.",
   "oauth_failed": "L'accesso con quel provider non è andato a buon fine. Riprova.",
   "oauth_invalid_state": "Questa richiesta di accesso è scaduta o appartiene a un altro browser. Riprova.",
   "oauth_domain_not_allowed": "La tua organizzazione non consente l’accesso con questo dominio email.",

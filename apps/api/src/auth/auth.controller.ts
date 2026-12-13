@@ -57,13 +57,29 @@ export class AuthController {
   @Public()
   @Get("magic-link/verify")
   async verifyMagicLink(
-    @Query(new ZodValidationPipe(VerifyQuery)) query: z.infer<typeof VerifyQuery>,
+    @Query() query: unknown,
     @Req() req: Request,
     @Res() res: Response,
   ): Promise<void> {
     res.setHeader("cache-control", "no-store");
     res.setHeader("referrer-policy", "no-referrer");
-    const { user, landing } = await this.magicLinks.verify(query.token);
+
+    const invalidLink = () =>
+      res.redirect(
+        HttpStatus.SEE_OTHER,
+        new URL("/login?authError=magic_link_invalid", this.config.WEB_URL).toString(),
+      );
+    const parsed = VerifyQuery.safeParse(query);
+    if (!parsed.success) return invalidLink();
+
+    let verified;
+    try {
+      verified = await this.magicLinks.verify(parsed.data.token);
+    } catch (error) {
+      if (error instanceof UnauthenticatedError) return invalidLink();
+      throw error;
+    }
+    const { user, landing } = verified;
     await this.sessions.signIn(req, res, user.id);
     res.redirect(HttpStatus.SEE_OTHER, new URL(landing, this.config.WEB_URL).toString());
   }

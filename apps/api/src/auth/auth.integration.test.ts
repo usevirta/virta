@@ -193,28 +193,38 @@ describe("auth: magic link and sessions", () => {
     expect([a.status, await a.text()]).toEqual([b.status, await b.text()]);
   });
 
-  it("rejects a used link as unauthenticated", async () => {
+  function expectInvalidLink(res: Response) {
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toBe(
+      new URL("/login?authError=magic_link_invalid", config.WEB_URL).toString(),
+    );
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(res.headers.get("referrer-policy")).toBe("no-referrer");
+    expect(res.headers.has("set-cookie")).toBe(false);
+  }
+
+  it("redirects a used link to login", async () => {
     const address = email();
     await requestLink({ email: address });
     const token = tokenFrom(await readMail(address), config);
-    expect((await verify(token)).status).toBe(303);
-    const again = await verify(token);
-    expect(again.status).toBe(401);
-    expect(((await again.json()) as ErrorJson).error.code).toBe("unauthenticated");
+    sessionCookie(await verify(token));
+    expectInvalidLink(await verify(token));
   });
 
-  it("rejects an expired link as unauthenticated", async () => {
+  it("redirects an expired link to login", async () => {
     const address = email();
     await requestLink({ email: address });
     const token = tokenFrom(await readMail(address), config);
     await delay(LINK_TTL_SECONDS * 1000 + 500);
-    const res = await verify(token);
-    expect(res.status).toBe(401);
-    expect(((await res.json()) as ErrorJson).error.code).toBe("unauthenticated");
+    expectInvalidLink(await verify(token));
   });
 
-  it("rejects unknown tokens and missing or unknown sessions", async () => {
-    expect((await verify("x".repeat(43))).status).toBe(401);
+  it("redirects unknown and missing tokens to login", async () => {
+    expectInvalidLink(await verify("x".repeat(43)));
+    expectInvalidLink(await fetch(`${base}/auth/magic-link/verify`, { redirect: "manual" }));
+  });
+
+  it("rejects missing or unknown sessions", async () => {
     expect((await me()).status).toBe(401);
     expect((await me("virta_session=forged")).status).toBe(401);
   });
