@@ -15,6 +15,17 @@ describe("UiPrefs", () => {
     expect(UiPrefsPatch.safeParse({ mode: "focus", extra: 1 }).success).toBe(false);
   });
 
+  it("keeps home choices independently of invalid fields", () => {
+    expect(UiPrefsPatch.safeParse({ projectSort: "created", projectView: "list" }).success).toBe(
+      true,
+    );
+    expect(UiPrefsPatch.safeParse({ projectSort: "updated" }).success).toBe(false);
+    expect(readUiPrefs({ projectView: "grid", projectSort: "bad" })).toEqual({
+      ...DEFAULT_UI_PREFS,
+      projectView: "grid",
+    });
+  });
+
   it("reads stored values leniently", () => {
     expect(readUiPrefs(null)).toBeNull();
     expect(readUiPrefs("focus")).toBeNull();

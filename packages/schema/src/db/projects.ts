@@ -101,3 +101,21 @@ export const shareLinks = pgTable(
     index("share_links_created_by_idx").on(t.createdBy),
   ],
 );
+
+export const projectUserState = pgTable(
+  "project_user_state",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    starred: boolean("starred").notNull().default(false),
+    lastOpenedAt: timestamp("last_opened_at", { withTimezone: true }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.projectId] }),
+    index("project_user_state_project_idx").on(t.projectId),
+  ],
+);
