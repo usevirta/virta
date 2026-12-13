@@ -1,17 +1,15 @@
 import { useEffect, useState } from "react";
 import { z } from "zod";
 import { useApi } from "../../app/api-context";
+import { initialsOf } from "../../app/layout/initials";
 import { useApiResource } from "../../app/use-api-resource";
 import { useErrorMessage } from "../../app/use-error-message";
 import { useFormat, useT } from "../../i18n/hooks";
 import {
+  Avatar,
   Badge,
   Button,
-  Card,
-  CardBody,
   Checkbox,
-  Divider,
-  HStack,
   Icon,
   Input,
   Select,
@@ -110,112 +108,122 @@ export function SyncDialog({
     }
   };
   return (
-    <Stack>
-      <Card>
-        <CardBody>
-          <Stack>
-            <Text variant="title">{t("git.syncNow")}</Text>
-            {blocked && <Text role="alert">{t("git.external")}</Text>}
-            {choices.length > 0 && (
-              <label>
-                <Text variant="label">{t("exports.version")}</Text>
-                <Select
-                  disabled={busy}
-                  value={version}
-                  onChange={(event) => {
-                    const id = event.target.value;
-                    setVersion(id);
-                    setMessage(choices.find((item) => item.id === id)?.name ?? "");
-                  }}
-                >
-                  <option value="">{t("exports.draft")}</option>
-                  {choices.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name}
-                    </option>
-                  ))}
-                </Select>
-              </label>
-            )}
+    <>
+      {blocked && (
+        <div className="git-notice git-notice--warn git-notice--lg" role="alert">
+          <Icon name="warning" />
+          <div>{t("git.external")}</div>
+        </div>
+      )}
+      <section className="git-sec">
+        <h3 className="git-h">{t("git.syncNow")}</h3>
+        <div className="git-form">
+          {choices.length > 0 && (
             <label>
-              <Text variant="label">{t("git.message")}</Text>
-              <Input
-                maxLength={500}
-                placeholder={t("git.describe")}
-                value={message}
+              <span className="v-label">{t("exports.version")}</span>
+              <Select
                 disabled={busy}
-                onChange={(event) => setMessage(event.target.value)}
-              />
+                value={version}
+                onChange={(event) => {
+                  const id = event.target.value;
+                  setVersion(id);
+                  setMessage(choices.find((item) => item.id === id)?.name ?? "");
+                }}
+              >
+                <option value="">{t("exports.draft")}</option>
+                {choices.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </Select>
             </label>
-            {!connection.pathPrefix && (
+          )}
+          <label>
+            <span className="v-label">{t("git.message")}</span>
+            <Input
+              maxLength={500}
+              placeholder={t("git.describe")}
+              value={message}
+              disabled={busy}
+              onChange={(event) => setMessage(event.target.value)}
+            />
+          </label>
+          <div className="git-form__row">
+            <span className="v-label">{t("git.options")}</span>
+            <div className="git-form__checks">
+              {!connection.pathPrefix && (
+                <Checkbox
+                  checked={confirmed}
+                  disabled={busy}
+                  onChange={(event) => setConfirmed(event.target.checked)}
+                >
+                  {t("git.rootWarning")}
+                </Checkbox>
+              )}
               <Checkbox
-                checked={confirmed}
-                disabled={busy}
-                onChange={(event) => setConfirmed(event.target.checked)}
+                checked={blocked || pr}
+                disabled={busy || blocked}
+                onChange={(event) => setPr(event.target.checked)}
               >
-                {t("git.rootWarning")}
+                {t("git.pr")}
               </Checkbox>
-            )}
-            <Checkbox
-              checked={blocked || pr}
-              disabled={busy || blocked}
-              onChange={(event) => setPr(event.target.checked)}
-            >
-              {t("git.pr")}
-            </Checkbox>
-            <HStack>
-              <Text variant="micro" tone="muted">
-                {t("git.author", {
-                  author: data.author,
-                  profile: t(`git.${connection.exportProfile}`),
-                  path: connection.pathPrefix || "/",
-                })}
-              </Text>
-              <Spacer />
-              <Button
-                variant="primary"
-                disabled={busy || !message.trim() || (!connection.pathPrefix && !confirmed)}
-                onClick={() => void submit()}
-              >
-                <Icon name="git" />
-                {busy
-                  ? t("git.running")
-                  : blocked
-                    ? t("git.propose")
-                    : pr
-                      ? t("git.openPr")
-                      : t("git.syncNow")}
-              </Button>
-            </HStack>
-            {error && <Text role="alert">{error}</Text>}
-          </Stack>
-        </CardBody>
-      </Card>
-      <Text variant="title">{t("git.history")}</Text>
-      <Stack aria-live="polite">
-        {!latest && <Text tone="muted">{t("git.noSync")}</Text>}
-        {data.history.map((item) => (
-          <Stack key={item.id}>
-            <HStack>
-              <Icon name="git" />
-              <Stack>
-                <Text ellipsis title={item.message}>
-                  {item.message}
-                </Text>
-                <HStack>
-                  <Text variant="micro" tone="muted">
-                    {item.author}
-                  </Text>
-                  <Text variant="micro" tone="muted">
+            </div>
+          </div>
+        </div>
+        <div className="git-syncrow">
+          <span className="v-micro v-muted">
+            {t("git.author", {
+              author: data.author,
+              profile: t(`git.${connection.exportProfile}`),
+              path: connection.pathPrefix || "/",
+            })}
+          </span>
+          <Spacer />
+          <Button
+            variant="primary"
+            disabled={busy || !message.trim() || (!connection.pathPrefix && !confirmed)}
+            onClick={() => void submit()}
+          >
+            <Icon name="upload" />
+            {busy
+              ? t("git.running")
+              : blocked
+                ? t("git.propose")
+                : pr
+                  ? t("git.openPr")
+                  : t("git.syncNow")}
+          </Button>
+        </div>
+        {error && <Text role="alert">{error}</Text>}
+      </section>
+      <section className="git-sec">
+        <h3 className="git-h">{t("git.history")}</h3>
+        <div className="git-hist" aria-live="polite">
+          {!latest && <Text tone="muted">{t("git.noSync")}</Text>}
+          {data.history.map((item) => (
+            <div className="git-hrow" key={item.id}>
+              <span className="git-hic">
+                <Icon name={item.number ? "git" : item.status === "failed" ? "close" : "check"} />
+              </span>
+              <div className="git-hmain">
+                <div className="v-ellipsis" title={item.message}>
+                  <b>{item.message}</b>
+                </div>
+                <div className="v-micro v-muted">
+                  {item.author ? (
+                    <Avatar size="sm" name={item.author} initials={initialsOf(item.author, "")} />
+                  ) : null}
+                  <span>{item.author}</span>
+                  <span>
                     {format.date(new Date(item.createdAt), {
                       dateStyle: "medium",
                       timeStyle: "short",
                     })}
-                  </Text>
-                  <Text variant="micro">{t(`git.${item.profile}`)}</Text>
-                </HStack>
-              </Stack>
-              <Spacer />
+                  </span>
+                  <span>{t(`git.${item.profile}`)}</span>
+                </div>
+              </div>
               <Badge
                 tone={
                   item.number
@@ -229,17 +237,16 @@ export function SyncDialog({
               >
                 {item.number ? t("git.number", { number: item.number }) : t(`git.${item.status}`)}
               </Badge>
-              {item.sha && <Text variant="mono">{item.sha.slice(0, 7)}</Text>}
+              {item.sha && <span className="v-mono git-sha">{item.sha.slice(0, 7)}</span>}
               {item.url && (
                 <Button size="sm" onClick={() => openResult(item.url)}>
                   {t("git.open")}
                 </Button>
               )}
-            </HStack>
-            <Divider />
-          </Stack>
-        ))}
-      </Stack>
-    </Stack>
+            </div>
+          ))}
+        </div>
+      </section>
+    </>
   );
 }

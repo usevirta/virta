@@ -7,14 +7,13 @@ import { useFormat, useT } from "../../i18n/hooks";
 import { definePanel, type PanelProps } from "../../shell/panels/registry";
 import {
   Button,
-  Grid,
+  cx,
   HStack,
   Icon,
   Scroll,
   Segmented,
   Select,
   Spacer,
-  Stack,
   Text,
   Toggle,
 } from "../../ui";
@@ -77,177 +76,203 @@ export function ExportDialog({ params, close }: PanelProps<Params>) {
       setOlder({ ...next, items: [...history.items, ...next.items] });
     });
   }
-  if (id) return <ExportResult path={path + "/" + id} close={close} again={() => setId("")} />;
+  if (id)
+    return (
+      <ExportResult
+        path={path + "/" + id}
+        profile={profile}
+        close={close}
+        again={() => setId("")}
+      />
+    );
   const toggle = (
     key: "strip" | "resolve" | "links" | "comments",
     checked: boolean,
     set: (value: boolean) => void,
   ) => (
-    <HStack className="export-option">
-      <Stack>
-        <Text>{t(`exports.${key}`)}</Text>
-        <Text variant="micro" tone="muted">
-          {t(`exports.${key}Hint`)}
-        </Text>
-      </Stack>
-      <Spacer />
+    <div className="export-opt">
+      <div>
+        <div className="export-opt__t">{t(`exports.${key}`)}</div>
+        <div className="v-micro v-muted">{t(`exports.${key}Hint`)}</div>
+      </div>
       <Toggle
         label={t(`exports.${key}`)}
         checked={checked}
         onChange={(event) => set(event.target.checked)}
       />
-    </HStack>
+    </div>
   );
   const pages = data?.pages ?? [];
   const files = preview(profile, assets === "local", comments, pages);
   return (
-    <Stack className="export-dialog">
-      <Grid columns={2} className="export-columns">
-        <Stack className="export-config">
-          <Text variant="label">{t("exports.version")}</Text>
-          <Select
-            aria-label={t("exports.version")}
-            value={version}
-            onChange={(e) => {
-              setVersion(e.target.value);
-              setDatasets({});
-              setStart("");
-            }}
-          >
-            <option value="">{t("exports.draft")}</option>
-            {history?.items.map((v) => (
-              <option value={v.id} key={v.id}>
-                {v.name} · {fmt.date(new Date(v.createdAt))}
-              </option>
-            ))}
-          </Select>
-          {history?.nextCursor && (
-            <Button disabled={busy} onClick={loadMore}>
-              {t("exports.more")}
-            </Button>
-          )}
-          {[list, config].map(
-            ({ resource, reload }, i) =>
-              resource.status === "error" && (
-                <HStack key={i} role="alert">
-                  {message(resource.error)}
-                  <Button onClick={reload}>{t("exports.retry")}</Button>
-                </HStack>
-              ),
-          )}
-          <Text variant="label">{t("exports.profile")}</Text>
-          <Grid columns={3} role="group" aria-label={t("exports.profile")}>
-            {profiles.map(([key, icon]) => (
-              <Button
-                className="export-profile"
-                key={key}
-                active={profile === key}
-                onClick={() => setProfile(key)}
-              >
-                <Icon name={icon} />
-                <Text variant="title">{t(`git.${key}`)}</Text>
-                <Text variant="micro" tone="muted">
-                  {t(`exports.${key}`)}
-                </Text>
-              </Button>
-            ))}
-          </Grid>
-          <Text variant="label">{t("exports.options")}</Text>
-          {toggle("strip", strip, setStrip)}
-          {pages.some((page) => page.datasets.length > 0) && toggle("resolve", resolve, setResolve)}
-          {resolve &&
-            pages
-              .filter((page) => page.datasets.length)
-              .map((page) => (
-                <Stack key={page.id}>
-                  <Text>{page.name}</Text>
-                  <Select
-                    aria-label={t("exports.dataset", { name: page.name })}
-                    value={datasets[page.id] ?? page.datasets[0]}
-                    onChange={(e) => setDatasets({ ...datasets, [page.id]: e.target.value })}
-                  >
-                    <option value="">{t("exports.keep")}</option>
-                    {page.datasets.map((name) => (
-                      <option key={name}>{name}</option>
-                    ))}
-                  </Select>
-                </Stack>
-              ))}
-          {profile === "static" && toggle("links", links, setLinks)}
-          {profile === "static" && !!data?.starts.length && (
+    <div className="export-dialog">
+      <div className="export-grid">
+        <div className="export-form">
+          <section className="export-sec">
+            <h3 className="export-h">{t("exports.version")}</h3>
             <Select
-              aria-label={t("exports.flow")}
-              value={start}
-              onChange={(e) => setStart(e.target.value)}
+              aria-label={t("exports.version")}
+              value={version}
+              onChange={(e) => {
+                setVersion(e.target.value);
+                setDatasets({});
+                setStart("");
+              }}
             >
-              <option value="">{t("exports.flow")}</option>
-              {data.starts.map((s) => (
-                <option key={s.boardId + "/" + s.startId} value={s.boardId + "/" + s.startId}>
-                  {s.name}
+              <option value="">{t("exports.draft")}</option>
+              {history?.items.map((v) => (
+                <option value={v.id} key={v.id}>
+                  {v.name} · {fmt.date(new Date(v.createdAt))}
                 </option>
               ))}
             </Select>
-          )}
-          {profile === "agent" && toggle("comments", comments, setComments)}
-          <Text>{t("exports.assets")}</Text>
-          <Text variant="micro" tone="muted">
-            {t(
-              data?.publicAssets
-                ? assets === "public"
-                  ? "exports.publish"
-                  : "exports.referenced"
-                : "exports.private",
+            {history?.nextCursor && (
+              <Button disabled={busy} onClick={loadMore}>
+                {t("exports.more")}
+              </Button>
             )}
-          </Text>
-          <Segmented
-            block
-            aria-label={t("exports.assets")}
-            disabled={!data?.publicAssets}
-            value={assets}
-            onValueChange={setAssets}
-            options={[
-              { value: "local", label: t("exports.local") },
-              { value: "public", label: t("exports.public") },
-            ]}
-          />
-          {pages.some((p) => p.kind === "email") && (
-            <HStack className="export-email">
-              <Icon name="mail" />
-              <Text>{t("exports.email")}</Text>
-            </HStack>
-          )}
-          <Text variant="label">{t("exports.destination")}</Text>
-          <HStack>
-            <Icon name="download" />
-            {t("exports.zip")}
-          </HStack>
-        </Stack>
-        <Stack className="export-preview">
-          <HStack>
-            <Text variant="title">{t("exports.preview")}</Text>
-            <Spacer />
-            <Text variant="micro">{t(`git.${profile}`)}</Text>
-          </HStack>
-          <Scroll>
-            <Stack>
-              {files.map((file) => (
-                <HStack key={file}>
-                  <Icon name={file.endsWith("/") ? "folder" : "code"} />
-                  <Text variant="mono">{file}</Text>
-                </HStack>
+            {[list, config].map(
+              ({ resource, reload }, i) =>
+                resource.status === "error" && (
+                  <HStack key={i} role="alert">
+                    {message(resource.error)}
+                    <Button onClick={reload}>{t("exports.retry")}</Button>
+                  </HStack>
+                ),
+            )}
+          </section>
+          <section className="export-sec">
+            <h3 className="export-h">{t("exports.profile")}</h3>
+            <div className="export-profiles" role="group" aria-label={t("exports.profile")}>
+              {profiles.map(([key, icon]) => (
+                <button
+                  type="button"
+                  className={cx("export-profile", profile === key && "is-active")}
+                  key={key}
+                  aria-pressed={profile === key}
+                  onClick={() => setProfile(key)}
+                >
+                  <Icon name={icon} />
+                  <b>{t(`git.${key}`)}</b>
+                  <span>{t(`exports.${key}`)}</span>
+                </button>
               ))}
-            </Stack>
+            </div>
+          </section>
+          <section className="export-sec">
+            <h3 className="export-h">{t("exports.options")}</h3>
+            <div className="export-opts">
+              {toggle("strip", strip, setStrip)}
+              {pages.some((page) => page.datasets.length > 0) &&
+                toggle("resolve", resolve, setResolve)}
+              {resolve &&
+                pages
+                  .filter((page) => page.datasets.length)
+                  .map((page) => (
+                    <div className="export-opt export-opt--sub" key={page.id}>
+                      <span className="v-muted">{page.name}</span>
+                      <Select
+                        size="sm"
+                        aria-label={t("exports.dataset", { name: page.name })}
+                        value={datasets[page.id] ?? page.datasets[0]}
+                        onChange={(e) => setDatasets({ ...datasets, [page.id]: e.target.value })}
+                      >
+                        <option value="">{t("exports.keep")}</option>
+                        {page.datasets.map((name) => (
+                          <option key={name}>{name}</option>
+                        ))}
+                      </Select>
+                    </div>
+                  ))}
+              {profile === "static" && toggle("links", links, setLinks)}
+              {profile === "static" && !!data?.starts.length && (
+                <div className="export-opt export-opt--sub">
+                  <span className="v-muted">{t("exports.flow")}</span>
+                  <Select
+                    size="sm"
+                    aria-label={t("exports.flow")}
+                    value={start}
+                    onChange={(e) => setStart(e.target.value)}
+                  >
+                    <option value="">{t("exports.flowAuto")}</option>
+                    {data.starts.map((s) => (
+                      <option key={s.boardId + "/" + s.startId} value={s.boardId + "/" + s.startId}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+              )}
+              {profile === "agent" && toggle("comments", comments, setComments)}
+              <div className="export-opt export-opt--col">
+                <div>
+                  <div className="export-opt__t">{t("exports.assets")}</div>
+                  <div className="v-micro v-muted">
+                    {t(
+                      data?.publicAssets
+                        ? assets === "public"
+                          ? "exports.publish"
+                          : "exports.referenced"
+                        : "exports.private",
+                    )}
+                  </div>
+                </div>
+                <Segmented
+                  block
+                  aria-label={t("exports.assets")}
+                  disabled={!data?.publicAssets}
+                  value={assets}
+                  onValueChange={setAssets}
+                  options={[
+                    { value: "local", label: t("exports.local") },
+                    { value: "public", label: t("exports.public") },
+                  ]}
+                />
+              </div>
+            </div>
+          </section>
+          {pages.some((p) => p.kind === "email") && (
+            <div className="export-notice">
+              <Icon name="mail" />
+              <div>{t("exports.email")}</div>
+            </div>
+          )}
+          <section className="export-sec">
+            <h3 className="export-h">{t("exports.destination")}</h3>
+            <Segmented
+              block
+              aria-label={t("exports.destination")}
+              value="zip"
+              onValueChange={() => undefined}
+              options={[{ value: "zip", label: t("exports.zip"), icon: "download" }]}
+            />
+          </section>
+        </div>
+        <aside className="export-tree">
+          <div className="export-tree__head">
+            <b>{t("exports.preview")}</b>
+            <span className="v-micro v-muted">
+              {t("exports.fileCount", { count: files.length })} · {t(`git.${profile}`)}
+            </span>
+          </div>
+          <Scroll className="export-tree__list">
+            {files.map((file) => (
+              <div className={cx("export-tn", file.endsWith("/") && "is-dir")} key={file}>
+                <Icon name={file.endsWith("/") ? "folder" : "code"} />
+                <span className="export-tn__n v-mono">{file}</span>
+              </div>
+            ))}
           </Scroll>
-        </Stack>
-      </Grid>
-      <HStack className="export-footer">
+        </aside>
+      </div>
+      <div className="export-footer">
         {error ? (
           <Text role="alert">{error}</Text>
         ) : (
-          <>
+          <span className="v-micro v-muted export-footer__l">
             <Icon name="lock" />
-            <Text variant="micro">{t("exports.permission")}</Text>
-          </>
+            {t("exports.permission")}
+          </span>
         )}
         <Spacer />
         <Button onClick={close}>{t("exports.cancel")}</Button>
@@ -273,8 +298,8 @@ export function ExportDialog({ params, close }: PanelProps<Params>) {
           <Icon name="download" />
           {t("exports.run")}
         </Button>
-      </HStack>
-    </Stack>
+      </div>
+    </div>
   );
 }
 definePanel<Params>({

@@ -6,19 +6,17 @@ import { useErrorMessage } from "../../app/use-error-message";
 import { useT } from "../../i18n/hooks";
 import { definePanel, type PanelProps } from "../../shell/panels/registry";
 import {
+  Badge,
   Button,
   Checkbox,
+  cx,
+  Field,
   Toggle,
-  Card,
-  CardBody,
-  Divider,
-  Grid,
-  HStack,
   Icon,
   Input,
+  Segmented,
   Select,
   Spacer,
-  Stack,
   Text,
   Tab,
   TabList,
@@ -26,6 +24,9 @@ import {
   Tabs,
 } from "../../ui";
 import { SyncDialog } from "./SyncDialog";
+import "./git.css";
+
+const FUTURE_PROVIDERS = ["gitlab", "gitea"] as const;
 
 const syncTab = "sync",
   settingsTab = "settings";
@@ -126,24 +127,31 @@ function SettingsForm({
         exportProfile: connection?.exportProfile ?? "static",
       });
     });
+  const notice = !configured ? "warn" : connection ? "ok" : "info";
   return (
-    <Stack>
-      <Card>
-        <CardBody>
-          <HStack>
-            <Icon name="git" />
-            <Text role="status">
-              {!configured
-                ? t("git.disabled")
-                : connection
-                  ? t("git.connected", connection)
-                  : t("git.intro")}
-            </Text>
-          </HStack>
-        </CardBody>
-      </Card>
+    <div className="git-root">
+      <div className={cx("git-notice", `git-notice--${notice}`)} role="status">
+        <Icon name={!configured ? "warning" : connection ? "checkCircle" : "git"} />
+        <div>
+          {!configured ? (
+            t("git.disabled")
+          ) : connection ? (
+            <>
+              <b>
+                {t("git.connectedTo")} <span className="v-mono">{connection.repo}</span>
+              </b>{" "}
+              {t("git.connectedRest", {
+                branch: connection.branch,
+                path: connection.pathPrefix || "/",
+              })}
+            </>
+          ) : (
+            t("git.intro")
+          )}
+        </div>
+      </div>
       <Tabs defaultValue={connection && configured ? syncTab : settingsTab}>
-        <TabList aria-label={t("git.title")}>
+        <TabList aria-label={t("git.title")} className="git-tabs">
           <Tab value={syncTab} disabled={!connection || !configured}>
             {t("git.sync")}
           </Tab>
@@ -153,35 +161,45 @@ function SettingsForm({
           {connection && <SyncDialog gitPath={path} connection={connection} />}
         </TabPanel>
         <TabPanel value={settingsTab}>
-          <Stack>
-            <Text variant="label">{t("git.provider")}</Text>
-            <Grid columns={3}>
-              <Button active disabled={!configured || busy} onClick={install}>
+          <section className="git-sec">
+            <h3 className="git-h">{t("git.provider")}</h3>
+            <div className="git-prov">
+              <button
+                type="button"
+                className="git-profile is-active"
+                disabled={!configured || busy}
+                onClick={install}
+              >
                 <Icon name="git" />
-                {t("git.github")}
+                <b>{t("git.github")}</b>
+                <span>{t("git.githubHint")}</span>
+              </button>
+              {FUTURE_PROVIDERS.map((provider) => (
+                <button type="button" className="git-profile" disabled key={provider}>
+                  <Icon name="lock" />
+                  <b>
+                    {t(`git.${provider}`)} <Badge>{t("git.later")}</Badge>
+                  </b>
+                  <span>{t("git.unavailable")}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+          {waiting && (
+            <div className="git-notice git-notice--info" role="status">
+              <Icon name="history" />
+              <div>{t("git.wait")}</div>
+              <Button variant="primary" disabled={busy} onClick={() => void list()}>
+                {t("git.continue")}
               </Button>
-              <Button disabled>
-                <Icon name="lock" />
-                {t("git.gitlab")}
-              </Button>
-              <Button disabled>
-                <Icon name="lock" />
-                {t("git.gitea")}
-              </Button>
-            </Grid>
-            {waiting && (
-              <HStack>
-                <Text role="status">{t("git.wait")}</Text>
-                <Spacer />
-                <Button variant="primary" disabled={busy} onClick={() => void list()}>
-                  {t("git.continue")}
-                </Button>
-              </HStack>
-            )}
-            {draft && (
-              <Grid columns={2}>
+            </div>
+          )}
+          {draft && (
+            <section className="git-sec">
+              <h3 className="git-h">{t("git.repo")}</h3>
+              <div className="git-form">
                 <label>
-                  {t("git.repo")}
+                  <span className="v-label">{t("git.repo")}</span>
                   <Select
                     disabled={busy}
                     value={draft.repo}
@@ -197,7 +215,7 @@ function SettingsForm({
                   </Select>
                 </label>
                 <label>
-                  {t("git.branch")}
+                  <span className="v-label">{t("git.branch")}</span>
                   <Input
                     disabled={busy}
                     maxLength={255}
@@ -208,57 +226,57 @@ function SettingsForm({
                     }}
                   />
                 </label>
-                <label>
+                <span className="v-label" aria-hidden="true">
                   {t("git.path")}
-                  <Input
-                    disabled={busy}
-                    maxLength={512}
-                    value={draft.pathPrefix}
-                    onChange={(e) => {
-                      setConfirmed(false);
-                      setDraft({ ...draft, pathPrefix: e.target.value });
-                    }}
-                  />
-                </label>
-                <label>
+                </span>
+                <Field
+                  className="git-path"
+                  pre={<Icon name="folder" />}
+                  aria-label={t("git.path")}
+                  disabled={busy}
+                  maxLength={512}
+                  value={draft.pathPrefix}
+                  onChange={(e) => {
+                    setConfirmed(false);
+                    setDraft({ ...draft, pathPrefix: e.target.value });
+                  }}
+                />
+                <span className="v-label" aria-hidden="true">
                   {t("git.profile")}
-                  <Select
-                    disabled={busy}
-                    value={draft.exportProfile}
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        exportProfile: settings.shape.exportProfile.parse(e.target.value),
-                      })
-                    }
-                  >
-                    {settings.shape.exportProfile.options.map((profile) => (
-                      <option key={profile} value={profile}>
-                        {t(`git.${profile}`)}
-                      </option>
-                    ))}
-                  </Select>
-                </label>
-              </Grid>
-            )}
-            {draft && (
-              <HStack>
-                <Stack>
-                  <Text variant="label">{t("git.auto")}</Text>
-                  <Text variant="micro" tone="muted">
-                    {t("git.autoHint")}
-                  </Text>
-                </Stack>
-                <Spacer />
+                </span>
+                <Segmented
+                  block
+                  aria-label={t("git.profile")}
+                  value={draft.exportProfile}
+                  disabled={busy}
+                  onValueChange={(exportProfile) => setDraft({ ...draft, exportProfile })}
+                  options={settings.shape.exportProfile.options.map((profile) => ({
+                    value: profile,
+                    label: t(`git.${profile}`),
+                  }))}
+                />
+              </div>
+              <p className="v-micro v-muted git-hint">{t("git.pushHint")}</p>
+            </section>
+          )}
+          {draft && (
+            <section className="git-sec">
+              <div className="git-opt">
+                <div>
+                  <div className="git-opt__t">{t("git.auto")}</div>
+                  <div className="v-micro v-muted">{t("git.autoHint")}</div>
+                </div>
                 <Toggle
                   label={t("git.auto")}
                   checked={draft.autoSync}
                   disabled={busy}
                   onChange={(event) => setDraft({ ...draft, autoSync: event.target.checked })}
                 />
-              </HStack>
-            )}
-            {root && (
+              </div>
+            </section>
+          )}
+          {root && (
+            <section className="git-sec">
               <Checkbox
                 checked={confirmed}
                 disabled={busy}
@@ -266,62 +284,64 @@ function SettingsForm({
               >
                 {t("git.rootWarning")}
               </Checkbox>
+            </section>
+          )}
+          {error && (
+            <p className="git-sec" role="alert">
+              {error}
+            </p>
+          )}
+          <div className="git-foot">
+            {connection ? (
+              <Button
+                variant="danger"
+                disabled={busy}
+                onClick={() => {
+                  if (!confirm) {
+                    setConfirm(true);
+                    return;
+                  }
+                  void run(async () => {
+                    await api.send("DELETE", path);
+                    reload();
+                  });
+                }}
+              >
+                {confirm ? t("git.confirm") : t("git.disconnect")}
+              </Button>
+            ) : (
+              <span className="v-micro v-muted git-foot__note">
+                <Icon name="lock" />
+                {t("git.roles")}
+              </span>
             )}
-            {error && <Text role="alert">{error}</Text>}
-            <Divider />
-            <HStack>
-              {connection ? (
-                <Button
-                  variant="danger"
-                  disabled={busy}
-                  onClick={() => {
-                    if (!confirm) {
-                      setConfirm(true);
-                      return;
-                    }
-                    void run(async () => {
-                      await api.send("DELETE", path);
-                      reload();
-                    });
-                  }}
-                >
-                  {confirm ? t("git.confirm") : t("git.disconnect")}
-                </Button>
-              ) : (
-                <Text tone="muted">{t("git.roles")}</Text>
-              )}
-              {confirm && <Button onClick={() => setConfirm(false)}>{t("git.cancel")}</Button>}
-              <Spacer />
-              {draft ? (
-                <Button
-                  variant="primary"
-                  disabled={
-                    !configured || busy || !draft.branch.trim() || waiting || (!!root && !confirmed)
-                  }
-                  onClick={() =>
-                    void run(async () => {
-                      await api.send("PUT", path, root ? { ...draft, confirmRoot: true } : draft);
-                      reload();
-                    })
-                  }
-                >
-                  {t("git.save")}
-                </Button>
-              ) : (
-                <Button
-                  variant="primary"
-                  disabled={!configured || busy || waiting}
-                  onClick={install}
-                >
-                  <Icon name="git" />
-                  {t("git.install")}
-                </Button>
-              )}
-            </HStack>
-          </Stack>
+            {confirm && <Button onClick={() => setConfirm(false)}>{t("git.cancel")}</Button>}
+            <Spacer />
+            {draft ? (
+              <Button
+                variant="primary"
+                disabled={
+                  !configured || busy || !draft.branch.trim() || waiting || (!!root && !confirmed)
+                }
+                onClick={() =>
+                  void run(async () => {
+                    await api.send("PUT", path, root ? { ...draft, confirmRoot: true } : draft);
+                    reload();
+                  })
+                }
+              >
+                {t("git.save")}
+              </Button>
+            ) : (
+              <Button variant="primary" disabled={!configured || busy || waiting} onClick={install}>
+                <Icon name="git" />
+                {t("git.install")}
+              </Button>
+            )}
+          </div>
         </TabPanel>
       </Tabs>
-    </Stack>
+    </div>
   );
 }
 definePanel<Params>({
