@@ -3,7 +3,7 @@ import { findLiveAgentSession } from "@virta/schema/agent-sessions";
 import { ConflictError } from "@virta/schema/errors";
 import { expect, it, vi } from "vitest";
 import { AgentSession, AgentSessions } from "./agent-session";
-import type { AgentCollabClient } from "./collab-client";
+import type { AgentCollabClient, AgentCollabOptions } from "./collab-client";
 import type { McpActor } from "../tools/registry";
 import type * as sessionModule from "@virta/schema/agent-sessions";
 import type { Db } from "@virta/schema/db";
@@ -14,7 +14,7 @@ vi.mock("@virta/schema/agent-sessions", async (importOriginal) => ({
   findLiveAgentSession: vi.fn(),
 }));
 
-it("blocks opens during the lease and replaces an ended cache entry even after a missed disconnect", async () => {
+function setup() {
   const actor: McpActor = {
     userId: randomUUID(),
     workspaceId: randomUUID(),
@@ -25,13 +25,14 @@ it("blocks opens during the lease and replaces an ended cache entry even after a
   };
   const projectId = randomUUID();
   const close = vi.fn();
-  const exists = vi.fn().mockResolvedValueOnce(1).mockResolvedValue(0);
+  const exists = vi.fn().mockResolvedValue(0);
   const rows = {
     id: randomUUID(),
     workspaceId: actor.workspaceId,
     workspaceRole: "editor",
     override: null,
     userName: "Ada",
+    userEmail: "ada@example.com",
     endedAt: null as Date | null,
   };
   const query = {
@@ -60,14 +61,70 @@ it("blocks opens during the lease and replaces an ended cache entry even after a
       scopes: ["read", "write"],
     }),
   );
+  const opened: AgentCollabOptions[] = [];
   const sessions = new AgentSessions({
     db: db as unknown as Db,
     locks: {} as LockRegistry,
     redis: { exists },
     redisPrefix: "test:",
     collab: { url: "", agentToken: "" },
-    connect: () => Promise.resolve({ close } as unknown as AgentCollabClient),
+    idleMs: 60_000,
+    connect: (options) => {
+      opened.push(options);
+      return Promise.resolve({ close } as unknown as AgentCollabClient);
+    },
   });
+  return { actor, projectId, close, exists, rows, sessions, opened };
+}
+
+it("reuses a client's connection, groups shared credentials, and closes on exit or idle", async () => {
+  vi.useFakeTimers();
+  const { actor, projectId, close, sessions, opened, rows } = setup();
+  try {
+    const call = (id: string) => sessions.forProject(actor, projectId, id);
+    const [first, repeated] = await Promise.all([call("a"), call("a")]);
+    expect(first).toBe(repeated);
+    const other = await call("b");
+    expect(other.id).not.toBe(first.id);
+    expect(opened).toHaveLength(2);
+    expect(opened[0]?.agentId).toBeTruthy();
+    expect(opened[1]?.agentId).toBe(opened[0]?.agentId);
+    expect(opened[0]?.label).toBe("Studio · Ada");
+    rows.userName = " ";
+    await sessions.forProject({ ...actor, credentialId: randomUUID() }, projectId);
+    expect(opened[2]?.agentId).not.toBe(opened[0]?.agentId);
+    expect(opened[2]?.label).toBe("Studio · ada");
+    await sessions.endClientSession("a");
+    expect(close).toHaveBeenCalledOnce();
+    expect(other.ended).toBe(false);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(other.ended).toBe(true);
+    expect(close).toHaveBeenCalledTimes(3);
+  } finally {
+    await sessions.closeAll();
+    vi.useRealTimers();
+  }
+});
+
+it("closes the live connection if startup fails after connecting", async () => {
+  const { actor, projectId, close, sessions } = setup();
+  const audit = vi
+    .spyOn(AgentSession.prototype, "audit")
+    .mockRejectedValueOnce(new Error("audit failed"));
+  try {
+    await expect(sessions.forProject(actor, projectId)).rejects.toThrow("audit failed");
+    expect(close).toHaveBeenCalledOnce();
+    await sessions.forProject(actor, projectId);
+  } finally {
+    audit.mockRestore();
+    await sessions.closeAll();
+  }
+  expect(close).toHaveBeenCalledTimes(2);
+});
+
+it("blocks opens during the lease and replaces an ended cache entry even after a missed disconnect", async () => {
+  const { actor, projectId, close, exists, rows, sessions } = setup();
+  exists.mockResolvedValueOnce(1);
   await expect(sessions.forProject(actor, projectId)).rejects.toMatchObject({ code: "conflict" });
   const before = await sessions.forProject(actor, projectId);
   expect(await sessions.forProject(actor, projectId)).toBe(before);

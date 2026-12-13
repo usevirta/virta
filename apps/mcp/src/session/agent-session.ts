@@ -1,5 +1,7 @@
+import { createHash } from "node:crypto";
 import {
   can,
+  presenceName,
   projectDoc,
   resolveProjectRole,
   type McpScope,
@@ -58,6 +60,7 @@ export type AgentSessionsOptions = {
 
 export type SessionEndReason =
   | "restore"
+  | "start_failed"
   | "idle"
   | "connection_lost"
   | "shutdown"
@@ -364,10 +367,10 @@ export class AgentSession {
     if (this.idleTimer) clearTimeout(this.idleTimer);
     if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
     this.deps.onEnded(this);
+    this.collab.close();
     // In-flight acquisitions release what they got themselves (they see `closing`).
     await Promise.allSettled([...this.acquiring]);
     await this.releaseAll();
-    this.collab.close();
     await this.deps.db
       .update(agentSessions)
       .set({ endedAt: new Date() })
@@ -552,23 +555,19 @@ export class AgentSessions {
 
   /** Ends the sessions of an MCP client session that ended. */
   async endClientSession(mcpSessionId: string): Promise<void> {
-    const sessions = await Promise.allSettled([...this.open.values()]);
+    // Close ready connections without waiting for unrelated documents to finish syncing.
     await Promise.allSettled(
-      sessions.flatMap((result) =>
-        result.status === "fulfilled" && result.value.mcpSessionId === mcpSessionId
-          ? [result.value.end("client_closed")]
-          : [],
-      ),
+      [...this.open.values()].map(async (pending) => {
+        const session = await pending;
+        if (session.mcpSessionId === mcpSessionId) await session.end("client_closed");
+      }),
     );
   }
 
   /** Ends every open session (process shutdown). */
   async closeAll(): Promise<void> {
-    const sessions = await Promise.allSettled([...this.open.values()]);
     await Promise.allSettled(
-      sessions.flatMap((result) =>
-        result.status === "fulfilled" ? [result.value.end("shutdown")] : [],
-      ),
+      [...this.open.values()].map(async (pending) => (await pending).end("shutdown")),
     );
   }
 
@@ -590,6 +589,7 @@ export class AgentSessions {
         workspaceRole: workspaceMembers.role,
         override: projectMembersOverride.role,
         userName: users.name,
+        userEmail: users.email,
       })
       .from(owner)
       .innerJoin(users, eq(users.id, actor.userId))
@@ -653,7 +653,11 @@ export class AgentSessions {
         .returning({ id: agentSessions.id });
     });
     if (!row) throw new Error("Agent session insert returned no row");
-    const label = agentLabel(actor.clientName, access.userName);
+    const label = agentLabel(actor.clientName, presenceName(access.userName, access.userEmail));
+    // Keep lock and audit ownership per session. Group avatars without publishing credential ids.
+    const agentId = createHash("sha256")
+      .update(`${root.id}:${actor.credentialKind}:${actor.credentialId}`)
+      .digest("base64url");
 
     let session: AgentSession | null = null;
     // The connection can be lost before the session object exists.
@@ -664,6 +668,7 @@ export class AgentSessions {
         url: this.options.collab.url,
         agentToken: this.options.collab.agentToken,
         sessionId: row.id,
+        agentId,
         sessionSecret: secret.secret,
         label,
         rootDocId: root.id,
@@ -706,14 +711,23 @@ export class AgentSessions {
         onEnded: (ended) => {
           const current = this.open.get(key);
           if (current) {
-            void current.then((value) => {
-              if (value === ended && this.open.get(key) === current) this.open.delete(key);
-            });
+            void current.then(
+              (value) => {
+                if (value === ended && this.open.get(key) === current) this.open.delete(key);
+              },
+              () => undefined, // openTarget evicts failed starts.
+            );
           }
         },
       },
     );
-    await session.audit("agent.session_start", ownerId);
+    try {
+      await session.audit("agent.session_start", ownerId);
+    } catch (error) {
+      // A failed start evicts the cache entry, so it must not leave a live avatar behind.
+      await session.end("start_failed");
+      throw error;
+    }
     this.log({ level: "info", message: "Agent session started", agentSessionId: row.id });
     if (early.lost !== null) void session.end("connection_lost");
     return session;

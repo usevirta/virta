@@ -221,7 +221,7 @@ it("checks draft scope, workspace and membership before opening collab for reads
   const { actor } = await setup(["read", "write", "library"]);
   const sql = new DatabaseSync(":memory:");
   sql.exec(`
-    CREATE TABLE users (id, name);
+    CREATE TABLE users (id, name, email);
     CREATE TABLE libraries (id, workspace_id, scope, project_id, doc_id);
     CREATE TABLE workspace_members (workspace_id, user_id, role);
     CREATE TABLE project_members_override (project_id, user_id, role);
@@ -245,7 +245,7 @@ it("checks draft scope, workspace and membership before opening collab for reads
   registerTokenTools(registry);
   registerTokenWrites(registry, { db });
   try {
-    sql.prepare("INSERT INTO users VALUES (?, 'Member')").run(actor.userId);
+    sql.prepare("INSERT INTO users VALUES (?, 'Member', NULL)").run(actor.userId);
     const foreign = randomUUID();
     const member = sql.prepare("INSERT INTO workspace_members VALUES (?, ?, ?)");
     member.run(foreign, actor.userId, "admin");

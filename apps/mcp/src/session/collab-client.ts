@@ -17,6 +17,8 @@ export type AgentCollabOptions = {
   /** The MCP server's agent-only collab credential (COLLAB_AGENT_TOKEN). */
   agentToken: string;
   sessionId: string;
+  /** Shared by sessions using the same credential on this root. */
+  agentId: string;
   /** The session's secret; the collab server checks it against the session row's hash. */
   sessionSecret: string;
   /** Presence label, `<client name> · <user name>`. */
@@ -60,6 +62,7 @@ type IncomingMessage = { readVarString: () => string; readVarUint: () => number 
 /** A document's provider and the server's view of the connection's write access. */
 type Attached = {
   provider: HocuspocusProvider;
+  denied: string | null;
   /** Read-only as announced at authentication or by a later access message. */
   readOnly: boolean;
   /** An update was refused (sync status "not applied"): the local copy has diverged. */
@@ -76,9 +79,7 @@ type Attached = {
  */
 export class AgentCollabClient {
   private readonly socket: HocuspocusProviderWebsocket;
-  private readonly providers = new Map<string, Promise<Attached>>();
-  /** The opened documents, by id, once their provider synced. */
-  private readonly attached = new Map<string, Attached>();
+  private readonly providers = new Map<string, { attached: Attached; ready: Promise<Attached> }>();
   private presence: PresencePublisher | null = null;
   private closed = false;
   private socketOpened = false;
@@ -113,6 +114,7 @@ export class AgentCollabClient {
       if (!root.awareness) throw new CollabUnavailableError("Root document without awareness");
       client.presence = createPresencePublisher(root.awareness, {
         id: options.sessionId,
+        agentId: options.agentId,
         kind: "agent",
         name: options.label,
         avatar: null,
@@ -137,16 +139,10 @@ export class AgentCollabClient {
    */
   release(docId: string): void {
     if (docId === this.options.rootDocId) return;
-    const pending = this.providers.get(docId);
-    if (!pending) return;
+    const entry = this.providers.get(docId);
+    if (!entry) return;
     this.providers.delete(docId);
-    this.attached.delete(docId);
-    pending.then(
-      ({ provider }) => {
-        provider.destroy();
-      },
-      () => undefined,
-    );
+    entry.attached.provider.destroy();
   }
 
   /** Whether a document is open on this connection. */
@@ -211,11 +207,7 @@ export class AgentCollabClient {
       this.lost("collab refused a write to the project document");
       return;
     }
-    if (this.attached.get(docId) === attached) {
-      this.attached.delete(docId);
-      this.providers.delete(docId);
-    }
-    attached.provider.destroy();
+    if (this.providers.get(docId)?.attached === attached) this.release(docId);
   }
 
   private lost(reason: string): void {
@@ -228,46 +220,37 @@ export class AgentCollabClient {
     if (this.closed) return;
     this.closed = true;
     this.presence?.destroy();
-    for (const pending of this.providers.values()) {
-      pending.then(
-        ({ provider }) => {
-          provider.destroy();
-        },
-        () => undefined,
-      );
-    }
+    // Destroy removes the local awareness state and flushes it before detaching the route.
+    // Do this while the shared socket is still open, even for documents mid-sync.
+    for (const { attached } of this.providers.values()) attached.provider.destroy();
     this.providers.clear();
-    this.attached.clear();
     this.socket.destroy();
   }
 
   private provider(docId: string): Promise<Attached> {
     if (this.closed) return Promise.reject(new CollabUnavailableError("Collab client closed"));
-    let pending = this.providers.get(docId);
-    if (!pending) {
-      const opening = this.attach(docId);
-      pending = opening;
-      this.providers.set(docId, opening);
-      opening.then(
-        (attached) => {
-          if (this.providers.get(docId) === opening) this.attached.set(docId, attached);
-        },
-        () => {
-          if (this.providers.get(docId) === opening) this.providers.delete(docId);
-        },
-      );
-    }
-    return pending;
+    const current = this.providers.get(docId);
+    if (current) return current.ready;
+    const attached = this.attach(docId);
+    const ready = this.sync(attached).catch((error: unknown) => {
+      if (this.providers.get(docId)?.attached === attached) {
+        this.providers.delete(docId);
+        attached.provider.destroy();
+      }
+      throw error;
+    });
+    this.providers.set(docId, { attached, ready });
+    return ready;
   }
 
-  private async attach(docId: string): Promise<Attached> {
-    let denied: string | null = null;
+  private attach(docId: string): Attached {
     const provider = new HocuspocusProvider({
       websocketProvider: this.socket,
       name: documentName(docId),
       // CLOSE is processed asynchronously. Give each attachment its own routing key so a
       // reopen cannot land on the closing connection or receive its late replies.
       sessionAwareness: true,
+      ...(docId === this.options.rootDocId ? {} : { awareness: null }),
       document: new Y.Doc(),
       token: agentCollabToken({
         sessionId: this.options.sessionId,
@@ -275,12 +258,18 @@ export class AgentCollabClient {
         agentToken: this.options.agentToken,
       }),
       onAuthenticationFailed: ({ reason }) => {
-        denied = reason;
+        attached.denied = reason;
         // A refusal after the document opened means access was revoked meanwhile.
         if (provider.isSynced) this.lost(`collab refused access: ${reason}`);
       },
     });
-    const attached: Attached = { provider, readOnly: false, refused: false, waiters: new Set() };
+    const attached: Attached = {
+      provider,
+      denied: null,
+      readOnly: false,
+      refused: false,
+      waiters: new Set(),
+    };
     provider.on("authenticated", ({ scope }: { scope: string }) => {
       attached.readOnly = scope === "readonly";
     });
@@ -305,15 +294,17 @@ export class AgentCollabClient {
       }
     });
     provider.attach();
-    try {
-      await this.until(() => provider.isSynced || denied !== null, attached, "sync");
-    } catch (error) {
-      provider.destroy();
-      throw error;
-    }
-    if (denied !== null) {
-      provider.destroy();
-      throw new CollabUnavailableError(`Collab refused the document: ${String(denied)}`);
+    return attached;
+  }
+
+  private async sync(attached: Attached): Promise<Attached> {
+    await this.until(
+      () => attached.provider.isSynced || attached.denied !== null,
+      attached,
+      "sync",
+    );
+    if (attached.denied !== null) {
+      throw new CollabUnavailableError(`Collab refused the document: ${attached.denied}`);
     }
     return attached;
   }
@@ -332,6 +323,10 @@ export class AgentCollabClient {
         done();
         resolve();
       };
+      const onDestroy = () => {
+        done();
+        reject(new CollabUnavailableError("Collab document closed"));
+      };
       const timer = setTimeout(() => {
         done();
         if (!this.socketOpened) reject(new ConflictError("Collab server unreachable"));
@@ -339,10 +334,12 @@ export class AgentCollabClient {
       }, timeoutMs);
       const done = () => {
         clearTimeout(timer);
+        provider.off("destroy", onDestroy);
         for (const event of events) provider.off(event, onEvent);
         attached.waiters.delete(onEvent);
       };
       for (const event of events) provider.on(event, onEvent);
+      provider.on("destroy", onDestroy);
       attached.waiters.add(onEvent);
     });
   }

@@ -6,6 +6,7 @@ const options = {
   url: "ws://localhost:3102",
   agentToken: "a".repeat(64),
   sessionId: crypto.randomUUID(),
+  agentId: "test-agent",
   sessionSecret: "a".repeat(64),
   label: "Test",
   rootDocId: crypto.randomUUID(),
@@ -13,6 +14,39 @@ const options = {
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+it("shares providers, publishes only on the root and clears awareness before closing the socket", async () => {
+  vi.spyOn(HocuspocusProviderWebsocket.prototype, "connect").mockResolvedValue(undefined);
+  const attach = vi.spyOn(HocuspocusProviderWebsocket.prototype, "attach");
+  const connecting = AgentCollabClient.connect(options);
+  const root = attach.mock.calls[0]![0];
+  root.synced = true;
+  const client = await connecting;
+  const socket = root.configuration.websocketProvider;
+  const onDestroy = vi.fn(() => root.awareness?.getLocalState());
+  socket.on("destroy", onDestroy);
+  try {
+    expect(await client.open(options.rootDocId)).toBe(root.document);
+    expect(root.awareness?.getLocalState()).toMatchObject({
+      presence: { actor: { id: options.sessionId, agentId: options.agentId } },
+    });
+    const id = crypto.randomUUID();
+    const reads = [client.open(id), client.open(id)];
+    expect(attach).toHaveBeenCalledTimes(2);
+    const source = attach.mock.calls[1]![0];
+    expect(source.awareness).toBeNull();
+    source.synced = true;
+    for (const doc of await Promise.all(reads)) expect(doc).toBe(source.document);
+    const pending = client.open(crypto.randomUUID());
+    client.close();
+    await expect(pending).rejects.toThrow("Collab document closed");
+    expect(onDestroy).toHaveReturnedWith(null);
+    expect(socket.configuration.providerMap.size).toBe(0);
+  } finally {
+    client.close();
+  }
+  expect(onDestroy).toHaveBeenCalledOnce();
 });
 
 it("reports an unreachable collab server when the socket never opens", async () => {
