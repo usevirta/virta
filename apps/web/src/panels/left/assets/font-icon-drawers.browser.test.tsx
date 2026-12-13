@@ -6,6 +6,7 @@ import { expect, it } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { AssetUrlStoreContext } from "../../../canvas/frame/useAssetResolver";
+import { createSelectionStore } from "../../../canvas/selection/selection-store";
 import { tokenFixture } from "../../../features/tokens/test-fixture";
 import { openPanel } from "../../../shell/panels/registry";
 import { Shell } from "../../../shell/Shell";
@@ -67,12 +68,18 @@ for (const mode of ["classic", "focus"] as const) {
       });
       store.start();
       try {
+        const panel = {
+          project,
+          selection: createSelectionStore(),
+          pageOps: { role: "editor" },
+          boards: [],
+        } as unknown as LeftPanelValue;
         await render(
           <ThemeProvider>
             <ToastProvider>
               <UiPrefsProvider saved={{ mode, theme }}>
                 <MemoryRouter>
-                  <LeftPanelContext value={{ project } as LeftPanelValue}>
+                  <LeftPanelContext value={panel}>
                     <AssetUrlStoreContext value={store.previews}>
                       <ProjectAssetsContext value={store}>
                         <Shell

@@ -218,6 +218,7 @@ function Boards({ panel }: { panel: LeftPanelValue }) {
                     <button
                       type="button"
                       className="lt-main"
+                      aria-label={board.name}
                       aria-current={current ? "true" : undefined}
                       onClick={() => {
                         onBoardChange(board.id);
