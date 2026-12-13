@@ -52,6 +52,8 @@ const PROJECT: Project = {
   archivedAt: null,
 };
 
+// Browser test files share one origin (and its localStorage) while they run in parallel, so the
+// mode is saved here instead of read from the cache another file may have set to Focus.
 async function open(
   collab: FakeCollab,
   onLeave: () => void = () => undefined,
@@ -61,7 +63,7 @@ async function open(
   const screen = await render(
     <ThemeProvider>
       <ToastProvider>
-        <UiPrefsProvider saved={null}>
+        <UiPrefsProvider saved={{ mode: "classic", theme: "system" }}>
           <CollabContext value={{ connect: collab.connect }}>
             <MemoryRouter>
               <EditorRoute

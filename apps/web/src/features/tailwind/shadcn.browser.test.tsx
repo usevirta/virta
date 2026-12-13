@@ -41,7 +41,10 @@ it.each(recipes)(
     try {
       await expect.poll(() => host.childElementCount).toBeGreaterThan(0);
       expect(host.shadowRoot).toBeNull();
-      await expect.element(surface).toMatchScreenshot(tag + ".png");
+      // Reference screenshots are recorded on macOS; fonts and rasterising differ on other systems.
+      if (navigator.userAgent.includes("Macintosh")) {
+        await expect.element(surface).toMatchScreenshot(tag + ".png");
+      }
     } finally {
       surface.remove();
     }
