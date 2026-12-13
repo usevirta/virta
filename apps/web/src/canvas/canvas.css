@@ -140,6 +140,15 @@
 }
 
 /* The workshop timer and results sit in the same corner: the tip stacks above them. */
+/* The spotlight chip owns the same corner while presenting. */
+.v-canvas-wrap:has(.pr-spot) .bd-hint {
+  bottom: 62px;
+}
+
+.v-app[data-mode="focus"] .v-canvas-wrap:has(.pr-spot) .bd-hint {
+  bottom: 70px;
+}
+
 .v-canvas-wrap:has(.ws-live > :first-child) .bd-hint {
   bottom: 62px;
 }
