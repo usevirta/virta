@@ -87,6 +87,8 @@
 .ws-list {
   min-height: min(96px, 20dvh);
   overflow-y: auto;
+  /* Results reorder the rows: keep the reset to the top instead of following the old row. */
+  overflow-anchor: none;
   overscroll-behavior: contain;
   scroll-padding-block: var(--sp-2);
 }

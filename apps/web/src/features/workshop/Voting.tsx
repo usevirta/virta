@@ -8,7 +8,14 @@ import {
   type BoardVoting,
   type NodeId,
 } from "@virta/schema";
-import { useContext, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { initialsOf } from "../../app/layout/initials";
 import { useCamera } from "../../canvas/camera-hooks";
 import { boardToScreen } from "../../canvas/coords";
@@ -91,10 +98,17 @@ export function Voting({ scope, close }: { scope: Workshop; close: () => void })
     camera.zoomToSelection();
     close();
   }
+  const resetScroll = useRef(false);
+  const phase = !current ? "setup" : results ? "results" : "active";
+  // The rows change after the session updates, so reset the scroll once the new phase renders.
+  useLayoutEffect(() => {
+    if (!resetScroll.current) return;
+    resetScroll.current = false;
+    list.current?.scrollTo(0, 0);
+  }, [phase]);
   function focusList() {
+    resetScroll.current = true;
     list.current?.focus({ preventScroll: true });
-    // The rows change after the session updates, so reset the scroll once they render.
-    requestAnimationFrame(() => list.current?.scrollTo(0, 0));
   }
   return (
     <Stack className="ws-voting">
@@ -226,8 +240,8 @@ export function Voting({ scope, close }: { scope: Workshop; close: () => void })
           <Button
             variant="ghost"
             onClick={() => {
-              setAgain(session);
               focusList();
+              setAgain(session);
             }}
           >
             {t("workshop.again")}
@@ -269,8 +283,8 @@ export function Voting({ scope, close }: { scope: Workshop; close: () => void })
             <Button
               variant="primary"
               onClick={() => {
-                endVoting(board);
                 focusList();
+                endVoting(board);
               }}
             >
               {t("workshop.end")}

@@ -151,7 +151,13 @@ it("keeps the voting summary and actions in view while scrolling through named f
   expect(list.element().scrollHeight).toBeGreaterThan(list.element().clientHeight);
   const top = summary.getBoundingClientRect().top;
   await userEvent.keyboard("{End}");
-  await expect.poll(() => list.element().scrollTop).toBeGreaterThan(0);
+  // End scrolls smoothly: wait until it reaches the bottom so it cannot undo the later reset.
+  await expect
+    .poll(() => {
+      const el = list.element();
+      return el.scrollHeight - el.clientHeight - el.scrollTop;
+    })
+    .toBeLessThanOrEqual(1);
   expect(summary.getBoundingClientRect().top).toBeCloseTo(top, 0);
   expect(end.getBoundingClientRect().bottom).toBeLessThanOrEqual(rect.bottom);
   await dialog.getByRole("button", { name: "End and show results" }).click();
