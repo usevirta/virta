@@ -54,13 +54,19 @@ async function openSource(page: Page, rootDocId: string, sourceDocId: string): P
   })()`);
 }
 
-type SourceState = { readOnly: boolean; rejected: boolean; status: string; html: string };
+type SourceState = {
+  readOnly: boolean;
+  rejected: boolean;
+  pendingLocal: boolean;
+  status: string;
+  html: string;
+};
 
 async function sourceState(page: Page): Promise<SourceState> {
   return page.evaluate<SourceState>(`(() => {
     const { source } = window.__lockTest;
-    const { readOnly, rejected, status } = source.getSnapshot();
-    return { readOnly, rejected, status, html: source.doc.getText("html").toJSON() };
+    const { readOnly, rejected, pendingLocal, status } = source.getSnapshot();
+    return { readOnly, rejected, pendingLocal, status, html: source.doc.getText("html").toJSON() };
   })()`);
 }
 
@@ -171,11 +177,13 @@ test("a page lock shows the holder to others and keeps their writes out", async 
         ).toContainText(holderName);
       });
 
-      await test.step("writes from someone without the lock are rejected and flagged", async () => {
+      await test.step("writes from someone without the lock stay local and never reach the server", async () => {
         await openSource(other, rootDocId, String(sourceDocId));
         expect(await sourceState(other)).toMatchObject({ readOnly: true, html: "<p>holder</p>" });
         await writeSource(other, "<p>intruder</p>");
-        await expect.poll(async () => (await sourceState(other)).rejected).toBe(true);
+        // The replica does not send them: they stay a local draft (a branch to resolve later).
+        await expect.poll(async () => (await sourceState(other)).pendingLocal).toBe(true);
+        expect(await sourceState(other)).toMatchObject({ readOnly: true, rejected: false });
         await writeSource(page, "<p>more</p>");
         await expect.poll(async () => (await sourceState(page)).status).toBe("synced");
         expect((await sourceState(page)).html).not.toContain("intruder");
