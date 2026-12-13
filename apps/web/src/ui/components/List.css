@@ -51,9 +51,13 @@ button.v-row {
 }
 
 .v-row__meta {
-  color: var(--faint);
+  color: var(--muted);
   font-size: var(--fs-micro);
   flex: none;
+}
+
+.v-row.is-active .v-row__meta {
+  color: var(--text);
 }
 
 .v-row__end {

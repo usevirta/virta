@@ -37,7 +37,7 @@
 }
 
 .v-field__post {
-  color: var(--faint);
+  color: var(--muted);
   font-size: var(--fs-micro);
   flex: none;
 }
@@ -86,4 +86,9 @@
 .v-search .v-input {
   padding-left: 30px;
   border-radius: var(--r-pill);
+}
+
+.v-field input::placeholder {
+  color: var(--muted);
+  opacity: 1;
 }

@@ -5,6 +5,7 @@ import type { ReactElement, ReactNode } from "react";
 import "./Tooltip.css";
 
 export const TOOLTIP_DELAY_MS = 400;
+const KEYBOARD_FOCUS = ":focus-visible";
 const TOOLTIP_SKIP_DELAY_MS = 250;
 
 export type TooltipProps = {
@@ -21,7 +22,7 @@ export type TooltipProps = {
   children: ReactElement;
 };
 
-/** Tooltip shown after a short delay on hover, immediately on keyboard focus. */
+/** Tooltip shown after a short delay on hover, immediately on keyboard focus (focus-visible only). */
 export function Tooltip({
   content,
   kbd,
@@ -33,7 +34,15 @@ export function Tooltip({
   return (
     <Primitive.Provider delayDuration={TOOLTIP_DELAY_MS} skipDelayDuration={TOOLTIP_SKIP_DELAY_MS}>
       <Primitive.Root open={open}>
-        <Primitive.Trigger asChild>{children}</Primitive.Trigger>
+        <Primitive.Trigger
+          asChild
+          // Focus moved by a script after a pointer action (a popover taking focus) is not a hint.
+          onFocus={(event) => {
+            if (!event.currentTarget.matches(KEYBOARD_FOCUS)) event.preventDefault();
+          }}
+        >
+          {children}
+        </Primitive.Trigger>
         <Primitive.Portal container={container}>
           <Primitive.Content className="v-tip" {...positionProps(placement, 6)}>
             {content}

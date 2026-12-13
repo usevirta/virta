@@ -49,13 +49,20 @@
   white-space: nowrap;
 }
 
+/* Items start stacked under the pointer: they take no hover until they have settled. */
 @keyframes v-radial-in {
   from {
     transform: translate(0, 0) scale(0.3);
     opacity: 0;
+    pointer-events: none;
+  }
+
+  99% {
+    pointer-events: none;
   }
 
   to {
+    pointer-events: auto;
     transform: translate(var(--dx), var(--dy)) scale(1);
     opacity: 1;
   }

@@ -32,7 +32,7 @@
 
 .v-input::placeholder,
 .v-textarea::placeholder {
-  color: var(--faint);
+  color: var(--muted);
 }
 
 .v-input:disabled,

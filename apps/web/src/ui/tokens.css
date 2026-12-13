@@ -122,7 +122,7 @@ html[data-theme="light"],
   --line: #dadde2;
   --line-strong: #b9bec6;
   --text: #16191e;
-  --muted: #646c78;
+  --muted: #5f6772;
   --faint: #959ca7;
   --accent: #5b3df5;
   --accent-hover: #4c2fe0;
@@ -139,8 +139,8 @@ html[data-theme="light"],
   --success-soft: #e2f5ee;
   --rec: #e22427;
   --grid-overlay: #e5484d;
-  --c1: #e8590c;
-  --c2: #0f9d6e;
+  --c1: #c94f0a;
+  --c2: #0a845b;
   --c3: #d33a82;
   --agent: #06677f;
   --agent-ink: #ffffff;
