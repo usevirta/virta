@@ -9,7 +9,7 @@ import {
 
 describe("effectiveScopes", () => {
   it("defaults to read and requires explicit approval for every new permission", () => {
-    expect(DEFAULT_MCP_SCOPES).toEqual(["read"]);
+    expect(DEFAULT_MCP_SCOPES).toEqual(MCP_SCOPES);
     expect(MCP_SCOPES.filter(requiresOptIn)).toEqual([
       "projects",
       "guests",

@@ -23,7 +23,11 @@ export const MCP_SCOPES = [
   "wireframe",
   ...OPT_IN_SCOPES,
 ] as const;
-export const DEFAULT_MCP_SCOPES = ["read"] as const;
+/**
+ * Asked for when a client names no scope, and advertised in the MCP challenge: everything. The
+ * consent screen grants the core scopes the role allows and leaves each opt-in scope unchecked.
+ */
+export const DEFAULT_MCP_SCOPES = MCP_SCOPES;
 export const MCP_CREDENTIAL_LIMITS = {
   read: { limit: 600, windowSeconds: 60 },
   write: { limit: 60, windowSeconds: 60 },

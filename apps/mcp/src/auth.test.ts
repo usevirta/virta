@@ -86,7 +86,7 @@ describe("bearer authentication over HTTP", () => {
     const header = res.headers.get("www-authenticate") ?? "";
     expect(header).toMatch(/^Bearer /);
     expect(header).toContain(`resource_metadata="${METADATA_URL}"`);
-    expect(header).toContain('scope="read"');
+    expect(header).toContain(`scope="${MCP_SCOPES.join(" ")}"`);
     expect(header).not.toContain("error=");
     expect(seen).toEqual([]);
   });
