@@ -118,6 +118,19 @@ export function wireToolName(name: string): string {
   return name.replaceAll(".", "_");
 }
 
+const STANDARD_FORMATS = new Set([
+  "date-time",
+  "date",
+  "time",
+  "duration",
+  "email",
+  "hostname",
+  "ipv4",
+  "ipv6",
+  "uri",
+  "uri-reference",
+  "uuid",
+]);
 const SCALAR_TYPES = ["string", "number", "boolean", "null"];
 /** Any JSON value, typed at every level (arrays need `items`, which ChatGPT checks). */
 const ANY_JSON_VALUE = {
@@ -131,7 +144,8 @@ const ANY_JSON_VALUE = {
 /**
  * The advertised copy of an input schema, in the subset every client accepts (ChatGPT rejects
  * some 2020-12 keywords): no dialect, no regex next to `format: "uuid"`, `anyOf` for `oneOf`,
- * tuples as bounded arrays, no `propertyNames` or `contentEncoding`. Arguments are still
+ * tuples as bounded arrays, no `propertyNames`, `contentEncoding`, Unicode property regexes or
+ * non-standard formats. Arguments are still
  * validated with the full zod schema.
  */
 export function compactSchema(value: unknown): unknown {
@@ -145,6 +159,10 @@ export function compactSchema(value: unknown): unknown {
   for (const [key, item] of Object.entries(schema)) {
     if (key === "$schema" || key === "propertyNames" || key === "contentEncoding") continue;
     if (uuid && key === "pattern") continue;
+    // ChatGPT compiles patterns with a regex engine without Unicode property escapes, and
+    // rejects formats outside the standard set: such constraints stay server side only.
+    if (key === "pattern" && typeof item === "string" && /\\[pP]\{/.test(item)) continue;
+    if (key === "format" && typeof item === "string" && !STANDARD_FORMATS.has(item)) continue;
     if (key === "oneOf") {
       result["anyOf"] = compactSchema(item);
       continue;
