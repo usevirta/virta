@@ -66,7 +66,7 @@ describe("MCP read tools", () => {
 
   it("lists the tools with strict input schemas and operation annotations", async () => {
     const { tools } = await client.listTools();
-    expect(tools.map((tool) => tool.name).sort()).toEqual([
+    expect(tools.map((tool) => tool.name.replaceAll("_", ".")).sort()).toEqual([
       "asset.alias",
       "asset.delete",
       "asset.get",
@@ -302,7 +302,7 @@ describe("MCP read tools", () => {
     };
     for (const tool of tools) {
       expect(tool.inputSchema, tool.name).toMatchObject({ additionalProperties: false });
-      const write = writes[tool.name];
+      const write = writes[tool.name.replaceAll("_", ".")];
       expect(tool.annotations, tool.name).toMatchObject(
         write ? { readOnlyHint: false, ...write } : { readOnlyHint: true },
       );

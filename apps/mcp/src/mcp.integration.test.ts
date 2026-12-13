@@ -106,14 +106,14 @@ describe("MCP server over Streamable HTTP", () => {
   it("lists the registered tools with their input schemas", async () => {
     const client = await connect();
     const { tools } = await client.listTools();
-    expect(tools.map((tool) => tool.name)).toEqual([
+    expect(tools.map((tool) => tool.name.replaceAll("_", "."))).toEqual([
       "stub.echo",
       "stub.locked",
       "stub.orphans",
       "stub.crash",
       "stub.write",
     ]);
-    const echo = tools.find((tool) => tool.name === "stub.echo");
+    const echo = tools.find((tool) => tool.name === "stub_echo");
     expect(echo).toMatchObject({ title: "Echo", description: "Returns its input and the caller" });
     expect(echo?.inputSchema).toMatchObject({
       type: "object",

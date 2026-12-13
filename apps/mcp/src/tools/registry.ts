@@ -110,6 +110,14 @@ export function defineTool<S extends z.ZodObject>(
   return definition;
 }
 
+/**
+ * The name a tool is advertised under: dots become underscores, since some clients (ChatGPT)
+ * only accept letters, digits, underscores and hyphens. Calls by the dotted name still resolve.
+ */
+export function wireToolName(name: string): string {
+  return name.replaceAll(".", "_");
+}
+
 function requiredScopes(
   { permission, draftTarget }: ToolDefinition,
   args: unknown,
@@ -141,10 +149,11 @@ export class ToolRegistry {
   constructor(private readonly options: ToolRegistryOptions = {}) {}
 
   register<S extends z.ZodObject>(definition: ToolDefinition<S>): this {
-    if (this.tools.has(definition.name)) {
+    const key = wireToolName(definition.name);
+    if (this.tools.has(key)) {
       throw new Error(`Tool ${definition.name} is already registered`);
     }
-    this.tools.set(definition.name, definition);
+    this.tools.set(key, definition);
     return this;
   }
 
@@ -178,7 +187,7 @@ export class ToolRegistry {
         return "read";
       }
       if (method !== "tools/call" || typeof params?.name !== "string") continue;
-      const definition = this.tools.get(params.name);
+      const definition = this.tools.get(wireToolName(params.name));
       if (definition) {
         const missing = requiredScopes(definition, params.arguments).find(
           (scope) => !scopes.includes(scope),
@@ -220,7 +229,7 @@ export class ToolRegistry {
     signal: AbortSignal = new AbortController().signal,
     mcpSessionId: string | null = null,
   ): Promise<CallToolResult> {
-    const definition = this.tools.get(name);
+    const definition = this.tools.get(wireToolName(name));
     if (!definition) return toolError(new NotFoundError(`Unknown tool ${name}`));
     const admitted = this.admit(definition, args, actor);
     if (!admitted.ok) return admitted.result;
@@ -236,7 +245,7 @@ export class ToolRegistry {
   install(server: McpServer, actorOf: (ctx: ServerContext) => McpActor | null): void {
     for (const definition of this.tools.values()) {
       server.registerTool(
-        definition.name,
+        wireToolName(definition.name),
         {
           title: definition.title,
           description: definition.description,
@@ -302,12 +311,17 @@ export class ToolRegistry {
     }
     server.server.use("tools/call", async (request, ctx, next) => {
       const params = (request.params ?? {}) as { name?: unknown; arguments?: unknown };
-      const definition = typeof params.name === "string" ? this.tools.get(params.name) : undefined;
+      const name = typeof params.name === "string" ? wireToolName(params.name) : undefined;
+      const definition = name === undefined ? undefined : this.tools.get(name);
       if (definition) {
         const admitted = this.admit(definition, params.arguments, actorOf(ctx));
         if (!admitted.ok) return admitted.result;
       }
-      return next(request, ctx);
+      // A call by the dotted name reaches the tool registered under its wire name.
+      return next(
+        name === undefined ? request : { ...request, params: { ...request.params, name } },
+        ctx,
+      );
     });
   }
 
