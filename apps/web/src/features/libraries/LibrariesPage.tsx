@@ -1,23 +1,14 @@
-import {
-  can,
-  createComponent,
-  newId,
-  readComponents,
-  type Component,
-  type ComponentId,
-  type ProjectDocAccessor,
-} from "@virta/schema";
+import { can } from "@virta/schema";
 import { useId, useRef, useState, type FormEvent } from "react";
 import { isApiError } from "../../app/api-client";
 import { useApi } from "../../app/api-context";
 import { initialsOf } from "../../app/layout/initials";
 import { useApiResource, type Resource } from "../../app/use-api-resource";
 import { useErrorMessage } from "../../app/use-error-message";
+import { ProjectDocIdContext, SubdocPoolContext } from "../../collab/usePageSource";
 import { useProjectDoc } from "../../collab/useProjectDoc";
-import { useYValue } from "../../collab/useYValue";
 import { useFormat, useT } from "../../i18n/hooks";
 import { nameColor } from "../../locks/holder";
-import { newComponentTag } from "../../panels/left/components/components-model";
 import { useLeftPanel } from "../../panels/left/left-context";
 import { definePanel, openPanel, type PanelProps } from "../../shell/panels/registry";
 import {
@@ -32,13 +23,13 @@ import {
   Tab,
   TabList,
   Tabs,
-  Table,
   Text,
   useToast,
 } from "../../ui";
 import { NameModal } from "../workspaces/NameModal";
 import { useWorkspaces } from "../workspaces/workspaces-context";
-import { ChangeRow } from "./ChangeRow";
+import { DraftRows, VersionChanges } from "./ChangeRow";
+import { ComponentGallery } from "./ComponentGallery";
 import { CopyLibraryDialog } from "./CopyLibraryDialog";
 import {
   LIBRARY_NAME_MAX,
@@ -53,8 +44,8 @@ import {
   type LibraryChanges,
   type LibraryVersion,
 } from "./libraries-api";
-import { LIBRARY_COMPONENT_EDITOR } from "./LibraryComponentPage";
 import { LIBRARIES_MANAGER, LIBRARY_PAGE } from "./LibraryPage";
+import { LibraryTokens } from "./LibraryTokens";
 import { LibraryUpdates, type LinkProject } from "./LibraryUpdates";
 import { notifyLinksChanged } from "./LinkedLibrariesLoader";
 import { PublishDialog } from "./PublishDialog";
@@ -68,16 +59,10 @@ export type LibrariesParams = {
   projectName?: string;
 };
 
-const TABS = ["versions", "components"] as const;
+const TABS = ["versions", "components", "tokens"] as const;
 /** Opened from a project, the manager starts on the library's link to it (M5-12). */
 const PROJECT_TABS = ["link", ...TABS] as const;
 type Tab = (typeof PROJECT_TABS)[number];
-
-const sameJson = <T,>(a: T, b: T) => a === b || JSON.stringify(a) === JSON.stringify(b);
-
-/** Variant combinations of a component: the product of its axes, 1 without axes. */
-const combinations = (component: Component) =>
-  (component.variants ?? []).reduce((total, axis) => total * axis.values.length, 1);
 
 /**
  * The libraries manager (07 · Global library, M5-10): the workspace libraries in a rail, and the
@@ -311,7 +296,7 @@ export function LibrariesPage({
               ))}
             </TabList>
           </Tabs>
-          <div className="cl-pane__body">
+          <div className="cl-pane__body" key={selected.id + tab}>
             {tab === "link" && linkProject ? (
               links.resource.status === "ready" ? (
                 <LibraryUpdates
@@ -353,7 +338,12 @@ export function LibrariesPage({
                 }}
               />
             ) : (
-              <LibraryComponents key={selected.id} library={selected} close={close} />
+              <LibraryDraft
+                key={selected.id}
+                library={selected}
+                tokens={tab === "tokens"}
+                close={close}
+              />
             )}
           </div>
         </section>
@@ -532,9 +522,7 @@ function LibraryVersions({
         </div>
         {pending.length > 0 ? (
           <div className="cl-draftlist">
-            {pending.map((change) => (
-              <ChangeRow key={`${change.kind}:${change.id}`} change={change} />
-            ))}
+            <DraftRows key={library.docId} library={library} draft={changes.data} />
           </div>
         ) : null}
       </div>
@@ -572,6 +560,7 @@ function LibraryVersions({
                     ? t("libraries.versions.noChangelog")
                     : version.changelog}
                 </p>
+                <VersionChanges libraryId={library.id} version={version} />
               </div>
             </li>
           ))}
@@ -581,8 +570,15 @@ function LibraryVersions({
   );
 }
 
-/** The components of the library draft, live from the library document. */
-function LibraryComponents({ library, close }: { library: Library; close: () => void }) {
+function LibraryDraft({
+  library,
+  close,
+  tokens,
+}: {
+  library: Library;
+  close: () => void;
+  tokens: boolean;
+}) {
   const t = useT("common");
   const doc = useProjectDoc(library.docId);
   if (doc.denied || doc.failure !== null || doc.openable === false) {
@@ -592,116 +588,22 @@ function LibraryComponents({ library, close }: { library: Library; close: () => 
       </EmptyState>
     );
   }
-  if (!doc.project || doc.openable === null) {
-    return <p role="status">{t("libraries.loading")}</p>;
-  }
-  return <ComponentsTable project={doc.project} library={library} close={close} />;
-}
-
-function ComponentsTable({
-  project,
-  library,
-  close,
-}: {
-  project: ProjectDocAccessor;
-  library: Library;
-  close: () => void;
-}) {
-  const t = useT("common");
-  const api = useApi();
-  const toast = useToast();
-  const errorMessage = useErrorMessage();
-  const components = useYValue(project.library.y, () => readComponents(project), sameJson) ?? [];
-  const [creating, setCreating] = useState(false);
-  const canEdit = can(library.role, "editGlobalLibrary");
-  const sorted = [...components].sort((a, b) => a.name.localeCompare(b.name));
-
-  const edit = (componentId: ComponentId) => {
-    close();
-    openPanel(LIBRARY_COMPONENT_EDITOR, { libraryId: library.id, componentId });
-  };
-  const create = async () => {
-    const id: ComponentId = newId<"ComponentId">();
-    setCreating(true);
-    try {
-      await librariesApi(api).createComponent(library.id, id);
-      const result = createComponent(
-        project,
-        {
-          id,
-          tag: newComponentTag(library.prefix, new Set(components.map((c) => c.tag))),
-          name: t("left.components.newName", { count: components.length + 1 }),
-          slots: [{ name: "" }],
-        },
-        {},
-        "user",
-      );
-      if (result.ok) edit(id);
-      else toast({ message: t(`components.editor.errors.${result.error}`), icon: "warning" });
-    } catch (error) {
-      toast({ message: errorMessage(error), icon: "warning" });
-    } finally {
-      setCreating(false);
-    }
-  };
-
+  if (!doc.project || doc.openable === null) return <p role="status">{t("libraries.loading")}</p>;
   return (
-    <>
-      <div className="cl-card cl-card__row">
-        <div>
-          <div className="v-title">{t("libraries.components.title")}</div>
-          <Text variant="micro">{t("libraries.components.draftNote")}</Text>
-        </div>
-        {canEdit ? (
-          <Button size="sm" disabled={creating} onClick={() => void create()}>
-            <Icon name="plus" />
-            {t("left.components.new")}
-          </Button>
-        ) : null}
-      </div>
-      {sorted.length === 0 ? (
-        <EmptyState icon="component" title={t("libraries.components.empty")} />
-      ) : (
-        <Table className="cl-table">
-          <thead>
-            <tr>
-              <th>{t("libraries.components.name")}</th>
-              <th>{t("libraries.components.tag")}</th>
-              <th>{t("libraries.components.variants")}</th>
-              <th>
-                <span className="v-visually-hidden">{t("libraries.components.actions")}</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {sorted.map((component) => (
-              <tr key={component.id}>
-                <td>{component.name}</td>
-                <td className="v-mono">{component.tag}</td>
-                <td>
-                  {combinations(component) > 1 ? (
-                    combinations(component)
-                  ) : (
-                    <span className="v-faint">{t("libraries.components.noVariants")}</span>
-                  )}
-                </td>
-                <td className="cl-t-end">
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => {
-                      edit(component.id);
-                    }}
-                  >
-                    {canEdit ? t("libraries.components.edit") : t("libraries.components.open")}
-                  </Button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
-      )}
-    </>
+    <ProjectDocIdContext value={library.docId}>
+      <SubdocPoolContext value={doc.subdocs}>
+        {tokens ? (
+          <LibraryTokens project={doc.project} />
+        ) : (
+          <ComponentGallery
+            project={doc.project}
+            library={library}
+            close={close}
+            canEdit={!doc.readOnly && can(library.role, "editGlobalLibrary")}
+          />
+        )}
+      </SubdocPoolContext>
+    </ProjectDocIdContext>
   );
 }
 

@@ -74,6 +74,12 @@ describe("allVariantCombos", () => {
     const { combos, total } = allVariantCombos(many);
     expect(total).toBe(256);
     expect(combos).toHaveLength(MAX_LIBRARY_CELLS);
+    expect(allVariantCombos(many, 0).total).toBe(256);
+    expect(allVariantCombos(many, 24, 255)).toEqual({
+      total: 256,
+      combos: [{ a0: "4", a1: "4", a2: "4", a3: "4" }],
+    });
+    expect(allVariantCombos(many, 24, 256).combos).toEqual([]);
   });
 });
 

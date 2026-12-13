@@ -53,10 +53,18 @@ export const LibraryChangeSchema = z.discriminatedUnion("kind", [
   }),
 ]);
 export type LibraryChange = z.infer<typeof LibraryChangeSchema>;
+/** A master of a linked library with its sources, as the project renders it. */
+export const LinkedComponentSchema = z.intersection(
+  Component,
+  z.object({ template: z.string(), css: z.string(), js: z.string() }),
+);
+export type LinkedComponent = z.infer<typeof LinkedComponentSchema>;
+
 export const LibraryChangesSchema = z.object({
   /** Latest published version the draft is compared to; null before the first publish. */
   base: z.number().int().positive().nullable(),
   changes: z.array(LibraryChangeSchema),
+  removed: z.object({ components: z.array(LinkedComponentSchema), tokens: z.unknown() }).optional(),
 });
 export type LibraryChanges = z.infer<typeof LibraryChangesSchema>;
 const Published = LibraryVersionSchema.extend({ changes: z.array(LibraryChangeSchema) });
@@ -85,13 +93,6 @@ export const LinkSchema = z.object({
 });
 export type Link = z.infer<typeof LinkSchema>;
 export const LinkListSchema = z.array(LinkSchema);
-
-/** A master of a linked library with its sources, as the project renders it. */
-export const LinkedComponentSchema = z.intersection(
-  Component,
-  z.object({ template: z.string(), css: z.string(), js: z.string() }),
-);
-export type LinkedComponent = z.infer<typeof LinkedComponentSchema>;
 
 const ComponentUpdate = z.object({
   kind: z.literal("component"),
@@ -178,6 +179,8 @@ export function librariesApi(api: Pick<ApiClient, "json">) {
       await api.json("DELETE", `/libraries/${libraryId}`, Deleted);
     },
     versionsPath: (libraryId: string) => `/libraries/${libraryId}/versions`,
+    versionChangesPath: (libraryId: string, versionId: string) =>
+      `/libraries/${libraryId}/versions/${versionId}/changes`,
     changesPath: (libraryId: string) => `/libraries/${libraryId}/changes`,
     /** Publishes the draft as the next version; rejects with `conflict` when nothing changed. */
     publish: (libraryId: string, changelog: string) =>

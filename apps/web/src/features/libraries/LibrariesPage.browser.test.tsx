@@ -1,6 +1,8 @@
-import { createComponent, newId, projectDoc } from "@virta/schema";
-import { beforeEach, describe, expect, it } from "vitest";
-import { page } from "vitest/browser";
+import { componentSourceDocId, createComponent, newId, projectDoc } from "@virta/schema";
+import { createCollection, createVariable, setValue, addMode } from "@virta/tokens";
+import { beforeAll, beforeEach, describe, expect, inject, it } from "vitest";
+import { commands, page, userEvent } from "vitest/browser";
+import { resolveRenderOrigin } from "../../canvas/frame/frame-env";
 import { fakeCollab, projectFixture } from "../../test/fake-collab";
 import { errorResponse, jsonResponse, type FakeCall } from "../../test/fake-fetch";
 import { renderApp } from "../../test/render-app";
@@ -79,6 +81,15 @@ async function openLibraries(tab?: string) {
   if (tab) await dialog.getByRole("tab", { name: tab }).click();
   return dialog;
 }
+
+beforeAll(async () => {
+  const version = "0123456789abcdef";
+  const url = `/runtime/${version}.js`;
+  await commands.serveScripts(new URL(resolveRenderOrigin(import.meta.env)!).host, {
+    "/runtime/manifest.json": JSON.stringify({ version, url }),
+    [url]: inject("runtimeBundle"),
+  });
+});
 
 beforeEach(async () => {
   await page.viewport(1440, 900);
@@ -173,11 +184,177 @@ describe("libraries manager", () => {
     await expect.element(dialog.getByText("Clean")).toBeVisible();
     expect(dialog.getByRole("button", { name: "Publish…" }).elements()).toHaveLength(0);
     await dialog.getByRole("tab", { name: "Components" }).click();
-    await expect.element(dialog.getByRole("cell", { name: "app-button" })).toBeVisible();
-    await expect.element(dialog.getByRole("button", { name: "Open" })).toBeVisible();
+    await dialog.getByRole("button", { name: /app-button/ }).click();
+    await expect.element(dialog.getByRole("button", { name: "Copy tag" })).toBeVisible();
+    expect(
+      dialog.getByRole("button", { name: "Open in component editor" }).elements(),
+    ).toHaveLength(0);
+    await dialog.getByRole("button", { name: "Back to components" }).click();
+    await expect.element(dialog.getByRole("button", { name: /app-button/ })).toHaveFocus();
     expect(dialog.getByRole("button", { name: "New library" }).elements()).toHaveLength(0);
     expect(dialog.getByRole("button", { name: "Rename" }).elements()).toHaveLength(0);
     expect(dialog.getByRole("button", { name: "New component" }).elements()).toHaveLength(0);
+  });
+
+  it("filters the live gallery and opens a keyboard-accessible matrix with props and slots", async () => {
+    const doc = projectFixture();
+    const project = projectDoc(doc);
+    const id = newId<"ComponentId">();
+    const variants = [
+      { name: "tone", values: ["primary", "secondary"] },
+      { name: "size", values: ["sm", "lg"] },
+    ];
+    expect(
+      createComponent(
+        project,
+        {
+          id,
+          name: "Button",
+          tag: "app-button",
+          category: "Actions",
+          variants,
+          props: [{ name: "label", type: "string", default: "Send" }],
+          slots: [{ name: "icon", default: "Arrow" }],
+        },
+        {},
+        "system",
+      ).ok,
+    ).toBe(true);
+    for (let i = 0; i < 32; i++) {
+      createComponent(
+        project,
+        { id: newId<"ComponentId">(), name: `Card ${i}`, tag: `app-card-${i}`, category: "Layout" },
+        {},
+        "system",
+      );
+    }
+    const collab = fakeCollab(doc, { status: "synced" });
+    await renderApp(
+      `/p/${PID}`,
+      routes("editor", { [`GET /workspaces/${WS}/libraries`]: jsonResponse([library()]) }),
+      collab,
+    );
+    const dialog = await openLibraries("Components");
+    const button = dialog.getByRole("button", { name: /app-button/ });
+    await expect.element(button.getByText("4 variants")).toBeVisible();
+    await expect.element(button.getByText("1 slot")).toBeVisible();
+    await expect
+      .element(dialog.getByTitle("Preview of Button"))
+      .toHaveAttribute("sandbox", "allow-scripts allow-forms");
+    await expect
+      .poll(() => collab.subdocsOpened())
+      .toContain(componentSourceDocId(library().docId, id));
+    const source = collab.subdoc(componentSourceDocId(library().docId, id))!;
+    source.getText("template").insert(0, "<button>Live master</button>");
+    await expect
+      .poll(() => (dialog.getByTitle("Preview of Button").element() as HTMLIFrameElement).srcdoc)
+      .toContain("Live master");
+    expect(dialog.element().querySelectorAll(".cl-component iframe").length).toBeLessThan(33);
+    const search = dialog.getByRole("searchbox", { name: "Search components" });
+    await search.fill("APP-BUTTON actions");
+    expect(dialog.getByText("Card 0").elements()).toHaveLength(0);
+    const filter = dialog.getByRole("combobox", { name: "Category" });
+    await filter.selectOptions("Layout");
+    await expect.element(dialog.getByText("No components found")).toBeVisible();
+    await filter.selectOptions("All categories");
+    await search.fill("");
+    await dialog.getByRole("radio", { name: "List" }).click();
+    await expect
+      .element(dialog.getByRole("radio", { name: "List" }))
+      .toHaveAttribute("aria-checked", "true");
+    (button.element() as HTMLButtonElement).focus();
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.element(dialog.getByRole("button", { name: /app-card-0\b/ })).toHaveFocus();
+    await userEvent.keyboard("{Home}{Enter}");
+    await expect.element(dialog.getByRole("button", { name: "Back to components" })).toHaveFocus();
+    const matrix = dialog.getByRole("region", { name: "Variants" });
+    for (const tone of ["primary", "secondary"])
+      for (const size of ["sm", "lg"]) {
+        await expect.element(matrix.getByText(`tone=${tone} · size=${size}`)).toBeVisible();
+      }
+    await expect
+      .element(dialog.getByRole("table", { name: "Props" }).getByText("Send"))
+      .toBeVisible();
+    await expect
+      .element(dialog.getByRole("table", { name: "Slots" }).getByText("Arrow"))
+      .toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(button).toHaveFocus();
+  });
+
+  it("shows draft swatches and values, token modes and on-demand version changes", async () => {
+    const doc = projectFixture();
+    const project = projectDoc(doc);
+    const { collectionId, modeId } = createCollection(
+      project,
+      { name: "Theme", modeName: "Day" },
+      "system",
+    );
+    const dark = addMode(project, collectionId, "Night", "system");
+    const color = createVariable(
+      project,
+      collectionId,
+      { name: "primary", type: "color" },
+      "system",
+    );
+    const size = createVariable(project, collectionId, { name: "gap", type: "number" }, "system");
+    setValue(project, collectionId, color.id, modeId, "#123456", "system");
+    setValue(project, collectionId, color.id, dark, "#ABCDEF", "system");
+    setValue(project, collectionId, size.id, modeId, 8, "system");
+    const id = newId<"ComponentId">();
+    createComponent(project, { id, name: "Button", tag: "app-button" }, {}, "system");
+    const path = `/libraries/${LIB}/versions/${VERSIONS[0]!.id}/changes`;
+    const { calls } = await renderApp(
+      `/p/${PID}`,
+      routes("editor", {
+        [`GET /workspaces/${WS}/libraries`]: jsonResponse([library({ latestVersion: 2 })]),
+        [`GET /libraries/${LIB}/versions`]: jsonResponse(VERSIONS),
+        [`GET /libraries/${LIB}/changes`]: jsonResponse({
+          base: 2,
+          changes: [
+            {
+              kind: "token",
+              type: "variable",
+              change: "added",
+              name: "primary",
+              id: `variable:${collectionId}:${color.id}`,
+            },
+            {
+              kind: "token",
+              type: "variable",
+              change: "added",
+              name: "gap",
+              id: `variable:${collectionId}:${size.id}`,
+            },
+            { kind: "component", change: "added", name: "Button", tag: "app-button", id },
+          ],
+        }),
+        [`GET ${path}`]: jsonResponse({
+          base: 1,
+          changes: [
+            { kind: "component", change: "changed", name: "Card", tag: "app-card", id: "old" },
+          ],
+        }),
+      }),
+      fakeCollab(doc, { status: "synced" }),
+    );
+    const dialog = await openLibraries("Draft & versions");
+    await expect.element(dialog.getByText("#123456")).toBeVisible();
+    expect(
+      getComputedStyle(dialog.element().querySelector(".cl-draftvalue .v-swatch")!).backgroundColor,
+    ).toBe("rgb(18, 52, 86)");
+    await expect.element(dialog.getByText("8", { exact: true })).toBeVisible();
+    await expect.element(dialog.getByTitle("Preview of Button")).toBeVisible();
+    await expect
+      .poll(() => (dialog.getByTitle("Preview of Button").element() as HTMLIFrameElement).srcdoc)
+      .toContain("#123456");
+    expect(calls.some((call) => call.url === path)).toBe(false);
+    await dialog.getByRole("button", { name: "Changes in v2" }).click();
+    await expect.element(dialog.getByText("<app-card>")).toBeVisible();
+    await dialog.getByRole("tab", { name: "Tokens" }).click();
+    const table = dialog.getByRole("table", { name: "Theme" });
+    await expect.element(table.getByRole("columnheader", { name: "Night" })).toBeVisible();
+    await expect.element(table.getByText("#ABCDEF")).toBeVisible();
   });
 
   it("refuses to delete a library that projects still link", async () => {
@@ -215,7 +392,8 @@ describe("libraries manager", () => {
     );
     const dialog = await openLibraries();
     await dialog.getByRole("tab", { name: "Components" }).click();
-    await dialog.getByRole("button", { name: "Edit" }).click();
+    await dialog.getByRole("button", { name: /app-button/ }).click();
+    await dialog.getByRole("button", { name: "Open in component editor" }).click();
     await expect.element(dialog).not.toBeInTheDocument();
     await expect.element(page.getByText("<app-button>")).toBeVisible();
     await expect.element(page.getByText("Acme UI")).toBeVisible();

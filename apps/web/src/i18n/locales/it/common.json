@@ -2611,7 +2611,8 @@
     "tabs": {
       "link": "Collegamento al progetto",
       "versions": "Bozza e versioni",
-      "components": "Componenti"
+      "components": "Componenti",
+      "tokens": "Token"
     },
     "fields": {
       "name": "Nome",
@@ -2650,13 +2651,30 @@
       "variants": "Varianti",
       "actions": "Azioni",
       "noVariants": "nessuna",
-      "edit": "Modifica",
-      "open": "Apri"
+      "edit": "Apri nell’editor dei componenti",
+      "open": "Apri",
+      "emptyBody": "Scegli “Nuovo componente” per creare il primo componente nella bozza. Pubblica la libreria per condividerlo con i progetti collegati.",
+      "emptyViewer": "Gli amministratori e gli editor possono aggiungere componenti alla bozza della libreria.",
+      "category": "Categoria",
+      "all": "Tutte le categorie",
+      "view": "Vista componenti",
+      "back": "Torna ai componenti",
+      "copy": "Copia tag",
+      "previous": "Varianti precedenti",
+      "next": "Varianti successive",
+      "slots_one": "{{count}} slot",
+      "slots_other": "{{count}} slot",
+      "slots_many": "{{count}} slot"
     },
     "change": {
       "added": "Aggiunto",
       "changed": "Modificato",
       "removed": "Rimosso"
+    },
+    "tokens": {
+      "empty": "Ancora nessun token o stile in questa libreria",
+      "styles": "Stili",
+      "value": "Valore"
     },
     "tokenType": {
       "variable": "Variabile",
@@ -2675,7 +2693,8 @@
       "none": "Non ancora pubblicata.",
       "latest": "Ultima",
       "noChangelog": "Nessun changelog.",
-      "unavailable": "Versioni non disponibili"
+      "unavailable": "Versioni non disponibili",
+      "changes": "Modifiche della v{{version}}"
     },
     "publish": {
       "action": "Pubblica…",

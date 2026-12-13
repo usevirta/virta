@@ -34,8 +34,11 @@ import {
   type PreviewSurface,
   type Playground,
 } from "./playground";
+import type { createPreviewCache } from "./preview-cache";
 
 type FrameProps = {
+  cache?: ReturnType<typeof createPreviewCache>;
+  publishedTokens?: { css: string; attributes: Readonly<Record<string, string>> };
   /** The project whose library components the markup uses. */
   project: ProjectDocAccessor;
   /** Page markup using components: instances of the library tags. */
@@ -53,7 +56,7 @@ type FrameProps = {
   staticFallback?: boolean;
   /**
    * The component definitions to render with instead of the project's (a linked library's master
-   * at another version, M5-12); the project still gives the tokens.
+   * at another version, M5-12). Tokens come from the project unless publishedTokens is set.
    */
   definitions?: readonly FrameComponentDefinition[];
 };
@@ -81,6 +84,8 @@ export function PreviewFrame({
   dataset,
   staticFallback = false,
   definitions,
+  cache,
+  publishedTokens,
 }: FrameProps) {
   const env = useFrameEnv(true);
   const { resolvedTheme } = useTheme();
@@ -97,8 +102,10 @@ export function PreviewFrame({
   const { css: tailwindCss } = useTailwindCss(project);
   const sets = useIconSets(project);
   const iconRefs = useMemo(() => iconReferences(sets), [sets]);
-  const tokensCss = useTokenSheet(project).css;
-  const htmlAttributes = useFrameTokenAttributes(project, undefined);
+  const liveCss = useTokenSheet(project).css;
+  const tokensCss = publishedTokens?.css ?? liveCss;
+  const liveAttributes = useFrameTokenAttributes(project, undefined);
+  const htmlAttributes = publishedTokens?.attributes ?? liveAttributes;
   // External imports: their tags render in previews as in pages.
   const { imports, importAllowlist } = useFrameImports(project);
 
@@ -109,7 +116,10 @@ export function PreviewFrame({
   useEffect(() => {
     const iframe = iframeRef.current;
     if (!iframe || ready === null) return;
-    const created = createFrameHost({ iframe, compose: ready.compose });
+    const created = createFrameHost({
+      iframe,
+      compose: cache ? (input) => cache(ready.compose, input) : ready.compose,
+    });
     const unsubscribe = created.subscribe(() => {
       setHeight(created.getState().height);
     });
@@ -119,7 +129,7 @@ export function PreviewFrame({
       created.dispose();
       setHost(null);
     };
-  }, [ready]);
+  }, [ready, cache]);
 
   // The `asset://` references of the components' templates and css are signed like a frame's:
   // the preview waits for an answer for each, and a new answer reloads it.

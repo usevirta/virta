@@ -15,10 +15,10 @@ fit.observe(item);
 fit.observe(document.body);
 `;
 
-export function thumbnail(component: Component) {
+export function thumbnail(component: Component, scheme?: "light" | "dark") {
   return {
     html: `<div class="pv-thumb">${instanceMarkup(component, "preview")}</div>`,
-    css: `body{margin:0;height:100vh;overflow:hidden;background:#f5f5f5;color-scheme:light}
+    css: `${scheme ? `:root{color-scheme:${scheme}}` : ""}body{margin:0;height:100vh;overflow:hidden;background:${scheme ? "transparent" : "#f5f5f5"};color-scheme:${scheme ?? "light"}}
       .pv-thumb{position:absolute;left:50%;top:50%;display:grid;width:max-content}`,
     js,
   };

@@ -21,15 +21,16 @@ const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: tr
 export function allVariantCombos(
   variants: readonly VariantAxis[],
   max = MAX_LIBRARY_CELLS,
+  offset = 0,
 ): { combos: Record<string, string>[]; total: number } {
   const axes = variants.filter((axis) => axis.name !== "" && axis.values.length > 0);
   const total = axes.reduce((count, axis) => count * axis.values.length, 1);
   const combos: Record<string, string>[] = [];
-  const count = Math.min(total, max);
+  const count = Math.min(total - offset, max);
   for (let index = 0; index < count; index++) {
     // The index read in mixed radix, the last axis changing fastest (as the editor preview).
-    const combo: Record<string, string> = {};
-    let rest = index;
+    const combo: Record<string, string> = Object.create(null) as Record<string, string>;
+    let rest = index + offset;
     for (let axis = axes.length - 1; axis >= 0; axis--) {
       const { name, values } = axes[axis]!;
       combo[name] = values[rest % values.length]!;

@@ -2553,7 +2553,8 @@
     "tabs": {
       "link": "Project link",
       "versions": "Draft & versions",
-      "components": "Components"
+      "components": "Components",
+      "tokens": "Tokens"
     },
     "fields": {
       "name": "Name",
@@ -2591,13 +2592,29 @@
       "variants": "Variants",
       "actions": "Actions",
       "noVariants": "none",
-      "edit": "Edit",
-      "open": "Open"
+      "edit": "Open in component editor",
+      "open": "Open",
+      "emptyBody": "Choose “New component” to create one in the draft. Publish the library to share it with linked projects.",
+      "emptyViewer": "Workspace admins and editors can add components to this library’s draft.",
+      "category": "Category",
+      "all": "All categories",
+      "view": "Component view",
+      "back": "Back to components",
+      "copy": "Copy tag",
+      "previous": "Previous variants",
+      "next": "Next variants",
+      "slots_one": "{{count}} slot",
+      "slots_other": "{{count}} slots"
     },
     "change": {
       "added": "Added",
       "changed": "Changed",
       "removed": "Removed"
+    },
+    "tokens": {
+      "empty": "No tokens or styles in this library yet",
+      "styles": "Styles",
+      "value": "Value"
     },
     "tokenType": {
       "variable": "Variable",
@@ -2616,7 +2633,8 @@
       "none": "Not published yet.",
       "latest": "Latest",
       "noChangelog": "No changelog provided.",
-      "unavailable": "Versions unavailable"
+      "unavailable": "Versions unavailable",
+      "changes": "Changes in v{{version}}"
     },
     "publish": {
       "action": "Publish…",
