@@ -15,6 +15,7 @@ import {
   UserId,
   Vid,
   type Component,
+  type NodeId,
   type ProjectDocAccessor,
 } from "@virta/schema";
 import {
@@ -71,6 +72,7 @@ export function palette(project: ProjectDocAccessor, brand: "ridge" | "post" | "
 
 function workshop(project: ProjectDocAccessor, id: BoardId, admin: UserId, editor: UserId) {
   const board = project.boards.at(id)!;
+  const sections: NodeId[] = [];
   const notes = [
     "Show the remaining bikes before people choose a time.",
     "Hold a bike for five minutes while the rider checks out.",
@@ -83,6 +85,7 @@ function workshop(project: ProjectDocAccessor, id: BoardId, admin: UserId, edito
       w: 400,
       h: 560,
     });
+    sections.push(section.id);
     markWireframe(project, id, section.id, true);
     updateWireframe(project, id, section.id, { brief: text, target: { breakpointId: "mobile" } });
     const blocks = (["heading", index ? "map" : "list", "button"] as const).map((semantic, i) => {
@@ -114,8 +117,8 @@ function workshop(project: ProjectDocAccessor, id: BoardId, admin: UserId, edito
     }).id;
   });
   createConnector(project, id, {
-    start: { x: 1400, y: 360 },
-    end: { x: 1460, y: 360 },
+    start: { nodeId: sections[0], anchor: "right", x: 1400, y: 360 },
+    end: { nodeId: sections[1], anchor: "left", x: 1460, y: 360 },
     stroke: "#76668f",
   });
   startVoting(board, notes, 2);

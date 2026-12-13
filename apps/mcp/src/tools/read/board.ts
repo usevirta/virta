@@ -1,5 +1,12 @@
 import { BoardId, Node, NodeType, type NodeId, type ProjectDocAccessor } from "@virta/schema";
-import { boundsOf, readBoardNodes, type NodeBox, type Rect } from "@virta/schema/ops";
+import {
+  connectorSummary,
+  connectorDisplayLabel,
+  boundsOf,
+  readBoardNodes,
+  type NodeBox,
+  type Rect,
+} from "@virta/schema/ops";
 import { z } from "zod";
 import { defineTool, type ToolRegistry } from "../registry";
 import {
@@ -122,6 +129,7 @@ function materialize(
     const parsed = Node.safeParse(nodes?.get(id as NodeId));
     if (!parsed.success) return [];
     const node = parsed.data;
+    const source = nodes?.at(node.id)?.y;
     return [
       {
         id: node.id,
@@ -136,6 +144,12 @@ function materialize(
         rotation: box.rotation,
         locked: node.locked,
         ...contentOf(node),
+        ...(node.type === "connector" &&
+          nodes &&
+          source && {
+            ...connectorSummary(nodes.y, source),
+            ...text(connectorDisplayLabel(source, node.label), "displayLabel"),
+          }),
       },
     ];
   });

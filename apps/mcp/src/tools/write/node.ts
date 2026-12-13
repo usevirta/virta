@@ -41,6 +41,8 @@ import {
   setFrameWidth,
   readBreakpointSettings,
   connectorGeometry,
+  connectedCopy,
+  attachableBox,
   createNode,
   deleteNodes,
   moveNode,
@@ -71,7 +73,21 @@ const NewNode = z.discriminatedUnion("type", [
 ]);
 const fields = z.record(z.string(), z.unknown());
 const coordinate = z.number().min(-MAX_COORD).max(MAX_COORD);
-const layout = ["x", "y", "w", "h", "rotation", "parentId", "viewport", "points", "start", "end"];
+const layout = [
+  "x",
+  "y",
+  "w",
+  "h",
+  "rotation",
+  "parentId",
+  "viewport",
+  "points",
+  "start",
+  "end",
+  "bend",
+  "elbow",
+  "labelPosition",
+];
 
 function validPoint({ x, y }: { x: number; y: number }) {
   return coordinate.safeParse(x).success && coordinate.safeParse(y).success;
@@ -146,8 +162,13 @@ function checkedNode(
   if (node.type === "connector") {
     for (const end of [node.start, node.end]) {
       if (!validPoint(end)) throw invalid("Connector endpoint exceeds coordinate limit");
-      if (end.nodeId) found(nodes.at(end.nodeId), "Connector target");
+      if (end.anchor && !end.nodeId) throw invalid("An anchor requires a connector target");
+      if (end.nodeId) {
+        found(nodes.at(end.nodeId), "Connector target");
+        if (!attachableBox(nodes.y, end.nodeId)) throw invalid("Invalid connector target");
+      }
     }
+    if ((node.label?.length ?? 0) > MAX_NODE_TEXT) throw invalid("Connector label too long");
     if (node.start.nodeId && node.start.nodeId === node.end.nodeId)
       throw invalid("Connector ends must target different nodes");
     const geometry = connectorGeometry(nodes.y, node);
@@ -379,18 +400,30 @@ export function registerNodeWrites(registry: ToolRegistry, { db }: { db: Db }) {
       name: "node.duplicate",
       title: "Duplicate nodes",
       description:
-        "Copy selected subtrees. Return the new root ids. The default offset is 10 on each axis.",
+        "Copy selected subtrees. Return the new root ids. The default offset is 10 on each axis. Set connectSide on one shape or sticky for a connected copy with automatic spacing.",
       permission: "write",
       annotations: writeHints(false),
       input: z.strictObject({
         ...selection,
+        connectSide: z.enum(["left", "right", "top", "bottom"]).optional(),
         offset: z.strictObject({ x: coordinate, y: coordinate }).optional(),
       }),
-      handler: async ({ projectId, boardId, nodeIds, offset = DUPLICATE_OFFSET }, { session }) =>
+      handler: async (
+        { projectId, boardId, nodeIds, connectSide, offset: requestedOffset },
+        { session },
+      ) =>
         jsonResult(
           await changeProject(db, await session(projectId), (root) => {
             const nodes = found(root.boards.at(boardId)?.record("nodes"), "Board");
             for (const id of nodeIds) found(nodes.at(id), "Node");
+            if (connectSide) {
+              if (nodeIds.length !== 1 || requestedOffset)
+                throw invalid("Connected copy needs one shape or sticky and no offset");
+              const result = connectedCopy(root, boardId, nodeIds[0]!, connectSide);
+              if (!result) throw invalid("Cannot create connected copy");
+              return { nodeIds: [result.copyId], connectorId: result.connectorId };
+            }
+            const offset = requestedOffset ?? DUPLICATE_OFFSET;
             for (const id of subtree(root, boardId, nodeIds)) {
               const node = found(nodes.get(id), "Node");
               const points = node.type === "connector" ? [node, node.start, node.end] : [node];
@@ -471,7 +504,7 @@ export function registerNodeWrites(registry: ToolRegistry, { db }: { db: Db }) {
       name: "node.create",
       title: "Create a board node",
       description:
-        "Create a typed board node at a position. The server assigns the id and stacking key.",
+        "Create a typed board node at a position. The server assigns the id and stacking key. For connectors supply start/end {x,y,nodeId?,anchor?}. An anchor is a side or normalized local {x,y} projected to the outline. Omit nodeId and anchor for a free end.",
       permission: "write",
       annotations: writeHints(false),
       input: z.strictObject({ ...target, node: NewNode }),
@@ -495,7 +528,7 @@ export function registerNodeWrites(registry: ToolRegistry, { db }: { db: Db }) {
       name: "node.update",
       title: "Update a board node",
       description:
-        "Patch node fields. Set breakpointId to bind a frame or w for custom width. Changing pageId resets the snapshot. Use node.move for position.",
+        "Patch node fields. Set breakpointId to bind a frame or w for custom width. Changing pageId resets the snapshot. Use node.move for position. Connector labelPosition is a path fraction (0 to 1). bend {x,y} and elbow {axis,offset} are relative to the endpoint midpoint in board units. Set either to null to restore automatic routing.",
       permission: "write",
       annotations: writeHints(true),
       input: z.strictObject({ ...nodeTarget, node: fields }),

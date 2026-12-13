@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { Action } from "@virta/schema";
+import { createConnector, connectorSummary } from "@virta/schema/ops";
 import { BOARD, frame, projectWith } from "@virta/schema/ops/test-utils";
 import { MAX_PNG_BYTES, renderJob } from "@virta/schema/queues";
 import { expect, it, vi } from "vitest";
@@ -104,4 +105,39 @@ it("returns only valid fallback proposals, including those before a failed step"
     repairs: [proposal],
   });
   expect(() => inspectReplay(actions, null, {})).toThrow();
+});
+
+it("exports the shared bent path, caps, dashes and escaped label at its path fraction", async () => {
+  const project = projectWith([]);
+  const wire = createConnector(project, BOARD, {
+    start: { x: 0, y: 0 },
+    end: { x: 400, y: 0 },
+    style: "curved",
+    bend: { x: 0, y: 200 },
+    labelPosition: 0.25,
+    label: "A < B",
+    startCap: "bar",
+    endCap: "triangle",
+    dashed: true,
+  });
+  const nodes = project.boards.at(BOARD)!.record("nodes")!;
+  const summary = connectorSummary(nodes.y, nodes.at(wire.id)!.y)!;
+  const result = await boardPng(
+    project,
+    { kind: "board.render", boardId: BOARD, nodeId: wire.id },
+    vi.fn(),
+    db,
+    owner,
+    "",
+    key,
+  );
+  expect(result.html).toContain(`d="${summary.path}"`);
+  expect(result.html).toContain('stroke-dasharray="14 10"');
+  expect(result.html).toContain(
+    `<foreignObject x="${summary.labelPoint.x - 300}" y="${summary.labelPoint.y - 60}"`,
+  );
+  expect(result.html).toContain("A &lt; B");
+  expect(result.html.match(/<path /g)).toHaveLength(3);
+  expect(result.height).toBeGreaterThan(200);
+  project.doc.destroy();
 });

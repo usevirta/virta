@@ -1,6 +1,14 @@
 import { assetRefKey } from "@virta/render";
 import { Node, type FrameNode, type ProjectDocAccessor } from "@virta/schema";
-import { boundsOf, connectorEndsIn, readBoardNodes, StickyColor } from "@virta/schema/ops";
+import {
+  boundsOf,
+  connectorCapPath,
+  connectorEndsIn,
+  connectorDisplayLabel,
+  routeConnector,
+  readBoardNodes,
+  StickyColor,
+} from "@virta/schema/ops";
 import { MAX_RENDER_SIDE, type RenderJob, type RenderResult } from "@virta/schema/queues";
 import { thumbnailAssets } from "../render/thumbnail-assets";
 import type { Db } from "@virta/schema/db";
@@ -77,7 +85,17 @@ export async function boardPng(
   if (!nodes) throw new RenderFailure("not_found");
   const drawn = readBoardNodes(project, boardId);
   const selected = drawn.find((n) => n.id === nodeId);
-  const area = request.area ?? (selected && boundsOf(selected.box));
+  const renderBounds = (item: (typeof drawn)[number]) => {
+    const rect = boundsOf(item.box);
+    if (item.box.type !== "connector") return rect;
+    const node = nodes.get(item.id);
+    const source = nodes.at(item.id)?.y;
+    const label = node?.type === "connector" && source && connectorDisplayLabel(source, node.label);
+    const padX = label ? Math.min(280, 24 + label.length * 12) : 22;
+    const padY = label ? 60 : 22;
+    return { x: rect.x - padX, y: rect.y - padY, w: rect.w + 2 * padX, h: rect.h + 2 * padY };
+  };
+  const area = request.area ?? (selected && renderBounds(selected));
   if (!area) throw new RenderFailure("not_found");
   const { x, y } = area;
   const w = Math.max(area.w, 1),
@@ -85,8 +103,9 @@ export async function boardPng(
   const scale = Math.min(1, MAX_RENDER_SIDE / Math.max(w, h));
   const width = Math.max(1, Math.round(w * scale)),
     height = Math.max(1, Math.round(h * scale));
-  const visible = drawn.flatMap(({ id, box }) => {
-    const r = boundsOf(box);
+  const visible = drawn.flatMap((item) => {
+    const { id } = item;
+    const r = renderBounds(item);
     if (r.x > x + w || r.y > y + h || r.x + r.w < x || r.y + r.h < y) return [];
     const parsed = Node.safeParse(nodes.get(id));
     return parsed.success ? [parsed.data] : [];
@@ -107,26 +126,21 @@ export async function boardPng(
       const source = nodes.at(node.id)?.y;
       const ends = source && connectorEndsIn(nodes.y, source);
       if (!ends) continue;
-      const a = ends.start.point,
-        b = ends.end.point,
-        m = (a.x + b.x) / 2;
-      const segment =
-        node.style === "elbow"
-          ? `H${m} V${b.y} H${b.x}`
-          : node.style === "curved"
-            ? `C${m} ${a.y} ${m} ${b.y} ${b.x} ${b.y}`
-            : `L${b.x} ${b.y}`;
-      const marker = (cap: "none" | "arrow" | "dot") => {
-        if (cap === "none") return "none";
-        const id = node.id + "-" + cap;
-        const shape =
-          cap === "arrow" ? '<path d="M0 0 L6 3 L0 6Z"/>' : '<circle cx="3" cy="3" r="2"/>';
-        svg += `<defs><marker id="${id}" orient="auto-start-reverse" markerWidth="6" markerHeight="6" refX="${cap === "arrow" ? 6 : 3}" refY="3" fill="${paint(node.stroke)}">${shape}</marker></defs>`;
-        return `url(#${id})`;
-      };
-      const start = marker(node.startCap);
-      const end = node.startCap === node.endCap ? start : marker(node.endCap);
-      svg += `<path marker-start="${start}" marker-end="${end}" d="M${a.x} ${a.y} ${segment}" fill="none" stroke="${paint(node.stroke)}" stroke-width="2" stroke-dasharray="${node.dashed ? "6 4" : "none"}"/><text x="${m}" y="${(a.y + b.y) / 2}">${escapeXml(node.label ?? "")}</text>`;
+      const route = routeConnector(node.style, ends.start, ends.end, ends.view);
+      const stroke = paint(node.stroke);
+      svg += `<g stroke="${stroke}" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="${route.d}" stroke-dasharray="${node.dashed ? (node.proposalId ? "22 14" : "14 10") : "none"}"/>`;
+      for (const which of ["start", "end"] as const) {
+        const cap = node[`${which}Cap`];
+        if (cap === "none") continue;
+        const path = connectorCapPath(cap, ends[which].point, route[`${which}Tip`]);
+        svg += `<path d="${path}" ${cap === "dot" || cap === "triangle" ? `fill="${stroke}" stroke="none"` : ""}/>`;
+      }
+      svg += "</g>";
+      const label = connectorDisplayLabel(source, node.label);
+      if (label) {
+        const { x, y } = route.label;
+        svg += `<foreignObject x="${x - 300}" y="${y - 60}" width="600" height="120"><div xmlns="http://www.w3.org/1999/xhtml" style="display:grid;place-items:center;height:100%"><span style="box-sizing:border-box;max-width:560px;padding:6px 18px;background:white;border:2px solid #e4e4e7;border-radius:999px;color:#16191e;font:600 22px/1.3 sans-serif;white-space:pre-wrap;overflow-wrap:anywhere;text-align:center">${escapeXml(label)}</span></div></foreignObject>`;
+      }
     } else {
       const src =
         node.type === "frame"
