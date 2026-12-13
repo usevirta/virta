@@ -248,6 +248,10 @@
   flex: 1;
 }
 
+.ins-head .v-btn.is-active {
+  color: var(--accent);
+}
+
 .ins-tabs {
   padding: 10px 10px var(--sp-2);
   border-bottom: var(--bw) solid var(--line);

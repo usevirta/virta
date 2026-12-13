@@ -32,6 +32,8 @@ export type ShellState = {
   inspectorOpen: boolean;
   /** Focus: where the selection is, set by the canvas; the inspector card sits next to it. */
   inspectorAnchor: AnchorRect | null;
+  /** Focus: the inspector card stays at the top right instead of following the selection. */
+  inspectorPinned: boolean;
   boardMenu: BoardMenuState | null;
 };
 
@@ -70,6 +72,7 @@ export function createShellStore() {
     navOpen: false,
     inspectorOpen: false,
     inspectorAnchor: null,
+    inspectorPinned: false,
     boardMenu: null,
   };
   const listeners = new Set<() => void>();
@@ -132,6 +135,9 @@ export function createShellStore() {
     },
     setInspectorOpen: (inspectorOpen: boolean) => {
       if (inspectorOpen !== state.inspectorOpen) set({ inspectorOpen });
+    },
+    setInspectorPinned: (inspectorPinned: boolean) => {
+      if (inspectorPinned !== state.inspectorPinned) set({ inspectorPinned });
     },
     setInspectorAnchor: (anchor: AnchorRect | null): void => {
       // A new selection brings the card back; following a moving selection does not.

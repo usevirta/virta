@@ -23,7 +23,9 @@ export function InspectorCard() {
   const t = useT("common");
   const { store } = useShell();
   const visible = useShellState(inspectorCardVisible);
-  const anchor = useShellState((state) => state.inspectorAnchor);
+  const selectionAnchor = useShellState((state) => state.inspectorAnchor);
+  const pinned = useShellState((state) => state.inspectorPinned);
+  const anchor = pinned ? null : selectionAnchor;
   const width = useSyncExternalStore(subscribeResize, () => window.innerWidth);
   const height = useSyncExternalStore(subscribeResize, () => window.innerHeight);
   const [card, setCard] = useState<HTMLElement | null>(null);
