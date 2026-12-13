@@ -23,6 +23,7 @@ export function restoreKeys(prefix: string) {
   return {
     worker: (instance: string) => channel + ":worker:" + instance,
     committed: channel + ":committed",
+    latest: (docId: string) => channel + ":latest:" + docId,
     lock: (projectId: string) => channel + ":lock:" + projectId,
     version: (projectId: string, userId: string, requestId: string) =>
       [channel, "version", projectId, userId, requestId].join(":"),
@@ -32,7 +33,42 @@ export function restoreKeys(prefix: string) {
 }
 interface JobRedis {
   eval(script: string, numkeys: number, ...args: string[]): Promise<unknown>;
-  publish(channel: string, message: string): Promise<unknown>;
+}
+
+/** A worker and status recovery can race. Only the pending -> final transition broadcasts.
+ * Keep the last successful job per changed document for subscribers that were reconnecting.
+ * One marker suffices because holders load the full committed state, including earlier restores.
+ */
+export async function finishRestore(
+  redis: JobRedis,
+  prefix: string,
+  job: RestoreJob,
+  result: RestoreReply,
+  changed: string[],
+) {
+  const keys = restoreKeys(prefix);
+  const docs = result.status === "ok" ? changed : [];
+  const finalized = await redis.eval(
+    `
+ if redis.call('get',KEYS[1]) ~= 'pending' then return 0 end
+ if #KEYS > 2 then
+   for i = 3, #KEYS do redis.call('set',KEYS[i],ARGV[3],'EX',ARGV[2]) end
+   redis.call('publish',ARGV[4],ARGV[5])
+ end
+ redis.call('set',KEYS[1],ARGV[1],'EX',ARGV[2])
+ if redis.call('get',KEYS[2]) == KEYS[1] then redis.call('del',KEYS[2]) end
+ return 1`,
+    2 + docs.length,
+    keys.reply(job),
+    keys.lock(job.projectId),
+    ...docs.map(keys.latest),
+    JSON.stringify(result),
+    String(RESULT_TTL),
+    JSON.stringify(job),
+    keys.committed,
+    JSON.stringify({ ...job, changed: docs }),
+  );
+  return finalized === 1;
 }
 
 /** Claim once even if a notification is duplicated. Only the owner may release the project. */
@@ -69,12 +105,11 @@ export async function executeRestore(
       throw new ConflictError("Restore lease expired");
   };
   let result: RestoreReply;
+  let changed: string[] = [];
   try {
-    const { safetyId, changed } = await run(checkLease);
-    result = { status: "ok", safetyId };
-    // The commit is final even if notification delivery fails.
-    if (changed.length)
-      await redis.publish(keys.committed, JSON.stringify({ ...job, changed })).catch(report);
+    const restored = await run(checkLease);
+    result = { status: "ok", safetyId: restored.safetyId };
+    changed = restored.changed;
   } catch (e) {
     if (e instanceof LockedError) result = { status: "locked", holder: e.holder, since: e.since };
     else if (e instanceof ConflictError) result = { status: "conflict" };
@@ -85,14 +120,5 @@ export async function executeRestore(
       result = { status: "failed" };
     }
   }
-  await redis.eval(
-    `
- if redis.call('get',KEYS[1]) == 'pending' then redis.call('set',KEYS[1],ARGV[1],'EX',ARGV[2]) end
- if redis.call('get',KEYS[2]) == KEYS[1] then redis.call('del',KEYS[2]) end`,
-    2,
-    reply,
-    lock,
-    JSON.stringify(result),
-    String(RESULT_TTL),
-  );
+  await finishRestore(redis, prefix, job, result, changed);
 }

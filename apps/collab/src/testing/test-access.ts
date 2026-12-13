@@ -15,6 +15,7 @@ export async function startTestAccess(
   redis: Redis,
   deps: { config: Config; db: Db; locks: LockEnforcement },
   options: {
+    channel?: string;
     intervalMs?: number;
     deadlineMs?: number;
     maxFailures?: number;
@@ -22,7 +23,7 @@ export async function startTestAccess(
     check?: AccessCheck;
   } = {},
 ) {
-  const channel = `virta:test-access:${randomUUID()}`;
+  const channel = options.channel ?? `virta:test-access:${randomUUID()}`;
   const subscriber = redis.duplicate();
   const intervalMs = options.intervalMs ?? deps.config.COLLAB_ACCESS_RECHECK_INTERVAL_MS;
   const access = new AccessRevalidation({

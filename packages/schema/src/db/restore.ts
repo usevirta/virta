@@ -189,7 +189,7 @@ export async function appendRestore(
           actorKind,
           action: "version.restore",
           target: versionId,
-          meta: { projectId, safetyId, requestId },
+          meta: { projectId, safetyId, requestId, changed },
         });
         await Promise.all(
           [...grants].map(([id, token]) => locks.heartbeat(projectId, id, userId, token)),

@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from "@hocuspocus/provider";
@@ -12,7 +13,11 @@ import {
   CURRENT_SCHEMA_VERSION,
   documentName,
 } from "@virta/schema";
+import { ACCESS_EVENTS_CHANNEL } from "@virta/schema/access-events";
+import { agentCollabToken, generateAgentSessionSecret } from "@virta/schema/agent-sessions";
 import {
+  agentSessions,
+  apiTokens,
   comments,
   commentThreads,
   createDb,
@@ -30,7 +35,7 @@ import {
 import { restoreKeys } from "@virta/schema/db/restore-request";
 import { docFlushKeys } from "@virta/schema/doc-flush";
 import { DocFlushClient } from "@virta/schema/doc-flush/client";
-import { createSession } from "@virta/schema/session";
+import { createSession, hashToken } from "@virta/schema/session";
 import { asc, eq } from "drizzle-orm";
 import { Redis } from "ioredis";
 import postgres from "postgres";
@@ -115,6 +120,7 @@ describe("collab persistence", () => {
     flushIntervalMs: number,
     limits: Pick<PersistenceOptions, "docLimit" | "maxBufferedBytes"> = {},
     extensions: Extension<ConnectionContext>[] = [],
+    accessChannel?: string,
   ): Promise<{
     server: CollabServer;
     url: string;
@@ -150,7 +156,11 @@ describe("collab persistence", () => {
     });
     const testLocks = await startTestLocks(redis);
     lockHandles.push(testLocks);
-    const testAccess = await startTestAccess(redis, { config, db, locks: testLocks.locks });
+    const testAccess = await startTestAccess(
+      redis,
+      { config, db, locks: testLocks.locks },
+      { channel: accessChannel },
+    );
     lockHandles.push(testAccess);
     const server = createCollabServer({
       config,
@@ -283,6 +293,7 @@ describe("collab persistence", () => {
       WEB_URL: "http://localhost:5180",
       SESSION_COOKIE_SECURE: "false",
       COLLAB_SERVICE_TOKEN: SERVICE_TOKEN,
+      COLLAB_AGENT_TOKEN: randomUUID(),
     });
     const sessionOptions = {
       ttlSeconds: config.SESSION_TTL_SECONDS,
@@ -514,10 +525,12 @@ describe("collab persistence", () => {
         })
       : null;
     if (automatic) lockHandles.push(automatic);
-    const result = await startServer(LONG_INTERVAL_MS, {}, [
-      holders.extension,
-      ...(automatic ? [automatic.extension] : []),
-    ]);
+    const result = await startServer(
+      LONG_INTERVAL_MS,
+      {},
+      [holders.extension, ...(automatic ? [automatic.extension] : [])],
+      ACCESS_EVENTS_CHANNEL,
+    );
     const subscriber = redis.duplicate();
     const stop = await startDocFlushResponder({
       subscriber,
@@ -546,7 +559,7 @@ describe("collab persistence", () => {
         await connection.quit();
       },
     });
-    return { ...result, versions, instanceId, client };
+    return { ...result, versions, instanceId, client, subscriber };
   }
 
   it("restores once across two holders and includes both buffers in the safety copy", async () => {
@@ -596,6 +609,120 @@ describe("collab persistence", () => {
       await db.select().from(projectVersions).where(eq(projectVersions.projectId, projectId)),
     ).toHaveLength(2);
     expect(await redis.ttl(keys.reply(job))).toBeGreaterThan(120);
+  });
+
+  it("refreshes the second holder and revokes its agent only after the first holder commits", async () => {
+    const rootId = await seedProject();
+    const [root] = await db.select().from(docs).where(eq(docs.id, rootId));
+    const projectId = root!.ownerId;
+    const prefix = randomUUID();
+    const keys = restoreKeys(prefix);
+    const a = await startHolder(rootId, prefix);
+    const b = await startHolder(rootId, prefix);
+    await connect(a.url, rootId, { cookie: editorCookie });
+    const viewer = await connect(b.url, rootId, { cookie: viewerCookie });
+    const saved = await a.versions.captureProjectVersion(
+      projectId,
+      "named",
+      "Review",
+      undefined,
+      ids.editor,
+    );
+
+    const tokenId = randomUUID();
+    const sessionId = randomUUID();
+    const { secret, hash } = generateAgentSessionSecret();
+    await db.insert(apiTokens).values({
+      id: tokenId,
+      userId: ids.editor,
+      workspaceId: ids.workspace,
+      name: "Editor",
+      scopes: ["read", "write"],
+      hash: hashToken(randomUUID()),
+      prefix: "test",
+    });
+    await db.insert(agentSessions).values({
+      id: sessionId,
+      projectId,
+      tokenId,
+      clientName: "Editor",
+      secretHash: hash,
+    });
+    const agent = await connect(b.url, rootId, {
+      token: agentCollabToken({
+        sessionId,
+        sessionSecret: secret,
+        agentToken: config.COLLAB_AGENT_TOKEN!,
+      }),
+    });
+    const denied: string[] = [];
+    agent.provider.on("authenticationFailed", ({ reason }: { reason: string }) =>
+      denied.push(reason),
+    );
+    const restore = async (versionId: string, status: string) => {
+      const job = {
+        projectId,
+        versionId,
+        userId: ids.editor,
+        requestId: randomUUID(),
+        actorKind: "agent" as const,
+      };
+      await redis.set(keys.reply(job), "queued", "EX", 30);
+      // The API dispatches to exactly one holder. B must receive only the commit.
+      await redis.publish(keys.worker(a.instanceId), JSON.stringify(job));
+      await waitFor(
+        async () => !!(await redis.get(keys.reply(job)))?.includes(`"${status}"`),
+        status,
+      );
+      return job;
+    };
+    await restore(randomUUID(), "not_found");
+    expect(await redis.get(keys.latest(rootId))).toBeNull();
+    agent.doc.getMap("probe").set("draft", true);
+    await waitFor(() => viewer.doc.getMap("probe").has("draft"), "agent still writable");
+
+    const job = await restore(saved!.id, "ok");
+    await waitFor(() => !viewer.doc.getMap("probe").has("draft"), "remote restore");
+    await waitFor(() => denied.includes("unauthenticated"), "stale agent disconnected");
+    expect(viewer.provider.isSynced).toBe(true);
+    expect(JSON.parse((await redis.get(keys.latest(rootId)))!)).toEqual(job);
+    expect(b.persistence.pendingByDoc()).toEqual({});
+  });
+
+  it("catches up a second holder that missed the restore broadcast", async () => {
+    const rootId = await seedProject();
+    const [root] = await db.select().from(docs).where(eq(docs.id, rootId));
+    const projectId = root!.ownerId;
+    const prefix = randomUUID();
+    const keys = restoreKeys(prefix);
+    const a = await startHolder(rootId, prefix);
+    const b = await startHolder(rootId, prefix);
+    const viewer = await connect(b.url, rootId, { cookie: editorCookie });
+    const saved = await a.versions.captureProjectVersion(
+      projectId,
+      "named",
+      "Review",
+      undefined,
+      ids.editor,
+    );
+    viewer.doc.getMap("probe").set("draft", true);
+    await waitFor(() => !!b.persistence.pendingByDoc()[rootId], "second holder edit");
+    // Keep serving flush requests while missing the single commit notification.
+    await b.subscriber.unsubscribe(keys.committed);
+    const job = { projectId, versionId: saved!.id, userId: ids.editor, requestId: randomUUID() };
+    await redis.set(keys.reply(job), "queued", "EX", 30);
+    await redis.publish(keys.worker(a.instanceId), JSON.stringify(job));
+    await waitFor(
+      async () => !!(await redis.get(keys.reply(job)))?.includes('"ok"'),
+      "restore result",
+    );
+    expect(viewer.doc.getMap("probe").has("draft")).toBe(true);
+    const closed = once(b.subscriber, "end");
+    b.subscriber.disconnect();
+    await closed;
+    await b.subscriber.connect();
+    await waitFor(() => !viewer.doc.getMap("probe").has("draft"), "missed restore");
+    expect(viewer.provider.isSynced).toBe(true);
   });
 
   it("shares continuous editing and the last disconnect across two servers", async () => {

@@ -1,9 +1,12 @@
 import { Inject, Injectable, Logger, ServiceUnavailableException } from "@nestjs/common";
+import { publishAccessChanged } from "@virta/schema/access-events";
 import { auditLog, docs, projects, type Db } from "@virta/schema/db";
 import { ProjectVersions } from "@virta/schema/db/project-versions";
 import { appendRestore } from "@virta/schema/db/restore";
 import {
   executeRestore,
+  finishRestore,
+  Restored,
   restoreKeys,
   RestoreReply,
   RESULT_TTL,
@@ -150,7 +153,19 @@ export class RestoreService {
       });
       const safetyId = audit[0]?.meta["safetyId"];
       reply = typeof safetyId === "string" ? { status: "ok", safetyId } : { status: "failed" };
-      await this.redis.set(key, JSON.stringify(reply), "EX", RESULT_TTL);
+      const changed = Restored.shape.changed.safeParse(audit[0]?.meta["changed"]).data ?? [];
+      const recovered = await finishRestore(
+        this.redis,
+        this.config.REDIS_KEY_PREFIX,
+        job,
+        reply,
+        changed,
+      );
+      // The worker may also have exited before announcing the ended agent sessions.
+      if (recovered && reply.status === "ok" && changed.length)
+        await publishAccessChanged(this.redis, { projectId }).catch((error) =>
+          this.logger.error(error),
+        );
     } else reply = RestoreReply.parse(JSON.parse(raw));
     switch (reply.status) {
       case "ok":
