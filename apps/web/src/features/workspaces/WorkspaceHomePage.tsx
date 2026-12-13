@@ -4,7 +4,7 @@ import { Outlet, useNavigate, useParams } from "react-router";
 import { useApiResource } from "../../app/use-api-resource";
 import { useErrorMessage } from "../../app/use-error-message";
 import { useT } from "../../i18n/hooks";
-import { Badge, Button, EmptyState, Icon, Search, Segmented, Text, useToast } from "../../ui";
+import { Button, EmptyState, Icon, Search, Segmented, Text, useToast } from "../../ui";
 import {
   PROJECT_NAME_MAX,
   ProjectListSchema,
@@ -178,7 +178,9 @@ function WorkspaceHome({ workspaceId }: { workspaceId: string }) {
       <section aria-labelledby="ws-projects-title">
         <h2 id="ws-projects-title" className="ws-section-title">
           <Text>{filter === "archived" ? t("projects.archivedTitle") : t("projects.title")}</Text>
-          {resource.status === "ready" ? <Badge count>{visible.length}</Badge> : null}
+          {resource.status === "ready" ? (
+            <span className="v-faint v-num ws-section-count">{visible.length}</span>
+          ) : null}
         </h2>
         {filter === "archived" ? (
           <p className="v-muted ws-section-note">{t("projects.archivedNote")}</p>
