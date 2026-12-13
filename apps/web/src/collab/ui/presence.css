@@ -182,7 +182,6 @@
   color: var(--text);
   border-radius: var(--r-pill);
   box-shadow: var(--shadow-dock);
-  font-size: var(--fs-sm);
   white-space: nowrap;
   pointer-events: auto;
   animation: v-pop-in var(--dur-pop) var(--ease-pop) both;

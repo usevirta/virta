@@ -245,6 +245,13 @@
   color: var(--on-accent);
 }
 
+.lk-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 6px;
+}
+
 .lk-error {
   margin: 0;
   color: var(--danger);

@@ -91,6 +91,7 @@
     "end": "End and show results"
   },
   "commentsPanel": {
+    "jump": "Jump to pin",
     "open": "Open",
     "unread": "Unread",
     "involvingMe": "Involving me",
@@ -1378,7 +1379,12 @@
     "snapshot": "The snapshot could not be applied.",
     "left": "←",
     "r": "R",
-    "esc": "Esc"
+    "esc": "Esc",
+    "click": "Click",
+    "hintHotspots": "hotspots",
+    "hintBack": "back",
+    "hintRestart": "restart",
+    "hintClose": "close"
   },
   "prototype": {
     "untitledFrame": "Untitled frame",
@@ -2743,6 +2749,7 @@
     "replyNotice": "New reply in {{ref}}."
   },
   "recorder": {
+    "namePlaceholder": "e.g. express shipping",
     "timeout": "Recording paused without confirmation. Review the captured steps before saving.",
     "interrupted": "The frame reloaded before saving. Review the captured steps and save again.",
     "saveFailed": "Could not save the snapshot. Review the recording and try again.",

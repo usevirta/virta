@@ -1,9 +1,17 @@
 import { newId, type Action, type SnapshotId } from "@virta/schema";
 import { MAX_NAME_LENGTH } from "@virta/schema/ops";
 import { recordedActions } from "@virta/snapshot/editing";
-import { Fragment, useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "react";
+import {
+  Fragment,
+  useEffect,
+  useId,
+  useEffectEvent,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import { useT } from "../../../i18n/hooks";
-import { Badge, Button, Drawer, HStack, Icon, Input, Stack, Text } from "../../../ui";
+import { Button, Drawer, HStack, Icon, Input, Stack, Text, cx } from "../../../ui";
 import { Timeline } from "./Timeline";
 import type { FrameHostState } from "../../../canvas/frame/FrameHost";
 import type { FrameSnapshot } from "@virta/render/parts";
@@ -86,6 +94,7 @@ export function RecorderPanel({
       else setNotice("recorder.interrupted");
     }
   };
+  const nameId = useId();
   const status = capture
     ? stream?.active
       ? t("recorder.recording")
@@ -104,19 +113,23 @@ export function RecorderPanel({
         }}
       >
         <Stack className="recorder-body">
-          <HStack>
-            <Badge tone={capture ? "danger" : "accent"}>
-              <Icon name="record" />
+          <Stack className="recorder-head">
+            <span className={cx("recorder-status", capture && "is-recording")}>
+              <span className="recorder-dot" aria-hidden="true" />
               {status}
-            </Badge>
-            <Text ellipsis>{frameName}</Text>
-          </HStack>
+            </span>
+            <HStack className="recorder-frame">
+              <Icon name="frame" size="sm" />
+              <Text ellipsis>{frameName}</Text>
+            </HStack>
+          </Stack>
           {failure && (
             <Text role="alert">{t("canvas.frame.snapshotFailedTip", { reason: failure })}</Text>
           )}
           {stream?.truncated && <Text role="status">{t("recorder.limit")}</Text>}
           {capture ? (
             <Button
+              size="sm"
               disabled={stopping || (!stream?.active && !failure)}
               onClick={() => {
                 if (failure) setCapture(false);
@@ -129,6 +142,7 @@ export function RecorderPanel({
           ) : (
             <HStack>
               <Button
+                size="sm"
                 variant="rec"
                 onClick={() => {
                   setTake(take + 1);
@@ -139,7 +153,7 @@ export function RecorderPanel({
                 <Icon name="record" />
                 {t("recorder.resume")}
               </Button>
-              <Button disabled={!actions.length} onClick={() => setTake(take + 1)}>
+              <Button size="sm" disabled={!actions.length} onClick={() => setTake(take + 1)}>
                 <Icon name="replay" />
                 {t("recorder.replay")}
               </Button>
@@ -171,23 +185,29 @@ export function RecorderPanel({
                       : t("recorder.saveFailed")}
                 </Text>
               )}
-              <label>
-                <Text variant="label">{t("snapshots.name")}</Text>
-                <Input
-                  maxLength={MAX_NAME_LENGTH}
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                />
-              </label>
-              <Button
-                variant="primary"
-                type="submit"
-                disabled={
-                  stopping || (capture && !stream?.active) || !name.trim() || !actions.length
-                }
-              >
-                {t("recorder.save")}
-              </Button>
+              <Stack>
+                <label className="v-label" htmlFor={nameId}>
+                  {t("snapshots.name")}
+                </label>
+                <HStack className="recorder-name">
+                  <Input
+                    id={nameId}
+                    maxLength={MAX_NAME_LENGTH}
+                    placeholder={t("recorder.namePlaceholder")}
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                  />
+                  <Button
+                    variant="primary"
+                    type="submit"
+                    disabled={
+                      stopping || (capture && !stream?.active) || !name.trim() || !actions.length
+                    }
+                  >
+                    {t("recorder.save")}
+                  </Button>
+                </HStack>
+              </Stack>
             </Stack>
           </form>
         </Stack>

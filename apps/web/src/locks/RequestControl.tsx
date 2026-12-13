@@ -313,13 +313,7 @@ export function RequestControl({
   }
 
   return (
-    <Modal
-      open={open}
-      onOpenChange={onOpenChange}
-      title={t("locks.request.title")}
-      size="sm"
-      footer={footer}
-    >
+    <Modal open={open} onOpenChange={onOpenChange} title={t("locks.request.title")} size="sm">
       <div className="lk-stack">
         <div className="lk-row">
           <span className="lk-item__ic">
@@ -344,6 +338,7 @@ export function RequestControl({
             {t("locks.request.failed")}
           </p>
         ) : null}
+        <div className="lk-foot">{footer}</div>
       </div>
     </Modal>
   );

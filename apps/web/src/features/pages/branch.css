@@ -1,19 +1,29 @@
 .branch {
-  gap: var(--sp-4);
-  padding: var(--sp-4);
+  gap: var(--sp-3);
 }
 .branch-warning {
-  padding: var(--sp-3);
+  align-items: flex-start;
+  padding: var(--sp-3) 14px;
   border-radius: var(--r-md);
-  color: var(--warning);
+  color: var(--text);
   background: var(--warning-soft);
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+}
+.branch-warning .ic {
+  flex: none;
+  margin-top: 2px;
+  color: var(--warning);
 }
 .branch-version {
   min-width: 0;
   overflow: hidden;
+  border-radius: var(--r-lg);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 .branch-version.is-kept {
-  outline: 2px solid var(--accent);
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--accent);
 }
 .branch .branch-preview {
   width: 100%;
@@ -34,11 +44,23 @@
 }
 .branch .branch-choice {
   align-items: flex-start;
+  justify-content: flex-start;
   flex-direction: column;
+  gap: 0;
   height: auto;
   white-space: normal;
-  padding: var(--sp-3);
+  padding: 10px var(--sp-3);
+  border-radius: var(--r-md);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line);
   text-align: left;
+}
+.branch .branch-choice:hover:not(:disabled) {
+  background: var(--hover);
+}
+.branch .branch-choice.is-active {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 2px var(--accent);
 }
 .branch-choice span {
   font-size: var(--fs-sm);

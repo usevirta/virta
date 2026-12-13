@@ -18,7 +18,56 @@
 }
 
 .recorder-drawer .v-drawer__body {
-  padding: 16px;
+  padding: 14px 18px 18px;
+}
+
+.recorder-head {
+  gap: 10px;
+}
+
+.recorder-status {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 8px;
+  height: 26px;
+  padding: 0 12px 0 10px;
+  border-radius: var(--r-pill);
+  background: var(--hover);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.recorder-status.is-recording {
+  background: color-mix(in srgb, var(--rec) 14%, transparent);
+  color: var(--rec);
+}
+
+.recorder-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: currentcolor;
+  flex: none;
+}
+
+.is-recording > .recorder-dot {
+  animation: recorder-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes recorder-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.recorder-frame {
+  gap: 6px;
+  font-weight: 600;
+}
+
+.recorder-name > .v-input {
+  flex: 1;
 }
 
 .recorder-body {
