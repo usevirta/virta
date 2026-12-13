@@ -200,8 +200,8 @@ export function ExportDialog({ params, close }: PanelProps<Params>) {
               ) : state.resource.status === "loading" ? (
                 <Text role="status">{t("git.loading")}</Text>
               ) : (
-                <div className="export-notice">
-                  {t("exports.noGit")}
+                <div className="export-notice export-notice--action">
+                  <span>{t("exports.noGit")}</span>
                   <Button onClick={openSettings}>{t("exports.connect")}</Button>
                 </div>
               )}

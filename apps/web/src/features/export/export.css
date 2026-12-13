@@ -125,6 +125,11 @@
   font-size: var(--fs-sm);
   line-height: 1.45;
 }
+.export-notice--action {
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
 .export-notice > .ic {
   width: 16px;
   height: 16px;
@@ -353,6 +358,9 @@
 .export-logbox summary {
   padding: 6px 0;
   cursor: pointer;
+}
+.export-done .export-logbox:not([open]) summary {
+  text-align: center;
 }
 .export-done > .export-foot,
 .export-run > .export-foot {

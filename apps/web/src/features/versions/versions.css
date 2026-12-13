@@ -75,6 +75,10 @@
 .version-row.is-active {
   background: var(--accent-soft);
 }
+.version-row.is-active .version-meta,
+.version-row:hover .version-meta {
+  color: var(--muted);
+}
 .version-row--current {
   cursor: default;
 }
@@ -204,7 +208,7 @@
 .version-comparison {
   display: grid;
   grid-template-columns: 1.1fr 1fr;
-  align-items: center;
+  align-items: start;
   gap: 14px;
   padding: 12px;
 }

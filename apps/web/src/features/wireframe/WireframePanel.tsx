@@ -498,14 +498,15 @@ export function WireframePanel({
                 save={(dataset) => save({ dataset })}
               />
               <div className="wf-box wf-agent">
-                <div>
-                  <Icon name="spark" /> <b>{t("wireframe.generation")}</b>{" "}
-                  {t("wireframe.generationHint")}
+                <div className="wf-agent__text">
+                  <Icon name="spark" />
+                  <span>
+                    <b>{t("wireframe.generation")}</b> {t("wireframe.generationHint")}
+                  </span>
                 </div>
                 {panel?.workspaceId && (
                   <Button
                     size="sm"
-                    variant="ghost"
                     onClick={() =>
                       openPanel(AGENTS_ACCESS_PANEL.id, { workspaceId: panel.workspaceId })
                     }

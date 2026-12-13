@@ -115,6 +115,10 @@
   box-shadow: inset 0 0 0 1px var(--line-strong);
 }
 
+.git-profile.is-active span {
+  color: var(--text);
+}
+
 .git-profile .ic {
   width: 17px;
   height: 17px;
@@ -141,8 +145,17 @@
 }
 
 .git-profile:disabled {
-  opacity: 0.55;
+  opacity: 1;
   cursor: not-allowed;
+}
+
+.git-profile:disabled:not(.is-active) {
+  background: var(--sunken);
+}
+
+.git-profile:disabled:not(.is-active) .ic,
+.git-profile:disabled:not(.is-active) span:not(.v-badge) {
+  color: var(--faint);
 }
 
 .git-form {
