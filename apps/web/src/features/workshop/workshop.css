@@ -70,8 +70,37 @@
 .ws-head {
   padding: 0 10px 4px;
 }
-.ws-more {
-  padding: 4px 10px;
+.v-modal:has(.ws-voting) {
+  max-width: calc(100vw - 48px);
+  max-height: min(760px, calc(100dvh - 48px));
+}
+.v-modal__body:has(> .ws-voting) {
+  display: flex;
+  flex-direction: column;
+}
+.ws-voting {
+  min-height: 0;
+}
+.ws-voting > :not(.ws-list) {
+  flex-shrink: 0;
+}
+.ws-list {
+  min-height: min(96px, 20dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: var(--sp-2);
+}
+.ws-list:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--r-md);
+}
+.ws-people {
+  max-height: 12dvh;
+  overflow: auto;
+}
+.ws-people .v-chip {
+  max-width: 100%;
 }
 .ws-stepper {
   gap: var(--sp-1);
@@ -120,16 +149,12 @@
   flex: 1.5;
   font-size: var(--fs-sm);
   line-height: 1.3;
-  white-space: normal;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
 }
 .ws-dots {
   display: inline-flex;
   flex-wrap: wrap;
   gap: 3px;
-  max-width: 120px;
+  max-width: min(120px, 20%);
   color: var(--accent);
 }
 .ws-dots .v-dot {

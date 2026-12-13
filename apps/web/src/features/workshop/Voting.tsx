@@ -5,16 +5,14 @@ import {
   tallyVotes,
   VOTING_LIMIT,
   votingCandidates,
-  votingChoices,
   type BoardVoting,
   type NodeId,
 } from "@virta/schema";
-import { readNodeText, stickyColorOf } from "@virta/schema/ops";
-import { useContext, useMemo, useState, useSyncExternalStore } from "react";
+import { useContext, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { initialsOf } from "../../app/layout/initials";
 import { useCamera } from "../../canvas/camera-hooks";
 import { boardToScreen } from "../../canvas/coords";
 import { readBoardNodes, sameBoardNodes } from "../../canvas/selection/board-nodes";
-import { stickyFill } from "../../canvas/whiteboard/nodes/Sticky";
 import { useYValue } from "../../collab/useYValue";
 import { useT } from "../../i18n/hooks";
 import { definePanel, openPanel, type PanelProps } from "../../shell/panels/registry";
@@ -34,21 +32,10 @@ import {
   Swatch,
 } from "../../ui";
 import { Timer } from "./Timer";
+import { useVotingChoices } from "./voting-choices";
 import { TIMER, useVoting, VOTING, WorkshopContext, type Workshop } from "./workshop";
 import "./workshop.css";
 
-const SETUP_ROWS = 5;
-function choices({ board }: Workshop) {
-  return votingChoices(board).map(({ node, ...choice }) => {
-    const color = choice.type === "sticky" ? stickyFill(stickyColorOf(node.get("color"))) : null;
-    const name = node.get("name");
-    return {
-      ...choice,
-      color,
-      label: readNodeText(node) || (typeof name === "string" ? name : ""),
-    };
-  });
-}
 function Step({
   add,
   disabled,
@@ -87,12 +74,8 @@ export function Voting({ scope, close }: { scope: Workshop; close: () => void })
   const results = current && !current.active;
   const tally = useMemo(() => current && tallyVotes(current), [current]);
   const left = (current?.votesPerUser ?? 0) - (editor ? (tally?.used.get(editor) ?? 0) : 0);
-  const notes =
-    useYValue(
-      board.y,
-      () => choices(scope),
-      (a, b) => JSON.stringify(a) === JSON.stringify(b),
-    ) ?? [];
+  const list = useRef<HTMLDivElement>(null);
+  const notes = useVotingChoices(scope);
   const candidates = votingCandidates(notes, selected);
   const rows = current ? notes.filter((n) => current.votes[n.id]) : candidates;
   const score = (id: NodeId) => tally?.totals.get(id) ?? 0;
@@ -108,8 +91,10 @@ export function Voting({ scope, close }: { scope: Workshop; close: () => void })
     camera.zoomToSelection();
     close();
   }
-  function finish() {
-    endVoting(board);
+  function focusList() {
+    list.current?.focus({ preventScroll: true });
+    // The rows change after the session updates, so reset the scroll once they render.
+    requestAnimationFrame(() => list.current?.scrollTo(0, 0));
   }
   return (
     <Stack className="ws-voting">
@@ -158,21 +143,33 @@ export function Voting({ scope, close }: { scope: Workshop; close: () => void })
               {t("workshop.live")}
             </Badge>
             <Spacer />
-            {editor && <strong>{t("workshop.left", { left, limit: current.votesPerUser })}</strong>}
+            {editor && (
+              <strong aria-live="polite">
+                {t("workshop.left", { left, limit: current.votesPerUser })}
+              </strong>
+            )}
           </HStack>
           {editor && <span className="v-muted">{t("workshop.private")}</span>}
           <div className="ws-people">
             {scope.people.map((name, i) => (
               <Chip key={i}>
-                <Avatar name={name} initials={name.slice(0, 1)} size="sm" />
-                {name}
+                <Avatar name={name} initials={initialsOf(name, "")} size="sm" />
+                <span className="v-ellipsis" title={name}>
+                  {name}
+                </span>
               </Chip>
             ))}
           </div>
         </>
       )}
       {!rows.length && <p className="v-muted">{t("workshop.empty")}</p>}
-      <div className={current ? undefined : "ws-box ws-box--line"}>
+      <div
+        className={current ? "ws-list" : "ws-list ws-box ws-box--line"}
+        ref={list}
+        role="region"
+        aria-label={t("workshop.included")}
+        tabIndex={0}
+      >
         {!current && (
           <HStack className="ws-head">
             <strong>{t("workshop.included")}</strong>
@@ -180,14 +177,16 @@ export function Voting({ scope, close }: { scope: Workshop; close: () => void })
             <Badge>{rows.length}</Badge>
           </HStack>
         )}
-        {(current ? rows : rows.slice(0, SETUP_ROWS)).map(({ id, color, label }, i) => {
+        {rows.map(({ id, color, label, icon }, i) => {
           const mine = editor ? (tally?.votes[id]?.[editor] ?? 0) : 0;
           const name = label || t("workshop.node", { number: i + 1 });
           return (
             <HStack key={id} className="ws-row">
               {results && <b className="ws-rank">{i + 1}</b>}
-              {color && <Swatch color={color} />}
-              <span className="v-ellipsis ws-label">{name}</span>
+              {color ? <Swatch color={color} /> : <Icon name={icon} size="sm" />}
+              <span className="v-ellipsis ws-label" title={name}>
+                {name}
+              </span>
               {results ? (
                 <>
                   <div className="ws-progress" data-top={i === 0 && score(id) > 0}>
@@ -220,16 +219,17 @@ export function Voting({ scope, close }: { scope: Workshop; close: () => void })
             </HStack>
           );
         })}
-        {!current && rows.length > SETUP_ROWS && (
-          <div className="v-muted ws-sub ws-more">
-            {t("workshop.others", { count: rows.length - SETUP_ROWS })}
-          </div>
-        )}
       </div>
       {!editor && !results && <span className="v-muted">{t("workshop.editor")}</span>}
       <HStack className="ws-actions">
         {results && editor && (
-          <Button variant="ghost" onClick={() => setAgain(session)}>
+          <Button
+            variant="ghost"
+            onClick={() => {
+              setAgain(session);
+              focusList();
+            }}
+          >
             {t("workshop.again")}
           </Button>
         )}
@@ -266,7 +266,13 @@ export function Voting({ scope, close }: { scope: Workshop; close: () => void })
               {t("workshop.begin")}
             </Button>
           ) : current.active ? (
-            <Button variant="primary" onClick={finish}>
+            <Button
+              variant="primary"
+              onClick={() => {
+                endVoting(board);
+                focusList();
+              }}
+            >
               {t("workshop.end")}
             </Button>
           ) : null)}
@@ -292,6 +298,8 @@ function VoteTargets({ scope, session }: { scope: Workshop; session: BoardVoting
   const { board, editor, project, boardId } = scope;
   const camera = useCamera(scope.camera);
   const nodes = useYValue(board.y, () => readBoardNodes(project, boardId), sameBoardNodes);
+  const choices = useVotingChoices(scope);
+  const labels = new Map(choices.map(({ id, label }) => [id, label]));
   const tally = useMemo(() => tallyVotes(session), [session]);
   if (!editor) return null;
   const full = (tally.used.get(editor) ?? 0) >= session.votesPerUser;
@@ -301,7 +309,7 @@ function VoteTargets({ scope, session }: { scope: Workshop; session: BoardVoting
         if (!session.votes[id]) return null;
         const p = boardToScreen(box, camera);
         const mine = tally.votes[id]?.[editor] ?? 0;
-        const name = t("workshop.node", { number: index + 1 });
+        const name = labels.get(id) || t("workshop.node", { number: index + 1 });
         return (
           <div
             key={id}
