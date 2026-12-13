@@ -357,7 +357,24 @@ export class ToolRegistry {
               requiredScopes(definition, {}).every((scope) => actor.scopes.includes(scope))
             );
           })
-          .map((tool) => ({ ...tool, inputSchema: compactSchema(tool.inputSchema) })),
+          .map((tool) => {
+            const definition = this.tools.get(tool.name);
+            // Each tool needs the OAuth credential (ChatGPT reads `securitySchemes`, under
+            // `_meta` and at the top level, to know the app requires account linking).
+            const securitySchemes = [
+              {
+                type: "oauth2",
+                scopes: definition ? [...requiredScopes(definition, {})] : [],
+              },
+            ];
+            const meta = (tool as { _meta?: Record<string, unknown> })._meta;
+            return {
+              ...tool,
+              inputSchema: compactSchema(tool.inputSchema),
+              securitySchemes,
+              _meta: { ...meta, securitySchemes },
+            };
+          }),
       };
     });
     server.server.use("tools/call", async (request, ctx, next) => {
