@@ -11,6 +11,7 @@ import {
 import { buildWireframeReadModel } from "@virta/schema/ops";
 import * as Y from "yjs";
 import { catalog } from "../apps/api/src/demo/content";
+import { checkAltoLife, printAliases } from "./helpers/alto-life";
 import { checkAltoProducts } from "./helpers/alto-products";
 import { magicLinkFor } from "./helpers/mail";
 import { API_URL, callTool, connectAgent } from "./helpers/mcp";
@@ -34,7 +35,8 @@ async function checkAlto(request: APIRequestContext, projectId: string) {
   const { items } = await get<{ items: { id: string; kind: string; name: string | null }[] }>(
     "versions",
   );
-  expect(items.filter((v) => v.kind === "auto").length).toBeGreaterThanOrEqual(2);
+  expect(items.filter((v) => v.kind === "auto").length).toBeGreaterThanOrEqual(4);
+  expect(items.filter((v) => v.kind === "named").length).toBeGreaterThanOrEqual(32);
   expect(items.map((v) => v.name)).toEqual(
     expect.arrayContaining(["Trail workshop", "Photo-led booking adopted", "Approved for release"]),
   );
@@ -47,7 +49,7 @@ async function checkAlto(request: APIRequestContext, projectId: string) {
     projectDocToJSON,
   );
   const website = Object.values(boards).find((b) => b.order === 0)!;
-  const workshop = Object.values(boards).find((b) => b.order === 1)!;
+  const workshop = Object.values(boards).find((b) => b.name === "Trail planning workshop")!;
   const frames = Object.values(website.nodes).filter((n) => n.type === "frame");
   const collection = Object.values(tokens.collections).find((c) => c.name === "Alto")!;
   checkAltoProducts({ boards, pages, tokens, snapshots }, state.sources);
@@ -61,7 +63,12 @@ async function checkAlto(request: APIRequestContext, projectId: string) {
   for (const styles of [tokens.effectStyles, tokens.gridStyles])
     expect(Object.keys(styles)).toHaveLength(5);
   expect(frames.some((f) => f.modes?.[collection.id] === collection.modes[1]!.id)).toBe(true);
-  const sitePages = Object.values(pages).filter((p) => frames.some((f) => f.pageId === p.id));
+  const sitePages = Object.values(pages).filter(
+    (p) =>
+      !p.origin &&
+      frames.some((f) => f.pageId === p.id) &&
+      catalog.alto.screens.some((name) => name === p.name),
+  );
   expect(sitePages.map((p) => p.name).sort()).toEqual([...catalog.alto.screens].sort());
   for (const page of sitePages) {
     const pair = frames.filter((f) => f.pageId === page.id && !f.snapshotId);
@@ -92,23 +99,32 @@ async function checkAlto(request: APIRequestContext, projectId: string) {
   expect(Object.values(website.flows).some((f) => "action" in f.to && f.to.action === "back")).toBe(
     true,
   );
-  const websiteStates = Object.values(snapshots).filter((s) =>
-    sitePages.some((p) => p.id === s.pageId),
+  expect(
+    Object.values(snapshots)
+      .filter((s) => sitePages.some((p) => p.id === s.pageId))
+      .map((s) => s.name)
+      .sort(),
+  ).toEqual(["Itinerary expanded", "Menu open"]);
+  const siteStates = Object.values(snapshots).filter((s) =>
+    frames.some((f) => f.pageId === s.pageId),
   );
-  expect(websiteStates.map((s) => s.name).sort()).toEqual(["Itinerary expanded", "Menu open"]);
-  for (const snapshot of websiteStates) {
+  expect(siteStates).toHaveLength(6);
+  for (const snapshot of siteStates) {
     expect(snapshot.actions).toMatchObject([{ t: "click" }]);
     expect(frames.some((f) => f.snapshotId === snapshot.id)).toBe(true);
   }
   const aliases = await get<{ alias: string; assetId: string }[]>("asset-aliases");
-  expect(aliases.map((a) => a.alias).sort()).toEqual([
-    "alto",
-    "arrow",
-    "dolomites",
-    "instrument",
-    "menu",
-    "peak",
-  ]);
+  expect(aliases.map((a) => a.alias)).toEqual(
+    expect.arrayContaining([
+      "alto",
+      "arrow",
+      "dolomites",
+      "instrument",
+      "menu",
+      "peak",
+      ...printAliases,
+    ]),
+  );
   expect(Object.values(library.iconSets)[0]?.icons).toHaveProperty("peak");
   expect(Object.values(library.fonts!)[0]?.family).toBe("Instrument Sans");
   const [kit] = await get<{ components: Component[] }[]>("libraries/content");
@@ -132,15 +148,15 @@ async function checkAlto(request: APIRequestContext, projectId: string) {
   ).toEqual(["kind", "size", "state"]);
   const nodes = Object.values(workshop.nodes);
   const stickies = nodes.filter((n) => n.type === "sticky");
-  expect(new Set(stickies.map((s) => s.author)).size).toBe(2);
+  expect(new Set(stickies.map((s) => s.author)).size).toBe(3);
   expect(new Set(stickies.map((s) => s.color)).size).toBe(5);
   expect(
     nodes.filter(
       (n) => n.type === "connector" && n.start.nodeId && n.end.nodeId && n.endCap === "arrow",
     ),
-  ).toHaveLength(15);
-  expect(nodes.filter((n) => n.type === "section" && n.name)).toHaveLength(3);
-  expect(nodes.filter((n) => n.type === "shape" && n.semantic)).toHaveLength(8);
+  ).toHaveLength(26);
+  expect(nodes.filter((n) => n.type === "section" && n.name)).toHaveLength(6);
+  expect(nodes.filter((n) => n.type === "shape" && n.semantic)).toHaveLength(16);
   expect(
     nodes.some(
       (n) =>
@@ -151,7 +167,9 @@ async function checkAlto(request: APIRequestContext, projectId: string) {
   expect(workshop.timer).toMatchObject({ endsAt: null, durationMs: 480000 });
   expect(workshop.voting?.active).toBe(false);
   expect(tallyVotes(workshop.voting!).total).toBe(6);
-  const section = nodes.find((n) => n.type === "section" && n.role === "wireframe")!;
+  const section = nodes.find(
+    (n) => n.type === "section" && n.role === "wireframe" && n.name?.startsWith("03"),
+  )!;
   const model = readState(state.root.state, (doc) =>
     buildWireframeReadModel(projectDoc(doc), section.id),
   );
@@ -167,25 +185,36 @@ async function checkAlto(request: APIRequestContext, projectId: string) {
     await get<{ id: string; status: string; anchor: { kind: string; boardId: string } }[]>(
       "threads",
     );
-  expect(threads).toHaveLength(4);
-  for (const board of [website, workshop]) {
+  expect(threads).toHaveLength(24);
+  expect(threads.filter((t) => t.status === "open")).toHaveLength(12);
+  for (const board of Object.values(boards).filter((b) =>
+    threads.some((t) => t.anchor.boardId === b.id),
+  )) {
     const onBoard = threads.filter((t) => t.anchor.boardId === board.id);
-    expect(onBoard.map((t) => t.status).sort()).toEqual(["open", "resolved"]);
+    for (const status of ["open", "resolved"])
+      expect(onBoard.filter((t) => t.status === status)).toHaveLength(
+        board === website || board === workshop ? 3 : 2,
+      );
     for (const thread of onBoard) {
       expect(thread.anchor.kind).toBe(board === website ? "element" : "board");
       const { comments } = await get<{
         comments: { authorKind: string; reactions: { emoji: string }[] }[];
       }>("threads/" + thread.id);
-      expect(comments).toHaveLength(2);
-      if (board === workshop && thread.status === "open")
+      expect([2, 3]).toContain(comments.length);
+      if (comments.length === 3) expect(comments[2]!.authorKind).toBe("agent");
+      if (board === workshop && thread.status === "open" && comments.length === 2)
         expect(comments[1]!.authorKind).toBe("agent");
       expect(comments[0]!.reactions).toMatchObject([{ emoji: "👍" }]);
     }
   }
   expect(await get("git/sync")).toMatchObject({
-    history: [{ status: "succeeded", profile: "static" }],
+    history: [
+      { status: "succeeded", number: 42 },
+      { status: "succeeded" },
+      { status: "succeeded", profile: "static" },
+    ],
   });
-  const { client } = await connectAgent(request, ["read"]);
+  const { client, workspace } = await connectAgent(request, ["read"]);
   try {
     const structure = await callTool<{ pages: unknown[]; libraries: unknown[] }>(
       client,
@@ -194,6 +223,7 @@ async function checkAlto(request: APIRequestContext, projectId: string) {
     );
     expect(structure.pages).toHaveLength(Object.keys(pages).length);
     expect(structure.pages.length).toBeGreaterThanOrEqual(44);
+    await checkAltoLife(request, client, workspace, projectId, { boards, pages });
     expect(structure.libraries).toContainEqual(
       expect.objectContaining({ kind: "linked", name: "Alto Outdoors", version: 1 }),
     );
@@ -235,21 +265,25 @@ test("rebuilds the demo and presents each reviewed project", async ({ page, cont
       const frames = page.locator("[data-node-type=frame]");
       await expect(frames).toHaveCount(
         name === catalog.alto.name
-          ? 14
+          ? 22
           : name === catalog.ridge.name
             ? 6
             : name === catalog.relay.name
               ? 4
               : 2,
       );
-      for (const frame of await frames.all()) {
-        await expect(frame.frameLocator("iframe").locator('[data-vid="next0001"]')).toBeVisible({
-          timeout: 20000,
-        });
+      // Alto's fitted board is below the live zoom, so its frames show thumbnails; their pages
+      // are verified through the API above. The smaller projects render live at fit.
+      if (name !== catalog.alto.name) {
+        for (const frame of await frames.all()) {
+          await expect(frame.frameLocator("iframe").locator('[data-vid="next0001"]')).toBeVisible({
+            timeout: 20000,
+          });
+        }
       }
       await shell.getByRole("button", { name: "Comment", exact: true }).click();
       await page.locator(".cm-filter").getByRole("button", { name: "Comments" }).click();
-      await expect(page.locator(".cm-entry")).toHaveCount(2);
+      await expect(page.locator(".cm-entry")).toHaveCount(name === catalog.alto.name ? 12 : 2);
       await page.keyboard.press("Escape");
       const [viewer] = await Promise.all([
         context.waitForEvent("page"),

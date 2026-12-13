@@ -52,6 +52,7 @@ import { VersionsService } from "../versions/versions.service";
 import { MembersService } from "../workspaces/members.service";
 import { WorkspacesService } from "../workspaces/workspaces.service";
 import { buildAlto, altoSource, prepareProducts, screens, type Screen } from "./alto";
+import { seedAltoLife, type Proof } from "./alto-life-seed";
 import { altoLibrary } from "./alto-system";
 import { altoWorkshop, completeAltoWorkshop } from "./alto-workshop";
 import { buildBoard, palette } from "./board";
@@ -190,6 +191,7 @@ export async function seedDemo(simulation: Simulation) {
     product: keyof typeof catalog,
     versionId: string,
     options: ExportJobPayload["options"],
+    proofs: Proof[],
   ) {
     // A Git job must never reach the shared BullMQ queue, even with a real app configured.
     class LocalGitExport extends ExportService {
@@ -242,9 +244,18 @@ export async function seedDemo(simulation: Simulation) {
         }),
       );
       const service = new LocalGitExport(db, projects, redis, limiter, audit, flush, local);
+      for (const proof of proofs)
+        await complete(
+          await withinBudget(() =>
+            enqueueSync(db, service, id, proof.user, {
+              versionId: proof.versionId,
+              pullRequest: false,
+            }),
+          ),
+        );
       await complete(
         await withinBudget(() =>
-          enqueueSync(db, service, id, user, { versionId, pullRequest: false }),
+          enqueueSync(db, service, id, user, { versionId, pullRequest: proofs.length > 0 }),
         ),
       );
     } finally {
@@ -312,6 +323,7 @@ export async function seedDemo(simulation: Simulation) {
           "font",
           "apps/web/node_modules/@fontsource-variable/instrument-sans/files/instrument-sans-latin-wght-normal.woff2",
         );
+      let proofs: Proof[] = [];
       async function showcase() {
         const kit = altoLibrary();
         const design = await libraries.create(workspace, admin, {
@@ -368,6 +380,25 @@ export async function seedDemo(simulation: Simulation) {
           edit: (actor, apply) => edit(rootDocId, editor, (doc) => apply(projectDoc(doc)), actor),
           version: (name) =>
             name ? versions.create(id, editor, { name, description: review }) : auto(),
+        });
+        proofs = await seedAltoLife(app, {
+          workspace,
+          id,
+          admin,
+          editor,
+          site,
+          photo,
+          options,
+          page,
+          auto,
+          library: design.id,
+          workshop: workshop.boardId,
+          mcp: config.MCP_URL,
+          upload: (name) =>
+            asset(id, admin, name, "image", "scripts/fixtures/demo/" + name + ".svg"),
+          edit: (user, actor, apply) =>
+            edit(rootDocId, user, (doc) => apply(projectDoc(doc)), actor),
+          download: async (run) => complete(await withinBudget(run)),
         });
         return { ...site, commentBoard: workshop.boardId, options };
       }
@@ -479,7 +510,7 @@ export async function seedDemo(simulation: Simulation) {
       await complete(
         await withinBudget(() => app.get(ExportService).enqueue(id, editor, download)),
       );
-      await sync(id, admin, product, final.id, download.options);
+      await sync(id, admin, product, final.id, download.options, proofs);
       process.stdout.write(name + " ready\n");
     }
     await app.get(MagicLinkService).request({ email: people.admin, locale: "en", ip: "127.0.0.1" });

@@ -19,6 +19,9 @@ export const people = {
   editor: "theo@virta-demo.test",
   viewer: "rosa@virta-demo.test",
   guest: "sam@virta-demo.test",
+  lea: "lea@virta-demo.test",
+  nico: "nico@virta-demo.test",
+  ines: "ines@virta-demo.test",
 };
 
 export function assertDemoOwnership(

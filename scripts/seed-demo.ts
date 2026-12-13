@@ -1,6 +1,7 @@
 import { seedDemo } from "../apps/api/src/demo/seed";
 import { runExportJob } from "../apps/worker/src/jobs/export";
-import { git, mockGithub } from "../apps/worker/src/jobs/git-sync.fixture";
+import { git } from "../apps/worker/src/jobs/git-sync.fixture";
+import { demoRepository } from "./alto-life-git";
 
 const app = {
   ...git,
@@ -10,7 +11,7 @@ const app = {
 await seedDemo({
   app,
   fetch() {
-    const mock = mockGithub();
+    const repository = demoRepository();
     return (input, init) => {
       const url = new URL(input instanceof Request ? input.url : input);
       if (url.href === app.GITHUB_BASE_URL + "/login/oauth/access_token")
@@ -25,7 +26,7 @@ await seedDemo({
             ],
           }),
         );
-      return mock.fetchFn(input, init);
+      return repository(input, init);
     };
   },
   dispatch: (db, storage, payload) =>
