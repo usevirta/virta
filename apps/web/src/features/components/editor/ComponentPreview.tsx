@@ -20,7 +20,7 @@ import { useAssetResolver } from "../../../canvas/frame/useAssetResolver";
 import { useComponentDefs } from "../../../canvas/frame/useComponentDefs";
 import { useFrameTokenAttributes, useTokenSheet } from "../../../canvas/frame/useTokenSheet";
 import { useT } from "../../../i18n/hooks";
-import { Badge, Checkbox, cx, Input, Section, Select, useTheme } from "../../../ui";
+import { Badge, Checkbox, cx, Input, Section, Segmented, Select, useTheme } from "../../../ui";
 import { useIconSets } from "../../icons/use-icon-sets";
 import { importReferences, useFrameImports } from "../../imports/useFrameImports";
 import { useTailwindCss } from "../../tailwind/useTailwindCss";
@@ -30,6 +30,8 @@ import {
   previewCells,
   previewHtml,
   previewCss,
+  surfaceCss,
+  type PreviewSurface,
   type Playground,
 } from "./playground";
 
@@ -224,6 +226,7 @@ type SectionProps = { project: ProjectDocAccessor; component: Component };
 export function ComponentPreviewSection({ project, component }: SectionProps) {
   const t = useT("common");
   const [playground, setPlayground] = useState<Playground>(EMPTY_PLAYGROUND);
+  const [surface, setSurface] = useState<PreviewSurface>("light");
   const cells = previewCells(component, playground, t("components.editor.preview.defaultCaption"));
   const html = previewHtml(component.tag, cells);
   const axes = (component.variants ?? []).filter((axis) => axis.values.length > 0);
@@ -241,11 +244,24 @@ export function ComponentPreviewSection({ project, component }: SectionProps) {
           <Badge>{t("components.editor.preview.variants", { count: cells.length })}</Badge>
         </>
       }
+      actions={
+        <Segmented
+          aria-label={t("libraryPage.background")}
+          value={surface}
+          options={[
+            { value: "light", label: t("libraryPage.light") },
+            { value: "sand", label: t("libraryPage.sand") },
+            { value: "dark", label: t("libraryPage.dark") },
+          ]}
+          onValueChange={setSurface}
+        />
+      }
     >
       <div className="ce-pv">
         <PreviewFrame
           project={project}
           html={html}
+          css={surfaceCss(surface)}
           title={t("components.editor.preview.frame", { tag: component.tag })}
         />
       </div>

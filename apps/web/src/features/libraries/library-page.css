@@ -35,7 +35,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-bottom: 12px;
+  margin-bottom: 16px;
 }
 
 /* Categories share the columns of the page: one with a single section takes one column, one with

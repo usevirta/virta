@@ -141,10 +141,6 @@
   gap: 8px;
 }
 
-.cl-pane__meta {
-  margin-top: 4px;
-}
-
 .cl-pane__tabs {
   padding: 4px 20px 0;
   border-bottom: 1px solid var(--line);

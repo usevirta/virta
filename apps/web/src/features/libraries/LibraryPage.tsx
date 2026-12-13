@@ -28,7 +28,9 @@ import {
   attributeString,
   defaultPropValue,
   escapeText,
-  previewCss,
+  PREVIEW_SURFACES,
+  surfaceCss,
+  type PreviewSurface,
   propAttribute,
 } from "../components/editor/playground";
 import {
@@ -41,14 +43,6 @@ import {
 import "./library-page.css";
 
 export const LIBRARY_PAGE = "library.page";
-
-/** The page behind the previews (frame content, not interface): it does not follow the theme. */
-const SURFACES = {
-  light: { scheme: "light", background: "#fbf8f2" },
-  sand: { scheme: "light", background: "#e9e1d0" },
-  dark: { scheme: "dark", background: "#171916" },
-} as const;
-type Surface = keyof typeof SURFACES;
 
 /**
  * Live section previews at once: each runs the engine over up to `MAX_LIBRARY_CELLS` cells. More
@@ -174,7 +168,7 @@ type PageProps = {
 export function LibraryPage({ project, projectId, canEdit, libraryName }: PageProps) {
   const t = useT("common");
   const toast = useToast();
-  const [surface, setSurface] = useState<Surface>("light");
+  const [surface, setSurface] = useState<PreviewSurface>("light");
   const [dragging, setDragging] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
   const [slots] = useState(() => createFrameSlots(MAX_LIBRARY_FRAMES));
@@ -185,7 +179,7 @@ export function LibraryPage({ project, projectId, canEdit, libraryName }: PagePr
   const categories = libraryLayout(components, order);
   const countKey = components.map((component) => `${component.id}:${component.tag}`).join(",");
   const { counts } = useInstanceCounts(projectId, countKey);
-  const css = `${previewCss(SURFACES[surface].scheme)}:root{background:${SURFACES[surface].background}}`;
+  const css = surfaceCss(surface);
   const defaultCaption = t("components.editor.preview.defaultCaption");
 
   const move = (ids: Component["id"][], from: number, to: number) => {
@@ -354,7 +348,7 @@ export function LibraryPage({ project, projectId, canEdit, libraryName }: PagePr
                             project={project}
                             html={sectionHtml(section, defaultCaption)}
                             css={css}
-                            background={SURFACES[surface].background}
+                            background={PREVIEW_SURFACES[surface].background}
                             title={t("libraryPage.preview", { name: component.name })}
                             loading={t("libraryPage.loading", { name: component.name })}
                           />

@@ -141,3 +141,15 @@ const PREVIEW_CSS = [
   ".pv-cap{font:500 11px/1 ui-monospace,Menlo,monospace;opacity:.6}",
   ".pv-thumb{display:grid;place-items:center;height:100vh;padding:12px;overflow:hidden}",
 ].join("");
+
+/** The page behind the previews (frame content, not interface): it does not follow the theme. */
+export const PREVIEW_SURFACES = {
+  light: { scheme: "light", background: "#fbf8f2" },
+  sand: { scheme: "light", background: "#e9e1d0" },
+  dark: { scheme: "dark", background: "#171916" },
+} as const;
+export type PreviewSurface = keyof typeof PREVIEW_SURFACES;
+
+/** Page css of a preview on `surface`. */
+export const surfaceCss = (surface: PreviewSurface) =>
+  `${previewCss(PREVIEW_SURFACES[surface].scheme)}:root{background:${PREVIEW_SURFACES[surface].background}}`;

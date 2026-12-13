@@ -109,11 +109,22 @@
 
 /* Preview: the frame on the page's own background, the playground under it. */
 .ce-pv {
+  position: relative;
   overflow: hidden;
   min-height: 120px;
   background: var(--raised);
   border-radius: var(--r-md);
   box-shadow: inset 0 0 0 1px var(--line);
+}
+
+/* The outline stays above the preview, whose page background covers the one of the box. */
+.ce-pv::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--line);
+  pointer-events: none;
 }
 
 .ce-frame {
