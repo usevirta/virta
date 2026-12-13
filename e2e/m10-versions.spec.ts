@@ -101,7 +101,7 @@ test("versions: save, preview, restore with a safety copy, convergence and an au
     await expect(saved).toBeVisible();
 
     const drawer = await openHistory(page);
-    await drawer.getByRole("button", { name: "Save version" }).click();
+    await drawer.getByRole("button", { name: "Name this version" }).click();
     const dialog = page.getByRole("dialog", { name: "Save version" });
     await dialog.getByRole("textbox", { name: "Version name" }).fill("Baseline");
     await dialog.getByRole("textbox", { name: "Description (optional)" }).fill("Before the rework");
@@ -137,7 +137,7 @@ test("versions: save, preview, restore with a safety copy, convergence and an au
     const drawer = await openHistory(page);
     const row = drawer.locator(".version-row").filter({ hasText: "Baseline" });
     await row.getByRole("button", { name: "Preview" }).click();
-    await expect(drawer.getByText("Read-only preview")).toBeVisible();
+    await expect(drawer.getByText("Previewing Baseline, read-only")).toBeVisible();
     const preview = drawer.locator(".version-board");
     await expect(preview.locator("[data-node-type=frame]")).toHaveCount(1);
     // Frames render live only at a readable zoom, so show the board at full size.
@@ -151,7 +151,7 @@ test("versions: save, preview, restore with a safety copy, convergence and an au
     await expect(frames).toHaveCount(2);
     await expect(heading(page, "Changed heading")).toBeVisible();
     await drawer.getByRole("button", { name: "Exit preview" }).click();
-    await expect(drawer.getByText("Read-only preview")).toBeHidden();
+    await expect(drawer.getByText("Previewing Baseline, read-only")).toBeHidden();
   });
 
   await test.step("Restore it and check both clients", async () => {
@@ -159,7 +159,7 @@ test("versions: save, preview, restore with a safety copy, convergence and an au
     const row = drawer.locator(".version-row").filter({ hasText: "Baseline" });
     await row.getByRole("button", { name: "Restore", exact: true }).click();
     const confirm = page.getByRole("dialog", { name: "Restore" });
-    await expect(confirm).toContainText("A named copy of the current project will be saved first.");
+    await expect(confirm).toContainText("A named copy of the current project is saved first.");
     await confirm.getByRole("button", { name: "Restore", exact: true }).click();
     await expect(page.getByText("Restored Baseline")).toBeVisible({ timeout: 30000 });
     await expect(

@@ -149,7 +149,7 @@ test("agentic wireframe: template, MCP read and generate, detach, paste, compare
 
   await test.step("Insert the list and detail starter template", async () => {
     await page.getByRole("button", { name: "Wireframe" }).first().click();
-    await page.getByRole("menuitem", { name: "New wireframe from template" }).click();
+    await page.getByRole("button", { name: "New wireframe from template" }).click();
     await page.getByRole("button", { name: /List and detail/ }).click();
     await expect.poll(async () => (await nodes()).filter((n) => n.screen).length).toBe(2);
     const all = await nodes();
@@ -436,8 +436,8 @@ test("agentic wireframe: template, MCP read and generate, detach, paste, compare
     // The proposals list in the brief drawer scrolls the board to a frame and selects it.
     await openDrawer();
     const row = page
-      .locator(".wf-row")
-      .filter({ has: page.locator("b", { hasText: proposal.label }) })
+      .locator(".wf-proposal")
+      .filter({ has: page.locator(".wf-letter", { hasText: new RegExp(`^${proposal.label}$`) }) })
       .first();
     await row
       .getByRole("button", { name: new RegExp(`^${key} 390`) })

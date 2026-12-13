@@ -190,9 +190,9 @@ test("prototype interactions, navigation, smart animation and undoing a frame de
   const click = (name: string) => current.getByRole("button", { name, exact: true }).click();
   await test.step("Run page logic and suppress a relative link without a flow", async () => {
     await screen("Order");
-    await expect(
-      viewer.getByRole("combobox", { name: "Flows" }).locator("option:checked"),
-    ).toHaveText("Checkout");
+    await viewer.getByRole("button", { name: "Flows" }).click();
+    await expect(viewer.getByRole("menuitemcheckbox", { name: "Checkout" })).toBeChecked();
+    await viewer.keyboard.press("Escape");
     await expect(note).toBeHidden();
     await current.getByRole("checkbox", { name: "Gift wrap" }).check();
     await expect(note).toBeVisible();

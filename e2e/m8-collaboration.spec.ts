@@ -333,6 +333,10 @@ test("presence: avatars, named cursors, follow and spotlight", async ({ page, br
     await test.step("following an avatar mirrors their viewport until the user moves the camera", async () => {
       await avatars(owner.page).getByRole("button", { name: editor.name }).click();
       await owner.page.getByRole("button", { name: `Follow ${editor.name}` }).click();
+      await owner.page
+        .getByRole("dialog", { name: "People & spotlight" })
+        .getByRole("button", { name: "Close" })
+        .click();
       const banner = owner.page.getByRole("status").filter({ hasText: `Following ${editor.name}` });
       await expect(banner).toBeVisible();
 
@@ -349,6 +353,10 @@ test("presence: avatars, named cursors, follow and spotlight", async ({ page, br
       // The banner can also be dismissed.
       await avatars(owner.page).getByRole("button", { name: editor.name }).click();
       await owner.page.getByRole("button", { name: `Follow ${editor.name}` }).click();
+      await owner.page
+        .getByRole("dialog", { name: "People & spotlight" })
+        .getByRole("button", { name: "Close" })
+        .click();
       await expect(banner).toBeVisible();
       await banner.getByRole("button", { name: "Stop" }).click();
       await expect(banner).toBeHidden();
@@ -358,7 +366,11 @@ test("presence: avatars, named cursors, follow and spotlight", async ({ page, br
       await avatars(editor.page)
         .getByRole("button", { name: `${editor.name} (you)` })
         .click();
-      await editor.page.getByRole("button", { name: "Spotlight me" }).click();
+      await editor.page.getByRole("button", { name: "Start spotlight" }).click();
+      await editor.page
+        .getByRole("dialog", { name: "People & spotlight" })
+        .getByRole("button", { name: "Close" })
+        .click();
       const chip = editor.page
         .getByRole("status")
         .filter({ hasText: "Spotlight on: everyone sees your view" });

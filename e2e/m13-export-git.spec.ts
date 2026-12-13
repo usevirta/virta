@@ -229,7 +229,7 @@ test.describe("M13 export and Git", () => {
       await page.getByRole("button", { name: "Main menu" }).click();
       await page.getByRole("menuitem", { name: /^Export/ }).click();
       const dialog = page.getByRole("dialog", { name: "Export" });
-      await dialog.getByRole("button", { name: /Static site/ }).click();
+      await dialog.getByRole("button", { name: /^Static/ }).click();
       await dialog.getByRole("button", { name: "Export and download" }).click();
       await expect(dialog.getByText("Export ready")).toBeVisible({ timeout: 90_000 });
       const download = page.waitForEvent("download");
@@ -438,7 +438,10 @@ test.describe("M13 export and Git", () => {
       await dialog.getByRole("button", { name: "Load repositories" }).click();
       await expect(dialog.getByRole("combobox", { name: /^Repository/ })).toHaveValue(repo);
       await dialog.getByLabel("Folder prefix").fill("site");
-      await dialog.getByRole("combobox", { name: /^Export profile/ }).selectOption("static");
+      const profile = dialog.getByRole("radiogroup", { name: "Export profile" });
+      await profile.getByRole("radio", { name: "Vite" }).click();
+      await profile.getByRole("radio", { name: "Static" }).click();
+      await expect(profile.getByRole("radio", { name: "Static" })).toBeChecked();
       await dialog.getByRole("button", { name: "Save settings" }).click();
       await expect(dialog.getByText(`Connected to ${repo} on main`)).toBeVisible();
     });
@@ -447,7 +450,7 @@ test.describe("M13 export and Git", () => {
       await dialog.getByRole("tab", { name: "Sync" }).click();
       await dialog.getByRole("textbox", { name: "Commit message" }).fill("First sync");
       await dialog.getByRole("button", { name: "Sync now" }).first().click();
-      await expect(dialog.getByText("Pushed")).toBeVisible({ timeout: 90_000 });
+      await expect(dialog.getByText("Pushed", { exact: true })).toBeVisible({ timeout: 90_000 });
       const state = await github.repo(repo);
       expect(state.commits[0]).toMatchObject({ message: "First sync" });
       expect(state.pulls).toEqual([]);
@@ -469,7 +472,9 @@ test.describe("M13 export and Git", () => {
       await edit("Detail v2");
       await dialog.getByRole("textbox", { name: "Commit message" }).fill("Blocked sync");
       await dialog.getByRole("button", { name: "Sync now" }).first().click();
-      await expect(dialog.getByText("Sync failed")).toBeVisible({ timeout: 90_000 });
+      await expect(dialog.getByText("Sync failed", { exact: true })).toBeVisible({
+        timeout: 90_000,
+      });
       await expect(dialog.getByText("This folder has changes outside Virta.")).toBeVisible();
       // The branch still holds only the hand edit.
       expect((await github.repo(repo)).commits[0]).toMatchObject({ message: "Hand edit" });

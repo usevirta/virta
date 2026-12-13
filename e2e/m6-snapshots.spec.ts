@@ -115,7 +115,7 @@ test("snapshots: record a state, quick hover state, repair, broken target and de
     await doc(1).getByRole("textbox", { name: "Full name" }).fill("Ada");
     await doc(1).getByRole("checkbox", { name: "Business account" }).check();
     await expect(doc(1).getByRole("textbox", { name: "Company name" })).toBeVisible();
-    await recorder.getByRole("button", { name: "Pause recording" }).click();
+    await recorder.getByRole("button", { name: "Pause", exact: true }).click();
     await expect(recorder.getByText("Paused", { exact: true })).toBeVisible();
     const steps = recorder.locator(".recorder-steps li");
     await expect(steps).toHaveCount(2);

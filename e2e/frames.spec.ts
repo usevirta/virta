@@ -118,7 +118,9 @@ test("a frame renders its page live: html reloads, css hot-swaps, auto height fo
     await writeTab(page, "JS", "throw new Error('Pricing table failed');");
     const badge = frameNode.getByRole("img", { name: "1 JavaScript error in the page" });
     await expect(badge).toBeVisible({ timeout: 15_000 });
-    await badge.focus();
+    // The selection surface only steps aside once the pointer is over the badge.
+    await badge.hover({ force: true });
+    await badge.hover();
     await expect(page.getByRole("tooltip")).toContainText("Pricing table failed");
   });
 });

@@ -257,7 +257,7 @@ test("whiteboard: nodes, connectors, sections, groups, dot voting and a shared t
       await ticking(owner).click();
       const open = owner.getByRole("dialog", { name: "Timer" });
       await open.getByRole("button", { name: "Pause" }).click();
-      await expect(ticking(guest).getByText("Paused")).toHaveCount(0);
+      await expect(ticking(guest).getByText("Paused")).toBeVisible();
       await open.getByRole("button", { name: "Reset" }).click();
       await open.getByRole("button", { name: "Close" }).first().click();
       await expect(ticking(guest)).toBeHidden();
