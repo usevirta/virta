@@ -13,9 +13,10 @@ function GettingStarted() {
       <h2 id="workspace">Open a workspace</h2>
       <p>
         <a href={SIGNUP_URL}>Open Virta Cloud</a> or{" "}
-        <a href="/docs/self-host/">start a local instance</a>. Enter your email, choose{" "}
-        <strong>Email me a sign-in link</strong> and follow the link. Create a workspace or open one
-        you’ve joined.
+        <a href="/docs/self-host/">start a local instance</a>. Choose your organization’s sign-in
+        button if it has <a href="/docs/self-host/#oidc">single sign-on</a> enabled. For email
+        login, enter your email, choose <strong>Email me a sign-in link</strong> and follow the
+        link. Create a workspace or open one you’ve joined.
       </p>
       <h2 id="frame">Draw your first frame</h2>
       <ol>
@@ -216,7 +217,7 @@ export const guides: Guide[] = [
     title: "Self-host with Docker",
     path: "/docs/self-host/",
     description:
-      "Run Virta on your own machine with Docker Compose, configure Garage and open the local editor.",
+      "Run Virta on your own machine with Docker Compose, configure Garage and set up OpenID Connect sign-in.",
     icon: "server",
     Content: SelfHost,
   },

@@ -73,6 +73,40 @@ pnpm install --frozen-lockfile`}</Snippet>
       </p>
       <Snippet>{`docker compose --profile app ps
 docker compose --profile app logs api render-origin`}</Snippet>
+      <h2 id="oidc">Add OpenID Connect sign-in</h2>
+      <p>
+        In Authentik, create a confidential OAuth2/OpenID provider and link it to an application
+        with the slug <code>virta</code>. Choose a signing key, enable authorization code with PKCE
+        (S256) and include the email scope. Register this exact redirect URI for local Compose.
+      </p>
+      <Snippet>{`${LOCAL_APP}/api/auth/oauth/oidc/callback`}</Snippet>
+      <p>
+        The redirect URI is <code>{"{API_URL}/auth/oauth/oidc/callback"}</code>. Keep the public API
+        path prefix. For example, a public installation might use{" "}
+        <code>https://virta.example.com/api/auth/oauth/oidc/callback</code>. Set the public{" "}
+        <code>API_URL</code> and <code>WEB_URL</code> in the deployment. Copy the exact issuer from
+        discovery, including any trailing slash, and the client credentials into <code>.env</code>.
+      </p>
+      <Snippet>{`OIDC_ISSUER=https://auth.example.com/application/o/virta/
+OIDC_CLIENT_ID=your-client-id
+OIDC_CLIENT_SECRET=your-client-secret
+OIDC_DISPLAY_NAME=Authentik
+OIDC_SCOPES="openid email profile"
+OIDC_ALLOWED_DOMAINS=example.com
+AUTH_MAGIC_LINK=true`}</Snippet>
+      <p>
+        Only trust providers that verify email ownership. Virta requires a valid email and rejects a
+        present <code>email_verified</code> claim unless it is true. Leave{" "}
+        <code>OIDC_ALLOWED_DOMAINS</code> empty to accept all domains or list exact domains
+        separated by commas. This setting applies only to OIDC.
+      </p>
+      <p>
+        Run the migrations and restart the API. Test <strong>Sign in with Authentik</strong> before
+        setting <code>AUTH_MAGIC_LINK=false</code> to disable both new and outstanding email links.
+        Existing users keep their memberships and guest access.
+      </p>
+      <Snippet>{`pnpm db:migrate
+docker compose --profile app up -d --build api`}</Snippet>
       <h2 id="ports">Default host ports</h2>
       <p>
         Compose binds these ports to loopback. The standalone host URLs in <code>.env.example</code>{" "}
