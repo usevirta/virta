@@ -16,6 +16,48 @@
     },
     "typecheck": {
       "dependsOn": ["^build"]
+    },
+    "@virta/site#build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/web/src/**",
+        "$TURBO_ROOT$/apps/mcp/src/**",
+        "$TURBO_ROOT$/packages/*/src/**"
+      ]
+    },
+    "@virta/site#typecheck": {
+      "dependsOn": ["^build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/web/src/**",
+        "$TURBO_ROOT$/apps/mcp/src/**",
+        "$TURBO_ROOT$/packages/*/src/**"
+      ]
+    },
+    "@virta/site#test": {
+      "dependsOn": ["^build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/web/src/**",
+        "$TURBO_ROOT$/apps/mcp/src/**",
+        "$TURBO_ROOT$/packages/*/src/**"
+      ]
+    },
+    "@virta/site#preview": {
+      "dependsOn": ["build"],
+      "cache": false,
+      "persistent": true
+    },
+    "@virta/site#lint": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/web/src/**",
+        "$TURBO_ROOT$/apps/mcp/src/**",
+        "$TURBO_ROOT$/packages/*/src/**",
+        "$TURBO_ROOT$/eslint.config.js"
+      ]
     }
   }
 }

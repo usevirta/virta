@@ -51,7 +51,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ["apps/web/**/*.{ts,tsx}"],
+    files: ["apps/web/**/*.{ts,tsx}", "apps/site/**/*.{ts,tsx}"],
     languageOptions: { globals: globals.browser },
     plugins: { react, "react-hooks": reactHooks },
     settings: { react: { version: "19" } },

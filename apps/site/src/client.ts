@@ -1,0 +1,133 @@
+import "../../web/src/ui/tokens.css";
+import "../../web/src/ui/components/Logo.css";
+import "./site.css";
+import "./demo.css";
+import "./docs.css";
+
+const scheme = matchMedia("(prefers-color-scheme: dark)");
+const root = document.documentElement;
+const toggle = document.querySelector<HTMLButtonElement>(".theme");
+function setTheme(dark: boolean) {
+  root.dataset.theme = dark ? "dark" : "light";
+  toggle?.setAttribute("aria-label", dark ? "Use light theme" : "Use dark theme");
+}
+setTheme(root.dataset.theme === "dark");
+const followSystem = () => setTheme(scheme.matches);
+try {
+  if (!localStorage.getItem("virta.site.theme")) scheme.addEventListener("change", followSystem);
+} catch {
+  scheme.addEventListener("change", followSystem);
+}
+toggle?.addEventListener("click", () => {
+  scheme.removeEventListener("change", followSystem);
+  setTheme(root.dataset.theme !== "dark");
+  try {
+    localStorage.setItem("virta.site.theme", root.dataset.theme ?? "");
+  } catch {
+    /* Storage is optional. */
+  }
+});
+
+function activateDemo(board: HTMLElement) {
+  const motion = matchMedia("(prefers-reduced-motion: reduce)");
+  const play = board.querySelector("button.playback");
+  const zoom = board.querySelector("button.zoom");
+  let visible = false;
+  let paused = false;
+  let wide = false;
+  function update() {
+    board.toggleAttribute(
+      "data-running",
+      visible && !document.hidden && !motion.matches && !paused && !wide,
+    );
+    board.toggleAttribute("data-paused", paused || wide);
+    board.toggleAttribute("data-wide", wide);
+    play?.setAttribute("aria-label", paused || wide ? "Play animation" : "Pause animation");
+    zoom?.setAttribute("aria-pressed", String(wide));
+    zoom?.setAttribute("aria-label", wide ? "Zoom in to frame" : "Zoom out to board");
+    const label = zoom?.querySelector("span");
+    if (label) label.textContent = wide ? "Frame" : "Board";
+  }
+  play?.addEventListener("click", () => {
+    paused = !(paused || wide);
+    wide = false;
+    update();
+  });
+  zoom?.addEventListener("click", () => {
+    wide = !wide;
+    update();
+  });
+  motion.addEventListener("change", update);
+  document.addEventListener("visibilitychange", update);
+  new IntersectionObserver(([entry]) => {
+    visible = !!entry?.isIntersecting;
+    update();
+  }).observe(board);
+}
+
+const demo = document.querySelector<HTMLElement>("[data-demo]");
+if (demo) activateDemo(demo);
+
+const reveal = new IntersectionObserver(
+  (entries) => {
+    for (const entry of entries) {
+      if (entry.isIntersecting) {
+        entry.target.classList.add("shown");
+        reveal.unobserve(entry.target);
+      }
+    }
+  },
+  { threshold: 0.15 },
+);
+document.querySelectorAll("[data-reveal]").forEach((el) => reveal.observe(el));
+
+for (const button of document.querySelectorAll<HTMLButtonElement>("button[aria-controls]")) {
+  const menu = document.getElementById(button.getAttribute("aria-controls") ?? "");
+  if (!menu) continue;
+  const expand = (open: boolean) => {
+    button.setAttribute("aria-expanded", String(open));
+    menu.toggleAttribute("data-open", open);
+  };
+  button.addEventListener("click", () => expand(!menu.hasAttribute("data-open")));
+  document.addEventListener("click", (e) => {
+    if (!button.contains(e.target as Node)) expand(false);
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && menu.hasAttribute("data-open")) {
+      expand(false);
+      button.focus();
+    }
+  });
+  document.addEventListener("focusin", (e) => {
+    if (e.target !== button && !menu.contains(e.target as Node)) expand(false);
+  });
+}
+
+for (const button of document.querySelectorAll<HTMLButtonElement>(".copy")) {
+  button.addEventListener("click", () => {
+    const code = button.parentElement?.querySelector("code");
+    if (!code) return;
+    const show = (message: string) => {
+      button.textContent = message;
+      setTimeout(() => {
+        button.textContent = "Copy";
+      }, 2300);
+    };
+    void (async () => {
+      try {
+        await navigator.clipboard.writeText(code.textContent);
+        show("Copied");
+      } catch {
+        const selection = window.getSelection();
+        selection?.selectAllChildren(code);
+        show("Copy manually");
+      }
+    })();
+  });
+}
+
+for (const item of document.querySelectorAll<HTMLDetailsElement>(".workflow-list details")) {
+  item.querySelector("summary")?.addEventListener("click", (event) => {
+    if (item.open) event.preventDefault();
+  });
+}

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!--metadata-->
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon-32.png" sizes="32x32" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <script>
+      let theme;
+      try {
+        theme = localStorage.getItem("virta.site.theme");
+      } catch {}
+      document.documentElement.dataset.theme =
+        theme === "dark" || theme === "light"
+          ? theme
+          : matchMedia("(prefers-color-scheme: dark)").matches
+            ? "dark"
+            : "light";
+    </script>
+    <script type="module" src="/src/client.ts"></script>
+  </head>
+  <body>
+    <!--content-->
+  </body>
+</html>
