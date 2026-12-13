@@ -134,6 +134,8 @@ describe("installDeterminism", () => {
 
   it("restores the native functions on release and hands pending timers over", async () => {
     const win = blankWindow();
+    // A new frame's clock starts at zero; let it run so native times read as positive.
+    await new Promise((resolve) => setTimeout(resolve, 20));
     const names = [
       "setTimeout",
       "setInterval",
