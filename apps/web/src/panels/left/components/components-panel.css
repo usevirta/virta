@@ -29,7 +29,19 @@
   font-weight: 600;
 }
 
+.cp-lib .cp-lib__name {
+  height: auto;
+  padding: 0;
+  background: none;
+}
+
+.cp-lib .cp-lib__name:hover {
+  color: var(--accent);
+}
+
 .cp-lib__name .ic {
+  width: 14px;
+  height: 14px;
   color: var(--muted);
 }
 

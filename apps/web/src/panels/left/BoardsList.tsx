@@ -1,6 +1,13 @@
 import { BoardId } from "@virta/schema";
-import { createBoard, deleteBoard, renameBoard, reorderBoard } from "@virta/schema/ops";
+import {
+  createBoard,
+  deleteBoard,
+  readBoardNodes,
+  renameBoard,
+  reorderBoard,
+} from "@virta/schema/ops";
 import { useState, type DragEvent, type KeyboardEvent } from "react";
+import { useYValue } from "../../collab/useYValue";
 import { useT } from "../../i18n/hooks";
 import {
   Button,
@@ -14,6 +21,7 @@ import {
   RowEnd,
   RowHover,
   RowLabel,
+  RowMeta,
   Tooltip,
   type MenuEntry,
 } from "../../ui";
@@ -36,6 +44,31 @@ export function BoardsList() {
 
 function nodeCount(panel: LeftPanelValue, id: string): number {
   return panel.project.boards.at(BoardId.parse(id))?.record("nodes")?.size ?? 0;
+}
+
+/** Frames of a board ("7 frames"), "Empty" without nodes, otherwise the item count. */
+function BoardMeta({ panel, id }: { panel: LeftPanelValue; id: string }) {
+  const t = useT("common");
+  const board = panel.project.boards.at(BoardId.parse(id));
+  const counts = useYValue(
+    board?.y ?? null,
+    () => {
+      const nodes = readBoardNodes(panel.project, BoardId.parse(id));
+      return {
+        frames: nodes.filter((node) => node.box.type === "frame").length,
+        total: nodes.length,
+      };
+    },
+    (a, b) => a.frames === b.frames && a.total === b.total,
+  );
+  if (!counts) return null;
+  const label =
+    counts.total === 0
+      ? t("left.boards.empty")
+      : counts.frames > 0
+        ? t("left.boards.frames", { count: counts.frames })
+        : t("left.boards.items", { count: counts.total });
+  return <RowMeta>{label}</RowMeta>;
 }
 
 function Boards({ panel }: { panel: LeftPanelValue }) {
@@ -197,6 +230,7 @@ function Boards({ panel }: { panel: LeftPanelValue }) {
                       }}
                     >
                       <RowLabel>{board.name}</RowLabel>
+                      <BoardMeta panel={panel} id={board.id} />
                     </button>
                   )}
                   <RowEnd>

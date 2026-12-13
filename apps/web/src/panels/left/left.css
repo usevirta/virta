@@ -20,6 +20,44 @@
   color: var(--text);
 }
 
+/* Board and page rows show their meta; the actions menu is laid over its place while the row is
+   hovered or keyboard-focused. */
+.sb-boards .v-row,
+.pg-list .v-row {
+  position: relative;
+}
+
+.sb-boards .v-row .v-row__end,
+.pg-list .v-row .v-row__end {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.sb-boards .v-row .v-row__hover,
+.pg-list .v-row .v-row__hover {
+  opacity: 0;
+}
+
+.sb-boards .v-row:hover .v-row__hover,
+.sb-boards .v-row:has(:focus-visible) .v-row__hover,
+.sb-boards .v-row .v-row__hover:has([data-state="open"]),
+.pg-list .v-row:hover .v-row__hover,
+.pg-list .v-row:has(:focus-visible) .v-row__hover,
+.pg-list .v-row .v-row__hover:has([data-state="open"]) {
+  opacity: 1;
+}
+
+.sb-boards .v-row:hover .v-row__meta,
+.sb-boards .v-row:has(:focus-visible) .v-row__meta,
+.sb-boards .v-row:has([data-state="open"]) .v-row__meta,
+.pg-list .v-row:hover .v-row__meta,
+.pg-list .v-row:has(:focus-visible) .v-row__meta,
+.pg-list .v-row:has([data-state="open"]) .v-row__meta {
+  visibility: hidden;
+}
+
 /* The label of a board row is the button that opens it. */
 .lt-main {
   display: flex;

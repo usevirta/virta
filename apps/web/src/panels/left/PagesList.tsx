@@ -26,6 +26,7 @@ import {
   RowEnd,
   RowHover,
   RowLabel,
+  RowMeta,
   Tooltip,
   useToast,
   type MenuEntry,
@@ -40,7 +41,7 @@ import {
   samePages,
   type PageSummary,
 } from "./pages-model";
-import type { PageId } from "@virta/schema";
+import type { NodeId, PageId } from "@virta/schema";
 import "./left.css";
 
 const NO_PAGES: PageSummary[] = [];
@@ -62,14 +63,17 @@ function Pages({ panel }: { panel: LeftPanelValue }) {
   const editable = !panel.readOnly && can(pageOps.role, "editProject");
   const pages = useYValue(project.pages.y, () => readPages(project), samePages) ?? NO_PAGES;
   const boardId = BoardId.safeParse(panel.boardId).data;
-  const frameByPage = useYValue(
+  const framesByPage = useYValue(
     boardId ? (project.boards.at(boardId)?.y ?? null) : null,
-    () =>
-      Object.fromEntries(
-        (boardId ? readBoardNodes(project, boardId) : []).flatMap((node) =>
-          node.box.type === "frame" && node.box.pageId ? [[node.box.pageId, node.id] as const] : [],
-        ),
-      ),
+    () => {
+      const found: Record<string, NodeId[]> = {};
+      for (const node of boardId ? readBoardNodes(project, boardId) : []) {
+        if (node.box.type === "frame" && node.box.pageId) {
+          (found[node.box.pageId] ??= []).push(node.id);
+        }
+      }
+      return found;
+    },
     (a, b) => JSON.stringify(a) === JSON.stringify(b),
   );
   const [query, setQuery] = useState("");
@@ -174,9 +178,10 @@ function Pages({ panel }: { panel: LeftPanelValue }) {
           {pages.length === 0 ? t("left.pages.empty.body") : t("left.pages.noMatch.body")}
         </EmptyState>
       ) : (
-        <List role="group" aria-label={t("left.pages.title")}>
+        <List role="group" className="pg-list" aria-label={t("left.pages.title")}>
           {shown.map((page) => {
-            const frameId = frameByPage?.[page.id];
+            const frameCount = framesByPage?.[page.id]?.length ?? 0;
+            const frameId = framesByPage?.[page.id]?.[0];
             const entries: MenuEntry[] = [
               ...(frameId && panel.recordFrame
                 ? [
@@ -258,6 +263,7 @@ function Pages({ panel }: { panel: LeftPanelValue }) {
                       }}
                     >
                       <RowLabel>{page.name}</RowLabel>
+                      <RowMeta>{frameCount}</RowMeta>
                     </button>
                   )}
                   <RowEnd>

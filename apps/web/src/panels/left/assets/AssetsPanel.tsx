@@ -451,7 +451,7 @@ function TabSection({
     <section className="as-sb-section" aria-label={title}>
       <header className="sb-h">
         <span>{title}</span>
-        <span className="v-micro">{count}</span>
+        <RowMeta>{count}</RowMeta>
       </header>
       {children}
     </section>

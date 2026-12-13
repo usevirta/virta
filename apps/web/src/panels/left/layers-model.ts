@@ -11,6 +11,9 @@ export type Layer = {
   parentId?: string | undefined;
   /** Frames: the page they show, to name the layer after it. */
   pageId?: string | undefined;
+  /** Frames: the snapshot and viewport shown, for the same purpose. */
+  snapshotId?: string | undefined;
+  viewport?: { breakpointId?: string | undefined; width: number } | undefined;
 };
 
 export type LayerRow = {
@@ -26,6 +29,15 @@ const Fields = z.object({
   locked: z.boolean().catch(false),
   parentId: z.string().optional().catch(undefined),
   pageId: z.string().optional().catch(undefined),
+  snapshotId: z
+    .string()
+    .nullish()
+    .transform((value) => value ?? undefined)
+    .catch(undefined),
+  viewport: z
+    .object({ breakpointId: z.string().optional(), width: z.number() })
+    .optional()
+    .catch(undefined),
 });
 
 /** Valid layers of a board in z-order (last = on top). Nodes a peer wrote badly are left out. */
@@ -41,6 +53,8 @@ export function readLayers(project: ProjectDocAccessor, boardId: BoardId): Layer
       locked: source.get("locked"),
       parentId: source.get("parentId"),
       pageId: source.get("pageId"),
+      snapshotId: source.get("snapshotId"),
+      viewport: source.get("viewport"),
     });
     if (fields.success) layers.push({ id, ...fields.data });
   }
@@ -59,7 +73,10 @@ export function sameLayers(a: readonly Layer[], b: readonly Layer[]): boolean {
         layer.name === other.name &&
         layer.locked === other.locked &&
         layer.parentId === other.parentId &&
-        layer.pageId === other.pageId
+        layer.pageId === other.pageId &&
+        layer.snapshotId === other.snapshotId &&
+        layer.viewport?.breakpointId === other.viewport?.breakpointId &&
+        layer.viewport?.width === other.viewport?.width
       );
     })
   );

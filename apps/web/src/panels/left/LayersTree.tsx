@@ -1,4 +1,4 @@
-import { BoardId, NodeId, type NodeType } from "@virta/schema";
+import { BoardId, NodeId, type NodeType, type SnapshotId } from "@virta/schema";
 import { moveLayer, renameNode, setNodeLocked } from "@virta/schema/ops";
 import {
   useCallback,
@@ -12,6 +12,7 @@ import {
   type KeyboardEvent,
   type MouseEvent,
 } from "react";
+import { readBreakpointName, readSnapshotName } from "../../canvas/frame/frame-props";
 import { useYValue } from "../../collab/useYValue";
 import { useT } from "../../i18n/hooks";
 import { Button, EmptyState, Icon, Row, RowEnd, RowLabel, Tooltip, type IconName } from "../../ui";
@@ -31,9 +32,11 @@ import {
 import { useLeftPanel } from "./left-context";
 import { domAncestors, rowId, withPageDom, type DomRow, type DomTree } from "./page-dom-model";
 import { PageDomRow, usePageDom } from "./PageDomTree";
+import { readPages, samePages, type PageSummary } from "./pages-model";
 import "./left.css";
 
 const NO_LAYERS: Layer[] = [];
+const NO_PAGES: PageSummary[] = [];
 const DRAG_TYPE = "application/x-virta-layer";
 
 const TYPE_ICON: Record<NodeType, IconName> = {
@@ -81,6 +84,7 @@ function Tree({
   const board = project.boards.at(boardId);
   const layers =
     useYValue(board?.y ?? null, () => readLayers(project, boardId), sameLayers) ?? NO_LAYERS;
+  const pages = useYValue(project.pages.y, () => readPages(project), samePages) ?? NO_PAGES;
   const index = useMemo(() => indexLayers(layers), [layers]);
   const selected = useSyncExternalStore(selection.subscribe, selection.getSnapshot);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
@@ -212,7 +216,20 @@ function Tree({
 
   const label = (layer: Layer): string => {
     if (layer.name !== undefined && layer.name !== "") return layer.name;
+    if (layer.type === "frame") return frameLabel(layer);
     return typeName(layer.type);
+  };
+  /** The canvas label of a frame: page · snapshot · viewport. */
+  const frameLabel = (layer: Layer): string => {
+    const page = pages.find((entry) => entry.id === layer.pageId);
+    if (!page) return typeName("frame");
+    const snapshot = readSnapshotName(project, (layer.snapshotId ?? null) as SnapshotId | null);
+    const width = Math.round(layer.viewport?.width ?? 0);
+    const breakpoint = readBreakpointName(project, layer.viewport?.breakpointId);
+    const viewport = breakpoint
+      ? t("canvas.frame.breakpoint", { name: breakpoint, width })
+      : t("canvas.frame.customViewport", { width });
+    return [page.name, snapshot ?? t("canvas.frame.defaultState"), viewport].join(" · ");
   };
   const typeName = (type: NodeType): string => {
     switch (type) {
