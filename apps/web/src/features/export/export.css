@@ -372,3 +372,27 @@
     flex-wrap: wrap;
   }
 }
+
+.export-children {
+  padding-left: 16px;
+}
+.export-tn.is-dir {
+  cursor: pointer;
+  width: 100%;
+}
+.export-tn.is-dir:hover {
+  background: var(--hover);
+}
+
+.export-gitdest {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+.export-gitdest .v-badge {
+  max-width: 100%;
+  overflow: hidden;
+}

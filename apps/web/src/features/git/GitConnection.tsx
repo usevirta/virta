@@ -3,7 +3,7 @@ import { z } from "zod";
 import { useApi } from "../../app/api-context";
 import { useApiResource } from "../../app/use-api-resource";
 import { useErrorMessage } from "../../app/use-error-message";
-import { useT } from "../../i18n/hooks";
+import { useFormat, useT } from "../../i18n/hooks";
 import { definePanel, type PanelProps } from "../../shell/panels/registry";
 import {
   Badge,
@@ -23,7 +23,7 @@ import {
   TabPanel,
   Tabs,
 } from "../../ui";
-import { SyncDialog } from "./SyncDialog";
+import { useSyncHistory, SyncDialog } from "./SyncDialog";
 import "./git.css";
 
 const FUTURE_PROVIDERS = ["gitlab", "gitea"] as const;
@@ -36,15 +36,15 @@ const settings = repository.extend({
   autoSync: z.boolean().default(false),
   exportProfile: z.enum(["static", "vite", "agent"]),
 });
-const status = z.object({ configured: z.boolean(), connection: settings.nullable() });
-type Params = { projectId: string; allowed: boolean };
+export const gitStatus = z.object({ configured: z.boolean(), connection: settings.nullable() });
+type Params = { projectId: string; allowed: boolean; onSettingsChanged?: () => void };
 export const GIT_PANEL = "git.connection";
 
 export function GitConnection({ params }: PanelProps<Params>) {
   const t = useT(),
     message = useErrorMessage();
   const path = "/projects/" + (params?.projectId ?? "") + "/git";
-  const { resource, reload } = useApiResource(params?.allowed ? path : null, status);
+  const { resource, reload } = useApiResource(params?.allowed ? path : null, gitStatus);
   if (!params?.allowed) return <Text>{t("git.roles")}</Text>;
   if (resource.status === "loading") return <Text role="status">{t("git.loading")}</Text>;
   if (resource.status === "error") return <Text role="alert">{message(resource.error)}</Text>;
@@ -53,7 +53,11 @@ export function GitConnection({ params }: PanelProps<Params>) {
       key={JSON.stringify(resource.data)}
       path={path}
       {...resource.data}
-      reload={reload}
+      startInSettings={!!params.onSettingsChanged}
+      reload={() => {
+        reload();
+        params.onSettingsChanged?.();
+      }}
     />
   );
 }
@@ -63,7 +67,8 @@ function SettingsForm({
   configured,
   connection,
   reload,
-}: z.infer<typeof status> & { path: string; reload: () => void }) {
+  startInSettings,
+}: z.infer<typeof gitStatus> & { startInSettings: boolean; path: string; reload: () => void }) {
   const t = useT(),
     api = useApi(),
     message = useErrorMessage();
@@ -127,6 +132,9 @@ function SettingsForm({
         exportProfile: connection?.exportProfile ?? "static",
       });
     });
+  const fmt = useFormat();
+  const history = useSyncHistory(configured && connection ? path : null);
+  const latest = history.latest;
   const notice = !configured ? "warn" : connection ? "ok" : "info";
   return (
     <div className="git-root">
@@ -144,13 +152,33 @@ function SettingsForm({
                 branch: connection.branch,
                 path: connection.pathPrefix || "/",
               })}
+              {latest ? (
+                <div className="v-micro">
+                  {t("git.lastSync")}{" "}
+                  <time dateTime={latest.createdAt}>
+                    {fmt.date(new Date(latest.createdAt), {
+                      dateStyle: "medium",
+                      timeStyle: "short",
+                    })}
+                  </time>{" "}
+                  · {latest.actorKind === "agent" && t("git.agent") + " · "}
+                  {latest.author ?? "—"} · {t(`git.${latest.status}`)}{" "}
+                  {latest.sha && (
+                    <span className="v-mono" title={latest.sha}>
+                      {latest.sha.slice(0, 7)}
+                    </span>
+                  )}
+                </div>
+              ) : history.resource.status === "ready" ? (
+                <div className="v-micro">{t("git.never")}</div>
+              ) : null}
             </>
           ) : (
             t("git.intro")
           )}
         </div>
       </div>
-      <Tabs defaultValue={connection && configured ? syncTab : settingsTab}>
+      <Tabs defaultValue={!startInSettings && connection && configured ? syncTab : settingsTab}>
         <TabList aria-label={t("git.title")} className="git-tabs">
           <Tab value={syncTab} disabled={!connection || !configured}>
             {t("git.sync")}
@@ -158,7 +186,7 @@ function SettingsForm({
           <Tab value={settingsTab}>{t("git.settings")}</Tab>
         </TabList>
         <TabPanel value={syncTab}>
-          {connection && <SyncDialog gitPath={path} connection={connection} />}
+          {connection && <SyncDialog history={history} gitPath={path} connection={connection} />}
         </TabPanel>
         <TabPanel value={settingsTab}>
           <section className="git-sec">

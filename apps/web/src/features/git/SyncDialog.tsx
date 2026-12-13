@@ -31,6 +31,7 @@ const historySchema = z.object({
       createdAt: z.iso.datetime(),
       message: z.string(),
       author: z.string().nullable(),
+      actorKind: z.enum(["user", "agent"]).nullish(),
       profile: z.enum(["static", "vite", "agent"]),
       status: z.enum(["queued", "running", "succeeded", "failed"]),
       proposePullRequest: z.boolean(),
@@ -41,30 +42,8 @@ const historySchema = z.object({
   ),
 });
 
-export function SyncDialog({
-  gitPath,
-  connection,
-}: {
-  gitPath: string;
-  connection: { repo: string; branch: string; pathPrefix: string; exportProfile: string };
-}) {
-  const api = useApi(),
-    t = useT(),
-    format = useFormat(),
-    describe = useErrorMessage();
-  const path = gitPath + "/sync";
-  const list = useApiResource(
-    gitPath.replace(/\/git$/, "/versions?kind=named&limit=100"),
-    versions,
-  );
-  const [confirmed, setConfirmed] = useState(false);
-  const [version, setVersion] = useState("");
-  const choices = list.resource.status === "ready" ? list.resource.data.items : [];
-  const { resource, reload } = useApiResource(path, historySchema);
-  const [message, setMessage] = useState(""),
-    [pr, setPr] = useState(false),
-    [submitting, setSubmitting] = useState(false),
-    [error, setError] = useState("");
+export function useSyncHistory(gitPath: string | null) {
+  const { resource, reload } = useApiResource(gitPath ? gitPath + "/sync" : null, historySchema);
   const data = resource.status === "ready" ? resource.data : null;
   const [submittedFrom, setSubmittedFrom] = useState<typeof data>(null);
   const pending =
@@ -76,6 +55,41 @@ export function SyncDialog({
     const timer = setTimeout(reload, 1500);
     return () => clearTimeout(timer);
   }, [data, pending, reload]);
+  return { resource, reload, pending, setSubmittedFrom, latest: data?.history[0] };
+}
+
+export function SyncDialog({
+  history,
+  selectedVersion,
+  gitPath,
+  connection,
+}: {
+  history: ReturnType<typeof useSyncHistory>;
+  selectedVersion?: string;
+  gitPath: string;
+  connection: { repo: string; branch: string; pathPrefix: string; exportProfile: string };
+}) {
+  const api = useApi(),
+    t = useT(),
+    format = useFormat(),
+    describe = useErrorMessage();
+  const path = gitPath + "/sync";
+  const list = useApiResource(
+    selectedVersion !== undefined
+      ? null
+      : gitPath.replace(/\/git$/, "/versions?kind=named&limit=100"),
+    versions,
+  );
+  const [confirmed, setConfirmed] = useState(false);
+  const [localVersion, setVersion] = useState("");
+  const version = selectedVersion ?? localVersion;
+  const choices = list.resource.status === "ready" ? list.resource.data.items : [];
+  const { resource, reload, pending, setSubmittedFrom } = history;
+  const [message, setMessage] = useState(""),
+    [pr, setPr] = useState(false),
+    [submitting, setSubmitting] = useState(false),
+    [error, setError] = useState("");
+  const data = resource.status === "ready" ? resource.data : null;
   if (resource.status === "error")
     return (
       <Stack>
@@ -212,7 +226,12 @@ export function SyncDialog({
                 </div>
                 <div className="v-micro v-muted">
                   {item.author ? (
-                    <Avatar size="sm" name={item.author} initials={initialsOf(item.author, "")} />
+                    <Avatar
+                      agent={item.actorKind === "agent"}
+                      size="sm"
+                      name={item.author}
+                      initials={initialsOf(item.author, "")}
+                    />
                   ) : null}
                   <span>{item.author}</span>
                   <span>

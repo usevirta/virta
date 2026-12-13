@@ -1,3 +1,4 @@
+import { createPagePathAllocator } from "@virta/schema";
 import { z } from "zod";
 
 export const versions = z.object({
@@ -64,15 +65,20 @@ export function preview(
   comments: boolean,
   pages: z.infer<typeof choices>["pages"],
 ) {
+  const allocate = createPagePathAllocator();
   const site = profile === "static";
   const prefix = site ? "" : "src/";
   return [
     ...(site ? ["index.html", "_pages.html"] : ["package.json", "vite.config.js"]),
     ...(pages.some((p) => p.kind !== "email") ? [prefix + "pages/"] : []),
     ...(pages.some((p) => p.kind === "email") ? ["emails/"] : []),
+    ...pages
+      .slice()
+      .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+      .map((page) => (page.kind === "email" ? "" : prefix) + allocate(page).path),
     ...(local ? [site ? "assets/" : "public/assets/"] : []),
-    prefix + "components/",
-    prefix + "tokens/",
+    prefix + "components/index.js",
+    prefix + "tokens/tokens.css",
     "flows.json",
     "virta.json",
     ...(profile === "agent"
@@ -86,4 +92,21 @@ export function preview(
         ]
       : []),
   ];
+}
+
+export type FileNode = { name: string; path: string; children: Map<string, FileNode> };
+export function fileTree(paths: string[]) {
+  const root = new Map<string, FileNode>();
+  for (const path of paths) {
+    let nodes = root,
+      full = "";
+    for (const name of path.split("/").filter(Boolean)) {
+      full += name;
+      const node: FileNode = nodes.get(name) ?? { name, path: full, children: new Map() };
+      nodes.set(name, node);
+      nodes = node.children;
+      full += "/";
+    }
+  }
+  return root;
 }

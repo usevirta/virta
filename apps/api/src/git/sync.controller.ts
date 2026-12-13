@@ -1,6 +1,13 @@
 import { Body, Controller, Get, Header, HttpCode, Inject, Param, Post } from "@nestjs/common";
 import { can } from "@virta/schema";
-import { exportJobs, gitConnections, projectVersions, users, type Db } from "@virta/schema/db";
+import {
+  auditLog,
+  exportJobs,
+  gitConnections,
+  projectVersions,
+  users,
+  type Db,
+} from "@virta/schema/db";
 import {
   ConflictError,
   ForbiddenError,
@@ -34,14 +41,14 @@ export const SyncRequest = z
   .refine((input) => !!input.message || !!input.versionId);
 
 async function connectionFor(db: Db, service: ExportService, projectId: string, user: string) {
-  const { role } = await service.access(projectId, user);
+  const { role, project } = await service.access(projectId, user);
   if (!can(role, "connectGitAndTokens")) throw new ForbiddenError();
   const [row] = await db
     .select()
     .from(gitConnections)
     .where(and(eq(gitConnections.projectId, projectId), eq(gitConnections.provider, "github")));
   if (!row?.installationRef) throw new ConflictError("Git connection unavailable");
-  return row;
+  return { connection: row, project };
 }
 
 export async function enqueueSync(
@@ -52,12 +59,9 @@ export async function enqueueSync(
   body: z.infer<typeof SyncRequest>,
   actorKind: "user" | "agent" = "user",
 ) {
-  const { id, repo, branch, pathPrefix, exportProfile } = await connectionFor(
-    db,
-    service,
-    projectId,
-    user,
-  );
+  const {
+    connection: { id, repo, branch, pathPrefix, exportProfile },
+  } = await connectionFor(db, service, projectId, user);
   if (!pathPrefix && !body.confirmRoot) throw new ValidationError([]);
   const expected = body.expected;
   if (
@@ -120,7 +124,7 @@ export class SyncController {
   @Header("Cache-Control", "private, no-store")
   async history(@Param("id", uuid) projectId: string, @CurrentUser() user: string) {
     await this.limiter.hit({ key: "git-history:" + user, limit: 90, windowSeconds: 60 });
-    const connection = await connectionFor(this.db, this.exports, projectId, user);
+    const { connection, project } = await connectionFor(this.db, this.exports, projectId, user);
     const [actor] = await this.db
       .select({ name: users.name })
       .from(users)
@@ -132,8 +136,16 @@ export class SyncController {
       pathPrefix: connection.pathPrefix,
     };
     const jobs = await this.db
-      .select({ job: exportJobs, author: users.name })
+      .select({ job: exportJobs, author: users.name, actorKind: auditLog.actorKind })
       .from(exportJobs)
+      .leftJoin(
+        auditLog,
+        and(
+          eq(auditLog.workspaceId, project.workspaceId),
+          eq(auditLog.action, "git.sync"),
+          sql`${auditLog.target} = ${exportJobs.id}::text`,
+        ),
+      )
       .leftJoin(users, sql`${users.id} = (${exportJobs.gitSync}->>'actorId')::uuid`)
       .where(
         and(
@@ -147,12 +159,17 @@ export class SyncController {
     return {
       author: actor?.name,
       history: jobs.flatMap(
-        ({ job: { id, createdAt, status, gitSync: sync, log, resultRef, profile }, author }) =>
+        ({
+          job: { id, createdAt, status, gitSync: sync, log, resultRef, profile },
+          author,
+          actorKind,
+        }) =>
           sync
             ? [
                 {
                   id,
                   author,
+                  actorKind,
                   profile,
                   createdAt,
                   status,

@@ -35,6 +35,10 @@ it.each(["classic", "focus"] as const)(
         </ApiProvider>
       </ThemeProvider>,
     );
+    await screen.getByRole("button", { name: "src" }).click();
+    await expect.element(screen.getByText("home.html")).not.toBeVisible();
+    await screen.getByRole("button", { name: "src" }).click();
+    await expect.element(screen.getByText("home.html")).toBeVisible();
     await screen.getByRole("button", { name: /Agent/ }).click();
     await screen.getByRole("switch", { name: "Include open comments" }).click();
     await screen.getByLabelText("Dataset for Home").selectOptions("IT");
@@ -98,4 +102,49 @@ it("polls until the archive is ready and offers the signed download", async () =
     profile: "vite",
   });
   expect(polls).toBe(2);
+});
+
+it("syncs the selected version with the configured Git profile and PR option", async () => {
+  const versionId = crypto.randomUUID();
+  const connection = {
+    repo: "studio/site",
+    branch: "main",
+    exportProfile: "static",
+    pathPrefix: "dist",
+    autoSync: false,
+  };
+  const { client, calls } = fakeApi({
+    "GET /projects/demo/versions": jsonResponse({
+      items: [{ id: versionId, name: "Release", createdAt: new Date().toISOString() }],
+      nextCursor: null,
+    }),
+    "GET /projects/demo/exports/options": jsonResponse({
+      pages: [],
+      starts: [],
+      publicAssets: false,
+    }),
+    "GET /projects/demo/git": jsonResponse({ configured: true, connection }),
+    "GET /projects/demo/git/sync": jsonResponse({ author: "Ada", history: [] }),
+    "POST /projects/demo/git/sync": jsonResponse({ id: crypto.randomUUID() }),
+  });
+  const screen = await render(
+    <ThemeProvider>
+      <ApiProvider client={client}>
+        <ExportDialog
+          params={{ projectId: "demo", allowGit: true }}
+          placement="modal"
+          mode="classic"
+          close={() => undefined}
+        />
+      </ApiProvider>
+    </ThemeProvider>,
+  );
+  await screen.getByLabelText("Version").selectOptions(versionId);
+  await screen.getByText("Git", { exact: true }).click();
+  await screen.getByLabelText("Commit message").fill("Ship release");
+  await screen.getByRole("checkbox").click();
+  await screen.getByRole("button", { name: "Sync and open PR" }).click();
+  await expect
+    .poll(() => calls.find((call) => call.method === "POST")?.body)
+    .toEqual({ versionId, expected: connection, message: "Ship release", pullRequest: true });
 });

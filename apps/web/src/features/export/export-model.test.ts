@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { exportBody, preview } from "./export-model";
+import { fileTree, exportBody, preview } from "./export-model";
 
 const pages = [
   { id: "a", kind: "screen", name: "Site", datasets: ["EN", "IT"] },
@@ -53,4 +53,17 @@ it("shows the profile paths, optional comments and shared email output", () => {
     expect.arrayContaining(["emails/", "src/pages/", "design/comments.md", "virta.json"]),
   );
   expect(files).not.toContain("public/assets/");
+});
+
+it("groups nested paths and allocates duplicate page slugs in id order", () => {
+  const paths = preview("vite", true, false, [
+    ...pages,
+    { id: "0", kind: "screen", name: "Site", datasets: [] },
+  ]);
+  const tree = fileTree(paths);
+  expect([...tree.get("src")!.children.get("pages")!.children.keys()]).toEqual([
+    "site.html",
+    "site-2.html",
+  ]);
+  expect(tree.get("emails")?.children.has("mail.html")).toBe(true);
 });

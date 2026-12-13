@@ -75,6 +75,8 @@ it.each(["classic", "focus"] as const)("offers a PR for an external commit in %s
                 status: "succeeded",
                 proposePullRequest: false,
                 number: 42,
+                sha: "a123456789",
+                actorKind: "agent",
                 url: "https://github.com/studio/site/pull/42",
               }
             : entry,
@@ -102,6 +104,9 @@ it.each(["classic", "focus"] as const)("offers a PR for an external commit in %s
   await screen.getByLabelText("Commit message").fill("Release");
   await screen.getByRole("button", { name: "Propose pull request" }).click();
   await expect.element(screen.getByText("PR #42")).toBeVisible();
+  await expect
+    .element(screen.getByRole("status"))
+    .toMatchTextContent(/Last sync.*Agent.*Editor.*Pushed.*a123456/);
   expect(calls.find((call) => call.method === "POST")?.body).toEqual({
     message: "Release",
     pullRequest: true,

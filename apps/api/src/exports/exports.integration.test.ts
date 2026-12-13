@@ -181,7 +181,16 @@ it("audits Git dispatch and exposes a folder conflict only to editors of the con
   await expect(sync.history(projectId, member)).rejects.toMatchObject({ code: "forbidden" });
   expect(await sync.history(projectId, editor)).toMatchObject({
     author: "Editor",
-    history: [{ id, author: "Editor", message: "Release", proposePullRequest: true }],
+    history: [
+      {
+        id,
+        author: "Editor",
+        actorKind: "user",
+        status: "failed",
+        message: "Release",
+        proposePullRequest: true,
+      },
+    ],
   });
   await db
     .update(gitConnections)
