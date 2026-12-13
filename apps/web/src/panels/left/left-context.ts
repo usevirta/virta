@@ -14,6 +14,8 @@ export type LeftPanelValue = {
   onBoardChange: (id: string) => void;
   selection: SelectionStore;
   readOnly: boolean;
+  openExport?: () => void;
+  peerCount?: number;
   recordFrame?: (id: NodeId) => void;
   /** Page operations (create, rename, duplicate, delete) bound to the project, role and API. */
   pageOps: PageOpsContext;

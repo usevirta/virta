@@ -8,13 +8,14 @@ import {
   renamePage,
   type PageDeletionImpact,
 } from "@virta/schema/ops";
-import { useMemo, useState, type KeyboardEvent } from "react";
+import { Fragment, useSyncExternalStore, useMemo, useState, type KeyboardEvent } from "react";
 import { useErrorMessage } from "../../app/use-error-message";
 import { useYValue } from "../../collab/useYValue";
 import { setPageDrag } from "../../doc/page-drag";
 import { useT } from "../../i18n/hooks";
 import {
   Button,
+  RowCaret,
   ContextMenu,
   EmptyState,
   Icon,
@@ -41,6 +42,7 @@ import {
   samePages,
   type PageSummary,
 } from "./pages-model";
+import { PageStates, ProposalBadge } from "./PageStates";
 import type { NodeId, PageId } from "@virta/schema";
 import "./left.css";
 
@@ -76,6 +78,8 @@ function Pages({ panel }: { panel: LeftPanelValue }) {
     },
     (a, b) => JSON.stringify(a) === JSON.stringify(b),
   );
+  const selected = useSyncExternalStore(panel.selection.subscribe, panel.selection.getSnapshot);
+  const [expanded, setExpanded] = useState<ReadonlySet<PageId>>(new Set());
   const [query, setQuery] = useState("");
   const [renaming, setRenaming] = useState<PageId | null>(null);
   const [deleting, setDeleting] = useState<Deleting | null>(null);
@@ -180,8 +184,10 @@ function Pages({ panel }: { panel: LeftPanelValue }) {
       ) : (
         <List role="group" className="pg-list" aria-label={t("left.pages.title")}>
           {shown.map((page) => {
-            const frameCount = framesByPage?.[page.id]?.length ?? 0;
-            const frameId = framesByPage?.[page.id]?.[0];
+            const open = expanded.has(page.id);
+            const frames = framesByPage?.[page.id] ?? [];
+            const frameCount = frames.length;
+            const frameId = frames[0];
             const entries: MenuEntry[] = [
               ...(frameId && panel.recordFrame
                 ? [
@@ -221,71 +227,98 @@ function Pages({ panel }: { panel: LeftPanelValue }) {
               },
             ];
             return (
-              <ContextMenu key={page.id} items={entries} aria-label={page.name}>
-                <Row
-                  icon={PAGE_ICON[page.kind]}
-                  draggable={renaming !== page.id}
-                  data-kind={page.kind}
-                  onDragStart={(event) => {
-                    setPageDrag(event.dataTransfer, {
-                      pageId: page.id,
-                      projectId: pageOps.projectId,
-                    });
-                    event.dataTransfer.effectAllowed = "copy";
-                  }}
-                >
-                  {renaming === page.id ? (
-                    <InlineName
-                      value={page.name}
-                      label={t("left.pages.renameLabel")}
-                      onCommit={(name) => {
-                        try {
-                          renamePage(pageOps, page.id, name);
-                        } catch (error) {
-                          fail(error);
-                        }
-                        setRenaming(null);
-                      }}
-                      onCancel={() => {
-                        setRenaming(null);
-                      }}
-                    />
-                  ) : (
+              <Fragment key={page.id}>
+                <ContextMenu items={entries} aria-label={page.name}>
+                  <Row
+                    active={selected.length === 1 && frames.some((id) => selected.includes(id))}
+                    draggable={renaming !== page.id}
+                    data-kind={page.kind}
+                    onDragStart={(event) => {
+                      setPageDrag(event.dataTransfer, {
+                        pageId: page.id,
+                        projectId: pageOps.projectId,
+                      });
+                      event.dataTransfer.effectAllowed = "copy";
+                    }}
+                  >
                     <button
                       type="button"
-                      className="lt-main"
-                      aria-label={`${t(`left.pages.kind.${page.kind}`)}: ${page.name}`}
-                      onDoubleClick={() => {
-                        if (editable) setRenaming(page.id);
-                      }}
-                      onKeyDown={(event) => {
-                        onKeyDown(event, page);
+                      className="pg-caret"
+                      aria-expanded={open}
+                      aria-label={t("inspector.expand", { name: page.name })}
+                      onClick={() => {
+                        const next = new Set(expanded);
+                        if (open) next.delete(page.id);
+                        else next.add(page.id);
+                        setExpanded(next);
                       }}
                     >
-                      <RowLabel>{page.name}</RowLabel>
-                      <RowMeta>{frameCount}</RowMeta>
+                      <RowCaret open={open} />
                     </button>
-                  )}
-                  <RowEnd>
-                    <RowHover>
-                      <Menu
-                        items={entries}
-                        aria-label={t("left.pages.actions")}
-                        trigger={
-                          <Button
-                            icon
-                            variant="ghost"
-                            size="sm"
-                            aria-label={`${t("left.pages.actions")}: ${page.name}`}
-                          >
-                            <Icon name="more" />
-                          </Button>
-                        }
+                    <Icon name={PAGE_ICON[page.kind]} />
+                    {renaming === page.id ? (
+                      <InlineName
+                        value={page.name}
+                        label={t("left.pages.renameLabel")}
+                        onCommit={(name) => {
+                          try {
+                            renamePage(pageOps, page.id, name);
+                          } catch (error) {
+                            fail(error);
+                          }
+                          setRenaming(null);
+                        }}
+                        onCancel={() => {
+                          setRenaming(null);
+                        }}
                       />
-                    </RowHover>
-                  </RowEnd>
-                </Row>
-              </ContextMenu>
+                    ) : (
+                      <button
+                        type="button"
+                        className="lt-main"
+                        aria-label={`${t(`left.pages.kind.${page.kind}`)}: ${page.name}`}
+                        onDoubleClick={() => {
+                          if (editable) setRenaming(page.id);
+                        }}
+                        onKeyDown={(event) => {
+                          onKeyDown(event, page);
+                        }}
+                      >
+                        <RowLabel>{page.name}</RowLabel>
+                        <ProposalBadge project={project} pageId={page.id} />
+                        <RowMeta>{frameCount}</RowMeta>
+                      </button>
+                    )}
+                    <RowEnd>
+                      <RowHover>
+                        <Menu
+                          items={entries}
+                          aria-label={t("left.pages.actions")}
+                          trigger={
+                            <Button
+                              icon
+                              variant="ghost"
+                              size="sm"
+                              aria-label={`${t("left.pages.actions")}: ${page.name}`}
+                            >
+                              <Icon name="more" />
+                            </Button>
+                          }
+                        />
+                      </RowHover>
+                    </RowEnd>
+                  </Row>
+                </ContextMenu>
+                {open && (
+                  <PageStates
+                    panel={panel}
+                    pageId={page.id}
+                    frames={frames}
+                    editable={editable}
+                    selected={selected}
+                  />
+                )}
+              </Fragment>
             );
           })}
         </List>

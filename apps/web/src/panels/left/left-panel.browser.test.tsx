@@ -3,16 +3,23 @@ import {
   DocId,
   NodeId,
   PageId,
+  Snapshot,
   type Node,
   type PageKind,
   type ProjectDocAccessor,
   type ProjectRole,
 } from "@virta/schema";
-import { readBoards, readZOrder } from "@virta/schema/ops";
+import {
+  createSnapshot,
+  readFrameNode,
+  setFrameSnapshot,
+  readBoards,
+  readZOrder,
+} from "@virta/schema/ops";
 import { createPage, type PageSourcesApi } from "@virta/schema/ops";
 import { BOARD, frame, group, projectWith } from "@virta/schema/ops/test-utils";
 import { MemoryRouter } from "react-router";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { createCameraStore } from "../../canvas/camera";
@@ -37,6 +44,7 @@ function fakePageApi(): PageSourcesApi {
 type Setup = { project: ProjectDocAccessor; selection: SelectionStore };
 
 type Options = {
+  recordFrame?: (id: NodeId) => void;
   mode?: "classic" | "focus";
   role?: ProjectRole;
   tab?: "Layers" | "Pages";
@@ -64,6 +72,7 @@ async function setup(nodes: Node[], options: Options = {}): Promise<Setup> {
             <LeftPanelProvider
               value={{
                 project,
+                recordFrame: options.recordFrame,
                 boards,
                 boardId: BOARD,
                 onBoardChange: () => undefined,
@@ -344,4 +353,63 @@ describe("pages list", () => {
       projectId: "p-1",
     });
   });
+});
+
+it("expands a page, places a state once and records from the selected frame", async () => {
+  const recordFrame = vi.fn();
+  const { project, selection } = await setup([], {
+    tab: "Pages",
+    pages: [["Home"]],
+    frames: true,
+    recordFrame,
+  });
+  const pageId = PageId.parse(project.pages.ids()[0]);
+  const snap = createSnapshot(project, { pageId, name: "Signed in" });
+  const caret = page.getByRole("button", { name: "Show snapshots for Home" });
+  await caret.click();
+  const state = page.getByRole("button", { name: "Signed in", exact: true });
+  await state.click();
+  const selected = NodeId.parse(selection.getSnapshot()[0]);
+  expect(readFrameNode(project, BOARD, selected)?.snapshotId).toBe(snap?.id);
+  await state.click();
+  expect(readZOrder(project, BOARD)).toHaveLength(2);
+  await page.getByRole("button", { name: "Record new state…" }).click();
+  expect(recordFrame).toHaveBeenCalledWith(selected);
+  await caret.click();
+  await expect.element(state).not.toBeInTheDocument();
+});
+
+it("lets viewers reveal an existing state without placing or recording frames", async () => {
+  const { project, selection } = await setup([], {
+    tab: "Pages",
+    mode: "focus",
+    role: "viewer",
+    pages: [["Home"]],
+    frames: true,
+  });
+  const pageId = PageId.parse(project.pages.ids()[0]);
+  const snap = createSnapshot(project, { pageId, name: "Open" });
+  if (!snap) throw new Error("Missing snapshot");
+  setFrameSnapshot(project, BOARD, id("frame0000001"), snap.id);
+  createSnapshot(project, { pageId, name: "Closed" });
+  await page.getByRole("button", { name: "Show snapshots for Home" }).click();
+  await expect.element(page.getByRole("button", { name: "Closed", exact: true })).toBeDisabled();
+  await expect.element(page.getByRole("button", { name: "Record new state…" })).toBeDisabled();
+  await page.getByRole("button", { name: "Open", exact: true }).click();
+  expect(selection.getSnapshot()).toEqual([id("frame0000001")]);
+});
+
+it("opens the repair review from the affected state", async () => {
+  const { project } = await setup([], { tab: "Pages", pages: [["Home"]] });
+  const snapshot = Snapshot.parse({
+    id: "snap00000001",
+    pageId: project.pages.ids()[0],
+    name: "Cart",
+    actions: [{ t: "click", target: { vid: "abcd1234", fallback: { text: "Cart" } } }],
+    repair: [{ actionIndex: 0, proposedVid: "abcd5678" }],
+  });
+  project.snapshots.set(snapshot.id, snapshot, "user");
+  await page.getByRole("button", { name: "Show snapshots for Home" }).click();
+  await page.getByRole("button", { name: "Repair", exact: true }).click();
+  await expect.element(page.getByRole("dialog").getByText("abcd5678")).toBeVisible();
 });

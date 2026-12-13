@@ -52,8 +52,8 @@
 .sb-boards .v-row:hover .v-row__meta,
 .sb-boards .v-row:has(:focus-visible) .v-row__meta,
 .sb-boards .v-row:has([data-state="open"]) .v-row__meta,
-.pg-list .v-row:hover .v-row__meta,
-.pg-list .v-row:has(:focus-visible) .v-row__meta,
+.pg-list .v-row[data-kind]:hover .v-row__meta,
+.pg-list .v-row[data-kind]:has(:focus-visible) .v-row__meta,
 .pg-list .v-row:has([data-state="open"]) .v-row__meta {
   visibility: hidden;
 }
@@ -157,4 +157,42 @@
 
 .lt-el.is-active {
   color: var(--text);
+}
+
+.pg-caret {
+  margin-left: -4px;
+  display: flex;
+}
+.pg-list .lt-main {
+  gap: 8px;
+}
+.pg-list .pg-state {
+  padding-left: 34px;
+  height: 28px;
+  font-size: var(--fs-sm);
+}
+.pg-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1.5px solid var(--line-strong);
+  flex: none;
+}
+.pg-dot.has-actions {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.pg-record {
+  color: var(--muted);
+}
+.pg-list .pg-record > .ic {
+  color: var(--rec);
+}
+.pg-state .v-badge {
+  height: 18px;
+  padding: 0 6px;
+}
+.pg-state:disabled,
+.pg-state button:disabled {
+  opacity: 0.55;
 }
