@@ -1121,6 +1121,7 @@
     "title": "People & spotlight",
     "start": "Start spotlight",
     "here": "Who is here · {{count}}",
+    "connections": "{{count}} connections",
     "online": "Online",
     "offline": "Offline",
     "active": "Everyone is following your view right now.",

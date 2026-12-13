@@ -1,9 +1,15 @@
 import { createPresencePublisher, PRESENCE_FIELD, type NodeId } from "@virta/schema";
-import { describe, expect, it } from "vitest";
-import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate } from "y-protocols/awareness";
+import { describe, expect, it, vi } from "vitest";
+import {
+  applyAwarenessUpdate,
+  Awareness,
+  encodeAwarenessUpdate,
+  outdatedTimeout,
+} from "y-protocols/awareness";
 import * as Y from "yjs";
 import { createSelectionStore } from "../canvas/selection/selection-store";
-import { createPeerStore, nodeSelectionSource, userActor } from "./presence";
+import { actor, presenceOn } from "../test/fake-presence";
+import { createPeerStore, groupPeers, nodeSelectionSource, userActor } from "./presence";
 
 const BOARD = "board0000001";
 
@@ -44,7 +50,64 @@ describe("userActor", () => {
   });
 });
 
+describe("groupPeers", () => {
+  it("counts tabs once, excludes self, and groups agent sessions by identity, never label", () => {
+    const agent = { ...actor("s1", "test · maya", "agent"), agentId: "shared" };
+    const other = actor("other", "Maya Lin");
+    const peers = [
+      maya,
+      other,
+      other,
+      agent,
+      { ...agent, id: "s2" },
+      { ...agent, agentId: "different", id: "s3" },
+      actor("other", agent.name, "agent"),
+      actor("other", agent.name, "agent"),
+    ].map((who, clientId) => ({ ...presenceOn(who, BOARD), clientId }));
+    expect(
+      groupPeers(peers, maya).map(({ peer, connections }) => [peer.actor.id, connections]),
+    ).toEqual([
+      ["other", 2],
+      ["s1", 2],
+      ["s3", 1],
+      ["other", 2],
+    ]);
+  });
+
+  it("prefers the latest live cursor over a newer idle connection, and preserves spotlight", () => {
+    const cursor = { x: 1, y: 1 };
+    const first = { ...presenceOn(maya, BOARD, { cursor }), clientId: 1, activity: 1 };
+    const second = { ...first, clientId: 2, activity: 2 };
+    const idle = { ...first, clientId: 3, activity: 3, cursor: null };
+    expect(groupPeers([first, second, idle])).toEqual([{ peer: second, connections: 3 }]);
+    expect(groupPeers([idle, second, first])[0]?.peer).toBe(second);
+    expect(groupPeers([second, { ...first, spotlight: true }])[0]?.peer.clientId).toBe(1);
+  });
+});
+
 describe("createPeerStore", () => {
+  it("drops a client that stops sending awareness without a disconnect", () => {
+    vi.useFakeTimers();
+    const local = new Awareness(new Y.Doc());
+    const remote = new Awareness(new Y.Doc());
+    const store = createPeerStore(local);
+    const off = store.subscribe(() => undefined);
+    try {
+      createPresencePublisher(remote, maya);
+      applyAwarenessUpdate(local, encodeAwarenessUpdate(remote, [remote.clientID]), "remote");
+      expect(store.getSnapshot()).toHaveLength(1);
+      // lib0 captures Date.now at import, so age the received state before the next sweep.
+      local.meta.get(remote.clientID)!.lastUpdated -= outdatedTimeout;
+      vi.advanceTimersByTime(outdatedTimeout / 10);
+      expect(store.getSnapshot()).toEqual([]);
+    } finally {
+      off();
+      local.destroy();
+      remote.destroy();
+      vi.useRealTimers();
+    }
+  });
+
   it("lists the other client's presence and follows its changes", () => {
     const { a, b } = linkedPair();
     const store = createPeerStore(b);

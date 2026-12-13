@@ -4,7 +4,7 @@ import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate } from "y-protoc
 import * as Y from "yjs";
 import { createCameraStore } from "../canvas/camera";
 import { visibleBoardRect } from "../canvas/coords";
-import { actor } from "../test/fake-presence";
+import { actor, playPeer, presenceOn } from "../test/fake-presence";
 import { createFollowController, followCamera } from "./follow";
 import { createPeerStore } from "./presence";
 
@@ -66,6 +66,31 @@ describe("followCamera", () => {
 });
 
 describe("createFollowController", () => {
+  it("tracks the most recently moving connection and falls back when it leaves", () => {
+    const awareness = new Awareness(new Y.Doc());
+    const me = client(awareness, "Me");
+    const first = playPeer(awareness);
+    const second = playPeer(awareness);
+    const agent = { ...actor("session-a", "test · maya", "agent"), agentId: "shared" };
+    const a = presenceOn(agent, BOARD, { cursor: { x: 3, y: 4 } });
+    const b = presenceOn({ ...agent, id: "session-b" }, OTHER_BOARD, { cursor: { x: 5, y: 4 } });
+    first.set(a);
+    second.set(b);
+    me.follow.follow(first.clientId);
+    const followed = () => me.follow.getSnapshot().following?.clientId;
+    expect(followed()).toBe(second.clientId);
+    first.set({ ...a, cursor: { x: 7, y: 4 } });
+    second.set(b);
+    expect(followed()).toBe(first.clientId);
+    first.leave();
+    expect(followed()).toBe(second.clientId);
+    expect(me.boards).toEqual([OTHER_BOARD, BOARD, OTHER_BOARD]);
+    second.leave();
+    expect(followed()).toBeUndefined();
+    me.unsubscribe();
+    awareness.destroy();
+  });
+
   it("fits the followed viewport, mirrors its moves and stops when the user pans", () => {
     const { a, b } = linkedPair();
     const maya = client(a, "Maya");

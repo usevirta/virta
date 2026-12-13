@@ -2,13 +2,15 @@ import { BOARD } from "@virta/schema/ops/test-utils";
 import { describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { Awareness } from "y-protocols/awareness";
+import * as Y from "yjs";
 import { ApiProvider } from "../../app/api-context";
 import { fakeApi, jsonResponse } from "../../test/fake-fetch";
-import { actor, presenceOn } from "../../test/fake-presence";
+import { actor, playPeer, presenceOn } from "../../test/fake-presence";
+import { usePresencePeers, type PeerPresence } from "../presence";
 import { AvatarBar } from "./AvatarBar";
 import { SpotlightBanner } from "./SpotlightBanner";
 import type { FollowApi } from "../follow";
-import type { PeerPresence } from "../presence";
 
 const maya = actor("user-maya", "Maya Lin");
 const me = actor("user-me", "Gabriele Rossi");
@@ -70,6 +72,51 @@ describe("SpotlightBanner", () => {
 });
 
 describe("AvatarBar with follow", () => {
+  it("counts five agent connections once and scrolls the directory below spotlight", async () => {
+    const awareness = new Awareness(new Y.Doc());
+    const follow = api();
+    const clients = Array.from({ length: 25 }, () => playPeer(awareness));
+    const name = "test · maya";
+    clients.forEach((client, i) => {
+      const who =
+        i < 5
+          ? { ...actor(`session-${i}`, name, "agent"), agentId: "shared" }
+          : actor(`user-${i}`, `Person ${i}`);
+      client.set(presenceOn(who, BOARD));
+    });
+    function Live() {
+      return <AvatarBar peers={usePresencePeers(awareness)} self={me} max={1} follow={follow} />;
+    }
+    const screen = await render(<Live />);
+    try {
+      await page.getByRole("button", { name: "21 more people" }).click();
+      const modal = page.getByRole("dialog", { name: "People & spotlight" });
+      await expect.element(modal.getByText("Who is here · 22")).toBeVisible();
+      expect(modal.getByText(name, { exact: true }).elements()).toHaveLength(1);
+      expect(modal.getByRole("button", { name: "Follow " + name }).elements()).toHaveLength(1);
+      await expect.element(modal.getByText("5 connections")).toBeInTheDocument();
+      const dialog = modal.element();
+      const list = dialog.querySelector<HTMLElement>(".pr-list")!;
+      const card = dialog.querySelector<HTMLElement>(".pr-spotlight")!;
+      const header = modal.getByRole("heading").element();
+      await Promise.all(dialog.getAnimations().map((animation) => animation.finished));
+      expect(dialog.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight);
+      expect(getComputedStyle(list).overflowY).toBe("auto");
+      const tops = () => [header, card].map((node) => node.getBoundingClientRect().top);
+      const before = tops();
+      list.scrollTop = list.scrollHeight;
+      expect(list.scrollTop).toBeGreaterThan(0);
+      expect(tops()).toEqual(before);
+      expect(list.lastElementChild!.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+        list.getBoundingClientRect().bottom + 1,
+      );
+    } finally {
+      await screen.unmount();
+      clients.forEach((client) => client.leave());
+      awareness.destroy();
+    }
+  });
+
   it("follows an actor from People & spotlight and rings the followed avatar", async () => {
     const follow = api();
     const screen = await render(<AvatarBar peers={[mayaPeer]} self={me} follow={follow} />);

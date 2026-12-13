@@ -1,7 +1,9 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { fitCamera, MAX_ZOOM, type CameraStore } from "../canvas/camera";
 import {
+  actorKey,
   createPeerStore,
+  groupPeers,
   type PeerPresence,
   type PeerStore,
   type PresencePublisher,
@@ -69,9 +71,9 @@ export function createFollowController({
   publisher,
   onBoard,
 }: Options): FollowController {
-  let target: { clientId: number; reason: FollowReason } | null = null;
+  let target: { key: string; reason: FollowReason } | null = null;
   /** A spotlight this client left: not followed again until it ends. */
-  let dismissed: number | null = null;
+  let dismissed: string | null = null;
   /** The camera this controller set last; any other camera means the user moved. */
   let applied: Camera | null = null;
   let applying = false;
@@ -112,19 +114,17 @@ export function createFollowController({
   };
 
   const sync = () => {
-    const all = peers.getSnapshot();
-    const byClient = (clientId: number | null) =>
-      clientId === null ? undefined : all.find((peer) => peer.clientId === clientId);
-    if (dismissed !== null && !byClient(dismissed)?.spotlight) dismissed = null;
-    if (target) {
-      const peer = byClient(target.clientId);
-      if (!peer || (target.reason === "spotlight" && !peer.spotlight)) clearTarget();
+    const all = groupPeers(peers.getSnapshot(), publisher?.getState().actor);
+    const byKey = (key: string) => all.find(({ peer }) => actorKey(peer.actor) === key)?.peer;
+    if (dismissed !== null && !byKey(dismissed)?.spotlight) dismissed = null;
+    let peer = target && byKey(target.key);
+    if (target && (!peer || (target.reason === "spotlight" && !peer.spotlight))) {
+      clearTarget();
     }
     if (!target && !spotlighting()) {
-      const presenter = all.find((peer) => peer.spotlight && peer.clientId !== dismissed);
-      if (presenter) target = { clientId: presenter.clientId, reason: "spotlight" };
+      peer = all.find(({ peer }) => peer.spotlight && actorKey(peer.actor) !== dismissed)?.peer;
+      if (peer) target = { key: actorKey(peer.actor), reason: "spotlight" };
     }
-    const peer = target ? byClient(target.clientId) : undefined;
     if (!target || !peer) {
       publish(null);
       return;
@@ -134,12 +134,12 @@ export function createFollowController({
       onBoard(peer.boardId);
     }
     if (peer.viewport && !sameRect(peer.viewport, shownViewport)) applyViewport(peer.viewport);
-    publish({ ...target, actor: peer.actor });
+    publish({ clientId: peer.clientId, reason: target.reason, actor: peer.actor });
   };
 
   const stop = () => {
     if (!target) return;
-    if (target.reason === "spotlight") dismissed = target.clientId;
+    if (target.reason === "spotlight") dismissed = target.key;
     clearTarget();
     publish(null);
   };
@@ -184,7 +184,8 @@ export function createFollowController({
     },
     follow(clientId) {
       clearTarget();
-      target = { clientId, reason: "avatar" };
+      const peer = peers.getSnapshot().find((entry) => entry.clientId === clientId);
+      if (peer) target = { key: actorKey(peer.actor), reason: "avatar" };
       sync();
     },
     stop,

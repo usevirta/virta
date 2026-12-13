@@ -32,6 +32,7 @@ import { TextEditOverlay } from "../../canvas/whiteboard/TextEditOverlay";
 import { ZoomPill } from "../../canvas/ZoomControls";
 import { useFollow } from "../../collab/follow";
 import {
+  actorKey,
   createPeerStore,
   nodeSelectionSource,
   useLocalPresence,
@@ -477,9 +478,10 @@ export function EditorRoute({
     },
     [selection, camera, frameModes],
   );
-  const peerCount = new Set(
-    peers.filter((p) => p.boardId === activeId && p.actor.id !== actor?.id).map((p) => p.actor.id),
-  ).size;
+  const boardPeers = peers.filter(
+    (p) => p.boardId === activeId && (p.actor.kind !== "user" || p.actor.id !== selfId),
+  );
+  const peerCount = new Set(boardPeers.map((p) => actorKey(p.actor))).size;
   const archive = chrome?.archive;
   const leftPanel = useMemo(
     () =>
@@ -592,9 +594,7 @@ export function EditorRoute({
 
   const board = activeId && doc.project?.boards.at(activeId);
   const participants = new Map(
-    peers
-      .filter((p) => p.boardId === activeId && p.actor.kind === "user")
-      .map((p) => [p.actor.id, p.actor.name]),
+    boardPeers.filter((p) => p.actor.kind === "user").map((p) => [p.actor.id, p.actor.name]),
   );
   if (actor) participants.set(actor.id, actor.name);
   return (
@@ -820,7 +820,7 @@ export function EditorRoute({
                                     project={doc.project}
                                     boardId={currentBoard.id}
                                     camera={camera}
-                                    peers={peers}
+                                    peers={boardPeers}
                                     publisher={presence}
                                     selection={presenceSelection}
                                   />

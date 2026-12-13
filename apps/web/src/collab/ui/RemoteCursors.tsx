@@ -1,6 +1,7 @@
 import { useCamera } from "../../canvas/camera-hooks";
 import { boardToScreen } from "../../canvas/coords";
 import { cx, Icon } from "../../ui";
+import { actorKey, groupPeers } from "../presence";
 import { actorColorVars, actorLabel } from "./peer-style";
 import type { CameraStore } from "../../canvas/camera";
 import type { PeerPresence } from "../presence";
@@ -22,13 +23,13 @@ export function RemoteCursors({ peers, boardId, camera }: Props) {
   const cam = useCamera(camera);
   return (
     <div className="pr-layer">
-      {peers.map((peer) => {
-        if (peer.boardId !== boardId || peer.cursor === null) return null;
+      {groupPeers(peers.filter((peer) => peer.boardId === boardId)).map(({ peer }) => {
+        if (peer.cursor === null) return null;
         const point = boardToScreen(peer.cursor, cam);
         const agent = peer.actor.kind === "agent";
         return (
           <div
-            key={peer.clientId}
+            key={actorKey(peer.actor)}
             className={cx("pr-cursor", agent && "pr-cursor--agent")}
             style={{
               ...actorColorVars(peer.actor),

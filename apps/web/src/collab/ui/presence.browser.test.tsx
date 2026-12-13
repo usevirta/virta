@@ -107,7 +107,8 @@ describe("RemoteCursors", () => {
       peer(presenceOn(maya, BOARD, { cursor: { x: 100, y: 40 } })),
       peer(presenceOn(theo, OTHER_BOARD, { cursor: { x: 10, y: 10 } })),
       peer(presenceOn(noa, BOARD)),
-      peer(presenceOn(deskAgent, BOARD, { cursor: { x: 0, y: 0 } })),
+      peer(presenceOn(deskAgent, BOARD, { cursor: { x: 10, y: 10 } })),
+      { ...peer(presenceOn(deskAgent, BOARD, { cursor: { x: 0, y: 0 } })), activity: 2 },
     ];
     await render(
       <Canvas>
@@ -123,6 +124,7 @@ describe("RemoteCursors", () => {
     // Board (100, 40) at zoom 2 from (50, 20) is (250, 100) on the canvas.
     expect(cursors.first().element().style.transform).toBe("translate(250px, 100px)");
     const agent = cursors.last().element();
+    expect(agent.style.transform).toBe("translate(50px, 20px)");
     expect(agent.classList).toContain("pr-cursor--agent");
     expect(getComputedStyle(agent.querySelector("path") as Element).fill).toBe(tokenColor("agent"));
     expect(getComputedStyle(cursors.first().element().querySelector("path") as Element).fill).toBe(
@@ -166,6 +168,7 @@ describe("RemoteSelections", () => {
     const camera = createCameraStore();
     const peers = [
       peer(presenceOn(maya, BOARD, { selection: { nodeIds: [FRAME_A], vid: null } })),
+      peer(presenceOn(maya, BOARD, { selection: { nodeIds: [FRAME_B], vid: null } })),
       peer(presenceOn(theo, OTHER_BOARD, { selection: { nodeIds: [FRAME_B], vid: null } })),
     ];
     await render(

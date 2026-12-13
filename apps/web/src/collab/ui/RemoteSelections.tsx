@@ -4,6 +4,7 @@ import { boardToScreen, type Camera, type Rect } from "../../canvas/coords";
 import { readBoardNodes, sameBoardNodes } from "../../canvas/selection/board-nodes";
 import { useT } from "../../i18n/hooks";
 import { Icon } from "../../ui";
+import { groupPeers } from "../presence";
 import { useYValue } from "../useYValue";
 import { actorColorVars, actorLabel } from "./peer-style";
 import type { CameraStore } from "../../canvas/camera";
@@ -61,8 +62,9 @@ export function RemoteSelections({ project, boardId, peers, camera, elementRect 
   const byId = useMemo(() => new Map((nodes ?? []).map((node) => [node.id, node])), [nodes]);
 
   const outlines: Outline[] = [];
-  for (const peer of peers) {
-    if (peer.boardId !== boardId) continue;
+  const onBoard = peers.filter((peer) => peer.boardId === boardId);
+  const active = new Set(groupPeers(onBoard).map(({ peer }) => peer.clientId));
+  for (const peer of onBoard) {
     const editing = peer.editing?.kind === "node" ? byId.get(peer.editing.id) : undefined;
     if (editing) {
       outlines.push({
@@ -73,6 +75,8 @@ export function RemoteSelections({ project, boardId, peers, camera, elementRect 
         peer,
       });
     }
+    // Keep every text lock visible, even when another tab owns the actor's current selection.
+    if (!active.has(peer.clientId)) continue;
     const { nodeIds, vid } = peer.selection;
     for (const id of nodeIds) {
       const node = byId.get(id);

@@ -37,6 +37,8 @@ export const PresenceActor = z
   .object({
     /** User id, or the agent session id. */
     id: z.string().min(1).max(200),
+    /** Project-local identity shared by an agent's sessions. Older agents only send id. */
+    agentId: z.string().min(1).max(200).optional(),
     kind: PresenceActorKind,
     /** Display name; agents carry their full label ("Desk Agent · Maya"). */
     name: z.string().trim().min(1).max(120),
@@ -48,6 +50,11 @@ export const PresenceActor = z
     message: "Agents, and only agents, use the agent color",
   });
 export type PresenceActor = z.infer<typeof PresenceActor>;
+
+/** The profile name as entered, falling back to the email's local part. */
+export function presenceName(name: string, email: string): string {
+  return (name.trim() || email.split("@")[0] || "?").slice(0, 120);
+}
 
 const Point = z.object({ x: z.number(), y: z.number() });
 

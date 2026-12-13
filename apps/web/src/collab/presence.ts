@@ -1,9 +1,10 @@
 import {
   createPresencePublisher,
   presenceColor,
+  presenceName,
   readPeers,
   type NodeId,
-  type PeerPresence,
+  type PeerPresence as ClientPresence,
   type PresenceActor,
   type PresencePublisher,
   type PresenceSelection,
@@ -11,7 +12,45 @@ import {
 import { useMemo, useSyncExternalStore } from "react";
 import type { Awareness } from "y-protocols/awareness";
 
-export type { PeerPresence, PresenceActor, PresencePublisher, PresenceSelection };
+export type { PresenceActor, PresencePublisher, PresenceSelection };
+
+/** Activity is observed locally. Awareness keepalives must never steal Follow. */
+export type PeerPresence = ClientPresence & { activity?: number };
+
+export function actorKey(actor: PresenceActor): string {
+  if (actor.kind === "user") return `user:${actor.id}`;
+  return actor.agentId ? `agent:${actor.agentId}` : `session:${actor.id}`;
+}
+
+type PeerGroup = { peer: PeerPresence; connections: number };
+
+function preferPeer(next: PeerPresence, current: PeerPresence): boolean {
+  if (next.spotlight !== current.spotlight) return next.spotlight;
+  if (!!next.cursor !== !!current.cursor) return !!next.cursor;
+  if (!next.cursor && !!next.viewport !== !!current.viewport) return !!next.viewport;
+  return (next.activity ?? 0) > (current.activity ?? 0);
+}
+
+/** Keep row order stable while the active client changes. A presenter owns their spotlight. */
+export function groupPeers(
+  peers: readonly PeerPresence[],
+  self?: PresenceActor | null,
+): PeerGroup[] {
+  const groups = new Map<string, PeerGroup>();
+  const selfKey = self && actorKey(self);
+  for (const peer of peers) {
+    const key = actorKey(peer.actor);
+    if (key === selfKey) continue;
+    const group = groups.get(key);
+    if (!group) {
+      groups.set(key, { peer, connections: 1 });
+      continue;
+    }
+    group.connections++;
+    if (preferPeer(peer, group.peer)) group.peer = peer;
+  }
+  return [...groups.values()];
+}
 
 /** The signed-in user as a presence actor; the color is the same in every client. */
 export function userActor(user: {
@@ -20,12 +59,10 @@ export function userActor(user: {
   email: string;
   avatarAssetId: string | null;
 }): PresenceActor {
-  // Peers only ever see a display name: an empty name falls back to the email's local part.
-  const name = user.name.trim() || user.email.split("@")[0] || "?";
   return {
     id: user.id,
     kind: "user",
-    name: name.slice(0, 120),
+    name: presenceName(user.name, user.email),
     avatar: user.avatarAssetId,
     color: presenceColor("user", user.id),
   };
@@ -44,9 +81,28 @@ const NO_PEERS: readonly PeerPresence[] = [];
  */
 export function createPeerStore(awareness: Awareness): PeerStore {
   let peers: readonly PeerPresence[] | null = null;
+  let activity = 0;
   const read = () => {
+    const previous = new Map(peers?.map((peer) => [peer.clientId, peer]));
     const next = readPeers(awareness.getStates(), awareness.clientID);
-    return next.length === 0 ? NO_PEERS : next;
+    if (!next.length) return NO_PEERS;
+    // Seed existing connections by receive time, then track moves on "change" only.
+    activity = Math.max(activity + 1, Date.now());
+    return next.map((peer) => {
+      const old = previous.get(peer.clientId);
+      const moved =
+        !old ||
+        old.boardId !== peer.boardId ||
+        old.cursor?.x !== peer.cursor?.x ||
+        old.cursor?.y !== peer.cursor?.y ||
+        (!peer.cursor &&
+          (old.viewport?.x !== peer.viewport?.x ||
+            old.viewport?.y !== peer.viewport?.y ||
+            old.viewport?.w !== peer.viewport?.w ||
+            old.viewport?.h !== peer.viewport?.h));
+      const received = awareness.meta.get(peer.clientId)?.lastUpdated ?? 0;
+      return { ...peer, activity: peers === null ? received : moved ? activity : old.activity };
+    });
   };
   return {
     getSnapshot: () => (peers ??= read()),

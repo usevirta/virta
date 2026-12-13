@@ -4,6 +4,7 @@ import { initialsOf } from "../../app/layout/initials";
 import { useApiResource } from "../../app/use-api-resource";
 import { useT } from "../../i18n/hooks";
 import { Avatar, AvatarStack, Button, Icon, Badge, Modal, cx, Tooltip } from "../../ui";
+import { actorKey, groupPeers } from "../presence";
 import { actorLabel } from "./peer-style";
 import type { FollowApi } from "../follow";
 import type { PeerPresence, PresenceActor } from "../presence";
@@ -22,24 +23,6 @@ type Props = {
   follow?: Pick<FollowApi, "following" | "spotlighting" | "follow" | "stop" | "spotlight">;
 };
 
-const keyOf = (actor: PresenceActor) => `${actor.kind}:${actor.id}`;
-
-/**
- * One entry per actor, with its first client: the same person in two tabs is one avatar, and
- * never this user.
- */
-function actorsOf(peers: readonly PeerPresence[], self: PresenceActor | null): PeerPresence[] {
-  const seen = new Set<string>(self ? [keyOf(self)] : []);
-  const actors: PeerPresence[] = [];
-  for (const peer of peers) {
-    const key = keyOf(peer.actor);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    actors.push(peer);
-  }
-  return actors;
-}
-
 const MORE_STYLE = { "--av": "var(--muted)" } as CSSProperties;
 
 /**
@@ -52,11 +35,11 @@ export function AvatarBar({ peers, self, max = MAX_AVATARS, follow, directoryPat
   const trigger = useRef<HTMLButtonElement>(null);
   const [focus, setFocus] = useState<string | null>(null);
   const { resource } = useApiResource(focus && directoryPath ? directoryPath : null, Directory);
-  const actors = actorsOf(peers, self);
+  const actors = groupPeers(peers, self);
   if (actors.length === 0 && self === null) return null;
   const visible = actors.length > max ? actors.slice(0, Math.max(0, max - 1)) : actors;
   const hidden = actors.slice(visible.length);
-  const followedKey = follow?.following ? keyOf(follow.following.actor) : null;
+  const followedKey = follow?.following ? actorKey(follow.following.actor) : null;
 
   const interactive = (avatar: ReactElement, actor: PresenceActor | null) =>
     follow ? (
@@ -66,7 +49,7 @@ export function AvatarBar({ peers, self, max = MAX_AVATARS, follow, directoryPat
         aria-haspopup="dialog"
         onClick={(event) => {
           trigger.current = event.currentTarget;
-          setFocus(actor ? keyOf(actor) : "all");
+          setFocus(actor ? actorKey(actor) : "all");
         }}
       >
         {avatar}
@@ -75,16 +58,19 @@ export function AvatarBar({ peers, self, max = MAX_AVATARS, follow, directoryPat
       avatar
     );
 
-  const online = new Set(actors.map(({ actor }) => keyOf(actor)));
-  if (self) online.add(keyOf(self));
+  const online = new Set(actors.map(({ peer }) => actorKey(peer.actor)));
+  if (self) online.add(actorKey(self));
   const offline =
     resource.status === "ready"
       ? resource.data.filter((person) => !online.has("user:" + person.id))
       : [];
-  const person = (actor: PresenceActor, peer?: PeerPresence) => {
-    const followed = followedKey === keyOf(actor);
+  const person = (actor: PresenceActor, peer?: PeerPresence, connections = 1) => {
+    const followed = followedKey === actorKey(actor);
     return (
-      <div key={keyOf(actor)} className={cx("pr-person", focus === keyOf(actor) && "is-focus")}>
+      <div
+        key={actorKey(actor)}
+        className={cx("pr-person", focus === actorKey(actor) && "is-focus")}
+      >
         <Avatar
           name={actor.name}
           aria-hidden="true"
@@ -99,6 +85,9 @@ export function AvatarBar({ peers, self, max = MAX_AVATARS, follow, directoryPat
             {peer?.spotlight
               ? t("follow.presenting", { name: actorLabel(actor) })
               : t("presence.online")}
+            {actor.kind === "agent" && connections > 1 && (
+              <span>{t("presence.connections", { count: connections })}</span>
+            )}
           </div>
         </div>
         {peer && follow && (
@@ -124,17 +113,16 @@ export function AvatarBar({ peers, self, max = MAX_AVATARS, follow, directoryPat
   return (
     <>
       <AvatarStack aria-label={t("presence.people")} className="pr-avatars">
-        {visible.map((peer) => {
-          const { actor } = peer;
+        {visible.map(({ peer: { actor } }) => {
           return (
-            <Tooltip key={keyOf(actor)} content={actor.name} placement="bottom">
+            <Tooltip key={actorKey(actor)} content={actor.name} placement="bottom">
               {interactive(
                 <Avatar
                   name={actor.name}
                   initials={initialsOf(actor.name, "")}
                   color={actor.color === "agent" ? undefined : actor.color}
                   agent={actor.kind === "agent"}
-                  following={followedKey === keyOf(actor)}
+                  following={followedKey === actorKey(actor)}
                 />,
                 actor,
               )}
@@ -142,7 +130,10 @@ export function AvatarBar({ peers, self, max = MAX_AVATARS, follow, directoryPat
           );
         })}
         {hidden.length > 0 ? (
-          <Tooltip content={hidden.map(({ actor }) => actor.name).join(", ")} placement="bottom">
+          <Tooltip
+            content={hidden.map(({ peer }) => peer.actor.name).join(", ")}
+            placement="bottom"
+          >
             {interactive(
               <Avatar
                 name={t("presence.more", { count: hidden.length })}
@@ -177,33 +168,32 @@ export function AvatarBar({ peers, self, max = MAX_AVATARS, follow, directoryPat
           finalFocus={trigger}
           title={t("presence.title")}
           size="sm"
+          className="pr-people"
         >
-          <div className="pr-people">
-            <div className={cx("pr-spotlight", follow.spotlighting && "is-active")}>
-              <div className="pr-spotlight__row">
-                <Icon name="spotlight" />
-                <div>
-                  <b>{t("follow.spotlightMe")}</b>
-                  <div className="pr-sub">
-                    {follow.spotlighting ? t("presence.active") : t("presence.description")}
-                  </div>
+          <div className={cx("pr-spotlight", follow.spotlighting && "is-active")}>
+            <div className="pr-spotlight__row">
+              <Icon name="spotlight" />
+              <div>
+                <b>{t("follow.spotlightMe")}</b>
+                <div className="pr-sub">
+                  {follow.spotlighting ? t("presence.active") : t("presence.description")}
                 </div>
               </div>
-              <Button
-                block
-                variant={follow.spotlighting ? "default" : "primary"}
-                onClick={() => follow.spotlight(!follow.spotlighting)}
-              >
-                <Icon name={follow.spotlighting ? "stop" : "spotlight"} />
-                {follow.spotlighting ? t("follow.stopSpotlight") : t("presence.start")}
-              </Button>
-              <div className="pr-sub">{t("presence.leave")}</div>
             </div>
-            <div className="pr-label">{t("presence.here", { count: online.size })}</div>
-            <div>
-              {self && person(self)}
-              {actors.map((peer) => person(peer.actor, peer))}
-            </div>
+            <Button
+              block
+              variant={follow.spotlighting ? "default" : "primary"}
+              onClick={() => follow.spotlight(!follow.spotlighting)}
+            >
+              <Icon name={follow.spotlighting ? "stop" : "spotlight"} />
+              {follow.spotlighting ? t("follow.stopSpotlight") : t("presence.start")}
+            </Button>
+            <div className="pr-sub">{t("presence.leave")}</div>
+          </div>
+          <div className="pr-label">{t("presence.here", { count: online.size })}</div>
+          <div className="pr-list" role="region" aria-label={t("presence.people")} tabIndex={0}>
+            {self && person(self)}
+            {actors.map(({ peer, connections }) => person(peer.actor, peer, connections))}
             {directoryPath && resource.status === "error" && (
               <div role="status">{t("presence.unavailable")}</div>
             )}

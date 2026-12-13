@@ -1141,6 +1141,7 @@
     "title": "Persone e spotlight",
     "start": "Avvia lo spotlight",
     "here": "Presenti · {{count}}",
+    "connections": "{{count}} connessioni",
     "online": "Online",
     "offline": "Offline",
     "active": "Tutti stanno seguendo la tua vista.",

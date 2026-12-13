@@ -31,11 +31,23 @@
   outline-offset: 2px;
 }
 
-.pr-people,
+.pr-people .v-modal__body,
 .pr-spotlight {
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+.pr-people .v-modal__head,
+.pr-spotlight {
+  flex: none;
+}
+.pr-list {
+  min-height: 3rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.pr-list .pr-label {
+  margin-block: 14px;
 }
 .pr-spotlight {
   gap: 10px;
@@ -77,6 +89,10 @@
 }
 .pr-state {
   gap: 6px;
+  flex-wrap: wrap;
+}
+.pr-state span::before {
+  content: "· ";
 }
 .pr-state::before {
   content: "";
