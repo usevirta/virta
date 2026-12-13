@@ -131,6 +131,7 @@ const STANDARD_FORMATS = new Set([
   "uri-reference",
   "uuid",
 ]);
+const SCHEMA_MAPS = new Set(["properties", "patternProperties", "$defs", "definitions"]);
 const SCALAR_TYPES = ["string", "number", "boolean", "null"];
 /** Any JSON value, typed at every level (arrays need `items`, which ChatGPT checks). */
 const ANY_JSON_VALUE = {
@@ -171,6 +172,13 @@ export function compactSchema(value: unknown): unknown {
       result["items"] = { anyOf: compactSchema(item) };
       result["minItems"] ??= item.length;
       result["maxItems"] ??= item.length;
+      continue;
+    }
+    if (SCHEMA_MAPS.has(key) && item !== null && typeof item === "object") {
+      // A map of names to schemas, not a schema: an empty map stays empty.
+      result[key] = Object.fromEntries(
+        Object.entries(item).map(([name, schema]) => [name, compactSchema(schema)]),
+      );
       continue;
     }
     result[key] = compactSchema(item);
