@@ -25,7 +25,7 @@ import { createBearerAuthenticate, protectedResourceMetadata } from "@virta/mcp/
 import { createServer as createMcpServer } from "@virta/mcp/server";
 import { defineTool, ToolRegistry } from "@virta/mcp/tools";
 import { registerWorkspaceTools } from "@virta/mcp/workspace";
-import { MCP_SCOPES } from "@virta/schema";
+import { MCP_SCOPES, effectiveScopes, requiresOptIn } from "@virta/schema";
 import { generateApiToken, createCredentialVerifier } from "@virta/schema/api-tokens";
 import {
   apiTokens,
@@ -433,7 +433,8 @@ describe("OAuth 2.1 authorization for MCP clients", () => {
       redirectUri: REDIRECT_URI,
       verified: true,
       localRedirect: true,
-      scopes: ["read"],
+      // A client naming no scope asks for every one.
+      scopes: [...MCP_SCOPES],
     });
     const approved = await approve(consentUrl);
     const callback = new URL(((await approved.json()) as { redirectTo: string }).redirectTo);
@@ -451,7 +452,8 @@ describe("OAuth 2.1 authorization for MCP clients", () => {
     expect(result.structuredContent).toEqual({
       userId: editor,
       workspaceId,
-      scopes: ["read"],
+      // Consent grants the core scopes the role allows; opt-in scopes stay unchecked.
+      scopes: effectiveScopes(MCP_SCOPES, "editor").filter((scope) => !requiresOptIn(scope)),
     });
     await client.close();
     expect(metadataFetches).toEqual([CLIENT_ID]);
