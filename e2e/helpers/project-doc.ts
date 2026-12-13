@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { migrateDoc, Node, projectDoc, type Page } from "@virta/schema";
-import { applyStoredDoc, createDb, docs, loadDocState } from "@virta/schema/db";
-import { and, eq } from "drizzle-orm";
+import { applyStoredDoc, createDb, docs, docUpdates, loadDocState } from "@virta/schema/db";
+import { and, eq, sql } from "drizzle-orm";
 import * as Y from "yjs";
 
 type Origin = NonNullable<Page["origin"]>;
@@ -84,4 +84,23 @@ export async function readConnectors(projectId: string): Promise<ConnectorSummar
       }),
     )) ?? []
   );
+}
+
+/** How many persisted document updates of a project (root and sources) each kind of actor wrote. */
+export async function updateCountsByActor(
+  projectId: string,
+): Promise<{ user: number; agent: number }> {
+  const db = database();
+  try {
+    const rows = await db
+      .select({ kind: docUpdates.actorKind, total: sql<number>`count(*)::int` })
+      .from(docUpdates)
+      .innerJoin(docs, eq(docs.id, docUpdates.docId))
+      .where(eq(docs.ownerId, projectId))
+      .groupBy(docUpdates.actorKind);
+    const count = (kind: "user" | "agent") => rows.find((row) => row.kind === kind)?.total ?? 0;
+    return { user: count("user"), agent: count("agent") };
+  } finally {
+    await db.$client.end();
+  }
 }

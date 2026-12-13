@@ -2,7 +2,7 @@ import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/cli
 import { expect, type APIRequestContext } from "@playwright/test";
 
 export const API_URL = `http://localhost:${process.env["API_PORT"] ?? "3101"}`;
-const MCP_URL = `http://localhost:${process.env["MCP_PORT"] ?? "3103"}/mcp`;
+export const MCP_URL = `http://localhost:${process.env["MCP_PORT"] ?? "3103"}/mcp`;
 
 type Content = { type: string; text?: string; data?: string; mimeType?: string };
 export type ToolResult = {
@@ -20,6 +20,17 @@ export async function workspaceId(request: APIRequestContext) {
   return first.id;
 }
 
+/** Connects an MCP client with a bearer credential: an API token secret or an OAuth access token. */
+export async function connectWithSecret(secret: string, name = "e2e") {
+  const client = new Client({ name, version: "1.0.0" });
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL(MCP_URL), {
+      requestInit: { headers: { authorization: `Bearer ${secret}` } },
+    }),
+  );
+  return client;
+}
+
 /** Issues a personal API token for the signed-in user and connects an MCP client with it. */
 export async function connectAgent(request: APIRequestContext, scopes: string[]) {
   const workspace = await workspaceId(request);
@@ -28,13 +39,7 @@ export async function connectAgent(request: APIRequestContext, scopes: string[])
   });
   expect(created.status()).toBe(201);
   const { secret } = (await created.json()) as { secret: string };
-  const client = new Client({ name: "e2e", version: "1.0.0" });
-  await client.connect(
-    new StreamableHTTPClientTransport(new URL(MCP_URL), {
-      requestInit: { headers: { authorization: `Bearer ${secret}` } },
-    }),
-  );
-  return { client, workspace };
+  return { client: await connectWithSecret(secret), workspace };
 }
 
 export type Agent = Awaited<ReturnType<typeof connectAgent>>["client"];
@@ -92,4 +97,27 @@ export async function callToolPersisted<T = Record<string, unknown>>(
     )
     .toBe(false);
   return result?.structuredContent as T;
+}
+
+/** Like callToolPersisted, but returns the raw result (images included). */
+export async function callToolRawPersisted(
+  client: Agent,
+  name: string,
+  args: Record<string, unknown>,
+): Promise<ToolResult> {
+  let result: ToolResult | undefined;
+  await expect
+    .poll(
+      async () => {
+        result = await client.callTool({ name, arguments: args });
+        const code = (result.structuredContent as { code?: string } | undefined)?.code;
+        if (result.isError && code !== "not_found") {
+          throw new Error(`${name}: ${JSON.stringify(result.content)}`);
+        }
+        return result.isError ?? false;
+      },
+      { message: `${name} sees the persisted project`, timeout: 30_000 },
+    )
+    .toBe(false);
+  return result!;
 }
