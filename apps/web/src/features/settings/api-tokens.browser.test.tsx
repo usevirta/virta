@@ -177,7 +177,7 @@ describe("MCP access", () => {
     );
     const dialog = await openAccess();
     await dialog.getByRole("tab", { name: "MCP access" }).click();
-    await expect.element(dialog.getByText("http://localhost:3103/mcp")).toBeVisible();
+    await expect.element(dialog.getByText(resolveMcpEndpoint(import.meta.env))).toBeVisible();
     await expect
       .element(dialog.getByRole("listitem").filter({ hasText: "Claude Code" }))
       .toBeVisible();
