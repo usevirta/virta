@@ -5,7 +5,7 @@ import { useApi } from "../../app/api-context";
 import { useApiResource } from "../../app/use-api-resource";
 import { useErrorMessage } from "../../app/use-error-message";
 import { useT } from "../../i18n/hooks";
-import { Badge, Button, Icon, Input, Prop, Segmented, Select } from "../../ui";
+import { Badge, Button, Icon, Input, Modal, Prop, Segmented, Select, useToast } from "../../ui";
 
 const fields = ["repo", "ref", "entry"] as const;
 const Sources = z.array(z.object({ id: z.uuid(), source: GitSource }));
@@ -50,6 +50,10 @@ export function GitSourceEditor({ projectId }: { projectId: string }) {
         key={id}
         path={path}
         current={current}
+        onRemove={() => {
+          setData((rows) => rows.filter((row) => row.id !== id));
+          setSelected(undefined);
+        }}
         onSave={(next) => {
           setData((rows) => [...rows.filter((row) => row.id !== next.id), next]);
           setSelected(next.id);
@@ -65,18 +69,23 @@ function GitBuild({
   path,
   current,
   onSave,
+  onRemove,
 }: {
   path: string;
   current: Source | undefined;
+  onRemove: () => void;
   onSave: (source: Source) => void;
 }) {
   const api = useApi();
   const t = useT("common");
   const errorMessage = useErrorMessage();
+  const toast = useToast();
+  const [confirming, setConfirming] = useState(false);
   const prefix = useId();
   const [source, setSource] = useState<GitSource>(
     current?.source ?? { kind: "git", repo: "", ref: "main", entry: "", build: "none" },
   );
+  const [removing, setRemoving] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const endpoint = current ? `${path}/${current.id}` : null;
@@ -88,7 +97,25 @@ function GitBuild({
     const timer = window.setTimeout(reload, 1500);
     return () => window.clearTimeout(timer);
   }, [building, build, reload]);
-  const busy = saving || building || (!!current && resource.status === "loading");
+  const buildBusy = saving || building || (!!current && resource.status === "loading");
+  const busy = buildBusy || removing;
+
+  async function remove() {
+    if (!endpoint || busy) return;
+    setConfirming(false);
+    setRemoving(true);
+    setError("");
+    try {
+      await api.send("DELETE", endpoint);
+      onRemove();
+      toast({ message: t("imports.git.removed"), icon: "trash" });
+    } catch (reason) {
+      setError(errorMessage(reason));
+    } finally {
+      setRemoving(false);
+    }
+  }
+
   async function submit() {
     if (busy) return;
     if (!GitSource.safeParse(source).success) {
@@ -159,7 +186,7 @@ function GitBuild({
       </div>
       <div className="imp-addrow">
         <span role="status">
-          {busy ? (
+          {buildBusy ? (
             <Badge tone="warning">{t("imports.git.building")}</Badge>
           ) : build ? (
             <Badge tone={build.status === "succeeded" ? "success" : "danger"}>
@@ -168,11 +195,41 @@ function GitBuild({
           ) : null}
         </span>
         <span className="imp-spacer" />
+        {current && (
+          <Button type="button" disabled={busy} onClick={() => setConfirming(true)}>
+            <Icon name="trash" />
+            {t("imports.git.remove")}
+          </Button>
+        )}
         <Button type="submit" variant="primary" disabled={busy}>
           <Icon name="replay" />
-          {t(busy ? "imports.git.progress" : current ? "imports.git.rebuild" : "imports.git.start")}
+          {t(
+            buildBusy
+              ? "imports.git.progress"
+              : current
+                ? "imports.git.rebuild"
+                : "imports.git.start",
+          )}
         </Button>
       </div>
+      {confirming && current && (
+        <Modal
+          open
+          size="sm"
+          title={t("imports.git.removeTitle")}
+          onOpenChange={setConfirming}
+          footer={
+            <>
+              <Button onClick={() => setConfirming(false)}>{t("actions.cancel")}</Button>
+              <Button variant="danger" onClick={() => void remove()}>
+                {t("imports.git.remove")}
+              </Button>
+            </>
+          }
+        >
+          <p>{t("imports.git.removeBody", current.source)}</p>
+        </Modal>
+      )}
       {error && <p role="alert">{error}</p>}
       {resource.status === "error" && (
         <p role="alert">

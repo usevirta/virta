@@ -87,6 +87,21 @@ async function renderImports(
   return { ...setup, screen, project };
 }
 
+async function renderGit(client: ReturnType<typeof fakeApi>["client"]) {
+  const project = projectDoc(fakeCollab(projectFixture()).connect().doc);
+  const screen = await render(
+    <ThemeProvider defaultTheme="dark">
+      <ToastProvider>
+        <ApiProvider client={client}>
+          <ImportsManager project={project} assets={null} canEdit gitProjectId={WORKSPACE_ID} />
+        </ApiProvider>
+      </ToastProvider>
+    </ThemeProvider>,
+  );
+  await screen.getByRole("button", { name: "Git source" }).click();
+  return screen;
+}
+
 describe("ImportsManager", () => {
   it("builds a Git source and reuses the saved import for rebuilds", async () => {
     const path = `/projects/${WORKSPACE_ID}/git-imports`;
@@ -97,17 +112,7 @@ describe("ImportsManager", () => {
       [`GET ${path}/${NEW}`]: jsonResponse({ status: "succeeded", log: "Compiled kit.js" }),
       [`POST ${path}/${NEW}/rebuild`]: jsonResponse(run),
     });
-    const project = projectDoc(fakeCollab(projectFixture()).connect().doc);
-    const screen = await render(
-      <ThemeProvider defaultTheme="dark">
-        <ToastProvider>
-          <ApiProvider client={client}>
-            <ImportsManager project={project} assets={null} canEdit gitProjectId={WORKSPACE_ID} />
-          </ApiProvider>
-        </ToastProvider>
-      </ThemeProvider>,
-    );
-    await screen.getByRole("button", { name: "Git source" }).click();
+    const screen = await renderGit(client);
     const repo = "https://github.com/acme/ui";
     await userEvent.fill(screen.getByRole("textbox", { name: "Repository" }), repo);
     await userEvent.fill(screen.getByRole("textbox", { name: "Entry" }), "kit.js");
@@ -125,6 +130,36 @@ describe("ImportsManager", () => {
     await expect
       .poll(() => calls.filter((call) => call.method === "POST").map((call) => call.url))
       .toEqual([path, `${path}/${NEW}/rebuild`]);
+  });
+
+  it("removes a saved Git source only after confirmation", async () => {
+    const path = `/projects/${WORKSPACE_ID}/git-imports`;
+    const source = {
+      kind: "git",
+      repo: "https://github.com/acme/ui",
+      ref: "main",
+      entry: "kit.js",
+      build: "none",
+    };
+    const { client, calls } = fakeApi({
+      [`GET ${path}`]: jsonResponse([{ id: NEW, source }]),
+      [`GET ${path}/${NEW}`]: jsonResponse({ status: "succeeded", log: "Compiled kit.js" }),
+      [`DELETE ${path}/${NEW}`]: new Response(null, { status: 204 }),
+    });
+    const screen = await renderGit(client);
+    const remove = screen.getByRole("button", { name: "Remove source" });
+    await remove.click();
+    const dialog = screen.getByRole("dialog", { name: "Remove Git source?" });
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    expect(calls.some((call) => call.method === "DELETE")).toBe(false);
+    await remove.click();
+    await dialog.getByRole("button", { name: "Remove source" }).click();
+    await expect.element(screen.getByText("Git source removed")).toBeVisible();
+    expect(calls.filter((call) => call.method === "DELETE").map((call) => call.url)).toEqual([
+      `${path}/${NEW}`,
+    ]);
+    await expect.element(screen.getByRole("textbox", { name: "Repository" })).toHaveValue("");
+    expect(remove.query()).toBeNull();
   });
 
   it("adds an ESM bundle pinned to the uploaded bytes, with its tags and domains", async () => {

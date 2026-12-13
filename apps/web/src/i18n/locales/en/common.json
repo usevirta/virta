@@ -2819,6 +2819,10 @@
       "entryHint": "src/main.ts",
       "start": "Build",
       "logEmpty": "No build yet. The log appears here.",
+      "remove": "Remove source",
+      "removeTitle": "Remove Git source?",
+      "removeBody": "Removing {{entry}} from {{repo}} ({{ref}}) also removes its published imports from this project.",
+      "removed": "Git source removed",
       "rebuild": "Rebuild",
       "log": "Last build log",
       "invalid": "Use a GitHub HTTPS URL, a valid ref and a relative entry path."

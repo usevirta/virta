@@ -2886,6 +2886,10 @@
       "entryHint": "src/main.ts",
       "start": "Avvia build",
       "logEmpty": "Nessuna build. Il log comparirà qui.",
+      "remove": "Rimuovi sorgente",
+      "removeTitle": "Rimuovere la sorgente Git?",
+      "removeBody": "Se rimuovi {{entry}} da {{repo}} ({{ref}}), verranno rimosse dal progetto anche le relative importazioni pubblicate.",
+      "removed": "Sorgente Git rimossa",
       "rebuild": "Ricompila",
       "log": "Log ultima build",
       "invalid": "Usa un URL HTTPS di GitHub, un riferimento valido e un percorso relativo."
