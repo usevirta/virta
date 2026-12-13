@@ -15,7 +15,7 @@
   margin-left: 6px;
 }
 
-/* With follow, each avatar is a button that opens its card (mock shell.js presencePopover). */
+/* With follow, each avatar is a button that opens People & spotlight. */
 .pr-avatars__btn {
   display: grid;
   padding: 0;
@@ -31,23 +31,73 @@
   outline-offset: 2px;
 }
 
-.pr-card {
+.pr-people,
+.pr-spotlight {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  min-width: 220px;
+  gap: 14px;
 }
-
-.pr-card__who {
+.pr-spotlight {
+  gap: 10px;
+  padding: 12px 14px;
+  background: var(--sunken);
+  border-radius: var(--r-md);
+}
+.pr-spotlight.is-active,
+.pr-person.is-focus {
+  background: var(--accent-soft);
+}
+.pr-spotlight.is-active {
+  box-shadow: inset 0 0 0 1px var(--accent-line);
+}
+.pr-spotlight__row,
+.pr-person,
+.pr-state {
   display: flex;
   align-items: center;
   gap: 10px;
 }
-
-.pr-card__name {
-  font-weight: 600;
+.pr-spotlight__row > .ic {
+  background: var(--raised);
+  width: 32px;
+  height: 32px;
+  padding: 7px;
+  border-radius: var(--r-md);
+  flex: none;
 }
-
+.pr-sub,
+.pr-state {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.pr-label {
+  font-size: var(--fs-label);
+  font-weight: 600;
+  color: var(--muted);
+}
+.pr-state {
+  gap: 6px;
+}
+.pr-state::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  background: var(--success);
+  border-radius: 50%;
+}
+.pr-state.is-offline::before {
+  background: var(--faint);
+}
+.pr-person {
+  gap: 12px;
+  padding: 10px 8px;
+  border-radius: var(--r-md);
+}
+.pr-person__info {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .pr-avatars__more {
   font-size: 9.5px;
   letter-spacing: 0;
