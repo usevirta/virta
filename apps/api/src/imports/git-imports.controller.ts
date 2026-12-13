@@ -12,7 +12,7 @@ import {
   Post,
 } from "@nestjs/common";
 import { newId } from "@virta/schema";
-import { gitConnections, type Db } from "@virta/schema/db";
+import { gitConnections, gitImports, type Db } from "@virta/schema/db";
 import { ForbiddenError } from "@virta/schema/errors";
 import { GitSource, GitImportPatch, repoName } from "@virta/schema/git-import";
 import { and, eq, sql } from "drizzle-orm";
@@ -105,6 +105,18 @@ export class GitImportsController {
       userId,
       "create",
     );
+  }
+
+  /** The document stores the published source, not the build id or pending imports. */
+  @Get()
+  @Header("Cache-Control", "no-store")
+  async list(@Param("projectId", uuid) projectId: string, @CurrentUser() userId: string) {
+    await this.imports.access(projectId, userId);
+    return this.db
+      .select({ id: gitImports.id, source: gitImports.source })
+      .from(gitImports)
+      .where(and(eq(gitImports.projectId, projectId), eq(gitImports.disconnected, false)))
+      .orderBy(gitImports.id);
   }
 
   @Get(":id")

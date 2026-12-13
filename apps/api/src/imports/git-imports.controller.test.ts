@@ -24,6 +24,27 @@ it("accepts private imports without accepting credentials", () => {
   expect(CreateGitImport.safeParse({ ...source, private: true }).success).toBe(true);
   expect(CreateGitImport.safeParse({ ...source, token: "pat" }).success).toBe(false);
 });
+it("checks Git permissions before listing project sources", async () => {
+  const access = vi.fn().mockRejectedValueOnce(new Error("Denied"));
+  const rows = [{ id: "1", source }];
+  const select = vi.fn(() => ({ from: () => ({ where: () => ({ orderBy: () => rows }) }) }));
+  const module = await Test.createTestingModule({
+    controllers: [GitImportsController],
+    providers: [
+      { provide: GitImportsService, useValue: { access } },
+      { provide: DB, useValue: { select } },
+      { provide: CONFIG, useValue: {} },
+      { provide: REDIS, useValue: {} },
+    ],
+  }).compile();
+  const controller = module.get(GitImportsController);
+  await expect(controller.list("project", "viewer")).rejects.toThrow("Denied");
+  expect(access).toHaveBeenCalledWith("project", "viewer");
+  expect(select).not.toHaveBeenCalled();
+  await expect(controller.list("project", "editor")).resolves.toEqual(rows);
+  await module.close();
+});
+
 async function pushModule(rows: { source: typeof source; createdBy: string; id: string }[]) {
   return Test.createTestingModule({
     providers: [

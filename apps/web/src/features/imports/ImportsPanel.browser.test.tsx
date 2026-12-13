@@ -4,9 +4,10 @@ import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { ApiProvider } from "../../app/api-context";
 import { assetFixture, fakeProjectAssets } from "../../panels/left/assets/assets-test-utils";
 import { fakeCollab, projectFixture } from "../../test/fake-collab";
-import { jsonResponse } from "../../test/fake-fetch";
+import { fakeApi, jsonResponse } from "../../test/fake-fetch";
 import { ThemeProvider, ToastProvider } from "../../ui";
 import { WorkspacesContext } from "../workspaces/workspaces-context";
 import { ImportAllowlistContext } from "./import-allowlist";
@@ -83,6 +84,46 @@ async function renderImports(
 }
 
 describe("ImportsManager", () => {
+  it("builds a Git source and reuses the saved import for rebuilds", async () => {
+    const path = `/projects/${WORKSPACE_ID}/git-imports`;
+    const run = { id: NEW, runId: UPLOAD };
+    const { client, calls } = fakeApi({
+      [`GET ${path}`]: jsonResponse([]),
+      [`POST ${path}`]: jsonResponse(run),
+      [`GET ${path}/${NEW}`]: jsonResponse({ status: "succeeded", log: "Compiled kit.js" }),
+      [`POST ${path}/${NEW}/rebuild`]: jsonResponse(run),
+    });
+    const project = projectDoc(fakeCollab(projectFixture()).connect().doc);
+    const screen = await render(
+      <ThemeProvider defaultTheme="dark">
+        <ToastProvider>
+          <ApiProvider client={client}>
+            <ImportsManager project={project} assets={null} canEdit gitProjectId={WORKSPACE_ID} />
+          </ApiProvider>
+        </ToastProvider>
+      </ThemeProvider>,
+    );
+    await screen.getByRole("button", { name: "Git source" }).click();
+    const repo = "https://github.com/acme/ui";
+    await userEvent.fill(screen.getByRole("textbox", { name: "Repository" }), repo);
+    await userEvent.fill(screen.getByRole("textbox", { name: "Entry" }), "kit.js");
+    const rebuild = screen.getByRole("button", { name: "Rebuild" });
+    await rebuild.click();
+    await expect.element(screen.getByText("Build passed")).toBeVisible();
+    await expect.element(screen.getByText("Compiled kit.js")).toBeVisible();
+    expect(calls.find((call) => call.method === "POST")?.body).toEqual({
+      kind: "git",
+      repo,
+      ref: "main",
+      entry: "kit.js",
+      build: "none",
+    });
+    await rebuild.click();
+    await expect
+      .poll(() => calls.filter((call) => call.method === "POST").map((call) => call.url))
+      .toEqual([path, `${path}/${NEW}/rebuild`]);
+  });
+
   it("adds an ESM bundle pinned to the uploaded bytes, with its tags and domains", async () => {
     const bundle = assetFixture({
       id: NEW,

@@ -38,6 +38,7 @@ import {
 import { TailwindImportEditor } from "../tailwind/TailwindImportEditor";
 import { workspacePath } from "../workspaces/workspace-paths";
 import { WorkspacesContext } from "../workspaces/workspaces-context";
+import { GitSourceEditor } from "./GitSourceEditor";
 import { allowedRule, useImportAllowlist } from "./import-allowlist";
 import { parseOrigins, parseTags } from "./import-input";
 import { IMPORTS_PANEL, type ImportsParams, type ImportsTab } from "./imports-panel";
@@ -57,11 +58,20 @@ type Props = {
   assets: ProjectAssets | null;
   canEdit: boolean;
   initialTab?: ImportsTab;
+  gitProjectId?: string;
 };
 
-export function ImportsManager({ project, assets, canEdit, initialTab = "css" }: Props) {
+export function ImportsManager({
+  project,
+  assets,
+  canEdit,
+  gitProjectId,
+  initialTab = "css",
+}: Props) {
   const t = useT("common");
-  const [tab, setTab] = useState<ImportsTab>(initialTab);
+  const [tab, setTab] = useState<ImportsTab>(
+    initialTab === "git" && !gitProjectId ? "css" : initialTab,
+  );
   const imports = useYValue(project.imports.y, () => readImports(project), sameJson) ?? [];
   const { uploads, upload, dismiss, cancel } = useUpload(assets);
   const nav: [ImportsTab, IconName][] = [
@@ -69,6 +79,7 @@ export function ImportsManager({ project, assets, canEdit, initialTab = "css" }:
     ["tailwind", "wand"],
     ["esm", "component"],
   ];
+  if (gitProjectId) nav.push(["git", "git"]);
   const editable = canEdit && assets !== null && assets.canEdit;
   const shared = { project, assets, imports, editable, upload };
   return (
@@ -94,6 +105,11 @@ export function ImportsManager({ project, assets, canEdit, initialTab = "css" }:
           <CssImports {...shared} />
         ) : tab === "tailwind" ? (
           <TailwindImportEditor project={project} editable={canEdit} />
+        ) : tab === "git" && gitProjectId ? (
+          <>
+            <Head title={t("imports.git.nav")} body={t("imports.git.body")} />
+            <GitSourceEditor projectId={gitProjectId} />
+          </>
         ) : (
           <EsmImports {...shared} />
         )}
@@ -519,6 +535,9 @@ function ImportsPanel({ params }: PanelProps<ImportsParams>) {
       project={panel.project}
       assets={assets}
       canEdit={!panel.readOnly && can(panel.pageOps.role, "editProject")}
+      {...(!panel.readOnly && can(panel.pageOps.role, "connectGitAndTokens")
+        ? { gitProjectId: panel.pageOps.projectId }
+        : {})}
       {...(params?.tab ? { initialTab: params.tab } : {})}
     />
   );

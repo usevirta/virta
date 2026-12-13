@@ -240,3 +240,17 @@
   white-space: pre;
   tab-size: 2;
 }
+
+.imp-log {
+  min-height: 120px;
+  max-height: 210px;
+  margin: 0;
+  padding: 12px 14px;
+  overflow: auto;
+  font-size: var(--fs-code);
+  line-height: 1.6;
+  color: var(--muted);
+  white-space: pre-wrap;
+  background: var(--sunken);
+  border-radius: var(--r-md);
+}
