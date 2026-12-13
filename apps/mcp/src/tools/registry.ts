@@ -118,7 +118,15 @@ export function wireToolName(name: string): string {
   return name.replaceAll(".", "_");
 }
 
-const ANY_JSON_TYPES = ["string", "number", "boolean", "object", "array", "null"];
+const SCALAR_TYPES = ["string", "number", "boolean", "null"];
+/** Any JSON value, typed at every level (arrays need `items`, which ChatGPT checks). */
+const ANY_JSON_VALUE = {
+  anyOf: [
+    { type: SCALAR_TYPES },
+    { type: "object", additionalProperties: true },
+    { type: "array", items: { type: SCALAR_TYPES } },
+  ],
+};
 
 /**
  * The advertised copy of an input schema, in the subset every client accepts (ChatGPT rejects
@@ -131,7 +139,7 @@ export function compactSchema(value: unknown): unknown {
   if (value === null || typeof value !== "object") return value;
   const schema = value as Record<string, unknown>;
   // An empty schema (any value) carries no type, which ChatGPT rejects: spell out every type.
-  if (Object.keys(schema).length === 0) return { type: ANY_JSON_TYPES };
+  if (Object.keys(schema).length === 0) return ANY_JSON_VALUE;
   const uuid = schema["format"] === "uuid";
   const result: Record<string, unknown> = {};
   for (const [key, item] of Object.entries(schema)) {
