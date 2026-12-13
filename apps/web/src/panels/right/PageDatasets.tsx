@@ -31,6 +31,7 @@ import {
   Row,
   RowLabel,
   Section,
+  Segmented,
   Select,
   Textarea,
   useToast,
@@ -210,6 +211,39 @@ const hasValue = (values: DatasetValues, key: string) => {
   return value !== undefined && value !== null && value !== "";
 };
 
+/** The value a placeholder reads: a flat `a.b` key first, then the nested path. */
+const readValue = (values: DatasetValues, key: string): string => {
+  let value: unknown = Object.hasOwn(values, key) ? values[key] : undefined;
+  if (value === undefined) {
+    value = values;
+    for (const part of key.split(".")) {
+      if (typeof value !== "object" || value === null || !Object.hasOwn(value, part)) return "";
+      value = (value as Record<string, unknown>)[part];
+    }
+  }
+  return typeof value === "string" || typeof value === "number" || typeof value === "boolean"
+    ? String(value)
+    : "";
+};
+
+/** Writes a placeholder value where it already lives, or along its nested path. */
+const writeValue = (values: DatasetValues, key: string, text: string): DatasetValues => {
+  if (Object.hasOwn(values, key) || !key.includes(".")) return { ...values, [key]: text };
+  const parts = key.split(".");
+  const next: Record<string, unknown> = { ...values };
+  let node = next;
+  for (const part of parts.slice(0, -1)) {
+    const child = node[part];
+    node[part] =
+      typeof child === "object" && child !== null && !Array.isArray(child)
+        ? { ...(child as Record<string, unknown>) }
+        : {};
+    node = node[part] as Record<string, unknown>;
+  }
+  node[parts[parts.length - 1]!] = text;
+  return next;
+};
+
 /**
  * The dataset editor (modal `template.dataset`): the page's placeholders, its datasets as JSON
  * (add, rename, edit, delete) and Save, which writes only what changed since the editor opened,
@@ -250,6 +284,7 @@ export function PageDatasets({ params, close }: PanelProps<DatasetsParams>) {
   const [nextKey, setNextKey] = useState(drafts.length);
   const [current, setCurrent] = useState<number | null>(drafts[0]?.key ?? null);
   const [removed, setRemoved] = useState<string[]>([]);
+  const [view, setView] = useState<"table" | "json">("table");
 
   if (!project || pageId === null || pageName === null) {
     return (
@@ -270,6 +305,7 @@ export function PageDatasets({ params, close }: PanelProps<DatasetsParams>) {
     (entry) => nameError(entry) !== null || parseValues(entry.text).error !== null,
   );
   const missing = parsed?.values ? keys.filter((key) => !hasValue(parsed.values, key)) : [];
+  const tableKeys = keys.filter((key) => key !== ".");
 
   const update = (patch: Partial<Draft>) => {
     setDrafts((list) =>
@@ -372,6 +408,17 @@ export function PageDatasets({ params, close }: PanelProps<DatasetsParams>) {
                     update({ name: event.target.value });
                   }}
                 />
+                {tableKeys.length > 0 && parsed.values ? (
+                  <Segmented
+                    aria-label={t("datasets.view")}
+                    value={view}
+                    onValueChange={setView}
+                    options={[
+                      { value: "table", label: t("datasets.table") },
+                      { value: "json", label: t("datasets.json") },
+                    ]}
+                  />
+                ) : null}
                 <Button
                   icon
                   variant="ghost"
@@ -390,19 +437,55 @@ export function PageDatasets({ params, close }: PanelProps<DatasetsParams>) {
                   {nameError(draft)}
                 </p>
               ) : null}
-              <label className="pd-label" htmlFor={`${id}-values`}>
-                {t("datasets.values")}
-              </label>
-              <Textarea
-                id={`${id}-values`}
-                className="pd-json"
-                spellCheck={false}
-                value={draft.text}
-                readOnly={readOnly}
-                onChange={(event) => {
-                  update({ text: event.target.value });
-                }}
-              />
+              {view === "table" && tableKeys.length > 0 && parsed.values ? (
+                <table className="pd-table">
+                  <thead>
+                    <tr>
+                      <th>{t("datasets.key")}</th>
+                      <th>{t("datasets.value")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {tableKeys.map((key) => (
+                      <tr key={key}>
+                        <td>
+                          <Placeholder name={key} />
+                        </td>
+                        <td>
+                          <Input
+                            size="sm"
+                            aria-label={`{{${key}}}`}
+                            value={readValue(parsed.values, key)}
+                            placeholder={t("datasets.missingValue")}
+                            readOnly={readOnly}
+                            onChange={(event) => {
+                              update({
+                                text: stringify(writeValue(parsed.values, key, event.target.value)),
+                              });
+                            }}
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : (
+                <>
+                  <label className="pd-label" htmlFor={`${id}-values`}>
+                    {t("datasets.values")}
+                  </label>
+                  <Textarea
+                    id={`${id}-values`}
+                    className="pd-json"
+                    spellCheck={false}
+                    value={draft.text}
+                    readOnly={readOnly}
+                    onChange={(event) => {
+                      update({ text: event.target.value });
+                    }}
+                  />
+                </>
+              )}
               {parsed.error ? (
                 <p className="pd-note pd-note--error" role="alert">
                   <Icon name="error" size="sm" />

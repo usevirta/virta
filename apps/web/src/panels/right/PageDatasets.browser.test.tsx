@@ -141,10 +141,11 @@ describe("dataset editor", () => {
     );
     await expect.element(screen.getByText("Page Pricing has 2 placeholders:")).toBeVisible();
     // The old dataset has no total: it is flagged as missing.
-    await expect.element(screen.getByText("{{total}}").nth(1)).toHaveClass(/pd-ph--missing/);
+    await expect.element(screen.getByText("{{total}}").nth(2)).toHaveClass(/pd-ph--missing/);
 
     // A new dataset starts with every placeholder of the page.
     await screen.getByRole("button", { name: "New dataset" }).click();
+    await screen.getByRole("radio", { name: "JSON" }).click();
     const values = screen.getByRole("textbox", { name: "Values (JSON)" });
     await expect.element(values).toHaveValue('{\n  "name": "",\n  "total": ""\n}');
     await expect.element(screen.getByText(/Some placeholders have no value/)).toBeVisible();
@@ -193,6 +194,24 @@ describe("dataset editor", () => {
     expect(node.get("dataset")).toBe("Refunded");
   });
 
+  it("edits the placeholder values in a table that stays in step with the JSON", async () => {
+    const { screen } = await renderWith(
+      () => (
+        <PageDatasets params={{ pageId: PAGE }} placement="modal" mode="classic" close={() => {}} />
+      ),
+      { Old: { name: "Zed" } },
+      false,
+    );
+    const total = screen.getByRole("textbox", { name: "{{total}}" });
+    await expect.element(screen.getByRole("textbox", { name: "{{name}}" })).toHaveValue("Zed");
+    await expect.element(total).toHaveValue("");
+    await total.fill("42");
+    await screen.getByRole("radio", { name: "JSON" }).click();
+    await expect
+      .element(screen.getByRole("textbox", { name: "Values (JSON)" }))
+      .toHaveValue('{\n  "name": "Zed",\n  "total": "42"\n}');
+  });
+
   it("writes only the datasets changed since it opened, keeping a peer's edits", async () => {
     const { project, screen } = await renderWith(
       () => (
@@ -213,8 +232,9 @@ describe("dataset editor", () => {
     Y.applyUpdate(project.doc, Y.encodeStateAsUpdate(peer));
 
     // This editor changes A and D only.
-    const values = screen.getByRole("textbox", { name: "Values (JSON)" });
     await screen.getByRole("button", { name: "A" }).click();
+    await screen.getByRole("radio", { name: "JSON" }).click();
+    const values = screen.getByRole("textbox", { name: "Values (JSON)" });
     await values.clear();
     await values.fill('{"name": "Ada 2"}');
     await screen.getByRole("button", { name: "D" }).click();

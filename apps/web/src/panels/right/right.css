@@ -418,3 +418,37 @@
 .wb-sticky-meta {
   margin-bottom: 10px;
 }
+
+.pd-seg {
+  align-self: flex-start;
+}
+
+.pd-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+}
+
+.pd-table th {
+  padding: 6px 10px;
+  border-bottom: var(--bw) solid var(--line);
+  color: var(--muted);
+  font-size: var(--fs-label);
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.pd-table td {
+  padding: 8px 10px;
+  border-bottom: var(--bw) solid var(--line);
+  vertical-align: middle;
+}
+
+.pd-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.pd-table td:first-child {
+  width: 40%;
+}
