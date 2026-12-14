@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { useT } from "../../i18n/hooks";
 import { Button, Icon, Kbd, Menu, Segmented } from "../../ui";
 import { ShareButton } from "./ShareButton";
@@ -6,6 +5,8 @@ import type { LayoutMode } from "./layout";
 import type { StartingPoint } from "@virta/schema";
 
 export function ViewerMenu({
+  container,
+  variant,
   title,
   subtitle,
   layout,
@@ -22,6 +23,8 @@ export function ViewerMenu({
   pinned,
   toggle,
 }: {
+  container: HTMLElement | null;
+  variant: "bar" | "sheet";
   title: string;
   subtitle: string;
   layout?: { mode: LayoutMode; setMode: (mode: LayoutMode) => void; viewport: string };
@@ -39,23 +42,27 @@ export function ViewerMenu({
   present: () => void;
 }) {
   const t = useT("common");
-  const [bar, setBar] = useState<HTMLElement | null>(null);
+  const sheet = variant === "sheet";
   return (
-    <header ref={setBar} className="pv-bar">
-      <Button
-        icon
-        variant="ghost"
-        aria-label={t("viewer.close")}
-        tip={t("viewer.close")}
-        kbd={t("viewer.esc")}
-        onClick={close}
-      >
-        <Icon name="close" />
-      </Button>
-      <div className="pv-name">
-        {title}
-        <small aria-live="polite">{subtitle}</small>
-      </div>
+    <header className={sheet ? "pv-sheet" : "pv-bar"}>
+      {!sheet && (
+        <>
+          <Button
+            icon
+            variant="ghost"
+            aria-label={t("viewer.close")}
+            tip={t("viewer.close")}
+            kbd={t("viewer.esc")}
+            onClick={close}
+          >
+            <Icon name="close" />
+          </Button>
+          <div className="pv-name">
+            {title}
+            <small aria-live="polite">{subtitle}</small>
+          </div>
+        </>
+      )}
       <div className="pv-actions">
         <Button size="sm" variant="ghost" disabled={!back} onClick={back ?? undefined}>
           <Icon name="arrowLeft" />
@@ -67,7 +74,7 @@ export function ViewerMenu({
         </Button>
         {points.length > 0 && (
           <Menu
-            container={bar}
+            container={container}
             aria-label={t("viewer.flows")}
             trigger={
               <Button size="sm" variant="ghost">
@@ -112,10 +119,26 @@ export function ViewerMenu({
             {t("viewer.comment")}
           </Button>
         )}
-        <Button size="sm" icon variant="ghost" aria-label={t("shell.present")} onClick={present}>
-          <Icon name="present" />
-        </Button>
-        <ShareButton path={sharePath} />
+        {document.fullscreenEnabled && (
+          <Button
+            size="sm"
+            icon={!sheet}
+            variant="ghost"
+            aria-label={t("shell.present")}
+            onClick={present}
+          >
+            <Icon name="present" />
+            {sheet && t("shell.present")}
+          </Button>
+        )}
+        {sheet ? (
+          <Button variant="ghost" onClick={close}>
+            <Icon name="close" />
+            {t("viewer.close")}
+          </Button>
+        ) : (
+          <ShareButton path={sharePath} />
+        )}
       </div>
     </header>
   );

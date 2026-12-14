@@ -266,10 +266,18 @@ it("animates the matching button at the designed width", async ({ onTestFinished
   onTestFinished(() => page.viewport(innerWidth, innerHeight));
   await page.viewport(1440, 900);
   await checkSmartMotion(400);
+  expect(document.querySelector(".pv-bar")).not.toBeNull();
+  expect(document.querySelector(".pv-foot")).not.toBeNull();
+  expect(document.querySelector(".pv-fab")).toBeNull();
   expect(page.getByRole("radio", { name: "Fit to screen" }).elements()).toHaveLength(0);
 });
 
-it("flashes flow sources in both layers on empty and page-handled clicks and can pin them", async () => {
+it("flashes flow sources in both layers on empty and page-handled clicks and can pin them", async ({
+  onTestFinished,
+}) => {
+  const { innerWidth, innerHeight } = window;
+  onTestFinished(() => page.viewport(innerWidth, innerHeight));
+  await page.viewport(1440, 900);
   await enter("instant", "center");
   const boxes = () => document.querySelectorAll<HTMLElement>(".pv-hotspot");
   await expect.poll(() => document.querySelector("[data-current][data-position]")).not.toBeNull();
@@ -297,12 +305,40 @@ describe("on a small screen", () => {
     return () => page.viewport(innerWidth, innerHeight);
   });
 
+  it("opens controls over the full stage without resizing the page", async ({ onTestFinished }) => {
+    const fullscreen = vi.spyOn(document, "fullscreenEnabled", "get").mockReturnValue(false);
+    onTestFinished(() => {
+      fullscreen.mockRestore();
+    });
+    await renderFrame({}, viewer);
+    await expect.poll(() => frames()[0]?.offsetHeight).toBe(844);
+    expect(document.querySelector(".pv-bar, .pv-foot, .pv-sheet")).toBeNull();
+    const fab = page.getByRole("button", { name: "Prototype controls" });
+    await fab.click();
+    const sheet = page.getByRole("dialog", { name: "Prototype controls" });
+    await expect.element(sheet).toBeVisible();
+    await expect.element(sheet.getByRole("button", { name: "Back" })).toBeDisabled();
+    await expect.element(sheet.getByRole("button", { name: "Restart" })).toBeVisible();
+    await expect.element(sheet.getByRole("button", { name: "Close" })).toBeVisible();
+    await expect.element(sheet.getByRole("button", { name: "Present" })).not.toBeInTheDocument();
+    expect(document.querySelector(".pv-bar, .pv-foot")).toBeNull();
+    expect(frames()[0]?.getBoundingClientRect()).toMatchObject({
+      x: 0,
+      y: 0,
+      width: 390,
+      height: 844,
+    });
+    await fab.click();
+    await expect.element(sheet).not.toBeInTheDocument();
+  });
+
   it("reflows at the stage width and switches back to the designed viewport", async () => {
     await renderFrame({ viewport: { breakpointId: "desktop", width: 1440, height: 900 } }, viewer);
     await expect.poll(() => frames()[0]?.offsetWidth).toBe(390);
     const iframe = frames()[0]!;
     const scale = () => iframe.getBoundingClientRect().width / iframe.offsetWidth;
     expect(scale()).toBe(1);
+    await page.getByRole("button", { name: "Prototype controls" }).click();
     await page.getByRole("radio", { name: "As designed · Desktop 1440" }).click();
     await expect.poll(() => iframe.offsetWidth).toBe(1440);
     expect(scale()).toBeGreaterThan(0);
@@ -319,6 +355,7 @@ describe("on a small screen", () => {
     const overlay = frames()[1]!;
     expect(overlay.offsetWidth).toBe(390);
     expect(overlay.getBoundingClientRect().width).toBe(390);
+    await page.getByRole("button", { name: "Prototype controls" }).click();
     await page.getByRole("button", { name: "Hotspots" }).click();
     const hotspots = () => document.querySelectorAll(".pv-hotspot");
     await expect.poll(() => hotspots().length).toBe(2);

@@ -1488,6 +1488,7 @@
     "title": "Variables & styles"
   },
   "viewer": {
+    "controls": "Prototype controls",
     "comment": "Comment",
     "share": "Share",
     "shareTitle": "Share prototype",

@@ -18,6 +18,7 @@ import { LinkedLibrariesLoader } from "../libraries/LinkedLibrariesLoader";
 import { ProjectSchema, projectPath, type Project } from "../projects/project-schemas";
 import { ShareNavigation } from "../share/share-navigation";
 import { PrototypeViewer } from "./PrototypeViewer";
+import { useWebAppMeta } from "./web-app-meta";
 
 export function PrototypeRoute() {
   const { projectId, boardId } = useParams();
@@ -45,6 +46,7 @@ export function PrototypeRoute() {
 
 function Connected({ project, boardId }: { project: Project; boardId: BoardId }) {
   const share = useContext(ShareNavigation);
+  useWebAppMeta({ title: project.name, capable: share !== null });
   const doc = useProjectDoc(project.rootDocId);
   const { id: userId } = useUser();
   const assets = useProjectAssetUrls(useApi(), {

@@ -28,10 +28,44 @@
   background: color-mix(in srgb, var(--text) 10%, transparent);
   box-shadow: none;
 }
-.pv-bar .v-seg > button > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.pv-fab.v-btn {
+  position: absolute;
+  z-index: var(--z-chrome);
+  right: calc(var(--sp-3) + env(safe-area-inset-right, 0px));
+  bottom: calc(var(--sp-3) + env(safe-area-inset-bottom, 0px));
+  width: 44px;
+  height: 44px;
+  box-shadow: var(--shadow-pop);
+  touch-action: manipulation;
+}
+.pv-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  width: min(328px, 100vw - var(--sp-6));
+  max-height: var(--radix-popover-content-available-height);
+  overflow: auto;
+  padding: var(--sp-2);
+}
+.pv-sheet .pv-actions,
+.pv-sheet .pv-end {
+  flex-direction: column;
+  align-items: stretch;
+  margin-left: 0;
+}
+.pv-sheet .v-btn,
+.pv-sheet .v-seg > button {
+  min-height: 44px;
+  height: auto;
+  font-size: var(--fs);
+}
+.pv-sheet .v-btn {
+  justify-content: flex-start;
+  gap: var(--sp-2);
+}
+.pv-sheet .v-seg > button {
+  flex: 1 1 auto;
+  overflow-wrap: anywhere;
 }
 .pv-actions {
   margin-left: auto;

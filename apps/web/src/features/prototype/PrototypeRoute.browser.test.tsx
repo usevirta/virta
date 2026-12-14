@@ -1,7 +1,7 @@
 import { addPage, NodeId } from "@virta/schema";
 import { createStartingPoint } from "@virta/schema/ops";
 import { BOARD, frame, projectWith } from "@virta/schema/ops/test-utils";
-import { afterEach, expect, inject, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, inject, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import {
   FRAME,
@@ -21,6 +21,12 @@ vi.mock("../../canvas/frame/frame-env", () => {
   return { useFrameEnv: () => env };
 });
 runtime.code = inject("runtimeBundle");
+
+beforeEach(async () => {
+  const { innerWidth, innerHeight } = window;
+  await page.viewport(1440, 900);
+  return () => page.viewport(innerWidth, innerHeight);
+});
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -79,6 +85,8 @@ it.each(["viewer", "guest-view"])(
       collab,
     );
     await expect.poll(() => collab.subdoc(SOURCE)).toBeDefined();
+    expect(document.title).toBe("Demo");
+    expect(document.head.querySelector('meta[name="apple-mobile-web-app-capable"]')).toBeNull();
     expect(document.querySelector(".pv-page iframe")?.getAttribute("title")).toBe("Welcome");
     const starts = page.getByRole("button", { name: "Flows" });
     await starts.click();

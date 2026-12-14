@@ -1520,6 +1520,7 @@
     "title": "Variabili e stili"
   },
   "viewer": {
+    "controls": "Controlli del prototipo",
     "comment": "Commenta",
     "share": "Condividi",
     "shareTitle": "Condividi prototipo",

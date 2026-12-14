@@ -7,7 +7,7 @@ import { readBreakpointName, readFrameProps } from "../../canvas/frame/frame-pro
 import { frameTitle } from "../../canvas/prototype/flow-labels";
 import { useYValue } from "../../collab/useYValue";
 import { useT } from "../../i18n/hooks";
-import { Button, Icon, useReducedMotion, useSmallScreen } from "../../ui";
+import { Button, Icon, Popover, useReducedMotion, useSmallScreen } from "../../ui";
 import { CommentFrames, useCommentMode } from "../comments/CommentMode";
 import { layerBox, type LayoutMode } from "./layout";
 import { begin, externalUrl } from "./navigator";
@@ -125,9 +125,11 @@ function Player({
   }));
   const reduced = useReducedMotion();
   const small = useSmallScreen();
+  const [viewer, setViewer] = useState<HTMLElement | null>(null);
   const [layout, setLayout] = useState<LayoutMode>(small ? "fit" : "designed");
   const [selected, select] = useState(startId);
   const [presenting, present] = useState(false);
+  const chrome = !small && !presenting;
   const writable = !!session && can(session.role, "comment");
   const [commenting, setCommenting] = useState(false);
   const comments = useCommentMode(
@@ -230,48 +232,65 @@ function Player({
   const layers = previous
     ? [...previous, ...state.layers.filter((l) => !previous.includes(l))]
     : state.layers;
+  const menu = (
+    <ViewerMenu
+      container={viewer}
+      variant={small ? "sheet" : "bar"}
+      layout={
+        small && base
+          ? {
+              mode: layout,
+              setMode: setLayout,
+              viewport: breakpoint ? `${breakpoint} ${base.width}` : String(base.width),
+            }
+          : undefined
+      }
+      sharePath={
+        devices.some((d) => d.id === state.start)
+          ? prototypePath(projectId, boardId, { frameId: state.start, startId: point?.id })
+          : null
+      }
+      commenting={commenting}
+      toggleComments={writable ? () => setCommenting(!commenting) : undefined}
+      pinned={pinned}
+      toggle={() => {
+        show(null);
+        pin(!pinned);
+      }}
+      title={point?.name ?? t("viewer.title")}
+      subtitle={devices.find((d) => d.id === top?.id)?.title ?? ""}
+      points={points}
+      selected={point?.id ?? ""}
+      back={state.history.length || top?.position || held ? () => dispatch("back") : null}
+      restart={() => dispatch("restart")}
+      close={close}
+      choose={(p) => {
+        select(p.id);
+        dispatch({ start: p.frameId });
+      }}
+      present={() => {
+        setCommenting(false);
+        present(true);
+        void document.documentElement.requestFullscreen?.().catch(() => {});
+      }}
+    />
+  );
   return (
-    <main className="pv" data-theme-scope="dark" aria-label={t("viewer.title")}>
-      {!presenting && (
-        <ViewerMenu
-          layout={
-            small && base
-              ? {
-                  mode: layout,
-                  setMode: setLayout,
-                  viewport: breakpoint ? `${breakpoint} ${base.width}` : String(base.width),
-                }
-              : undefined
+    <main ref={setViewer} className="pv" data-theme-scope="dark" aria-label={t("viewer.title")}>
+      {chrome && menu}
+      {!presenting && small && (
+        <Popover
+          container={viewer}
+          placement="top-end"
+          aria-label={t("viewer.controls")}
+          trigger={
+            <Button className="pv-fab" icon aria-label={t("viewer.controls")}>
+              <Icon name="more" />
+            </Button>
           }
-          sharePath={
-            devices.some((d) => d.id === state.start)
-              ? prototypePath(projectId, boardId, { frameId: state.start, startId: point?.id })
-              : null
-          }
-          commenting={commenting}
-          toggleComments={writable ? () => setCommenting(!commenting) : undefined}
-          pinned={pinned}
-          toggle={() => {
-            show(null);
-            pin(!pinned);
-          }}
-          title={point?.name ?? t("viewer.title")}
-          subtitle={devices.find((d) => d.id === top?.id)?.title ?? ""}
-          points={points}
-          selected={point?.id ?? ""}
-          back={state.history.length || top?.position || held ? () => dispatch("back") : null}
-          restart={() => dispatch("restart")}
-          close={close}
-          choose={(p) => {
-            select(p.id);
-            dispatch({ start: p.frameId });
-          }}
-          present={() => {
-            setCommenting(false);
-            present(true);
-            void document.documentElement.requestFullscreen?.().catch(() => {});
-          }}
-        />
+        >
+          {menu}
+        </Popover>
       )}
       <div className="pv-stage" ref={stage} data-fit={fit}>
         {base && baseBox && devices.some((d) => d.id === top?.id) ? (
@@ -370,9 +389,8 @@ function Player({
           <p role="alert">{t("viewer.unavailable")}</p>
         )}
       </div>
-      {!presenting ? (
-        <ViewerHints />
-      ) : (
+      {chrome && <ViewerHints />}
+      {presenting && (
         <Button
           className="pv-exit"
           variant="ghost"

@@ -1,7 +1,7 @@
 import { Anchor, Vid } from "@virta/schema";
 import { BOARD } from "@virta/schema/ops/test-utils";
 import { useState } from "react";
-import { expect, inject, it, vi } from "vitest";
+import { beforeEach, expect, inject, it, vi } from "vitest";
 import { page } from "vitest/browser";
 import { ApiProvider } from "../../app/api-context";
 import { createCameraStore } from "../../canvas/camera";
@@ -27,6 +27,12 @@ vi.mock("../../canvas/frame/frame-env", () => {
   return { useFrameEnv: () => env };
 });
 runtime.code = inject("runtimeBundle");
+
+beforeEach(async () => {
+  const { innerWidth, innerHeight } = window;
+  await page.viewport(1440, 900);
+  return () => page.viewport(innerWidth, innerHeight);
+});
 
 async function enter(role: "guest-view" | "guest-comment") {
   const projectId = crypto.randomUUID();
