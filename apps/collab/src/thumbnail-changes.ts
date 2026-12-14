@@ -35,6 +35,7 @@ function inputs(doc: Y.Doc) {
           page?.sourceDocId,
           page?.meta,
           page?.deterministic,
+          page?.allowFrames,
           frameDataset(readPageDatasets(project, pageId), dataset)?.values,
           snapshotId,
           snapshot && snapshot.pageId,
