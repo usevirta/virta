@@ -464,6 +464,9 @@ importers:
       '@aws-sdk/client-s3':
         specifier: ^3.1146.0
         version: 3.1146.0
+      '@virta/render':
+        specifier: workspace:*
+        version: link:../../packages/render
       '@virta/schema':
         specifier: workspace:*
         version: link:../../packages/schema

@@ -1,6 +1,8 @@
 import { createServer as createHttpServer } from "node:http";
+import { FRAME_SHELL_PATH, frameShellCsp } from "@virta/render/frame-shell";
 import { BASE_HEADERS, sendError, writeLog } from "./http";
 import { handleAsset } from "./routes/asset";
+import { handleFrameShell } from "./routes/frame-shell";
 import { handleRuntime, handleRuntimeManifest } from "./routes/runtime";
 import type { AssetCache, CacheStats } from "./cache";
 import type { RuntimeBundle } from "./routes/runtime";
@@ -9,6 +11,8 @@ import type { AssetLookup, ObjectStore } from "./storage";
 import type { Server } from "node:http";
 
 export type RenderOriginDeps = {
+  /** Web origins allowed to embed the frame shell, unrestricted when omitted. */
+  frameAncestors?: readonly string[];
   verify: AssetVerifier;
   lookup: AssetLookup;
   store: ObjectStore;
@@ -31,12 +35,13 @@ const SNAPSHOT_ENGINE_PATH = /^\/runtime\/snapshot\/([^/]+)\.js$/;
 const RUNTIME_MANIFEST_PATH = "/runtime/manifest.json";
 
 /**
- * The render origin: a separate origin serving signed workspace assets and the runtime bundle to
+ * The render origin serves the frame shell, signed workspace assets and the runtime bundle to
  * frames with an opaque origin (03 · Rendering, 09 · Storage).
  */
 export function createRenderOrigin(deps: RenderOriginDeps): RenderOrigin {
   let storeFetches = 0;
   const assetDeps = { ...deps, onStoreFetch: () => void storeFetches++ };
+  const shellPolicy = frameShellCsp(deps.frameAncestors);
 
   const server = createHttpServer((req, res) => {
     const url = new URL(req.url ?? "/", "http://render-origin.invalid");
@@ -45,6 +50,10 @@ export function createRenderOrigin(deps: RenderOriginDeps): RenderOrigin {
     if (url.pathname === "/health") {
       res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
       res.end(JSON.stringify({ status: "ok" }));
+      return;
+    }
+    if (url.pathname === FRAME_SHELL_PATH) {
+      handleFrameShell(req, res, shellPolicy);
       return;
     }
     const asset = ASSET_PATH.exec(url.pathname);

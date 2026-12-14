@@ -1,4 +1,5 @@
 import { resolve } from "node:path";
+import { normalizeRenderOrigin } from "@virta/render/csp";
 import {
   DEFAULT_MAX_ASSET_URL_TTL_SECONDS,
   DEVELOPMENT_SIGNING_SECRET,
@@ -27,6 +28,20 @@ const EnvSchema = z
   .object({
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
     RENDER_ORIGIN_PORT: z.coerce.number().int().min(0).max(65535).default(3105),
+    /** Comma-separated web origins allowed to embed the frame shell. */
+    RENDER_FRAME_ANCESTORS: optional(
+      z.string().transform((value, ctx) => {
+        try {
+          return value.split(",").map(normalizeRenderOrigin);
+        } catch {
+          ctx.addIssue({
+            code: "custom",
+            message: "must be a comma-separated list of web origins",
+          });
+          return z.NEVER;
+        }
+      }),
+    ),
     DATABASE_URL: z.string().min(1),
     S3_ENDPOINT: z.url(),
     S3_REGION: z.string().min(1),

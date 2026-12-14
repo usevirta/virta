@@ -2,6 +2,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
+import { FRAME_SHELL_HTML, frameShellCsp } from "@virta/render/frame-shell";
 import { signAsset } from "@virta/schema/signing";
 import { assetVariantKey, type AssetVariant } from "@virta/schema/storage/keys";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -94,6 +95,7 @@ describe("render origin", () => {
     await writeFile(join(dir, "index.js"), RUNTIME_SOURCE);
     await writeFile(join(dir, "snapshot.js"), ENGINE_SOURCE);
     origin = createRenderOrigin({
+      frameAncestors: ["https://app.test"],
       verify: createAssetVerifier({ keyring: { current: KEY }, maxTtlSeconds: 3600 }),
       lookup: (id) => Promise.resolve(records[id]),
       store: {
@@ -146,6 +148,35 @@ describe("render origin", () => {
 
   it("answers 404 elsewhere", async () => {
     expect((await fetch(`${base}/nope`)).status).toBe(404);
+  });
+
+  it.each(["GET", "HEAD"])("serves the sandboxed frame shell for %s", async (method) => {
+    const res = await fetch(`${base}/frame-shell`, {
+      method,
+      headers: { "sec-fetch-dest": "iframe" },
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("text/html; charset=utf-8");
+    expect(res.headers.get("content-length")).toBe(String(Buffer.byteLength(FRAME_SHELL_HTML)));
+    expect(res.headers.get("content-security-policy")).toBe(frameShellCsp(["https://app.test"]));
+    expect(res.headers.get("cache-control")).toBe("public, max-age=60");
+    expect(res.headers.get("vary")).toBe("Sec-Fetch-Dest");
+    expect(res.headers.get("access-control-allow-origin")).toBe("*");
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(await res.text()).toBe(method === "HEAD" ? "" : FRAME_SHELL_HTML);
+  });
+
+  it("refuses top-level navigation to the frame shell", async () => {
+    const res = await fetch(`${base}/frame-shell`, { headers: { "sec-fetch-dest": "document" } });
+    expect(res.status).toBe(404);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect((await fetch(`${base}/frame-shell/`)).status).toBe(404);
+  });
+
+  it.each(["POST", "OPTIONS"])("refuses %s on the frame shell", async (method) => {
+    const res = await fetch(`${base}/frame-shell`, { method });
+    expect(res.status).toBe(405);
+    expect(res.headers.get("allow")).toBe("GET, HEAD");
   });
 
   it("serves an image with immutable caching, open CORS and no CSP", async () => {

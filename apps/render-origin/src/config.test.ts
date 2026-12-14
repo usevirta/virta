@@ -23,8 +23,29 @@ describe("render origin config", () => {
       RENDER_CACHE_MAX_BYTES: 256 * 1024 * 1024,
     });
     expect(config.RUNTIME_BUNDLE_PATH).toMatch(/packages\/runtime\/dist\/index\.js$/);
+    expect(config.RENDER_FRAME_ANCESTORS).toBeUndefined();
     expect(config.SNAPSHOT_ENGINE_PATH).toMatch(/packages\/runtime\/dist\/snapshot\.js$/);
   });
+
+  it("normalizes the optional frame ancestor list", () => {
+    expect(
+      loadConfig({ ...base, RENDER_FRAME_ANCESTORS: "" }).RENDER_FRAME_ANCESTORS,
+    ).toBeUndefined();
+    const config = loadConfig({
+      ...base,
+      RENDER_FRAME_ANCESTORS: "https://App.Test:443/, http://localhost:5180",
+    });
+    expect(config.RENDER_FRAME_ANCESTORS).toEqual(["https://app.test", "http://localhost:5180"]);
+  });
+
+  it.each(["*", "https://app.test/path", "https://app.test,", "https://app.test; script-src *"])(
+    "rejects invalid frame ancestors without echoing %s",
+    (value) => {
+      const read = () => loadConfig({ ...base, RENDER_FRAME_ANCESTORS: value });
+      expect(read).toThrow(/RENDER_FRAME_ANCESTORS: must be a comma-separated list/);
+      expect(read).not.toThrow(value);
+    },
+  );
 
   it("rejects a short secret without echoing it", () => {
     const secret = "short-secret-value";

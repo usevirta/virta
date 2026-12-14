@@ -23,6 +23,7 @@ async function bootstrap() {
   const db = createDb(config.DATABASE_URL);
   const s3 = createS3Client(config);
   const { server } = createRenderOrigin({
+    frameAncestors: config.RENDER_FRAME_ANCESTORS,
     verify: createAssetVerifier({
       keyring: keyringFromConfig(config),
       maxTtlSeconds: config.RENDER_SIGNING_MAX_TTL_SECONDS,
