@@ -1,6 +1,6 @@
 import { NodeId, type Node, type ProjectDocAccessor } from "@virta/schema";
 import { groupNodes, readZOrder } from "@virta/schema/ops";
-import { BOARD } from "@virta/schema/ops/test-utils";
+import { BOARD, frame } from "@virta/schema/ops/test-utils";
 import { beforeEach, describe, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { renderWhiteboard } from "../whiteboard/whiteboard-test-utils";
@@ -168,6 +168,31 @@ describe("sections", () => {
     selection.set([AREA]);
     await expect.poll(() => document.querySelector("[data-handle=se]")).not.toBeNull();
     expect(document.querySelector("[data-handle=rotate]")).toBeNull();
+  });
+
+  it.each([
+    ["below its frames", false],
+    ["stacked above its frames", true],
+  ])("never hide their frames: a section %s lets a click pick the frame", async (_, above) => {
+    const inner = frame("frame0000001", { name: "Home", x: 150, y: 200, parentId: AREA });
+    const { selection } = await renderWhiteboard(
+      above ? [inner, section({ w: 600, h: 500 })] : [section({ w: 600, h: 500 }), inner],
+    );
+    await expect
+      .poll(() => document.querySelector(`[data-node-id=${inner.id}] .nd-flabel__main`))
+      .not.toBeNull();
+    // The frame's body.
+    click(300, 300);
+    expect(selection.getSnapshot()).toEqual([inner.id]);
+    // The section's empty area.
+    click(650, 550);
+    expect(selection.getSnapshot()).toEqual([AREA]);
+    // The frame's title, above its body inside the section.
+    const label = document.querySelector(`[data-node-id=${inner.id}] .nd-flabel__main`);
+    const box = (label as HTMLElement).getBoundingClientRect();
+    const cv = (document.querySelector(".cv") as HTMLElement).getBoundingClientRect();
+    click(box.left - cv.left + 4, box.top - cv.top + box.height / 2);
+    expect(selection.getSnapshot()).toEqual([inner.id]);
   });
 
   it("rename from the title and from the inspector, and change color", async () => {

@@ -377,13 +377,20 @@ export function SelectionLayer({
       );
     const owner = ink?.closest<SVGGElement>("[data-node-id]")?.dataset.nodeId;
     const hit = hitTest(hitItems(owner), toBoard(clientX, clientY));
-    return hit ?? labelAt(clientX, clientY);
+    if (hit === null) return labelAt(clientX, clientY);
+    if (indexRef.current.byId.get(hit)?.box.type !== "section") return hit;
+    // A section never hides its children: the frame label of one above the section's area wins.
+    const label = labelAt(clientX, clientY);
+    return label !== null && label !== hit && subtreeOf(indexRef.current, [hit]).has(label)
+      ? label
+      : hit;
   };
 
   /**
    * Hit boxes of the nodes. A connector is hit near its line, not anywhere in its box: its route is
    * computed only when the point is near its box, and kept until the board changes. A group has no
    * area of its own: it is hit only on its members, so the gaps between them reach what is below.
+   * A section is hit only on its empty area: its children win even when it is stacked above them.
    */
   const hitItems = (inkOwner?: string): HitItem<NodeId>[] => {
     const source = project.boards.at(boardId)?.record("nodes");
@@ -400,6 +407,15 @@ export function SelectionLayer({
       if (node.box.type === "group") {
         const members = leaves(node.id);
         const hit = (point: Point) => members.some((member) => containsPoint(member.box, point));
+        return { id: node.id, ...node.box, hit };
+      }
+      if (node.box.type === "section") {
+        const members = [...subtreeOf(current, [node.id])].flatMap((member) => {
+          const box = member === node.id ? undefined : current.byId.get(member)?.box;
+          return box && box.type !== "group" && box.type !== "connector" ? [box] : [];
+        });
+        const hit = (point: Point) =>
+          containsPoint(node.box, point) && !members.some((box) => containsPoint(box, point));
         return { id: node.id, ...node.box, hit };
       }
       if (node.box.type !== "connector" || !source) return { id: node.id, ...node.box };
