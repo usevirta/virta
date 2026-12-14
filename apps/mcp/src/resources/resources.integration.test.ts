@@ -225,6 +225,7 @@ Project catalog
       meta: { title: "Welcome", tags: [] },
       datasets: {},
       deterministic: false,
+      allowFrames: false,
       attachments: [],
       baseHash: expect.stringMatching(/^[0-9a-f]{64}$/) as string,
       html: seeded.pageHtml,
