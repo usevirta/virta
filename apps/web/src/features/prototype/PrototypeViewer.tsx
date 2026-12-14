@@ -3,12 +3,13 @@ import { can } from "@virta/schema";
 import { readBoardNodes, readFlows, readStartingPoints } from "@virta/schema/ops";
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
 import { useFrameEnv } from "../../canvas/frame/frame-env";
-import { readFrameProps } from "../../canvas/frame/frame-props";
+import { readBreakpointName, readFrameProps } from "../../canvas/frame/frame-props";
 import { frameTitle } from "../../canvas/prototype/flow-labels";
 import { useYValue } from "../../collab/useYValue";
 import { useT } from "../../i18n/hooks";
-import { Button, Icon, useReducedMotion } from "../../ui";
+import { Button, Icon, useReducedMotion, useSmallScreen } from "../../ui";
 import { CommentFrames, useCommentMode } from "../comments/CommentMode";
+import { layerBox, type LayoutMode } from "./layout";
 import { begin, externalUrl } from "./navigator";
 import { prototypePath } from "./prototype-link";
 import { Screen, type Device } from "./Screen";
@@ -123,6 +124,8 @@ function Player({
     state: begin(id),
   }));
   const reduced = useReducedMotion();
+  const small = useSmallScreen();
+  const [layout, setLayout] = useState<LayoutMode>(small ? "fit" : "designed");
   const [selected, select] = useState(startId);
   const [presenting, present] = useState(false);
   const writable = !!session && can(session.role, "comment");
@@ -149,6 +152,9 @@ function Player({
   const [size, resize] = useState({ width: 0, height: 0 });
   const top = state.layers.at(-1);
   const base = devices.find((d) => d.id === state.layers[0]?.id);
+  const breakpoint = useYValue(small ? project.meta.y : null, () =>
+    readBreakpointName(project, base?.settings.viewport.breakpointId),
+  );
   useLayoutEffect(() => {
     if (!transition) return;
     const controller = new AbortController();
@@ -217,7 +223,8 @@ function Player({
     const current = stage.current?.querySelector<HTMLIFrameElement>("[data-current] iframe");
     current?.focus({ preventScroll: true });
   }, [top?.key, transition]);
-  const scale = base ? Math.min(1, size.width / base.width, size.height / base.height) : 1;
+  const baseBox = base && layerBox(base, undefined, size, layout);
+  const fit = layout === "fit" ? "" : undefined;
   const held = state.held;
   const previous = transition?.from.layers ?? held?.previous;
   const layers = previous
@@ -227,6 +234,15 @@ function Player({
     <main className="pv" data-theme-scope="dark" aria-label={t("viewer.title")}>
       {!presenting && (
         <ViewerMenu
+          layout={
+            small && base
+              ? {
+                  mode: layout,
+                  setMode: setLayout,
+                  viewport: breakpoint ? `${breakpoint} ${base.width}` : String(base.width),
+                }
+              : undefined
+          }
           sharePath={
             devices.some((d) => d.id === state.start)
               ? prototypePath(projectId, boardId, { frameId: state.start, startId: point?.id })
@@ -257,12 +273,17 @@ function Player({
           }}
         />
       )}
-      <div className="pv-stage" ref={stage}>
-        {base && devices.some((d) => d.id === top?.id) ? (
+      <div className="pv-stage" ref={stage} data-fit={fit}>
+        {base && baseBox && devices.some((d) => d.id === top?.id) ? (
           <div
             className="pv-device"
+            data-fit={fit}
             data-mobile={base.width < 600}
-            style={{ width: base.width, height: base.height, transform: `scale(${scale})` }}
+            style={{
+              width: baseBox.width,
+              height: baseBox.height,
+              transform: `scale(${baseBox.scale})`,
+            }}
           >
             {layers.map((layer) => {
               const device = devices.find((d) => d.id === layer.id);
@@ -272,16 +293,13 @@ function Player({
               const incoming = current && !!transition;
               const outgoing =
                 transition?.from.layers.at(-1) === layer && !state.layers.includes(layer);
-              const fit = layer.position
-                ? Math.min(
-                    1,
-                    ((layer.position === "bottom" ? 1 : 0.9) * base.width) / device.width,
-                    ((layer.position === "right" ? 1 : 0.9) * base.height) / device.height,
-                  )
-                : 1;
+              const { width, height, scale } = layerBox(device, layer.position, baseBox, layout);
+              // Incoming and outgoing screens share the device transform during navigation.
+              const pageScale = layer.position ? scale : 1;
+              const discussionScale = baseBox.scale * pageScale;
               const discussion =
-                session && current && interactive && scale > 0
-                  ? { session, mode: comments, writable, scale: scale * fit, boardId }
+                session && current && interactive && discussionScale > 0
+                  ? { session, mode: comments, writable, scale: discussionScale, boardId }
                   : undefined;
               return (
                 <div
@@ -302,15 +320,12 @@ function Player({
                 >
                   <div
                     className="pv-page"
-                    style={{
-                      width: device.width,
-                      height: device.height,
-                      transform: `scale(${fit})`,
-                    }}
+                    style={{ width, height, transform: `scale(${pageScale})` }}
                   >
                     <CommentFrames value={discussion?.mode.context ?? null}>
                       <Screen
-                        {...{ project, device, env, flows, discussion }}
+                        {...{ project, env, flows, discussion }}
+                        device={{ ...device, width, height }}
                         hints={
                           pinned
                             ? "pinned"

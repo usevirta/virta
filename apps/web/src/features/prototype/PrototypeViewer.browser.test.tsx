@@ -9,8 +9,8 @@ import {
 } from "@virta/schema";
 import { createFlow, setPageAllowFrames } from "@virta/schema/ops";
 import { BOARD, frame } from "@virta/schema/ops/test-utils";
-import { expect, inject, it, vi } from "vitest";
-import { commands } from "vitest/browser";
+import { beforeEach, describe, expect, inject, it, vi } from "vitest";
+import { commands, page } from "vitest/browser";
 import {
   FRAME,
   PAGE,
@@ -248,7 +248,7 @@ it("preloads the incoming screen and removes the outgoing iframe after push", as
   expect(frames()).toHaveLength(1);
 });
 
-it("moves the matching button from its original rect to the checked layout", async () => {
+async function checkSmartMotion(width: number) {
   const old = await enter("smart");
   const overlay = () => document.querySelector<HTMLIFrameElement>(".pv-smart");
   if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -258,6 +258,15 @@ it("moves the matching button from its original rect to the checked layout", asy
   }
   await expect.poll(() => old.isConnected, { timeout: 3500 }).toBe(false);
   expect(overlay()).toBeNull();
+  expect(frames()[0]?.offsetWidth).toBe(width);
+}
+
+it("animates the matching button at the designed width", async ({ onTestFinished }) => {
+  const { innerWidth, innerHeight } = window;
+  onTestFinished(() => page.viewport(innerWidth, innerHeight));
+  await page.viewport(1440, 900);
+  await checkSmartMotion(400);
+  expect(page.getByRole("radio", { name: "Fit to screen" }).elements()).toHaveLength(0);
 });
 
 it("flashes flow sources in both layers on empty and page-handled clicks and can pin them", async () => {
@@ -279,4 +288,49 @@ it("flashes flow sources in both layers on empty and page-handled clicks and can
   expect(boxes()[0]!.hasAttribute("data-flash")).toBe(false);
   toggle.click();
   await expect.poll(() => boxes().length).toBe(0);
+});
+
+describe("on a small screen", () => {
+  beforeEach(async () => {
+    const { innerWidth, innerHeight } = window;
+    await page.viewport(390, 844);
+    return () => page.viewport(innerWidth, innerHeight);
+  });
+
+  it("reflows at the stage width and switches back to the designed viewport", async () => {
+    await renderFrame({ viewport: { breakpointId: "desktop", width: 1440, height: 900 } }, viewer);
+    await expect.poll(() => frames()[0]?.offsetWidth).toBe(390);
+    const iframe = frames()[0]!;
+    const scale = () => iframe.getBoundingClientRect().width / iframe.offsetWidth;
+    expect(scale()).toBe(1);
+    await page.getByRole("radio", { name: "As designed · Desktop 1440" }).click();
+    await expect.poll(() => iframe.offsetWidth).toBe(1440);
+    expect(scale()).toBeGreaterThan(0);
+    expect(scale()).toBeLessThan(0.3);
+    await page.getByRole("radio", { name: "Fit to screen" }).click();
+    await expect.poll(() => iframe.offsetWidth).toBe(390);
+    expect(scale()).toBe(1);
+  });
+
+  it("fills the width with a bottom overlay and keeps both pinned hotspots inside the stage", async () => {
+    await enter("instant", "bottom");
+    const sheet = () => document.querySelector('[data-current][data-position="bottom"]');
+    await expect.poll(sheet, { timeout: 10_000 }).not.toBeNull();
+    const overlay = frames()[1]!;
+    expect(overlay.offsetWidth).toBe(390);
+    expect(overlay.getBoundingClientRect().width).toBe(390);
+    await page.getByRole("button", { name: "Hotspots" }).click();
+    const hotspots = () => document.querySelectorAll(".pv-hotspot");
+    await expect.poll(() => hotspots().length).toBe(2);
+    const stage = document.querySelector(".pv-stage")!.getBoundingClientRect();
+    for (const hotspot of hotspots()) {
+      const box = hotspot.getBoundingClientRect();
+      expect(box.left).toBeGreaterThanOrEqual(stage.left);
+      expect(box.right).toBeLessThanOrEqual(stage.right);
+      expect(box.top).toBeGreaterThanOrEqual(stage.top);
+      expect(box.bottom).toBeLessThanOrEqual(stage.bottom);
+    }
+  });
+
+  it("animates the matching button at the fitted width", () => checkSmartMotion(390));
 });

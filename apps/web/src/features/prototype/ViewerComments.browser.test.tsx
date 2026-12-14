@@ -132,9 +132,9 @@ async function enter(role: "guest-view" | "guest-comment") {
   view.write({ html: html(60) });
   const pin = page.getByRole("button", { name: /^Open comment by Ada( · #\d+)?$/ });
   await expect.element(pin).toBeVisible();
-  const surface = () =>
-    document.querySelector<HTMLElement>(".pv-comments")!.getBoundingClientRect();
-  const scale = () => surface().width / 400;
+  const iframe = document.querySelector<HTMLIFrameElement>(".pv-page iframe")!;
+  const surface = () => iframe.getBoundingClientRect();
+  const scale = () => surface().width / iframe.offsetWidth;
   await expect
     .poll(() => Math.round((pin.element().getBoundingClientRect().left - surface().left) / scale()))
     .toBe(220);

@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { useT } from "../../i18n/hooks";
-import { Button, Icon, Kbd, Menu } from "../../ui";
+import { Button, Icon, Kbd, Menu, Segmented } from "../../ui";
 import { ShareButton } from "./ShareButton";
+import type { LayoutMode } from "./layout";
 import type { StartingPoint } from "@virta/schema";
 
 export function ViewerMenu({
   title,
   subtitle,
+  layout,
   points,
   selected,
   back,
@@ -22,6 +24,7 @@ export function ViewerMenu({
 }: {
   title: string;
   subtitle: string;
+  layout?: { mode: LayoutMode; setMode: (mode: LayoutMode) => void; viewport: string };
   points: StartingPoint[];
   selected: string;
   back: (() => void) | null;
@@ -81,6 +84,17 @@ export function ViewerMenu({
           />
         )}
       </div>
+      {layout && (
+        <Segmented<LayoutMode>
+          aria-label={t("viewer.layout")}
+          value={layout.mode}
+          onValueChange={layout.setMode}
+          options={[
+            { value: "fit", label: t("viewer.fit") },
+            { value: "designed", label: t("viewer.designed", { viewport: layout.viewport }) },
+          ]}
+        />
+      )}
       <div className="pv-end">
         <Button size="sm" variant="ghost" active={pinned} onClick={toggle}>
           <Icon name="target" />

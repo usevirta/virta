@@ -28,6 +28,11 @@
   background: color-mix(in srgb, var(--text) 10%, transparent);
   box-shadow: none;
 }
+.pv-bar .v-seg > button > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .pv-actions {
   margin-left: auto;
   gap: 2px;
@@ -73,6 +78,9 @@
   display: flex;
   justify-content: center;
 }
+.pv-stage[data-fit] {
+  padding: 0;
+}
 .pv-device,
 .pv-page {
   position: relative;
@@ -92,6 +100,10 @@
   box-shadow:
     0 0 0 var(--r-md) var(--raised),
     var(--shadow-pop);
+}
+.pv-device[data-fit] {
+  border-radius: 0;
+  box-shadow: none;
 }
 .pv-layer {
   position: absolute;
