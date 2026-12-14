@@ -5,6 +5,7 @@
  */
 import { createCapture } from "./capture";
 import { createChannel } from "./channel";
+import { installDownloads } from "./download";
 import { installErrorReporting } from "./errors";
 import { createHtmlAttributes } from "./html-attrs";
 import { getElementInfo } from "./inspect";
@@ -41,6 +42,7 @@ function start(win: Window & { [STARTED]?: true }): void {
   });
 
   const post = channel.post.bind(channel);
+  if (win.parent !== win) installDownloads(win, post);
   const configurePrototype = createPrototype(win, post);
   const loaded = new Promise<void>((resolve) => {
     if (win.document.readyState === "complete") resolve();

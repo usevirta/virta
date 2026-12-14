@@ -12,6 +12,7 @@ import {
   MAX_RECORDING_BYTES,
   readFrameMessage,
   RecordedAction,
+  type DownloadMessage,
   type ElementInfo,
   type FrameErrorKind,
   type FrameMessage,
@@ -45,6 +46,9 @@ export const MAX_AUTO_HEIGHT = 20_000;
 
 /** Thumbnails are asked for at most this often per frame; later requests wait their turn. */
 export const CAPTURE_MIN_INTERVAL_MS = 1000;
+
+/** Further downloads from the same frame within this interval are dropped, even across reloads. */
+const DOWNLOAD_MIN_INTERVAL_MS = 1000;
 
 /**
  * A `ready` the host did not cause (the page navigated or reloaded itself, or page script posted
@@ -365,6 +369,22 @@ const documentKey = ({
 
 const randomFrameId = () => crypto.randomUUID();
 
+/** Save the frame's bytes under a single file name in the host document. */
+function saveDownload({ name, mime, data }: DownloadMessage): void {
+  const link = document.createElement("a");
+  const filename = name.replace(/[\p{Cc}/\\]/gu, "").trim();
+  link.download = filename.slice(0, 200) || "download";
+  const url = URL.createObjectURL(new Blob([data], { type: mime || "application/octet-stream" }));
+  link.href = url;
+  document.body.append(link);
+  try {
+    link.click();
+  } finally {
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+}
+
 const FALLBACK_FRAME_MS = 16;
 
 const defaultRequestFrame = (callback: () => void): (() => void) => {
@@ -493,6 +513,7 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
   let captureSeq = 0;
   let lastCaptureAt = -Infinity;
   let captureTimer: ReturnType<typeof setTimeout> | null = null;
+  let lastDownloadAt = -Infinity;
   /** Whether the next `ready` answers a load of ours, and when an unasked one was last handled. */
   let awaitingReady = false;
   let lastUnaskedReadyAt = -Infinity;
@@ -877,6 +898,13 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
       case "thumbnail":
         onThumbnailMessage(message.seq, message.image);
         return;
+      case "download": {
+        const now = performance.now();
+        if (now - lastDownloadAt < DOWNLOAD_MIN_INTERVAL_MS) return;
+        lastDownloadAt = now;
+        saveDownload(message);
+        return;
+      }
       case "size":
         pendingHeight = message.height;
         cancelSizeFrame ??= requestFrame(applySize);

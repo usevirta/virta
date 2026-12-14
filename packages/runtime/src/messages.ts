@@ -30,6 +30,8 @@ export const MAX_INSPECTED_ATTRIBUTES = 64;
 export const MAX_INSPECTED_TOKENS = 64;
 /** A rect map holds at most this many rects; the rest are dropped and `truncated` is set. */
 export const MAX_RECTS = 5000;
+/** Largest file a frame can ask the host to download, in bytes. */
+export const MAX_DOWNLOAD_BYTES = 50 * 1024 * 1024;
 /** Longest thumbnail data URL, in characters; larger captures are not sent. */
 export const MAX_THUMBNAIL_LENGTH = 2_000_000;
 /** Largest thumbnail bitmap: edges and area, in pixels. Larger documents are scaled down. */
@@ -326,6 +328,15 @@ export interface ThumbnailMessage extends Envelope {
   image: string;
 }
 
+/** A file generated in the frame. The runtime transfers the bytes to the host to save. */
+export interface DownloadMessage extends Envelope {
+  type: "download";
+  frameId: string;
+  name: string;
+  mime: string;
+  data: ArrayBuffer;
+}
+
 /**
  * The element clicked in `edit` mode. `vid` is its `data-vid`, or null for an element that is not
  * in the page source (created by page script). `rect` is its border box relative to the document,
@@ -453,6 +464,7 @@ export type FrameMessage =
   | SizeMessage
   | RectsMessage
   | ThumbnailMessage
+  | DownloadMessage
   | (Envelope & {
       type: "commentTarget";
       frameId: string;

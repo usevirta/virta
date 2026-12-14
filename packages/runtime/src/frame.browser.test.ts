@@ -225,6 +225,91 @@ describe("runtime in a sandboxed frame", () => {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+describe("generated downloads", () => {
+  const restricted = `<meta http-equiv="Content-Security-Policy" content="connect-src https://render.virta.test">`;
+
+  it.each(["", restricted])("forwards the appended canvas link once with head %j", async (head) => {
+    const h = mountFrame(
+      `<canvas width="2" height="2"></canvas><script>
+        const c = document.querySelector("canvas"), name = "card";
+        c.toBlob(blob => {
+          if (!blob) return;
+          const url = URL.createObjectURL(blob), link = document.createElement("a");
+          link.download = name + ".png"; link.href = url; document.body.appendChild(link);
+          link.click(); link.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 2000);
+          blob.arrayBuffer().then(bytes => parent.postMessage(bytes, "*"));
+        }, "image/png");
+      </script>`,
+      { head },
+    );
+    await vi.waitFor(() => {
+      expect(h.pageData[0]).toBeInstanceOf(ArrayBuffer);
+      expect(ofType(h.messages, "download")).toHaveLength(1);
+    });
+    const [file] = ofType(h.messages, "download");
+    expect(file).toMatchObject({ name: "card.png", mime: "image/png" });
+    expect(new Uint8Array(file!.data)).toEqual(new Uint8Array(h.pageData[0] as ArrayBuffer));
+  });
+
+  it.each(["", restricted])("forwards a detached data link once with head %j", async (head) => {
+    const h = mountFrame(
+      `<script>
+        const link = document.createElement("a");
+        link.download = "bytes.bin";
+        link.href = "data:application/octet-stream;base64,AAH/";
+        link.click();
+      </script>`,
+      { head },
+    );
+    await vi.waitFor(() => expect(ofType(h.messages, "download")).toHaveLength(1));
+    const [file] = ofType(h.messages, "download");
+    expect(file).toMatchObject({ name: "bytes.bin", mime: "application/octet-stream" });
+    expect([...new Uint8Array(file!.data)]).toEqual([0, 1, 255]);
+  });
+
+  it("uses the enclosing link and a fallback name for an empty download attribute", async () => {
+    const h = mountFrame(
+      `<a download href="data:text/plain,a%20b"><span>Save</span></a>
+       <script>document.querySelector("span").click()</script>`,
+      { head: restricted },
+    );
+    await vi.waitFor(() => expect(ofType(h.messages, "download")).toHaveLength(1));
+    const [file] = ofType(h.messages, "download");
+    expect(file).toMatchObject({ name: "download", mime: "text/plain" });
+    expect(new TextDecoder().decode(file!.data)).toBe("a b");
+  });
+
+  it("honours page cancellation on both attached and detached links", async () => {
+    const h = mountFrame(`<a download href="data:text/plain,skip"></a><script>
+      const link = document.querySelector("a");
+      link.onclick = event => {
+        parent.postMessage(event.defaultPrevented, "*");
+        event.preventDefault();
+      };
+      link.click();
+      link.remove();
+      link.click();
+    </script>`);
+    await vi.waitFor(() => expect(h.pageData).toEqual([false, false]));
+    await sleep(50);
+    expect(ofType(h.messages, "download")).toEqual([]);
+  });
+
+  it("leaves https downloads to the browser", async () => {
+    const h = mountFrame(`<a download href="https://example.com/card.png"></a><script>
+      // Observe the end of bubbling and cancel the navigation in the test.
+      addEventListener("click", () => addEventListener("click", event => {
+        parent.postMessage(event.defaultPrevented, "*");
+        event.preventDefault();
+      }, { once: true }), true);
+      document.querySelector("a").click();
+    </script>`);
+    await vi.waitFor(() => expect(h.pageData).toEqual([false]));
+    expect(ofType(h.messages, "download")).toEqual([]);
+  });
+});
+
 /** Page script answering `{ run: "<expression>" }` with `{ result }`. */
 const evaluator = `<script>
   addEventListener("message", (e) => {

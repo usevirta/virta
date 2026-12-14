@@ -30,7 +30,11 @@ export function createChannel(win: Window): Channel {
   let pending: FrameMessageBody[] = [];
 
   const send = (message: FrameMessage): void => {
-    parent.postMessage(message, targetOrigin);
+    if (message.type === "download") {
+      parent.postMessage(message, targetOrigin, [message.data]);
+    } else {
+      parent.postMessage(message, targetOrigin);
+    }
   };
   const sendBody = (id: string, body: FrameMessageBody): void => {
     send({ channel: PROTOCOL_CHANNEL, v: PROTOCOL_VERSION, frameId: id, ...body });

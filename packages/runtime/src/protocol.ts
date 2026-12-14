@@ -12,6 +12,7 @@ export { isInternalLink } from "./internal-link";
 export { RecordedAction } from "@virta/snapshot/editing";
 import { z } from "zod";
 import {
+  MAX_DOWNLOAD_BYTES,
   MAX_ERROR_MESSAGE_LENGTH,
   MAX_ERROR_SOURCE_LENGTH,
   MAX_ERROR_STACK_LENGTH,
@@ -39,6 +40,7 @@ import type * as Types from "./messages";
 
 export {
   FRAME_MODES,
+  MAX_DOWNLOAD_BYTES,
   MAX_ERROR_MESSAGE_LENGTH,
   MAX_ERROR_STACK_LENGTH,
   MAX_FRAME_ID_LENGTH,
@@ -255,6 +257,16 @@ export const ThumbnailMessage = z.object({
 });
 export type ThumbnailMessage = z.infer<typeof ThumbnailMessage>;
 
+export const DownloadMessage = z.object({
+  ...envelope,
+  type: z.literal("download"),
+  frameId: FrameId,
+  name: z.string(),
+  mime: z.string(),
+  data: z.instanceof(ArrayBuffer).refine((data) => data.byteLength <= MAX_DOWNLOAD_BYTES),
+});
+export type DownloadMessage = z.infer<typeof DownloadMessage>;
+
 export const ElementSelectedMessage = z.object({
   ...envelope,
   type: z.literal("elementSelected"),
@@ -435,6 +447,7 @@ export const FrameMessage = z.discriminatedUnion("type", [
   SizeMessage,
   RectsMessage,
   ThumbnailMessage,
+  DownloadMessage,
   z.object({
     ...envelope,
     type: z.literal("commentTarget"),

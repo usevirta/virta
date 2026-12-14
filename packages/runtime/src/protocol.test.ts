@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { isHostMessage } from "./messages";
 import {
   hostMessage,
+  MAX_DOWNLOAD_BYTES,
   MAX_INSPECTED_ATTRIBUTES,
   MAX_INSPECTED_LENGTH,
   MAX_INSPECTED_PROPERTIES,
@@ -77,6 +78,35 @@ describe("readFrameMessage", () => {
     ["bad kind", { ...error, kind: "fatal" }],
   ])("ignores invalid messages: %s", (_label, data) => {
     expect(readFrameMessage({ source: frame, data }, filter)).toBeNull();
+  });
+});
+
+describe("download messages", () => {
+  const download = {
+    channel: "virta",
+    v: PROTOCOL_VERSION,
+    frameId: "f1",
+    type: "download",
+    name: "card.png",
+    mime: "image/png",
+    data: new ArrayBuffer(8),
+  };
+  const read = (fields: Record<string, unknown>) =>
+    readFrameMessage({ source: frame, data: { ...download, ...fields } }, filter);
+
+  it("accepts buffers up to and including the file size limit", () => {
+    expect(read({})).toEqual(download);
+    expect(read({ name: "", mime: "", data: new ArrayBuffer(MAX_DOWNLOAD_BYTES) })).not.toBeNull();
+    expect(read({ data: new ArrayBuffer(MAX_DOWNLOAD_BYTES + 1) })).toBeNull();
+  });
+
+  it.each([
+    ["a missing name", { name: undefined }],
+    ["a non-string MIME type", { mime: 1 }],
+    ["a typed array", { data: new Uint8Array(8) }],
+    ["a buffer lookalike", { data: { byteLength: 8 } }],
+  ])("rejects %s", (_label, fields) => {
+    expect(read(fields)).toBeNull();
   });
 });
 
