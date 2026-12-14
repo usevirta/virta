@@ -1,5 +1,4 @@
-/// <reference types="node" />
-import { runInNewContext } from "node:vm";
+/// <reference lib="dom" />
 import { describe, expect, it, vi } from "vitest";
 import {
   FRAME_SHELL_HTML,
@@ -52,6 +51,12 @@ describe("frameShellCsp", () => {
 
 describe("frame shell messages", () => {
   const script = /<script>([\s\S]+)<\/script>/.exec(FRAME_SHELL_HTML)![1]!;
+  // Runs the bootstrap with the given globals, the same way in Node and in a browser.
+  const runScript = (globals: Record<string, unknown>) =>
+    // eslint-disable-next-line @typescript-eslint/no-implied-eval
+    (new Function(...Object.keys(globals), script) as (...values: unknown[]) => unknown)(
+      ...Object.values(globals),
+    );
   const ready = { channel: "virta-shell", type: "shellReady" };
   const page = { channel: "virta-shell", type: "document", html: "<p>Hello</p>" };
 
@@ -75,7 +80,7 @@ describe("frame shell messages", () => {
 
   it("stays inert without a parent frame", () => {
     const window = Object.assign(new EventTarget(), { postMessage: vi.fn() });
-    runInNewContext(script, { window, parent: window });
+    runScript({ window, parent: window });
     window.dispatchEvent(new Event("load"));
     expect(window.postMessage).not.toHaveBeenCalled();
   });
@@ -92,7 +97,7 @@ describe("frame shell messages", () => {
     const send = (source: unknown, data: unknown) =>
       window.dispatchEvent(Object.assign(new Event("message"), { source, data }));
 
-    runInNewContext(script, { window, parent, document });
+    runScript({ window, parent, document });
     expect(parent.postMessage).not.toHaveBeenCalled();
     window.dispatchEvent(new Event("load"));
     expect(parent.postMessage).toHaveBeenCalledWith(ready, "*");
