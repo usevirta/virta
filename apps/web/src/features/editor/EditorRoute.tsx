@@ -1,6 +1,14 @@
 import { UserId, can, type BoardId, type NodeId } from "@virta/schema";
 import { ensureBoard, readBoards, type BoardSummary } from "@virta/schema/ops";
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useApi } from "../../app/api-context";
 import { useApiResource } from "../../app/use-api-resource";
@@ -115,6 +123,7 @@ import { sameBoards } from "./boards";
 import { EditorContexts } from "./EditorContexts";
 import { useFileDropGuard } from "./file-drop-guard";
 import { FocusedPageLock } from "./FocusedPageLock";
+import { DEFAULT_CAMERA, readProjectView, rememberView } from "./project-view";
 import { ReloadRequired } from "./ReloadRequired";
 import { SyncChip } from "./SyncChip";
 import type { ShellProps } from "../../shell/shell-context";
@@ -154,10 +163,25 @@ export function EditorRoute({
   const offset = useServerOffset(api);
   const [attempt, setAttempt] = useState(0);
   const [timedOut, setTimedOut] = useState(false);
-  // The active board is local view state: the first board by order until another is chosen.
+  const { pathname, search, hash } = useLocation();
+  // The board query belongs to the editor's own path: never add it to a route opened from here.
+  const [editor, setEditor] = useState({ projectId: project.id, path: pathname });
+  if (editor.projectId !== project.id) setEditor({ projectId: project.id, path: pathname });
+  const editorPath = editor.path;
+  const params = useMemo(() => new URLSearchParams(search), [search]);
+  const linkedBoard = params.get("board");
+  const rememberedId = useMemo(
+    () => (share ? undefined : readProjectView(project.id)?.boardId),
+    [project.id, share],
+  );
+  // A new link into the same editor supersedes a previous manual choice.
+  const [previousLink, setPreviousLink] = useState(linkedBoard);
   const [activeBoardId, setActiveBoard] = useState<string | null>(null);
-  // Local view state, never in the document. The origin sits clear of the Focus pills.
-  const [camera] = useState(() => createCameraStore({ x: 96, y: 96, zoom: 1 }));
+  if (previousLink !== linkedBoard) {
+    setPreviousLink(linkedBoard);
+    setActiveBoard(null);
+  }
+  const [camera] = useState(() => createCameraStore(DEFAULT_CAMERA));
   // Selection is local too; it belongs to the active board.
   const [selection] = useState(() => createSelectionStore());
   // Frame modes (board, interaction, edit) are local view state as well.
@@ -239,8 +263,16 @@ export function EditorRoute({
     () => (doc.awareness ? { peers: createPeerStore(doc.awareness), publisher: presence } : null),
     [doc.awareness, presence],
   );
-  // Follow an actor's view, or present this one (spotlight); following switches boards too.
-  const follow = useFollow(doc.awareness, camera, presence, setActiveBoard);
+  // Follow applies the peer's camera synchronously, before React switches boards.
+  const followingBoard = useRef<string | null>(null);
+  const followBoard = useCallback((id: BoardId) => {
+    followingBoard.current = id;
+    setActiveBoard(id);
+  }, []);
+  const follow = useFollow(doc.awareness, camera, presence, followBoard);
+  useLayoutEffect(() => {
+    if (!follow.following) followingBoard.current = null;
+  }, [follow.following]);
   // Frame thumbnails belong to the signed-in user and this project (canvas/frame/thumbnail-cache).
   const thumbnailScope = useMemo(
     () =>
@@ -346,10 +378,20 @@ export function EditorRoute({
       () => (doc.project ? readBoards(doc.project) : []),
       sameBoards,
     ) ?? NO_BOARDS;
-  const currentBoard = boards.find((board) => board.id === activeBoardId) ?? boards[0];
+  const currentBoard =
+    boards.find((board) => board.id === (activeBoardId ?? linkedBoard)) ??
+    boards.find((board) => board.id === rememberedId) ??
+    boards[0];
   const activeId = currentBoard?.id;
   const ready = doc.project !== null && doc.openable === true;
   const showBoard = ready && !doc.denied && doc.failure === null;
+  useEffect(() => {
+    if (share || !showBoard || !activeId || activeId === linkedBoard) return;
+    if (pathname !== editorPath) return;
+    const next = new URLSearchParams(params);
+    next.set("board", activeId);
+    void navigate({ search: next.toString(), hash }, { replace: true });
+  }, [share, showBoard, activeId, linkedBoard, params, hash, navigate, pathname, editorPath]);
   const prototype = useMemo(
     () =>
       createPrototypeStore(
@@ -392,10 +434,23 @@ export function EditorRoute({
     }),
     [doc.project, activeId, selection],
   );
-  // The viewport has measured itself and published its bounds. A linked frame takes precedence.
-  useEffect(() => {
-    if (compact && showBoard && activeId) camera.zoomToFit();
-  }, [compact, showBoard, activeId, camera]);
+  // Viewport has published its bounds. Restore before either kind of reveal below.
+  useLayoutEffect(() => {
+    if (!showBoard || !activeId) return;
+    const following = followingBoard.current === activeId;
+    const saved = share ? undefined : readProjectView(project.id)?.cameras[activeId];
+    if (!following) camera.setCamera(saved ?? DEFAULT_CAMERA);
+    const stop = share
+      ? undefined
+      : rememberView(
+          project.id,
+          activeId,
+          camera,
+          () => followingBoard.current === null || followingBoard.current === activeId,
+        );
+    if (!following && !saved && compact) camera.zoomToFit();
+    return stop;
+  }, [showBoard, activeId, camera, compact, project.id, share]);
   // A node to show once its board is open (`reveal` from another board).
   const pendingReveal = useRef<string | null>(null);
   useEffect(() => {
@@ -427,20 +482,13 @@ export function EditorRoute({
     },
     [activeId, selection, camera, doc.project],
   );
-  const { search } = useLocation();
-  const linkedFrame = useRef<string | null>(null);
   useEffect(() => {
-    if (!doc.openable || !activeId || linkedFrame.current === search) return;
-    const params = new URLSearchParams(search);
-    const boardId = params.get("board");
     const nodeId = params.get("frame");
+    if (!showBoard || !nodeId || linkedBoard !== activeId) return;
     // Wait for Viewport to publish its bounds before centering the linked frame.
-    const request = requestAnimationFrame(() => {
-      linkedFrame.current = search;
-      if (boardId && nodeId) reveal({ boardId, nodeId });
-    });
+    const request = requestAnimationFrame(() => reveal({ boardId: activeId, nodeId }));
     return () => cancelAnimationFrame(request);
-  }, [search, doc.openable, activeId, reveal]);
+  }, [params, showBoard, linkedBoard, activeId, reveal]);
   useBoardUndo(doc.project, doc.readOnly, () => compact || pageUndoLive());
   useToolShortcuts(tools, !compact);
   useDevHandle(doc.project);

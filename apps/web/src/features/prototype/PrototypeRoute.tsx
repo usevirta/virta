@@ -87,8 +87,11 @@ function Connected({ project, boardId }: { project: Project; boardId: BoardId })
               frame={frame}
               start={start}
               close={(frameId) => {
-                let path = projectPath(project.id);
-                if (small) path += `?${new URLSearchParams({ board: boardId, frame: frameId })}`;
+                const params = new URLSearchParams({
+                  board: boardId,
+                  ...(small ? { frame: frameId } : {}),
+                });
+                const path = `${projectPath(project.id)}?${params}`;
                 if (share) return share(path);
                 void navigate(path, { replace: true });
               }}

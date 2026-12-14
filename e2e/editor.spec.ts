@@ -1,7 +1,8 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
+import { addFrame, editorOptions, test } from "./helpers/editor";
 import { magicLinkFor } from "./helpers/mail";
 
-test.use({ locale: "en-US" });
+test.use(editorOptions);
 
 async function signIn(page: Page, request: Parameters<typeof magicLinkFor>[0], email: string) {
   await page.goto("/login");
@@ -15,6 +16,49 @@ async function signIn(page: Page, request: Parameters<typeof magicLinkFor>[0], e
 /** The row button of a board in the boards list of an editor page. */
 const boardRow = (editor: Locator, name: string) =>
   editor.getByRole("group", { name: "Boards" }).getByRole("button", { name, exact: true });
+
+test("reload and closing Present both return to the second board", async ({ page, newProject }) => {
+  test.setTimeout(120_000);
+  await newProject("Board navigation");
+  const editor = page.getByRole("region", { name: "Project editor" });
+  const saved = editor.getByRole("status").filter({ hasText: "Saved" });
+  const second = boardRow(editor, "Board 2");
+  await expect(page).toHaveURL((current) => current.searchParams.has("board"));
+  const firstUrl = page.url();
+  await editor.getByRole("button", { name: "New board" }).click();
+  await boardRow(editor, "Board 1").click();
+  await expect(page).toHaveURL(firstUrl);
+  await second.click();
+  await expect(second).toHaveAttribute("aria-current", "true");
+  await expect(page).not.toHaveURL(firstUrl);
+  await expect(saved).toBeVisible();
+  const url = new URL(page.url());
+  const boardId = url.searchParams.get("board");
+  if (!boardId) throw new Error("Missing board in editor URL");
+  await page.reload();
+  await expect(second).toHaveAttribute("aria-current", "true");
+  await expect(page).toHaveURL(url.href);
+
+  const frame = await addFrame(page, "<h1>Second board</h1>");
+  await expect(frame.getByText("Second board")).toBeVisible({ timeout: 30_000 });
+  await expect(saved).toBeVisible();
+  const [viewer] = await Promise.all([
+    page.context().waitForEvent("page"),
+    editor.getByRole("button", { name: "Present", exact: true }).first().click(),
+  ]);
+  await expect(viewer).toHaveURL(
+    (current) => current.pathname === `${url.pathname}/proto/${boardId}`,
+  );
+  await expect(viewer.frameLocator("[data-current] iframe").getByText("Second board")).toBeVisible({
+    timeout: 30_000,
+  });
+  await viewer.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(viewer).toHaveURL(url.href);
+  await expect(
+    boardRow(viewer.getByRole("region", { name: "Project editor" }), "Board 2"),
+  ).toHaveAttribute("aria-current", "true");
+  await viewer.close();
+});
 
 test("renaming the first board persists across reload and reaches a second tab live", async ({
   page,

@@ -10,7 +10,7 @@ import {
   PRESENCE_FIELD,
   projectDoc,
 } from "@virta/schema";
-import { createNode, readBoards } from "@virta/schema/ops";
+import { createBoard, createNode, readBoards } from "@virta/schema/ops";
 import { frame as makeFrame } from "@virta/schema/ops/test-utils";
 import { readUiPrefs } from "@virta/schema/ui-prefs";
 import { MemoryRouter, useLocation } from "react-router";
@@ -54,6 +54,7 @@ const PROJECT: Project = {
   createdAt: "2026-10-02T10:00:00.000Z",
   archivedAt: null,
 };
+const VIEW_KEY = `virta.view.${PROJECT.id}`;
 
 function LocationProbe() {
   const { pathname, search } = useLocation();
@@ -70,14 +71,14 @@ async function open(
   collab: FakeCollab,
   onLeave: () => void = () => undefined,
   connectTimeoutMs?: number,
-  options: { archive?: () => void; share?: (path: string) => void } = {},
+  options: { archive?: () => void; share?: (path: string) => void; url?: string } = {},
 ) {
   const screen = await render(
     <ThemeProvider>
       <ToastProvider>
         <UiPrefsProvider saved={{ mode: "classic", theme: "system" }}>
           <CollabContext value={{ connect: collab.connect }}>
-            <MemoryRouter>
+            <MemoryRouter initialEntries={[options.url ?? "/"]}>
               <LocationProbe />
               <ShareNavigation value={options.share ?? null}>
                 <EditorRoute
@@ -104,11 +105,13 @@ function boardButton(name: string) {
 }
 
 beforeEach(async () => {
+  localStorage.removeItem(VIEW_KEY);
   // The editor shell is a desktop layout (16 · panels work from 1280 to 1920 px wide).
   await page.viewport(1440, 900);
 });
 
 afterEach(() => {
+  localStorage.removeItem(VIEW_KEY);
   document.documentElement.removeAttribute("data-theme");
 });
 
@@ -194,7 +197,7 @@ describe("editor route", () => {
     };
     tap(10, rect.top);
     const location = page.getByTestId("location");
-    expect(location.element().textContent).toBe("/");
+    expect(location.element().textContent).toBe(`/?board=${board.id}`);
     tap(rect.left + rect.width / 2, rect.top + rect.height / 2);
     await expect
       .element(location)
@@ -261,6 +264,59 @@ describe("editor route", () => {
     await userEvent.keyboard("{Enter}");
     expect(Object.values(collab.doc.getMap("boards").toJSON())).toMatchObject([{ name: "Home" }]);
     await expect.element(boardButton("Home")).toBeVisible();
+  });
+
+  it("remembers a board and its camera across switches and a fresh visit without a query", async () => {
+    const { collab, project, board } = boardWithPage();
+    const second = createBoard(project);
+    const update = vi.fn();
+    collab.doc.on("update", update);
+    const screen = await open(collab, undefined, undefined, { url: "/?keep=yes" });
+    await boardButton("Board 2").click();
+    await expect
+      .element(page.getByTestId("location"))
+      .toHaveTextContent(`/?keep=yes&board=${second}`);
+    const stored = (): unknown => JSON.parse(localStorage.getItem(VIEW_KEY) ?? "null");
+    expect(stored()).toMatchObject({ boardId: second });
+
+    const canvas = document.querySelector(".cv");
+    if (!canvas) throw new Error("Missing canvas");
+    canvas.dispatchEvent(new WheelEvent("wheel", { deltaX: 25, deltaY: -10 }));
+    await page.getByRole("button", { name: "Zoom in" }).click();
+    const transform = () => document.querySelector<HTMLElement>(".cv__layer")?.style.transform;
+    await expect.poll(stored).toMatchObject({ cameras: { [second]: { zoom: 1.25 } } });
+    await expect.poll(transform).toContain("scale(1.25)");
+    const saved = transform();
+
+    await boardButton(FIRST_BOARD_NAME).click();
+    await expect.poll(transform).toBe("translate(96px, 96px) scale(1)");
+    expect(stored()).toMatchObject({ boardId: board.id });
+    await boardButton("Board 2").click();
+    await expect.poll(transform).toBe(saved);
+    await screen.unmount();
+    await open(collab);
+    await expect.element(boardButton("Board 2")).toHaveAttribute("aria-current", "true");
+    await expect.poll(transform).toBe(saved);
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("falls back to the first board when the remembered board is gone", async () => {
+    const { collab, project, board } = boardWithPage();
+    createBoard(project);
+    localStorage.setItem(VIEW_KEY, JSON.stringify({ boardId: newId(), cameras: {} }));
+    await open(collab);
+    await expect.element(boardButton(FIRST_BOARD_NAME)).toHaveAttribute("aria-current", "true");
+    await expect.element(page.getByTestId("location")).toHaveTextContent(`/?board=${board.id}`);
+  });
+
+  it("opens the linked board ahead of the remembered board after sync", async () => {
+    const { collab, project, board } = boardWithPage();
+    const second = createBoard(project);
+    collab.set({ status: "connecting" });
+    localStorage.setItem(VIEW_KEY, JSON.stringify({ boardId: board.id, cameras: {} }));
+    await open(collab, undefined, undefined, { url: `/?board=${second}` });
+    collab.set({ status: "synced" });
+    await expect.element(boardButton("Board 2")).toHaveAttribute("aria-current", "true");
   });
 
   it("creates and deletes boards, keeping the last one", async () => {

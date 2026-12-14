@@ -30,7 +30,7 @@ test("sign in, create a workspace and a project, rename, archive and show archiv
   await expect(page.getByRole("link", { name: "Checkout" })).toBeVisible();
 
   await page.getByRole("link", { name: "Checkout" }).click();
-  await expect(page).toHaveURL(/\/p\/[0-9a-f-]{36}$/);
+  await expect(page).toHaveURL(/\/p\/[0-9a-f-]{36}\?board=.+/);
   await expect(page.getByRole("heading", { level: 1, name: "Checkout" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Project editor" })).toBeVisible();
 

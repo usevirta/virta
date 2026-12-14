@@ -42,12 +42,13 @@ test("foundations: magic link, project, persistence, live sync, locale and viewe
       await page.getByRole("textbox", { name: "Project name" }).fill("Checkout");
       await page.getByRole("button", { name: "Create project" }).click();
       await page.getByRole("link", { name: "Checkout" }).click();
-      await expect(page).toHaveURL(/\/p\/[0-9a-f-]{36}$/);
+      await expect(page).toHaveURL(/\/p\/[0-9a-f-]{36}\?board=.+/);
     });
 
-    const projectId = /\/p\/([0-9a-f-]{36})$/.exec(page.url())?.[1];
+    const url = new URL(page.url());
+    const projectId = /\/p\/([0-9a-f-]{36})$/.exec(url.pathname)?.[1];
     if (!projectId) throw new Error("No project id in the URL");
-    const workspaceUrl = page.url().replace(/\/p\/[0-9a-f-]{36}$/, "");
+    const workspaceUrl = url.origin;
 
     const editor = page.getByRole("region", { name: "Project editor" });
     const boardRow = (scope: Locator, name: string) =>

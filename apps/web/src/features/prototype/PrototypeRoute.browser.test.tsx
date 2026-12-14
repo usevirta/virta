@@ -29,6 +29,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  localStorage.removeItem("virta.view.demo");
   vi.restoreAllMocks();
 });
 
@@ -62,7 +63,7 @@ async function openViewer(role: string) {
   const collab = fakeCollab(project.doc, { status: "synced", readOnly: true });
   const update = vi.fn();
   project.doc.on("update", update);
-  const { calls } = await renderApp(
+  const { calls, locations } = await renderApp(
     `/p/demo/proto/${BOARD}?frame=${other}&start=${second}&extra=discard`,
     {
       "GET /auth/me": jsonResponse(user),
@@ -82,11 +83,24 @@ async function openViewer(role: string) {
     collab,
   );
   await expect.poll(() => collab.subdoc(SOURCE)).toBeDefined();
-  return { calls, update, first };
+  return { calls, locations, update, first };
 }
+
+it("closes on desktop directly to the viewed board without revealing a frame", async () => {
+  const { locations } = await openViewer("viewer");
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await expect.poll(() => locations[1]).toBe(`/p/demo?board=${BOARD}`);
+});
 
 it("centers the current frame on the board after changing flows on a phone", async () => {
   await page.viewport(390, 844);
+  localStorage.setItem(
+    "virta.view.demo",
+    JSON.stringify({
+      boardId: BOARD,
+      cameras: { [BOARD]: { x: 1000, y: 1200, zoom: 2 } },
+    }),
+  );
   await openViewer("viewer");
   const checkout = document.querySelector(".pv-page iframe");
   await page.getByRole("button", { name: "Prototype controls" }).click();
