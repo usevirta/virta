@@ -62,7 +62,8 @@ export async function agentResources(
         key,
         owner,
         project,
-        page,
+        // Exported screenshots keep nested frames blocked regardless of the editor setting.
+        { ...page, allowFrames: false },
         frame,
         source,
         tokens,

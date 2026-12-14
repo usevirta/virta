@@ -1,5 +1,15 @@
-import { EDITOR_CSP } from "@virta/render/csp";
+import { editorCsp } from "@virta/render/csp";
+import {
+  FRAME_SHELL_HTML,
+  frameShellCsp,
+  frameShellUrl,
+  SHELL_CHANNEL,
+  SHELL_DOCUMENT,
+  SHELL_READY,
+} from "@virta/render/frame-shell";
 import { chromium, type Page } from "playwright";
+import { renderExternalFrames } from "../config";
+import { publicFetch, RenderBudget } from "./public-fetch";
 
 export type CaptureInput = {
   html: string;
@@ -7,6 +17,7 @@ export type CaptureInput = {
   height: number;
   autoHeight: boolean;
   snapshot: boolean;
+  allowFrames?: boolean;
   resources: ReadonlySet<string>;
 };
 
@@ -44,7 +55,7 @@ export async function checkChromium() {
   }
 }
 
-/** The browser has no direct network route. The host supplies only named render resources. */
+/** The browser has no direct network route. All network access goes through the host. */
 export function captureFrame(input: CaptureInput, signal?: AbortSignal) {
   return withFrame(
     input,
@@ -73,7 +84,9 @@ export async function withFrame<T>(
   if (timeoutMs <= 0) throw new Error("Render timed out");
   const expiresAt = Date.now() + Math.min(25_000, timeoutMs);
   const browser = await launchBrowser(Math.min(10_000, timeoutMs));
+  const downloads = new AbortController();
   const close = () => {
+    downloads.abort();
     void browser.close().catch(() => undefined);
   };
   signal?.addEventListener("abort", close, { once: true });
@@ -92,23 +105,32 @@ export async function withFrame<T>(
     });
     context.setDefaultTimeout(12_000);
     await context.routeWebSocket("**/*", (socket) => socket.close());
-    let remainingBytes = 64 * 1024 * 1024;
-    let requests = 0;
+    // Give native init messages a stable, serializable parent origin. No server is involved.
+    const host = "http://thumbnail.invalid/";
+    const shellUrl = input.allowFrames === true && !staticBoard ? frameShellUrl(host) : null;
+    const external =
+      shellUrl !== null && renderExternalFrames.parse(process.env["RENDER_EXTERNAL_FRAMES"]);
+    const budget = new RenderBudget();
     await context.route("**/*", async (route) => {
       const req = route.request();
-      if (
-        ++requests > 256 ||
-        req.method() !== "GET" ||
-        req.isNavigationRequest() ||
-        !input.resources.has(req.url())
-      ) {
-        await route.abort();
-        return;
-      }
       try {
+        if (!budget.takeRequest() || req.method() !== "GET") return await route.abort();
+        const signal = AbortSignal.any([downloads.signal, AbortSignal.timeout(6000)]);
+        if (!input.resources.has(req.url())) {
+          // The host and its direct child must never use the public fetcher. Only requests
+          // from descendants of the page, including their own navigations, qualify.
+          if (
+            !external ||
+            !req.url().startsWith("https://") ||
+            !req.frame().parentFrame()?.parentFrame()
+          )
+            return await route.abort();
+          return await route.fulfill(await publicFetch(req.url(), budget, signal));
+        }
+        if (req.isNavigationRequest()) return await route.abort();
         const response = await fetch(req.url(), {
           redirect: "error",
-          signal: AbortSignal.timeout(6000),
+          signal,
         });
         if (!response.ok || !response.body) throw new Error("Render resource unavailable");
         const reader = response.body.getReader();
@@ -116,8 +138,7 @@ export async function withFrame<T>(
         for (;;) {
           const { value, done } = await reader.read();
           if (done) break;
-          remainingBytes -= value.byteLength;
-          if (remainingBytes < 0) {
+          if (!budget.takeBytes(value.byteLength)) {
             await reader.cancel();
             throw new Error("Thumbnail resource budget exceeded");
           }
@@ -135,26 +156,37 @@ export async function withFrame<T>(
       }
     });
     const page = await context.newPage();
-    // Give native init messages a stable, serializable parent origin. No server is involved.
-    const host = "http://thumbnail.invalid/";
+    if (shellUrl) {
+      await page.route(
+        shellUrl,
+        (route) =>
+          route.fulfill({
+            contentType: "text/html",
+            headers: { "content-security-policy": frameShellCsp() },
+            body: FRAME_SHELL_HTML,
+          }),
+        { times: 1 },
+      );
+    }
     await page.route(
       host,
       (route) =>
         route.fulfill({
           contentType: "text/html",
-          headers: { "content-security-policy": EDITOR_CSP },
+          headers: { "content-security-policy": editorCsp(shellUrl) },
           body: "<!doctype html><body></body>",
         }),
       { times: 1 },
     );
     await page.goto(host);
     await page.evaluate(
-      ({ html, snapshot, staticBoard }) => {
+      ({ html, snapshot, staticBoard, shellUrl, channel, ready, write }) => {
         document.body.style.margin = "0";
         const frame = document.createElement("iframe");
         frame.setAttribute("sandbox", staticBoard ? "" : "allow-scripts");
         frame.style.cssText = "border:0;width:100vw;height:100vh;display:block";
         const state = document.documentElement.dataset;
+        let pending = shellUrl !== null;
         if (!snapshot) state.snapshot = "ready";
         window.addEventListener("message", (event: MessageEvent) => {
           if (event.source !== frame.contentWindow) return;
@@ -169,6 +201,13 @@ export async function withFrame<T>(
             actionIndex?: number;
             repairs?: unknown;
           };
+          if (pending) {
+            if (message?.channel === channel && message.type === ready) {
+              pending = false;
+              frame.contentWindow?.postMessage({ channel, type: write, html }, "*");
+            }
+            return;
+          }
           if (!message || message.channel !== "virta" || message.v !== 1) return;
           if (message.type === "ready" && message.frameId === null) {
             state.ready = "true";
@@ -211,13 +250,23 @@ export async function withFrame<T>(
           }
         });
         frame.addEventListener("load", () => {
+          if (pending) return;
           state.loaded = "true";
           if (staticBoard) state.ready = "true";
         });
-        frame.srcdoc = html;
+        if (shellUrl) frame.src = shellUrl;
+        else frame.srcdoc = html;
         document.body.append(frame);
       },
-      { html: input.html, snapshot: input.snapshot, staticBoard },
+      {
+        html: input.html,
+        snapshot: input.snapshot,
+        staticBoard,
+        shellUrl,
+        channel: SHELL_CHANNEL,
+        ready: SHELL_READY,
+        write: SHELL_DOCUMENT,
+      },
     );
     try {
       await page.waitForFunction((autoHeight) => {
@@ -255,6 +304,7 @@ export async function withFrame<T>(
     throw error;
   } finally {
     signal?.removeEventListener("abort", close);
+    downloads.abort();
     clearTimeout(deadline);
     await browser.close();
   }

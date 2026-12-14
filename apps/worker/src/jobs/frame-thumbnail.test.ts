@@ -41,7 +41,11 @@ it("reuses unchanged images and renders changed sources or viewports", async () 
   expect((await render(input, { ...viewport, width: 200 }, first)).objectKey).not.toBe(
     first.objectKey,
   );
-  expect(storage.put).toHaveBeenCalledTimes(3);
+  expect((await render({ ...input, allowFrames: true }, viewport, first)).objectKey).not.toBe(
+    first.objectKey,
+  );
+  expect(capture).toHaveBeenLastCalledWith(expect.objectContaining({ allowFrames: true }));
+  expect(storage.put).toHaveBeenCalledTimes(4);
 });
 
 it("keys replay actions and seed separately and preserves a recorded failure on a hit", async () => {

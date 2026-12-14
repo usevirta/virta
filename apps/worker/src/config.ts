@@ -3,9 +3,16 @@ import { SIGNING_KEY_ID_PATTERN, MIN_SIGNING_SECRET_LENGTH } from "@virta/schema
 import { storageEnvShape } from "@virta/schema/storage";
 import { z } from "zod";
 
+/** Disabling HTTPS embeds still permits local blob and data frames on opted-in pages. */
+export const renderExternalFrames = z
+  .string()
+  .optional()
+  .transform((value) => value !== "false");
+
 const EnvSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   RENDER_ORIGIN_URL: z.url({ protocol: /^https?$/ }).default("http://localhost:3105"),
+  RENDER_EXTERNAL_FRAMES: renderExternalFrames,
   RENDER_SIGNING_KEY_ID: z.string().regex(SIGNING_KEY_ID_PATTERN).default("k1"),
   RENDER_SIGNING_SECRET: z.preprocess(
     (v) => (v === "" ? undefined : v),

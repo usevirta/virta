@@ -206,7 +206,13 @@ export function captureInput(
     resources.add(
       new URL(`/runtime/snapshot/${input.snapshotEngine.version}.js`, input.renderOrigin).href,
     );
-  return { html, ...viewport, snapshot: !!input.snapshot, resources };
+  return {
+    html,
+    ...viewport,
+    snapshot: !!input.snapshot,
+    resources,
+    allowFrames: input.allowFrames === true,
+  };
 }
 
 export async function pageSourceRow(
@@ -337,6 +343,7 @@ export async function prepareCapture(
       mode: "editor",
       renderOrigin: origin,
       runtimeVersion: manifest.version,
+      allowFrames: page.allowFrames === true,
       source,
       meta: page.meta,
       dataset: values,

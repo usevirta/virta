@@ -14,6 +14,13 @@ const env = {
   S3_BUCKET: "test",
 };
 
+it("enables external frame requests by default and allows disabling them", () => {
+  expect(loadConfig(env).RENDER_EXTERNAL_FRAMES).toBe(true);
+  expect(loadConfig({ ...env, RENDER_EXTERNAL_FRAMES: "false" }).RENDER_EXTERNAL_FRAMES).toBe(
+    false,
+  );
+});
+
 it("accepts workers with or without GitHub App settings", () => {
   expect(loadConfig(env).GITHUB_APP_ID).toBeUndefined();
   const github = {

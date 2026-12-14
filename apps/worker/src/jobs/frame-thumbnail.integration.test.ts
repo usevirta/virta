@@ -16,13 +16,15 @@ import {
 } from "@virta/schema/db";
 import { BOARD, frame, projectWith } from "@virta/schema/ops/test-utils";
 import { ObjectStorage, storageEnvShape } from "@virta/schema/storage";
+import { readTokenSet } from "@virta/tokens";
 import { chromium } from "playwright";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import { z } from "zod";
+import { captureFrame } from "../render/headless";
 import { agentResources } from "./agent-export";
-import { frameThumbnail } from "./frame-thumbnail";
+import { captureInput, frameThumbnail, prepareCapture } from "./frame-thumbnail";
 import { renderProject } from "./render-png";
 import { readAll } from "./sanitize-svg";
 import type { ComposeEditorFrameInput } from "@virta/render";
@@ -90,6 +92,57 @@ describe.skipIf(!existsSync(executable))("Chromium frame thumbnails", () => {
       storage?.close();
     }
   });
+  it.each([false, true])(
+    "renders a coloured blob iframe only with allowFrames enabled (%s)",
+    async (allowFrames) => {
+      const db = createDb(process.env["DATABASE_URL"]!);
+      const node = frame("frame0000001", { viewport: { width: 120, height: 100 } });
+      const project = projectWith([node]);
+      try {
+        const { input, viewport, assets } = await prepareCapture(
+          db,
+          origin,
+          { kid: "test", secret: "x".repeat(32) },
+          { projectId: randomUUID(), workspaceId: randomUUID() },
+          project,
+          {
+            id: node.pageId,
+            name: "Embed",
+            sourceDocId: DocId.parse(randomUUID()),
+            meta: { tags: [] },
+            attachments: [],
+            datasets: {},
+            kind: "screen",
+            deterministic: false,
+            allowFrames,
+          },
+          node,
+          {
+            html: '<iframe width="120" height="100"></iframe>',
+            css: "body{margin:0;background:white}iframe{border:0}",
+            managedCss: "",
+            js: `const blob = new Blob(['<body style="background:#00ff00">'], {type: "text/html"});
+            document.querySelector("iframe").src = URL.createObjectURL(blob);`,
+          },
+          readTokenSet(project).tokens,
+          { componentDocIds: [] },
+        );
+        const { png, error } = await captureFrame(captureInput(input, viewport, assets));
+        expect(error).toBeNull();
+        const pixel = await sharp(png)
+          .extract({ left: 60, top: 50, width: 1, height: 1 })
+          .removeAlpha()
+          .raw()
+          .toBuffer();
+        // A blocked frame shows the browser's grey error page, never the child's colour.
+        if (allowFrames) expect([...pixel]).toEqual([0, 255, 0]);
+        else expect([...pixel]).not.toEqual([0, 255, 0]);
+      } finally {
+        project.doc.destroy();
+        await db.$client.end();
+      }
+    },
+  );
   it("exports a PNG for each versioned frame, including replayed states", async () => {
     const db = createDb(process.env["DATABASE_URL"]!);
     const viewport = { width: 120, height: 100, breakpointId: "desktop" };
