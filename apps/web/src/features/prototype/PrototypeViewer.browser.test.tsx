@@ -1,5 +1,13 @@
-import { addPage, DocId, PageId, NodeId, SnapshotId, Vid } from "@virta/schema";
-import { createFlow } from "@virta/schema/ops";
+import {
+  addPage,
+  DocId,
+  PageId,
+  NodeId,
+  SnapshotId,
+  Vid,
+  type ProjectDocAccessor,
+} from "@virta/schema";
+import { createFlow, setPageAllowFrames } from "@virta/schema/ops";
 import { BOARD, frame } from "@virta/schema/ops/test-utils";
 import { expect, inject, it, vi } from "vitest";
 import { commands } from "vitest/browser";
@@ -8,6 +16,7 @@ import {
   PAGE,
   SOURCE,
   inlineRuntimeDocument,
+  renderFrame,
   renderFrames,
 } from "../../canvas/frame/frame-test-utils";
 import { usePageSource } from "../../collab/usePageSource";
@@ -21,9 +30,14 @@ declare module "vitest/browser" {
   }
 }
 
-const runtime = vi.hoisted(() => ({ code: "" }));
+const runtime = vi.hoisted(() => ({ code: "", shellUrl: "" }));
 vi.mock("../../canvas/frame/frame-env", () => {
-  const env: FrameEnv = { compose: (input) => inlineRuntimeDocument(runtime.code, input) };
+  const env: FrameEnv = {
+    get shellUrl() {
+      return runtime.shellUrl;
+    },
+    compose: (input) => inlineRuntimeDocument(runtime.code, input),
+  };
   return { useFrameEnv: () => env };
 });
 runtime.code = inject("runtimeBundle");
@@ -36,6 +50,20 @@ const copySource = DocId.parse("eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeef");
 function PreloadCopy() {
   usePageSource(copySource);
   return null;
+}
+
+function viewer(project: ProjectDocAccessor) {
+  return (
+    <ToastProvider>
+      <PrototypeViewer
+        projectId="demo"
+        project={project}
+        boardId={BOARD}
+        frame={FRAME}
+        close={() => {}}
+      />
+    </ToastProvider>
+  );
 }
 
 async function enter(
@@ -91,15 +119,7 @@ async function enter(
       return (
         <>
           {duplicate && <PreloadCopy />}
-          <ToastProvider>
-            <PrototypeViewer
-              projectId="demo"
-              project={project}
-              boardId={BOARD}
-              frame={FRAME}
-              close={() => {}}
-            />
-          </ToastProvider>
+          {viewer(project)}
         </>
       );
     },
@@ -135,6 +155,36 @@ async function enter(
     .toBe(true);
   return old;
 }
+
+it("replaces the viewer iframe when the page switches to the shell and back", async () => {
+  runtime.shellUrl = await commands.serveFrameShell();
+  const { project, collab, write } = await renderFrame({}, viewer);
+  const ops = { project, role: "editor" as const };
+  await expect.poll(() => collab.subdoc(SOURCE)).toBeDefined();
+  await expect.poll(() => frames()[0]?.hasAttribute("srcdoc")).toBe(true);
+  const initial = frames()[0]!;
+  write({ js: 'parent.postMessage(location.href, "*")' });
+  let locationSeen: unknown;
+  const report = (event: MessageEvent<unknown>) => {
+    if (event.source === frames()[0]?.contentWindow && typeof event.data === "string")
+      locationSeen = event.data;
+  };
+  window.addEventListener("message", report);
+  try {
+    setPageAllowFrames(ops, PAGE, true);
+    await expect.poll(() => locationSeen).toBe(runtime.shellUrl);
+    const shell = frames()[0]!;
+    expect(initial.isConnected).toBe(false);
+    expect(shell.src).toBe(runtime.shellUrl);
+    expect(shell.hasAttribute("srcdoc")).toBe(false);
+    setPageAllowFrames(ops, PAGE, false);
+    await expect.poll(() => locationSeen).toBe("about:srcdoc");
+    expect(shell.isConnected).toBe(false);
+    expect(frames()[0]?.hasAttribute("srcdoc")).toBe(true);
+  } finally {
+    window.removeEventListener("message", report);
+  }
+});
 
 it("follows a source click and applies the destination snapshot", async () => {
   const old = await enter("instant");

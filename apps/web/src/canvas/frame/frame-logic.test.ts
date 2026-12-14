@@ -3,7 +3,7 @@ import { BOARD, frame, projectWith } from "@virta/schema/ops/test-utils";
 import { describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import { autoHeightToWrite, writeAutoHeight } from "./auto-height";
-import { fetchRuntimeManifest, resolveRenderOrigin } from "./frame-env";
+import { fetchRuntimeManifest, loadFrameEnv, resolveRenderOrigin } from "./frame-env";
 import { readBreakpointName, readFrameProps } from "./frame-props";
 import { isNearViewport } from "./use-near-viewport";
 
@@ -83,6 +83,25 @@ describe("frame environment", () => {
       "https://r.example",
     );
     expect(resolveRenderOrigin({ DEV: false })).toBeNull();
+  });
+
+  it("uses the render origin shell and only grants frame sources on opted-in pages", async () => {
+    vi.stubEnv("VITE_RENDER_ORIGIN_URL", "https://render.example/");
+    vi.stubGlobal("fetch", () =>
+      Promise.resolve(
+        Response.json({ version: "0123456789abcdef", url: "/runtime/0123456789abcdef.js" }),
+      ),
+    );
+    try {
+      const env = await loadFrameEnv();
+      expect(env.shellUrl).toBe("https://render.example/frame-shell");
+      const source = { html: "", css: "", managedCss: "", js: "" };
+      expect(env.compose({ source })).not.toContain("frame-src");
+      expect(env.compose({ source, allowFrames: true })).toContain("frame-src blob: data: https:");
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
   });
 
   it("validates the runtime manifest", async () => {

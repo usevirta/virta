@@ -100,15 +100,19 @@ export function readBreakpointName(
 }
 
 /** Page metadata and source document of the frame's page; null when the page is missing. */
-export type FramePage = { sourceDocId: string; meta: Page["meta"]; deterministic: boolean };
+const FramePage = Page.pick({
+  sourceDocId: true,
+  meta: true,
+  deterministic: true,
+  allowFrames: true,
+});
+export type FramePage = z.infer<typeof FramePage>;
 
 export function readFramePage(
   project: ProjectDocAccessor,
   pageId: PageId | undefined,
 ): FramePage | null {
-  const page = Page.pick({ sourceDocId: true, meta: true, deterministic: true }).safeParse(
-    pageId ? project.pages.get(pageId) : undefined,
-  );
+  const page = FramePage.safeParse(pageId ? project.pages.get(pageId) : undefined);
   return page.success ? page.data : null;
 }
 
@@ -117,6 +121,7 @@ export function sameFramePage(a: FramePage | null, b: FramePage | null): boolean
   return (
     a.sourceDocId === b.sourceDocId &&
     a.deterministic === b.deterministic &&
+    (a.allowFrames ?? false) === (b.allowFrames ?? false) &&
     JSON.stringify(a.meta) === JSON.stringify(b.meta)
   );
 }

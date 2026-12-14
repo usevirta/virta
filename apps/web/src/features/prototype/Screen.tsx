@@ -81,6 +81,7 @@ export function Screen({
         env={env}
         sourceDocId={page.sourceDocId}
         meta={page.meta}
+        allowFrames={page.allowFrames === true}
         dataset={values ?? null}
         snapshot={snapshot}
         tokensCss={sheet.css}

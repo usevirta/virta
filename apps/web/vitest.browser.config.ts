@@ -1,4 +1,5 @@
 /// <reference lib="dom" />
+import { FRAME_SHELL_HTML, frameShellCsp, frameShellUrl } from "@virta/render/frame-shell";
 import { playwright } from "@vitest/browser-playwright";
 import { defineConfig, mergeConfig } from "vitest/config";
 import viteConfig from "./vite.config.ts";
@@ -36,6 +37,20 @@ const watchHost: BrowserCommand<[host: string]> = async ({ context }, host) => {
 const requestsTo: BrowserCommand<[host: string]> = ({ context }, host) => [
   ...(watched.get(context)?.get(host) ?? []),
 ];
+
+/** Install after serveScripts so the shell has its own response policy on the same origin. */
+const serveFrameShell: BrowserCommand<[]> = async ({ context }) => {
+  const url = frameShellUrl(process.env.VITE_RENDER_ORIGIN_URL || "http://localhost:3105")!;
+  await context.route(url, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "text/html; charset=utf-8",
+      headers: { "content-security-policy": frameShellCsp() },
+      body: FRAME_SHELL_HTML,
+    }),
+  );
+  return url;
+};
 
 /**
  * Answers requests to `host` like a render origin: the files of `files` by path, with the CORS
@@ -128,7 +143,14 @@ export default mergeConfig(
         headless: true,
         provider: playwright(),
         instances: [{ browser: "chromium" }],
-        commands: { watchHost, requestsTo, serveScripts, serveFile, sampleSmartMotion },
+        commands: {
+          watchHost,
+          requestsTo,
+          serveFrameShell,
+          serveScripts,
+          serveFile,
+          sampleSmartMotion,
+        },
       },
     },
   }),

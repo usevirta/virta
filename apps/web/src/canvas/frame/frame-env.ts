@@ -1,3 +1,4 @@
+import { frameShellUrl } from "@virta/render/frame-shell";
 import { useEffect, useState } from "react";
 import { z } from "zod";
 import { setSnapshotEngineRefresher } from "./engine-refresh";
@@ -5,6 +6,7 @@ import type { FrameDocumentInput } from "./FrameHost";
 
 /** What frames need from the outside: a composer bound to the render origin and runtime. */
 export type FrameEnv = {
+  shellUrl?: string | null;
   compose: (input: FrameDocumentInput) => string;
 };
 
@@ -92,9 +94,11 @@ export function loadFrameEnv(): Promise<FrameEnv> {
         fetchRuntimeManifest(renderOrigin),
       ]);
       const envFor = (current: RuntimeManifest): FrameEnv => ({
+        shellUrl: frameShellUrl(renderOrigin),
         compose: ({
           source,
           meta,
+          allowFrames,
           dataset,
           snapshot,
           components,
@@ -111,6 +115,7 @@ export function loadFrameEnv(): Promise<FrameEnv> {
             mode: "editor",
             source,
             meta,
+            allowFrames,
             dataset: dataset ?? null,
             renderOrigin,
             runtimeVersion: current.version,

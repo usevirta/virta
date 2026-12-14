@@ -296,6 +296,7 @@ export function FrameNode({ id, box, node, project }: NodeRendererProps) {
         project={project}
         sourceDocId={page.sourceDocId}
         meta={page.meta}
+        allowFrames={page.allowFrames === true}
         dataset={dataset?.values ?? null}
         snapshot={preview}
         stopRequested={stopping}

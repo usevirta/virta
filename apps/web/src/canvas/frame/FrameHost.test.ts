@@ -1,3 +1,9 @@
+import {
+  SHELL_CHANNEL,
+  SHELL_DOCUMENT,
+  SHELL_READY,
+  type ShellDocument,
+} from "@virta/render/frame-shell";
 import { SNAPSHOT_ATTRIBUTE as COMPOSED_SNAPSHOT_ATTRIBUTE } from "@virta/render/parts";
 import {
   MAX_RECORDED_ACTIONS,
@@ -28,16 +34,19 @@ import { pngHeader } from "./thumbnail-test-utils";
 
 type Listener = (event: MessageEvent) => void;
 
-/** A stand-in iframe: records `srcdoc` loads and what the host posts to its window. */
+/** A stand-in iframe: records document loads and what the host posts to its window. */
 function fakeFrame() {
   const posted: HostMessage[] = [];
+  const documents: ShellDocument[] = [];
   const contentWindow = {
-    postMessage: (message: HostMessage) => {
-      posted.push(message);
+    postMessage: (message: HostMessage | ShellDocument) => {
+      if (message.type === SHELL_DOCUMENT) documents.push(message);
+      else posted.push(message);
     },
   };
   const attributes = new Map<string, string>();
   const loads: string[] = [];
+  const urls: string[] = [];
   let onLoad: (() => void) | null = null;
   const iframe = {
     contentWindow,
@@ -48,7 +57,11 @@ function fakeFrame() {
       onLoad = null;
     },
     setAttribute: (name: string, value: string) => attributes.set(name, value),
+    removeAttribute: (name: string) => attributes.delete(name),
     getAttribute: (name: string) => attributes.get(name) ?? null,
+    set src(value: string) {
+      urls.push(value);
+    },
     set srcdoc(value: string) {
       loads.push(value);
     },
@@ -73,6 +86,8 @@ function fakeFrame() {
     iframe: iframe as unknown as HTMLIFrameElement,
     attributes,
     loads,
+    urls,
+    documents,
     posted,
     messages,
     fromFrame,
@@ -104,7 +119,7 @@ const target = (name: string, documentId = ""): Target => {
 function setup(
   options: Pick<
     FrameHostOptions<Target>,
-    "onThumbnail" | "onElementSelected" | "onEscape" | "onPrototypeEvent"
+    "onThumbnail" | "onElementSelected" | "onEscape" | "onPrototypeEvent" | "shellUrl"
   > = {},
 ) {
   const frame = fakeFrame();
@@ -209,6 +224,73 @@ describe("FrameHost", () => {
     const { frame, host } = setup();
     host.update(source());
     expect(frame.loads).toHaveLength(1);
+  });
+
+  it("reloads when the embedded frame permission changes, treating absent as off", () => {
+    const { frame, host } = setup();
+    host.update(source());
+    host.update({ ...source(), allowFrames: false });
+    vi.advanceTimersByTime(RELOAD_DEBOUNCE_MS);
+    expect(frame.loads).toHaveLength(1);
+    host.update({ ...source(), allowFrames: true });
+    vi.advanceTimersByTime(RELOAD_DEBOUNCE_MS);
+    expect(frame.loads).toHaveLength(2);
+    expect(frame.urls).toEqual([]);
+    frame.fromFrame({ channel: SHELL_CHANNEL, type: SHELL_READY });
+    expect(frame.documents).toEqual([]);
+  });
+
+  describe("frame shell", () => {
+    const shellUrl = "https://render.example/frame-shell";
+    const ready = { channel: SHELL_CHANNEL, type: SHELL_READY };
+    const input = { ...source(), allowFrames: true };
+
+    it("supplies the pending document once, only to the frame's own shell", () => {
+      const { frame, host } = setup({ shellUrl });
+      frame.fromFrame(ready);
+      frame.attributes.set("srcdoc", "old");
+      host.update(input);
+      expect(frame.attributes.has("srcdoc")).toBe(false);
+      expect(frame.loads).toEqual([]);
+      expect(frame.urls).toEqual([shellUrl]);
+      frame.fireLoad();
+      frame.fireLoad();
+      vi.advanceTimersByTime(NAVIGATION_CHECK_MS);
+      expect(host.getState().navigated).toBe(false);
+      frame.fromFrame(ready, {});
+      frame.fromFrame({ type: SHELL_READY });
+      frame.fromFrame({ type: "ready", frameId: null });
+      expect(frame.documents).toEqual([]);
+      expect(frame.posted).toEqual([]);
+
+      frame.fromFrame(ready);
+      frame.fromFrame(ready);
+      expect(frame.documents).toEqual([
+        { channel: SHELL_CHANNEL, type: SHELL_DOCUMENT, html: JSON.stringify(input.source) },
+      ]);
+      frame.fromFrame({ type: "ready", frameId: null });
+      expect(frame.posted).toEqual([expect.objectContaining({ type: "init" })]);
+    });
+
+    it("counts loads after the write and restores through a fresh shell", () => {
+      const { frame, host } = setup({ shellUrl });
+      host.update(input);
+      frame.fireLoad();
+      frame.fromFrame(ready);
+      frame.fireLoad();
+      vi.advanceTimersByTime(NAVIGATION_CHECK_MS);
+      expect(host.getState().navigated).toBe(false);
+      frame.fireLoad();
+      frame.fromFrame(ready);
+      expect(frame.documents).toHaveLength(1);
+      vi.advanceTimersByTime(NAVIGATION_CHECK_MS);
+      expect(host.getState().navigated).toBe(true);
+      expect(frame.urls).toEqual([shellUrl, shellUrl]);
+      frame.fireLoad();
+      frame.fromFrame(ready);
+      expect(frame.documents).toHaveLength(2);
+      expect(frame.documents[1]).toEqual(frame.documents[0]);
+    });
   });
 
   it("reloads once, 300 ms after the last html edit", () => {

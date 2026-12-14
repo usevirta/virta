@@ -62,6 +62,7 @@ export function LivePage({
             env={env}
             sourceDocId={page.sourceDocId}
             meta={page.meta}
+            allowFrames={page.allowFrames === true}
             dataset={values}
             tokensCss={sheet.css}
             htmlAttributes={attributes}

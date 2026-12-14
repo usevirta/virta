@@ -3,10 +3,12 @@
  * with the editor's CSP (Vite `server.headers`), frames run the real runtime, and every request to
  * the attacker's host is observed by the browser context.
  */
-import { EDITOR_CSP } from "@virta/render/csp";
+import { editorCsp } from "@virta/render/csp";
+import { frameShellUrl } from "@virta/render/frame-shell";
 import { PROTOCOL_CHANNEL } from "@virta/runtime/protocol";
 import { afterEach, beforeEach, describe, expect, inject, it } from "vitest";
 import { commands } from "vitest/browser";
+import { resolveRenderOrigin } from "./frame-env";
 import { inlineRuntimeDocument } from "./frame-test-utils";
 import { createFrameHost, type FrameHost } from "./FrameHost";
 
@@ -130,7 +132,8 @@ describe("frame navigation boundary", () => {
     // The browser test runner frames the app, so it relaxes `frame-ancestors` (and drops
     // X-Frame-Options); scripts/editor-csp.test.ts checks what the servers send.
     const policy = response.headers.get("content-security-policy") ?? "";
-    expect(policy.startsWith(`${EDITOR_CSP};`)).toBe(true);
+    const shellUrl = frameShellUrl(resolveRenderOrigin(import.meta.env));
+    expect(policy.startsWith(`${editorCsp(shellUrl)};`)).toBe(true);
   });
 
   it("observes requests frames make to the attacker's host", async () => {

@@ -59,6 +59,7 @@ type Props = {
   project?: ProjectDocAccessor;
   sourceDocId: string;
   meta: Page["meta"];
+  allowFrames: boolean;
   /** Values for the placeholders of a template page (03 · Template pages); null for none. */
   dataset?: FrameDocumentInput["dataset"];
   /** The snapshot replayed after every load; none for no replay. */
@@ -99,8 +100,10 @@ type Props = {
 };
 
 /**
- * The live page inside a frame: a sandboxed `srcdoc` iframe fed from the page source subdocument
- * (opened through the pool while mounted) by a `FrameHost`. In board mode the iframe never takes
+ * A FrameHost feeds the sandboxed iframe from the page source subdocument, opened through the
+ * pool while mounted. Pages that allow nested frames use the render origin shell when available.
+ * Switching between the shell and `srcdoc` replaces both the iframe and its host so the previous
+ * document cannot participate in the new handshake. In board mode the iframe never takes
  * the pointer or the focus; in interaction and edit mode it takes both, and interaction mode
  * focuses it so keys go to the page. Thumbnails are captured for the slot and size shown: a new
  * slot or size asks again once the document settles.
@@ -111,6 +114,7 @@ export function FrameView({
   project,
   sourceDocId,
   meta,
+  allowFrames,
   dataset = null,
   snapshot,
   tokensCss,
@@ -151,6 +155,7 @@ export function FrameView({
     };
   }, [assetUrls, assetConsumer]);
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const shellUrl = allowFrames ? env.shellUrl : null;
   const [host, setHost] = useState<FrameHost<CaptureTarget> | null>(null);
   const onStateRef = useRef(onState);
   const onThumbnailRef = useRef(onThumbnail);
@@ -170,6 +175,7 @@ export function FrameView({
     if (!iframe) return;
     const created = createFrameHost<CaptureTarget>({
       iframe,
+      shellUrl,
       compose: env.compose,
       // The slot comes with the request, never from the current render.
       onThumbnail: (image, input, target) => {
@@ -204,7 +210,7 @@ export function FrameView({
       created.dispose();
       setHost(null);
     };
-  }, [env]);
+  }, [env, shellUrl]);
 
   useImperativeHandle(commentRef, () => host?.commentAt ?? (() => Promise.resolve(null)), [host]);
   useImperativeHandle(smartRef, () => host?.collectSmart ?? (() => Promise.resolve([])), [host]);
@@ -266,6 +272,7 @@ export function FrameView({
         source: json,
         iconRefs,
         meta,
+        allowFrames: !!shellUrl,
         dataset,
         snapshot,
         components,
@@ -311,6 +318,7 @@ export function FrameView({
     source,
     openable,
     meta,
+    shellUrl,
     dataset,
     snapshot,
     components,
@@ -328,6 +336,7 @@ export function FrameView({
 
   return (
     <iframe
+      key={shellUrl ?? "srcdoc"}
       ref={iframeRef}
       className={cx("fr-iframe", (prototype || mode !== "board") && "fr-iframe--active")}
       title={title}

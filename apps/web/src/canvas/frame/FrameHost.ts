@@ -1,4 +1,10 @@
 import { rewriteCssAssets, type AssetResolver } from "@virta/render/assets";
+import {
+  isShellReady,
+  SHELL_CHANNEL,
+  SHELL_DOCUMENT,
+  type ShellDocument,
+} from "@virta/render/frame-shell";
 import { SHEET_IDS, type FrameSnapshot } from "@virta/render/parts";
 import {
   hostMessage,
@@ -51,12 +57,12 @@ export const MAX_FRAME_ERRORS = 50;
 
 /**
  * After an extra `load` event of the iframe (see `createFrameHost`), the `ready` of the document
- * it brought must arrive within this time; otherwise the page navigated away from its `srcdoc`.
+ * it brought must arrive within this time; otherwise the page navigated away from its document.
  */
 export const NAVIGATION_CHECK_MS = 2000;
 
 /**
- * A `ready` delivered this long after the first `load` of a `srcdoc` still belongs to it (the
+ * A `ready` delivered this long after the first `load` of a document still belongs to it (the
  * runtime posts it while the document parses, but delivery may trail the `load` event).
  */
 const LATE_READY_MS = 250;
@@ -71,6 +77,7 @@ export const INSPECT_THROTTLE_MS = 250;
 export type FrameDocumentInput = {
   source: PageSource;
   meta?: Page["meta"];
+  allowFrames?: boolean;
   /** Values for the placeholders of a template page; null or absent leaves them as written. */
   dataset?: Readonly<Record<string, unknown>> | null;
   /** The snapshot the runtime replays after every load; none for no replay (05 · Execution). */
@@ -216,7 +223,9 @@ export type CaptureTarget = { documentId: string };
 
 export type FrameHostOptions<Target extends CaptureTarget = CaptureTarget> = {
   iframe: HTMLIFrameElement;
-  /** Builds the `srcdoc` (`composeFrameDocument` in the editor). */
+  /** Render origin shell for pages that allow nested frames. Otherwise use `srcdoc`. */
+  shellUrl?: string | null;
+  /** Builds the page document (`composeFrameDocument` in the editor). */
   compose: (input: FrameDocumentInput) => string;
   /** Where frame messages arrive: the editor window. */
   messages?: MessageTarget;
@@ -331,6 +340,7 @@ const attributesOf = ({ htmlAttributes }: FrameDocumentInput): string =>
 const documentKey = ({
   source,
   meta,
+  allowFrames,
   dataset,
   snapshot,
   components,
@@ -343,6 +353,7 @@ const documentKey = ({
     source.html,
     source.js,
     meta ?? null,
+    allowFrames === true,
     dataset ?? null,
     snapshot ?? null,
     ...(components?.length ? [components] : []),
@@ -372,7 +383,9 @@ const defaultRequestFrame = (callback: () => void): (() => void) => {
 /**
  * Owns one frame's document and message channel (03 · Rendering, M1-19 protocol).
  *
- * - The iframe is sandboxed with `FRAME_SANDBOX` and loaded through `srcdoc`.
+ * - The iframe is sandboxed with `FRAME_SANDBOX`. Pages that allow nested frames start at the
+ *   render origin's shell so they can have their own frame policy. Only a pending load supplies
+ *   HTML to that shell, once. Other pages load through `srcdoc` and inherit the editor policy.
  * - Every `ready` from the iframe window starts a new channel: a fresh frame id is sent in `init`,
  *   so messages of an earlier document (or an earlier load of the same one) no longer match.
  * - `css`, `managedCss` and token sheet changes are sent as `replaceSheet`, and token attribute
@@ -390,8 +403,8 @@ const defaultRequestFrame = (callback: () => void): (() => void) => {
  *   iframe shows another document than the target's (e.g. a page switch whose source has not
  *   synced yet).
  * - A `ready` the host did not cause is handled at most once per `HANDSHAKE_MIN_INTERVAL_MS`.
- * - Navigation away from the `srcdoc` is detected by counting documents, not by asking the page:
- *   a `srcdoc` load fires one `load` event, and every later one means the frame navigated (a
+ * - Navigation away from the page is detected by counting documents, not by asking the page:
+ *   writing the page fires one `load` event, and every later one means the frame navigated (a
  *   navigation blocked by the editor CSP still fires one in Chromium, for its error page, and in
  *   WebKit). Each document of ours posts one `ready`, from the runtime script before any page
  *   code runs, so a busy page cannot delay it. Each `load` is matched with one `ready` on its own:
@@ -402,13 +415,14 @@ const defaultRequestFrame = (callback: () => void): (() => void) => {
  *   switch) is loaded; a page that keeps navigating is only flagged. New content pending when a
  *   check fails is loaded normally instead. The frame window is cross-origin either way (sandbox
  *   without `allow-same-origin`), so its location cannot tell our document from another one.
- * - Known limitations: a navigation started while the `srcdoc` is still loading replaces its only
+ * - Known limitations: a navigation started while the page is still loading replaces its only
  *   `load` event and is not detected; a `ready` forged by page code just before it navigates
  *   hides that navigation; Firefox fires no `load` for a blocked navigation (the document stays).
  *   In every case the editor CSP still blocks the request; only the restore is missed.
  */
 export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
   iframe,
+  shellUrl,
   compose,
   messages = window,
   onThumbnail,
@@ -430,14 +444,15 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
   let latest: FrameDocumentInput | null = null;
   let latestDocumentId = "";
   let shownHtml = "";
+  let pendingShellHtml: string | null = null;
   const classOverrides = new Map<string, string | null>();
   let loadedKey: string | null = null;
   /** The document the iframe shows (loaded, plus the sheets swapped in since). */
   let shownDocumentId: string | null = null;
-  /** Sheets as written in the loaded `srcdoc`, and as they should be now. */
+  /** Sheets as written in the loaded document, and as they should be now. */
   let composedSheets: Sheets = {};
   let wantedSheets: Sheets = {};
-  /** The `<html>` token attributes in the loaded `srcdoc`, and as they should be now. */
+  /** The `<html>` token attributes in the loaded document, and as they should be now. */
   let composedAttributes = "[]";
   let wantedAttributes = "[]";
   let reloadTimer: ReturnType<typeof setTimeout> | null = null;
@@ -482,7 +497,7 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
   let awaitingReady = false;
   let lastUnaskedReadyAt = -Infinity;
   let readyTimer: ReturnType<typeof setTimeout> | null = null;
-  /** `load` events since the last `srcdoc` was set. */
+  /** `load` events since the last page document was supplied. */
   let loadEvents = 0;
   /** The latest `load` still waiting for its `ready`, and until when a late one counts. */
   let unmatchedLoad: { until: number } | null = null;
@@ -597,17 +612,22 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
     checkTimer = null;
   };
 
-  const load = (input: FrameDocumentInput, restore = false) => {
-    dropPendingSize();
-    cancelCheck();
-    finishPick?.(null);
-    frameId = null;
-    pendingCapture = null;
-    dropInspectPending();
+  const expectDocument = () => {
     awaitingReady = true;
     loadEvents = 0;
     unmatchedLoad = null;
     earlyReadyAt = null;
+  };
+
+  const load = (input: FrameDocumentInput, restore = false) => {
+    dropPendingSize();
+    cancelCheck();
+    if (readyTimer !== null) clearTimeout(readyTimer);
+    readyTimer = null;
+    finishPick?.(null);
+    frameId = null;
+    pendingCapture = null;
+    dropInspectPending();
     if (!restore) restored = false;
     if (!restore && state.navigated) setState({ ...state, navigated: false });
     shownHtml = input.source.html;
@@ -625,7 +645,15 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
     // The channel of the old document is gone: so is its outcome and its recording.
     dropRecording();
     if (state.snapshot) setState({ ...state, snapshot: null });
-    iframe.srcdoc = compose(input);
+    const html = compose(input);
+    if (shellUrl) {
+      pendingShellHtml = html;
+      iframe.removeAttribute("srcdoc");
+      iframe.src = shellUrl;
+    } else {
+      expectDocument();
+      iframe.srcdoc = html;
+    }
   };
 
   const applySize = () => {
@@ -677,11 +705,11 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
   };
 
   /**
-   * The first `load` after setting `srcdoc` is that document's. Any later one is a navigation: to
-   * our document again (`location.reload()`, its runtime says `ready` again) or to another one.
+   * Skip the shell's own load. The first `load` after supplying the page belongs to it. Later
+   * loads are navigations, each of which needs a matching runtime `ready`.
    */
   const onLoad = () => {
-    if (disposed) return;
+    if (disposed || pendingShellHtml !== null) return;
     loadEvents += 1;
     cancelCheck();
     const now = Date.now();
@@ -945,6 +973,20 @@ export function createFrameHost<Target extends CaptureTarget = CaptureTarget>({
   };
 
   const onMessage = (event: MessageEvent) => {
+    if (pendingShellHtml !== null) {
+      const target = iframe.contentWindow;
+      if (!target || event.source !== target || !isShellReady(event.data)) return;
+      const message: ShellDocument = {
+        channel: SHELL_CHANNEL,
+        type: SHELL_DOCUMENT,
+        html: pendingShellHtml,
+      };
+      pendingShellHtml = null;
+      expectDocument();
+      // The sandbox gives the shell an opaque origin.
+      target.postMessage(message, "*");
+      return;
+    }
     const message = readFrameMessage(event, {
       source: iframe.contentWindow,
       frameId: frameId ?? "",
