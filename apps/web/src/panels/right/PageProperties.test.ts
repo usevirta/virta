@@ -1,9 +1,14 @@
 import { composeFrameDocument } from "@virta/render";
 import { addPage, DocId, PageId, type ProjectDocAccessor } from "@virta/schema";
-import { addPageMetaTag, setPageTitle, type PageOpsContext } from "@virta/schema/ops";
+import {
+  addPageMetaTag,
+  setPageAllowFrames,
+  setPageTitle,
+  type PageOpsContext,
+} from "@virta/schema/ops";
 import { emptyProject } from "@virta/schema/ops/test-utils";
 import { describe, expect, it } from "vitest";
-import { readFramePage } from "../../canvas/frame/frame-props";
+import { readFramePage, sameFramePage } from "../../canvas/frame/frame-props";
 
 const PAGE = PageId.parse("page00000001");
 
@@ -42,6 +47,20 @@ function composedHead(project: ProjectDocAccessor): string {
 }
 
 describe("page properties in the composed document", () => {
+  it("updates the frame when the page starts or stops allowing embedded frames", () => {
+    const { project, ops } = setup();
+    const initial = readFramePage(project, PAGE);
+    expect(initial?.allowFrames).toBeUndefined();
+    setPageAllowFrames(ops, PAGE, true);
+    const allowed = readFramePage(project, PAGE);
+    expect(allowed?.allowFrames).toBe(true);
+    expect(sameFramePage(initial, allowed)).toBe(false);
+    setPageAllowFrames(ops, PAGE, false);
+    const blocked = readFramePage(project, PAGE);
+    expect(sameFramePage(allowed, blocked)).toBe(false);
+    expect(sameFramePage(initial, blocked)).toBe(true);
+  });
+
   it("puts the page title and meta tags in the frame head", () => {
     const { project, ops } = setup();
     expect(composedHead(project)).not.toContain("<title>");

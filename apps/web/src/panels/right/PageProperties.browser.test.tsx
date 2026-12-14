@@ -123,6 +123,18 @@ describe("PageProperties", () => {
     expect(stored()?.deterministic).toBe(false);
   });
 
+  it("explains the permission and writes it only while enabled", async () => {
+    const { stored } = await setup();
+    const toggle = page.getByRole("switch", { name: "Allow embedded frames" });
+    await expect.element(toggle).not.toBeChecked();
+    await expect.element(toggle).toHaveAccessibleDescription(/Page content can reach those sites/);
+    await toggle.click({ force: true });
+    expect(stored()?.allowFrames).toBe(true);
+    await expect.element(toggle).toBeChecked();
+    await toggle.click({ force: true });
+    expect(stored()).not.toHaveProperty("allowFrames");
+  });
+
   it("follows a change made elsewhere and puts the stored value back on Escape", async () => {
     const { project, stored } = await setup();
     project.pages.at(PAGE)?.set("name", "Bag", "system");
@@ -137,6 +149,9 @@ describe("PageProperties", () => {
     await setup(true);
     await expect.element(field("Name")).toBeDisabled();
     await expect.element(page.getByRole("combobox", { name: "Type" })).toBeDisabled();
+    await expect
+      .element(page.getByRole("switch", { name: "Allow embedded frames" }))
+      .toBeDisabled();
     expect(page.getByRole("button", { name: "Add meta tag" }).query()).toBeNull();
   });
 });

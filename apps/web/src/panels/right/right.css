@@ -337,7 +337,8 @@
   gap: 6px;
 }
 
-.pgp-toggle {
+.v-prop.pgp-toggle {
+  grid-template-columns: 1fr auto;
   margin-top: 8px;
 }
 

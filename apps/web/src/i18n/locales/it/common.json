@@ -1324,7 +1324,9 @@
     "addTag": "Aggiungi meta tag",
     "removeTag": "Rimuovi il meta tag {{n}}",
     "deterministic": "Deterministica",
-    "deterministicHint": "Date, numeri casuali e timer si ripetono uguali negli snapshot."
+    "deterministicHint": "Date, numeri casuali e timer si ripetono uguali negli snapshot.",
+    "allowFrames": "Consenti frame incorporati",
+    "allowFramesHint": "Il codice della pagina può caricare iframe da qualsiasi sito HTTPS e da URL blob: e data:. Il contenuto della pagina può raggiungere quei siti."
   },
   "frameProps": {
     "title": "Frame",

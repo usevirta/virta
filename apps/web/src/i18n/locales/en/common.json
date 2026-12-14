@@ -1301,7 +1301,9 @@
     "addTag": "Add meta tag",
     "removeTag": "Remove meta tag {{n}}",
     "deterministic": "Deterministic",
-    "deterministicHint": "Dates, random numbers and timers replay the same way in snapshots."
+    "deterministicHint": "Dates, random numbers and timers replay the same way in snapshots.",
+    "allowFrames": "Allow embedded frames",
+    "allowFramesHint": "Page code may load iframes from any HTTPS site and from blob: and data: URLs. Page content can reach those sites."
   },
   "frameProps": {
     "title": "Frame",

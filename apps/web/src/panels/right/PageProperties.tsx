@@ -12,13 +12,14 @@ import {
   MAX_PAGE_META_TAGS,
   removePageMetaTag,
   renamePage,
+  setPageAllowFrames,
   setPageDeterministic,
   setPageKind,
   setPageMetaTag,
   setPageTitle,
   type PageOpsContext,
 } from "@virta/schema/ops";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useYValue } from "../../collab/useYValue";
 import { useT } from "../../i18n/hooks";
 import { Button, Icon, Input, Prop, Section, Select, Toggle } from "../../ui";
@@ -92,11 +93,12 @@ export function TextField({ id, label, value, onCommit, placeholder, disabled }:
 
 /**
  * Page section of a selected frame (04 · Page structure): the properties of the page it shows,
- * shared by every frame of that page. Name, type, document title, meta tags and deterministic
- * replay; the frame recomposes its `<head>` when they change. Each change is one user transaction.
+ * shared by every frame of that page. Each change to the metadata, replay or embedded frame
+ * permission is one user transaction.
  */
 export function PageProperties({ project, boardId, frameId, pageOps, readOnly = false }: Props) {
   const t = useT("common");
+  const framesHint = useId();
   const node = project.boards.at(boardId)?.record("nodes")?.at(frameId)?.y ?? null;
   // The frame may switch to another page: follow it.
   const pageId =
@@ -229,6 +231,20 @@ export function PageProperties({ project, boardId, frameId, pageOps, readOnly = 
         />
       </Prop>
       <p className="v-micro pgp-hint">{t("pageProps.deterministicHint")}</p>
+      <Prop label={t("pageProps.allowFrames")} className="pgp-toggle">
+        <Toggle
+          label={t("pageProps.allowFrames")}
+          aria-describedby={framesHint}
+          checked={page.allowFrames === true}
+          disabled={readOnly}
+          onChange={(event) => {
+            setPageAllowFrames(pageOps, id, event.target.checked);
+          }}
+        />
+      </Prop>
+      <p id={framesHint} className="v-micro pgp-hint">
+        {t("pageProps.allowFramesHint")}
+      </p>
     </Section>
   );
 }
