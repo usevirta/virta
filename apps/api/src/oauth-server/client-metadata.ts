@@ -65,6 +65,27 @@ export function isLoopbackUrl(url: URL): boolean {
   return LOOPBACK_HOSTS.has(url.hostname);
 }
 
+/**
+ * Whether a requested redirect URI matches a registered one. Exact match, except that an http
+ * loopback URI accepts any port: native clients listen on an ephemeral port (RFC 8252, 7.3).
+ */
+export function redirectUriMatches(registered: string, requested: string): boolean {
+  if (registered === requested) return true;
+  let want: URL;
+  let got: URL;
+  try {
+    want = new URL(registered);
+    got = new URL(requested);
+  } catch {
+    return false;
+  }
+  if (want.protocol !== "http:" || got.protocol !== "http:" || !isLoopbackUrl(want)) return false;
+  if (!isAllowedRedirectUri(requested)) return false;
+  return (
+    got.hostname === want.hostname && got.pathname === want.pathname && got.search === want.search
+  );
+}
+
 const MetadataDocument = z
   .object({
     client_id: z.string(),

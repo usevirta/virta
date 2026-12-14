@@ -45,6 +45,7 @@ import {
   CLIENT_METADATA_RESOLVER,
   isAllowedRedirectUri,
   isLoopbackUrl,
+  redirectUriMatches,
   type ClientMetadata,
   type ClientMetadataResolver,
 } from "./client-metadata";
@@ -290,8 +291,11 @@ export class OAuthServerService {
       throw error;
     }
     const redirectUri = query.redirect_uri;
-    // Exact match against the registered URIs.
-    if (redirectUri === undefined || !client.redirectUris.includes(redirectUri)) {
+    // Exact match against the registered URIs, any port on a loopback one.
+    if (
+      redirectUri === undefined ||
+      !client.redirectUris.some((registered) => redirectUriMatches(registered, redirectUri))
+    ) {
       return consent({ error: "invalid_redirect_uri" });
     }
     // Anyone can register a client with any https callback: errors before the user's consent

@@ -7,6 +7,7 @@ import {
   isClientIdUrl,
   isPublicAddress,
   parseClientMetadata,
+  redirectUriMatches,
 } from "./client-metadata";
 import { OAuthProtocolError } from "./oauth-errors";
 import type { AddressInfo } from "node:net";
@@ -48,6 +49,33 @@ describe("client ids and redirect URIs", () => {
     expect(isAllowedRedirectUri("http://app.example/cb")).toBe(false);
     expect(isAllowedRedirectUri("https://app.example/cb#frag")).toBe(false);
     expect(isAllowedRedirectUri("javascript:alert(1)")).toBe(false);
+  });
+
+  it("lets a loopback redirect URI use any port and nothing else vary", () => {
+    expect(redirectUriMatches("http://localhost/callback", "http://localhost:53123/callback")).toBe(
+      true,
+    );
+    expect(redirectUriMatches("http://127.0.0.1/callback", "http://127.0.0.1:8080/callback")).toBe(
+      true,
+    );
+    expect(redirectUriMatches("http://127.0.0.1:4000/cb", "http://127.0.0.1:5000/cb")).toBe(true);
+    expect(redirectUriMatches("https://app.example/cb", "https://app.example/cb")).toBe(true);
+    expect(redirectUriMatches("http://localhost/callback", "http://localhost:53123/other")).toBe(
+      false,
+    );
+    expect(redirectUriMatches("http://localhost/callback", "http://127.0.0.1:53123/callback")).toBe(
+      false,
+    );
+    expect(redirectUriMatches("http://localhost/callback", "http://localhost:1/callback?x=1")).toBe(
+      false,
+    );
+    expect(redirectUriMatches("http://localhost/callback", "https://localhost:1/callback")).toBe(
+      false,
+    );
+    expect(redirectUriMatches("https://app.example/cb", "https://app.example:8443/cb")).toBe(false);
+    expect(
+      redirectUriMatches("http://localhost/callback", "http://user@localhost:1/callback"),
+    ).toBe(false);
   });
 });
 
