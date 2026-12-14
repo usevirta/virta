@@ -16,8 +16,12 @@ ENV VITE_RENDER_ORIGIN_URL=$VITE_RENDER_ORIGIN_URL
 ARG VITE_MCP_URL=http://localhost:3103
 ENV VITE_MCP_URL=$VITE_MCP_URL
 RUN pnpm --filter @virta/web build
+# Use the same public render origin for the app bundle and nginx's frame policy.
+RUN APP_CSP="$(node --import tsx scripts/print-app-csp.ts)" && \
+    sed "s|__APP_CSP__|$APP_CSP|g" docker/web/nginx.conf > /repo/nginx.conf && \
+    ! grep -q '__APP_CSP__' /repo/nginx.conf
 
 FROM nginx:1-alpine
-COPY docker/web/nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=build /repo/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /repo/apps/web/dist /usr/share/nginx/html
 EXPOSE 80

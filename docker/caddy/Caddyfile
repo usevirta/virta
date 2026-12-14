@@ -5,11 +5,11 @@
 }
 
 :80 {
-	# App document policy: APP_CSP in packages/render/src/csp.ts (scripts/editor-csp.test.ts).
+	# App document policy from appCsp in packages/render/src/csp.ts (scripts/editor-csp.test.ts).
 	# frame-ancestors and X-Frame-Options: no other site may frame the app (clickjacking).
 	# Deferred, so they replace the copies nginx sends instead of being added next to them.
 	header {
-		Content-Security-Policy "frame-src 'none'; child-src 'none'; worker-src 'self'; frame-ancestors 'none'"
+		Content-Security-Policy "frame-src {$VIRTA_FRAME_SHELL_URL}; child-src {$VIRTA_FRAME_SHELL_URL}; worker-src 'self'; frame-ancestors 'none'"
 		X-Frame-Options "DENY"
 		defer
 	}

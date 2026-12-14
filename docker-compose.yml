@@ -254,6 +254,7 @@ services:
     environment:
       <<: *app-env
       RENDER_ORIGIN_PORT: "3005"
+      RENDER_FRAME_ANCESTORS: ${RENDER_FRAME_ANCESTORS:-}
       # Asset URL signing key, deployment-specific with no default: set RENDER_SIGNING_SECRET in .env
       # (openssl rand -hex 32). In production the API and render origin refuse to start without it. Not
       # `:?` here: that would also break `docker compose up` of the infrastructure services alone.
@@ -296,6 +297,8 @@ services:
   proxy:
     profiles: [app]
     image: caddy:2-alpine
+    environment:
+      VIRTA_FRAME_SHELL_URL: http://localhost:${RENDER_ORIGIN_HOST_PORT:-3105}/frame-shell
     volumes:
       - ./docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
     ports:

@@ -2,6 +2,14 @@
 
 The Compose app profile serves Virta at `http://localhost:8180`. Email links are enabled by default and arrive in [Mailpit](http://localhost:8035). The [setup guide](../apps/site/src/Setup.tsx) covers storage, migrations and the app profile.
 
+## Public render origin
+
+Embedded frames require a separate render origin that browsers can reach. Compose uses `http://localhost:3105` by default and derives both web and proxy settings from `RENDER_ORIGIN_HOST_PORT`.
+
+For a public deployment, set the web build argument `VITE_RENDER_ORIGIN_URL=https://render.example.com` and the Caddy proxy environment variable `VIRTA_FRAME_SHELL_URL=https://render.example.com/frame-shell`. Rebuild web and recreate the proxy together when the origin changes. Keep the exact path in the proxy policy so the editor can load only the shell.
+
+To restrict which sites may embed the shell, set `RENDER_FRAME_ANCESTORS` on the render origin to a comma-separated list of web origins, for example `https://app.example.com,https://preview.example.com`. Leaving it empty omits the shell’s `frame-ancestors` directive.
+
 ## Add Authentik
 
 1. Create a confidential OAuth2/OpenID provider and an application with the slug `virta`. Enable authorization code with PKCE (S256), select an asymmetric signing key and grant the openid, email and profile scopes.

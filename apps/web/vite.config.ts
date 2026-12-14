@@ -1,12 +1,17 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { APP_CSP } from "@virta/render/csp";
+import { appCsp } from "@virta/render/csp";
+import { frameShellUrl } from "@virta/render/frame-shell";
 import react from "@vitejs/plugin-react";
 import { build, defineConfig, type Plugin } from "vite";
 
-/** The app document's policy (see `APP_CSP`); nginx and Caddy send the same headers. */
-const headers = { "Content-Security-Policy": APP_CSP, "X-Frame-Options": "DENY" };
+/** The app document's policy for dev and preview. nginx and Caddy send the same headers. */
+const renderOrigin = process.env.VITE_RENDER_ORIGIN_URL || "http://localhost:3105";
+const headers = {
+  "Content-Security-Policy": appCsp(frameShellUrl(renderOrigin)),
+  "X-Frame-Options": "DENY",
+};
 
 const ENGINE_MODULE = "virtual:virta-component-engine";
 const COMPONENTS_DIR = fileURLToPath(new URL("../../packages/components", import.meta.url));

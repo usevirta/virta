@@ -154,6 +154,13 @@ docker compose --profile app up -d --build api`}</Snippet>
         editor.
       </p>
       <p>
+        Embedded frames need a public render origin. Build the web app with{" "}
+        <code>VITE_RENDER_ORIGIN_URL=https://render.example.com</code> and set{" "}
+        <code>VIRTA_FRAME_SHELL_URL=https://render.example.com/frame-shell</code> on the proxy. To
+        limit which sites can embed the shell, set <code>RENDER_FRAME_ANCESTORS</code> on the render
+        origin to a comma-separated list of web origins.
+      </p>
+      <p>
         Review <code>docker-compose.yml</code> and <code>docker/caddy/Caddyfile</code> directly. The
         profile hardcodes local origins, Mailpit and frontend build arguments. Editing only the
         host-run URLs in <code>.env</code> won’t change them.
