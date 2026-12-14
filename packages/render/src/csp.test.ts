@@ -40,6 +40,19 @@ describe("buildFrameCsp", () => {
     );
   });
 
+  it("adds only frame-src when nested frames are enabled", () => {
+    const input = {
+      renderOrigin: "https://r.test",
+      importOrigins: ["https://cdn.test"],
+      importGrants: [{ origin: "https://assets.test", connect: true }],
+    };
+    const policy = buildFrameCsp(input);
+    expect(buildFrameCsp({ ...input, allowFrames: false })).toBe(policy);
+    expect(buildFrameCsp({ ...input, allowFrames: true })).toBe(
+      `${policy}; frame-src blob: data: https:`,
+    );
+  });
+
   it("orders import origins stably", () => {
     const a = buildFrameCsp({
       renderOrigin: "https://r.test",

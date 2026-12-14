@@ -128,6 +128,18 @@ describe("composeFrameDocument snapshots", () => {
     `);
   });
 
+  it("allows nested frames only in the opted-in editor policy and leaves exports unchanged", () => {
+    const enabled = { ...full, allowFrames: true };
+    const original = composeFrameDocument(full);
+    expect(composeFrameDocument({ ...full, allowFrames: false })).toBe(original);
+    expect(composeFrameDocument(enabled)).toBe(
+      original.replace("form-action 'none'", "form-action 'none'; frame-src blob: data: https:"),
+    );
+    expect(composeFrameDocument({ ...enabled, mode: "export" })).toBe(
+      composeFrameDocument({ ...full, mode: "export" }),
+    );
+  });
+
   it("composes the export of a page with every part", () => {
     // Editor-only fields left in the input are ignored in export mode.
     expect(composeFrameDocument({ ...full, mode: "export" })).toMatchInlineSnapshot(`

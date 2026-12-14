@@ -1,6 +1,6 @@
 /**
- * Content Security Policy for frame documents (14 · Security): user code may reach the network
- * only through the render origin and the domains declared by the project imports.
+ * Content Security Policy for frame documents (14 · Security). The render origin and project
+ * imports determine resource access. Pages may separately opt into embedding other documents.
  */
 
 /** DNS host made only of CSP host-chars (letters, digits, `-`) separated by dots. */
@@ -35,7 +35,10 @@ export function normalizeImportOrigin(value: string): string | null {
  * development). Throws on anything else: the value comes from configuration, not from users.
  */
 export function normalizeRenderOrigin(value: string): string {
-  const origin = parseOrigin(value, ["https:", "http:"]);
+  // URL would silently discard dot segments and empty query or fragment delimiters.
+  const origin = /^https?:\/\/[^/?#@\\\s]+\/?$/i.test(value.trim())
+    ? parseOrigin(value, ["https:", "http:"])
+    : null;
   if (origin === null) throw new Error(`Invalid render origin: ${value}`);
   return origin;
 }
@@ -48,6 +51,8 @@ export interface ImportOriginGrant {
 }
 
 export interface FrameCspInput {
+  /** Allow nested frames only on pages that explicitly opt in. */
+  allowFrames?: boolean;
   /** Normalized render origin. */
   renderOrigin: string;
   /** Normalized import origins; deduplicated and sorted here for a stable output. */
@@ -59,6 +64,9 @@ export interface FrameCspInput {
    */
   importGrants?: readonly ImportOriginGrant[];
 }
+
+/** Shared by the frame shell's response header and the page's meta policy. */
+export const NESTED_FRAME_SOURCES = "blob: data: https:";
 
 /**
  * Builds the policy delivered through `<meta http-equiv="Content-Security-Policy">`.
@@ -73,11 +81,14 @@ export interface FrameCspInput {
  * - `frame-ancestors`, `report-uri` and `sandbox` are ignored in a meta policy and are not
  *   emitted; the iframe `sandbox` attribute is set by the host. A `srcdoc` document also inherits
  *   the embedding app's policy, so both apply.
+ * - Only `frame-src` changes for pages that allow nested frames. No `child-src` here: it would
+ *   also grant sources to workers. The shell header blocks workers explicitly.
  */
 export function buildFrameCsp({
   renderOrigin,
   importOrigins,
   importGrants = [],
+  allowFrames = false,
 }: FrameCspInput): string {
   const sources = (extra: readonly string[]) =>
     [
@@ -100,17 +111,21 @@ export function buildFrameCsp({
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'none'",
+    ...(allowFrames === true ? [`frame-src ${NESTED_FRAME_SOURCES}`] : []),
   ].join("; ");
 }
 
 /**
- * Policy of the editor document itself, sent as a header by the Vite dev server, nginx and Caddy
- * (one value for all three, checked by `scripts/editor-csp.test.ts`). It bounds where frames can
- * go (14 · Security): a frame is loaded from `srcdoc`, which `frame-src` never blocks (Chromium,
- * Firefox and WebKit load `about:srcdoc` under `frame-src 'none'`), while every later navigation
- * of the frame (`location`, `<meta http-equiv="refresh">`, links, form submissions) is checked
- * against this policy and blocked before any request is sent. No frame loads another document, so
- * no source is allowed, not even the editor's own origin.
+ * The editor's header bounds navigations of its direct frames, including those initiated by
+ * page code (14 · Security). Ordinary pages load from `srcdoc`, which works even under
+ * `frame-src 'none'`. They inherit this policy and can only tighten it with their own meta CSP.
+ *
+ * A page that allows nested frames instead starts at the render origin's frame shell. A URL
+ * load gives the document its own response policy, so its meta CSP can allow nested frames
+ * without granting those destinations to the editor's direct children. The host supplies the
+ * composed document only for a shell load it initiated. A page navigating itself there gets
+ * an empty shell. The sole source is the exact shell path (queries do not affect CSP matching),
+ * never the whole render origin, which also serves assets. Without a shell URL only srcdoc works.
  *
  * - `child-src` repeats `frame-src` for browsers that only know the CSP Level 2 directive;
  *   `worker-src` keeps the editor's own workers (Monaco, formatting), served from its origin,
@@ -118,7 +133,12 @@ export function buildFrameCsp({
  * - Nothing else: a `srcdoc` document inherits this policy on top of its own (`buildFrameCsp`),
  *   so any further directive here would also constrain page code.
  */
-export const EDITOR_CSP = "frame-src 'none'; child-src 'none'; worker-src 'self'";
+export function editorCsp(frameShellUrl: string | null): string {
+  const source = frameShellUrl ?? "'none'";
+  return `frame-src ${source}; child-src ${source}; worker-src 'self'`;
+}
+
+export const EDITOR_CSP = editorCsp(null);
 
 /**
  * Policy the web app's documents are served with: the editor policy, and no page of any other
@@ -126,4 +146,8 @@ export const EDITOR_CSP = "frame-src 'none'; child-src 'none'; worker-src 'self'
  * loaded from `srcdoc` are not affected: `frame-ancestors` never applies to local URLs.
  * `X-Frame-Options: DENY` is sent next to it for browsers without `frame-ancestors`.
  */
-export const APP_CSP = `${EDITOR_CSP}; frame-ancestors 'none'`;
+export function appCsp(frameShellUrl: string | null): string {
+  return `${editorCsp(frameShellUrl)}; frame-ancestors 'none'`;
+}
+
+export const APP_CSP = appCsp(null);

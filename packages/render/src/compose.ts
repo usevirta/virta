@@ -74,6 +74,8 @@ interface ComposeFrameCommon {
 
 export interface ComposeEditorFrameInput extends ComposeFrameCommon {
   mode: "editor";
+  /** Allow nested frames in the page's meta policy when loaded through the frame shell. */
+  allowFrames?: boolean;
   /** Origin serving assets and the runtime, e.g. `https://render.example.com`. */
   renderOrigin: string;
   /** Runtime bundle version: the 16 hex chars of `/runtime/<sha256-16>.js`. */
@@ -147,7 +149,7 @@ function isAllowedModuleUrl(url: string, origins: ReadonlySet<string>): boolean 
 }
 
 /**
- * Composes the full HTML document of a frame, loaded as the iframe `srcdoc`. Pure and
+ * Composes the full HTML document of a frame, loaded as `srcdoc` or by the frame shell. Pure and
  * deterministic: the same input always yields the same string, in browsers and in Node.
  *
  * Order: doctype; `<html>` with mode attributes; `<head>` with charset, viewport, CSP, the
@@ -194,7 +196,16 @@ export function composeFrameDocument(input: ComposeFrameInput): string {
       .filter((origin): origin is string => origin !== null);
     const importGrants = grantedImportOrigins(input.imports ?? [], input.importAllowlist ?? []);
     allowedModuleOrigins = new Set([renderOrigin, ...importOrigins]);
-    head.push(cspMetaElement(buildFrameCsp({ renderOrigin, importOrigins, importGrants })));
+    head.push(
+      cspMetaElement(
+        buildFrameCsp({
+          renderOrigin,
+          importOrigins,
+          importGrants,
+          allowFrames: input.allowFrames,
+        }),
+      ),
+    );
     if (input.snapshot && input.snapshotEngine) {
       head.push(snapshotEngineScript(renderOrigin, input.snapshotEngine));
     }
