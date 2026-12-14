@@ -9,7 +9,12 @@ import { SvgLayers, type LayerEntry } from "./whiteboard/SvgLayers";
 import type { BoardId, ProjectDocAccessor } from "@virta/schema";
 import "./nodes/nodes.css";
 
-type Props = { project: ProjectDocAccessor; boardId: BoardId };
+type Props = {
+  project: ProjectDocAccessor;
+  boardId: BoardId;
+  /** Override the number of frames that can display live pages at once. */
+  liveLimit?: number;
+};
 
 type Entry = LayerEntry;
 
@@ -51,10 +56,10 @@ const NodeView = memo(function NodeView({
  * Draws the nodes of a board in z-order (first = bottom), in board coordinates; it goes inside the
  * viewport layer. Frames are HTML; whiteboard nodes are SVG layers between them. The list re-renders only when nodes appear, disappear or reorder.
  */
-export function NodeLayer({ project, boardId }: Props) {
+export function NodeLayer({ project, boardId, liveLimit }: Props) {
   // Decides which frames get a live iframe (03 · Rendering).
   const camera = useContext(CameraContext);
-  const virtualizer = useMemo(() => createVirtualizer(camera), [camera]);
+  const virtualizer = useMemo(() => createVirtualizer(camera, liveLimit), [camera, liveLimit]);
   useLayoutEffect(() => virtualizer.connect(), [virtualizer]);
   const board = project.boards.at(boardId);
   const entries =

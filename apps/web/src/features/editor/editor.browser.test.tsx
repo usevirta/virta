@@ -11,6 +11,7 @@ import {
   projectDoc,
 } from "@virta/schema";
 import { createNode, readBoards } from "@virta/schema/ops";
+import { frame as makeFrame } from "@virta/schema/ops/test-utils";
 import { readUiPrefs } from "@virta/schema/ui-prefs";
 import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -112,8 +113,7 @@ afterEach(() => {
 });
 
 describe("editor route", () => {
-  it("fits the board and opens the topmost tapped frame in the same tab on a phone", async () => {
-    await page.viewport(390, 844);
+  function boardWithPage() {
     const collab = fakeCollab(projectFixture(), { status: "synced" });
     const project = projectDoc(collab.doc);
     const board = readBoards(project)[0];
@@ -133,6 +133,25 @@ describe("editor route", () => {
       },
       "system",
     );
+    return { collab, project, board, pageId };
+  }
+
+  it("limits the same five visible frames to four live pages on a phone", async () => {
+    const { collab, project, board, pageId } = boardWithPage();
+    for (let i = 0; i < 5; i++) {
+      createNode(project, board.id, makeFrame(newId(), { pageId, y: i * 60 }));
+    }
+    await open(collab);
+    const live = () => document.querySelectorAll(".nd-frame iframe").length;
+    await expect.poll(live).toBe(5);
+    await page.viewport(390, 844);
+    await expect.poll(live).toBe(4);
+    expect(document.querySelectorAll(".nd-frame")).toHaveLength(5);
+  });
+
+  it("fits the board and opens the topmost tapped frame in the same tab on a phone", async () => {
+    await page.viewport(390, 844);
+    const { collab, project, board, pageId } = boardWithPage();
     const top = NodeId.parse(newId());
     for (const id of [NodeId.parse(newId()), top]) {
       createNode(project, board.id, {

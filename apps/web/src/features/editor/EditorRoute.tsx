@@ -877,7 +877,11 @@ export function EditorRoute({
                                 <PrototypeContext value={prototype}>
                                   <CommentFrames value={comments.context}>
                                     <RecorderHost value={recorderHost}>
-                                      <NodeLayer project={doc.project} boardId={currentBoard.id} />
+                                      <NodeLayer
+                                        project={doc.project}
+                                        boardId={currentBoard.id}
+                                        liveLimit={compact ? 4 : undefined}
+                                      />
                                     </RecorderHost>
                                   </CommentFrames>
                                 </PrototypeContext>

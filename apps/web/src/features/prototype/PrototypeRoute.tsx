@@ -8,6 +8,7 @@ import { AssetUrlStoreContext, useProjectAssetUrls } from "../../canvas/frame/us
 import { ProjectDocIdContext, SubdocPoolContext } from "../../collab/usePageSource";
 import { useProjectDoc } from "../../collab/useProjectDoc";
 import { useT } from "../../i18n/hooks";
+import { useSmallScreen } from "../../ui";
 import { useUser } from "../auth/auth-context";
 import {
   ImportAllowlistContext,
@@ -46,6 +47,7 @@ export function PrototypeRoute() {
 
 function Connected({ project, boardId }: { project: Project; boardId: BoardId }) {
   const share = useContext(ShareNavigation);
+  const small = useSmallScreen();
   useWebAppMeta({ title: project.name, capable: share !== null });
   const doc = useProjectDoc(project.rootDocId);
   const { id: userId } = useUser();
@@ -84,9 +86,11 @@ function Connected({ project, boardId }: { project: Project; boardId: BoardId })
               boardId={boardId}
               frame={frame}
               start={start}
-              close={() => {
-                if (share) return share(projectPath(project.id));
-                void navigate(projectPath(project.id), { replace: true });
+              close={(frameId) => {
+                let path = projectPath(project.id);
+                if (small) path += `?${new URLSearchParams({ board: boardId, frame: frameId })}`;
+                if (share) return share(path);
+                void navigate(path, { replace: true });
               }}
             />
           </ImportAllowlistContext>

@@ -44,3 +44,20 @@
   width: auto;
   min-width: 112px;
 }
+
+@media (width <= 699px), (pointer: coarse) and (height <= 499px) {
+  .app-topbar {
+    gap: var(--sp-2);
+    padding-inline: var(--sp-3);
+  }
+
+  .app-main {
+    padding: var(--sp-4) var(--sp-3);
+  }
+
+  /* Keep a single gutter and let the project list scroll within the grid track. */
+  .app-main .ws-home {
+    min-width: 0;
+    padding-inline: 0;
+  }
+}

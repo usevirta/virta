@@ -32,7 +32,8 @@ type Props = {
   boardId: BoardId;
   frame?: string | null;
   start?: string | null;
-  close: () => void;
+  /** The frame on top when playback ends, including any open overlay. */
+  close: (frameId: NodeId) => void;
 };
 const same = <T,>(a: T, b: T) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -104,7 +105,7 @@ function Player({
   flows,
   points,
   initial,
-  close,
+  close: onClose,
   startId,
 }: {
   project: ProjectDocAccessor;
@@ -115,7 +116,7 @@ function Player({
   flows: Flow[];
   points: StartingPoint[];
   initial: NodeId;
-  close: () => void;
+  close: Props["close"];
   session?: ViewerSession;
   startId: string;
 }) {
@@ -153,6 +154,7 @@ function Player({
   const stage = useRef<HTMLDivElement>(null);
   const [size, resize] = useState({ width: 0, height: 0 });
   const top = state.layers.at(-1);
+  const close = () => onClose(top?.id ?? state.start);
   const base = devices.find((d) => d.id === state.layers[0]?.id);
   const breakpoint = useYValue(small ? project.meta.y : null, () =>
     readBreakpointName(project, base?.settings.viewport.breakpointId),

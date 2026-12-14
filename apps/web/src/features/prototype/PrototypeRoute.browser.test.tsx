@@ -40,51 +40,72 @@ const user = {
   avatarAssetId: null,
 };
 
+async function openViewer(role: string) {
+  const other = NodeId.parse("frame0000002");
+  const project = projectWith([frame(FRAME), frame(other, { x: 800 })]);
+  const first = createStartingPoint(project, BOARD, { frameId: FRAME, name: "Home" });
+  const second = createStartingPoint(project, BOARD, { frameId: other, name: "Checkout" });
+  addPage(
+    project,
+    {
+      id: PAGE,
+      name: "Welcome",
+      sourceDocId: SOURCE,
+      meta: { tags: [] },
+      attachments: [],
+      datasets: {},
+      kind: "screen",
+      deterministic: false,
+    },
+    "system",
+  );
+  const collab = fakeCollab(project.doc, { status: "synced", readOnly: true });
+  const update = vi.fn();
+  project.doc.on("update", update);
+  const { calls } = await renderApp(
+    `/p/demo/proto/${BOARD}?frame=${other}&start=${second}&extra=discard`,
+    {
+      "GET /auth/me": jsonResponse(user),
+      "GET /projects/demo": jsonResponse({
+        id: "demo",
+        workspaceId: "workspace",
+        name: "Demo",
+        slug: "demo",
+        rootDocId: PROJECT_DOC,
+        role,
+        createdAt: "2026-10-02T10:00:00.000Z",
+        archivedAt: null,
+      }),
+      "GET /workspaces/workspace/import-origins": jsonResponse({ origins: [] }),
+      "GET /projects/demo/libraries/content": jsonResponse([]),
+    },
+    collab,
+  );
+  await expect.poll(() => collab.subdoc(SOURCE)).toBeDefined();
+  return { calls, update, first };
+}
+
+it("centers the current frame on the board after changing flows on a phone", async () => {
+  await page.viewport(390, 844);
+  await openViewer("viewer");
+  const checkout = document.querySelector(".pv-page iframe");
+  await page.getByRole("button", { name: "Prototype controls" }).click();
+  await page.getByRole("button", { name: "Flows" }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Home" }).click();
+  await expect.poll(() => checkout?.isConnected).toBe(false);
+  window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+
+  const home = () => document.querySelector(`[data-node-id="${FRAME}"]`)?.getBoundingClientRect();
+  await expect.poll(() => home()?.width).toBeCloseTo(390 - 2 * 72, 1);
+  expect(home()?.left).toBeCloseTo(72, 1);
+  expect(document.querySelector(".sel-box")).toBeNull();
+});
+
 it.each(["viewer", "guest-view"])(
   "opens a shared start for a %s and copies the newly selected start without writing",
   async (role) => {
-    const other = NodeId.parse("frame0000002");
-    const project = projectWith([frame(FRAME), frame(other)]);
-    const first = createStartingPoint(project, BOARD, { frameId: FRAME, name: "Home" });
-    const second = createStartingPoint(project, BOARD, { frameId: other, name: "Checkout" });
     const write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
-    addPage(
-      project,
-      {
-        id: PAGE,
-        name: "Welcome",
-        sourceDocId: SOURCE,
-        meta: { tags: [] },
-        attachments: [],
-        datasets: {},
-        kind: "screen",
-        deterministic: false,
-      },
-      "system",
-    );
-    const collab = fakeCollab(project.doc, { status: "synced", readOnly: true });
-    const update = vi.fn();
-    project.doc.on("update", update);
-    const { calls } = await renderApp(
-      `/p/demo/proto/${BOARD}?frame=${other}&start=${second}&extra=discard`,
-      {
-        "GET /auth/me": jsonResponse(user),
-        "GET /projects/demo": jsonResponse({
-          id: "demo",
-          workspaceId: "workspace",
-          name: "Demo",
-          slug: "demo",
-          rootDocId: PROJECT_DOC,
-          role,
-          createdAt: "2026-10-02T10:00:00.000Z",
-          archivedAt: null,
-        }),
-        "GET /workspaces/workspace/import-origins": jsonResponse({ origins: [] }),
-        "GET /projects/demo/libraries/content": jsonResponse([]),
-      },
-      collab,
-    );
-    await expect.poll(() => collab.subdoc(SOURCE)).toBeDefined();
+    const { calls, update, first } = await openViewer(role);
     expect(document.title).toBe("Demo");
     expect(document.head.querySelector('meta[name="apple-mobile-web-app-capable"]')).toBeNull();
     expect(document.querySelector(".pv-page iframe")?.getAttribute("title")).toBe("Welcome");
