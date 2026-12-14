@@ -49,7 +49,7 @@ export const editorOptions = {
   actionTimeout: 15_000,
 };
 
-export async function writeTab(page: Page, tab: "HTML" | "CSS", text: string) {
+export async function writeTab(page: Page, tab: "HTML" | "CSS" | "JS", text: string) {
   await page.getByRole("tab", { name: "Code", exact: true }).click();
   await page.getByRole("tab", { name: tab, exact: true }).click();
   const editor = page.getByTestId("code-editor");

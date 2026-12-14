@@ -10,6 +10,7 @@ import {
   type McpCaller,
   type Room,
 } from "./helpers/mcp-client";
+import { embeddedPage } from "./helpers/page-frames";
 
 test.use({ locale: "en-US" });
 
@@ -45,6 +46,52 @@ test.describe("MX full MCP coverage", () => {
   let room: Room;
   test.afterEach(async () => {
     await room?.close();
+  });
+
+  test("page_render paints a blob iframe after page_updateMeta enables frames", async ({
+    playwright,
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    room = await openRoom(playwright, "frames", {});
+    const mcp = room.admin.mcp;
+    const { projectId } = await mcp.call<{ projectId: string }>("project_create", {
+      name: `Embedded frames ${room.run}`,
+    });
+    const { pageId } = await mcp.call<{ pageId: string }>("page_create", {
+      projectId,
+      name: "Embed",
+      sources: embeddedPage,
+    });
+    const target = { projectId, pageId };
+    expect(await mcp.call("page_get", target)).toMatchObject({ allowFrames: false });
+    await mcp.call("page_updateMeta", { ...target, allowFrames: true });
+    expect(await mcp.call("page_get", target)).toMatchObject({ allowFrames: true });
+
+    // The worker can see the new page before the metadata change reaches storage.
+    await expect
+      .poll(
+        async () => {
+          const result = await mcp.persistedRaw("page_render", {
+            ...target,
+            viewport: { width: 320, height: 200 },
+          });
+          const image = result.content.find((block) => block.type === "image");
+          expect(image?.mimeType).toBe("image/png");
+          return page.evaluate(async (data) => {
+            const png = new Image();
+            png.src = "data:image/png;base64," + data;
+            await png.decode();
+            const canvas = document.createElement("canvas");
+            canvas.width = canvas.height = 1;
+            const ctx = canvas.getContext("2d")!;
+            ctx.drawImage(png, 160, 100, 1, 1, 0, 0, 1, 1);
+            return [...ctx.getImageData(0, 0, 1, 1).data];
+          }, image!.data);
+        },
+        { timeout: 60_000 },
+      )
+      .toEqual([0, 255, 0, 255]);
   });
 
   test("a whole project lifecycle through the MCP server", async ({
