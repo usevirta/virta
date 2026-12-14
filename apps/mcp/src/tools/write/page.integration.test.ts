@@ -59,7 +59,29 @@ describe("page write tools", () => {
       await call("page.update", { pageId, mode: "replace", sources: { css: "" } }, reader),
     ).toMatchObject({ code: "forbidden" });
     expect(await call("page.lock", { pageId }, reader)).toMatchObject({ code: "forbidden" });
+    expect(await call("page.updateMeta", { pageId, allowFrames: true }, reader)).toMatchObject({
+      code: "forbidden",
+    });
     expect(await pageDocuments()).toEqual(before);
+  });
+
+  it("reads, toggles and independently copies the page's embedded frame permission", async () => {
+    const boardId = harness.seeded.board;
+    const { pageId, frameId } = z
+      .object({ pageId: PageId, frameId: NodeId })
+      .parse(await call("page.create", { name: "Embed", frame: { boardId, x: 0, y: 0 } }));
+    expect(await call("page.get", { pageId })).toMatchObject({ allowFrames: false });
+    expect(await call("page.updateMeta", { pageId, allowFrames: true })).toMatchObject({
+      allowFrames: true,
+    });
+    await call("page.updateMeta", { pageId, title: "Embedded content" });
+    expect(await call("page.get", { pageId })).toMatchObject({ allowFrames: true });
+    const copy = z
+      .object({ pageId: PageId })
+      .parse(await call("frame.duplicateAs", { boardId, frameId, as: "page" }));
+    await call("page.updateMeta", { pageId, allowFrames: false });
+    expect(await call("page.get", { pageId })).toMatchObject({ allowFrames: false });
+    expect(await call("page.get", copy)).toMatchObject({ allowFrames: true });
   });
 
   it("allows source-free creation with write scope but refuses initial sources without lock scope", async () => {

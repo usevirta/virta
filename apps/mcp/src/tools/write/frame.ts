@@ -80,6 +80,7 @@ export function registerFrameWrites(registry: ToolRegistry, { db }: { db: Db }) 
                       datasets: entry.datasets,
                       kind: entry.kind,
                       deterministic: entry.deterministic,
+                      ...(entry.allowFrames === true && { allowFrames: true }),
                     },
                     "agent",
                   );

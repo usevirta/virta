@@ -26,6 +26,7 @@ export async function readPage(
     meta: page.meta,
     datasets: page.datasets,
     deterministic: page.deterministic,
+    allowFrames: page.allowFrames === true,
     attachments: page.attachments,
     ...source.fields,
     baseHash: source.baseHash,

@@ -33,6 +33,7 @@ import {
   removePageMetaTag,
   renamePage,
   savePageDatasets,
+  setPageAllowFrames,
   setPageDeterministic,
   setPageKind,
   setPageMetaTag,
@@ -173,7 +174,7 @@ export function registerPageStructure(registry: ToolRegistry, db: Db) {
       name: "page.updateMeta",
       title: "Edit page metadata",
       description:
-        "Edit supplied properties. metaTags replaces the ordered list. Include existing tag ids to move or edit tags. A blank title clears it.",
+        "Edit supplied properties. metaTags replaces the ordered list. Include existing tag ids to move or edit tags. A blank title clears it. Set allowFrames to true to let page code embed iframes from any HTTPS site and from blob: and data: URLs.",
       permission: "write",
       annotations: writeHints(true),
       input: z.strictObject({
@@ -183,6 +184,7 @@ export function registerPageStructure(registry: ToolRegistry, db: Db) {
         title: field.optional(),
         metaTags: z.array(tag).max(MAX_PAGE_META_TAGS).optional(),
         deterministic: z.boolean().optional(),
+        allowFrames: z.boolean().optional(),
       }),
       handler: async ({ projectId, pageId, ...input }, { session }) =>
         jsonResult(
@@ -195,6 +197,7 @@ export function registerPageStructure(registry: ToolRegistry, db: Db) {
             if (input.title !== undefined) setPageTitle(ctx, pageId, input.title);
             if (input.deterministic !== undefined)
               setPageDeterministic(ctx, pageId, input.deterministic);
+            if (input.allowFrames !== undefined) setPageAllowFrames(ctx, pageId, input.allowFrames);
             return pageOf(project, pageId);
           }),
         ),
