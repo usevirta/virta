@@ -134,6 +134,7 @@ export async function duplicatePage(
       datasets: current.datasets,
       kind: current.kind,
       deterministic: current.deterministic,
+      ...(current.allowFrames && { allowFrames: true }),
     };
     return addInTransaction(live, copy, within);
   };
@@ -156,8 +157,8 @@ export const MAX_PAGE_META_TAGS = 50;
 
 export type { PageMetaTag } from "../ydoc/page-meta";
 
-/** Writes `kind` or `deterministic` of a page entry: one plain field, last writer wins. */
-function writePageField<K extends "kind" | "deterministic">(
+/** Writes one plain field of a page entry, last writer wins. */
+function writePageField<K extends "kind" | "deterministic" | "allowFrames">(
   context: PageEdit,
   pageId: PageId,
   key: K,
@@ -184,6 +185,11 @@ export function setPageDeterministic(
   deterministic: boolean,
 ): boolean {
   return writePageField(context, pageId, "deterministic", deterministic);
+}
+
+/** Allows nested frames for this page. Turning them off removes the optional field. */
+export function setPageAllowFrames(context: PageEdit, pageId: PageId, value: boolean): boolean {
+  return writePageField(context, pageId, "allowFrames", value ? true : undefined);
 }
 
 /**

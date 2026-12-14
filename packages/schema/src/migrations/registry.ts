@@ -40,6 +40,8 @@ export const MIGRATIONS: readonly Migration[] = [
   // Version 15 adds an optional proposal id to connectors. Existing connectors remain ordinary.
   () => undefined,
   migrateToV16,
+  // Version 17 adds optional allowFrames on pages. Existing pages keep nested frames blocked.
+  () => undefined,
 ];
 
 /** Schema version of a freshly created or fully migrated document (02 §4). */

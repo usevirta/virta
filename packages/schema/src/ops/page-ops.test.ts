@@ -34,6 +34,7 @@ import {
   pageDeletionImpact,
   removePageAttachment,
   renamePage,
+  setPageAllowFrames,
   setPageDeterministic,
   setPageKind,
   addPageMetaTag,
@@ -180,6 +181,7 @@ describe("duplicatePage", () => {
     if (!source) throw new Error("source missing");
     Y.applyUpdate(source, Y.encodeStateAsUpdate(createPageSourceDoc(content, "user")));
     setPageTitle(context, original.id, "Home");
+    setPageAllowFrames(context, original.id, true);
     addPageMetaTag(context, original.id, { name: "description", content: "Landing" });
     project.pages.at(original.id)?.update(
       {
@@ -212,12 +214,21 @@ describe("duplicatePage", () => {
       datasets: { default: { user: "Ada" } },
       kind: "fragment",
       deterministic: false,
+      allowFrames: true,
     });
     const forked = sources.get(copy.sourceDocId);
     if (!forked) throw new Error("fork missing");
     expect(pageSourceToJSON(forked)).toEqual(content);
     const vids = (html: string) => [...html.matchAll(/data-vid="([^"]+)"/g)].map((m) => m[1]);
     expect(vids(pageSourceToJSON(forked).html)).toEqual(["a1b2c3d4", "e5f6g7h8"]);
+  });
+
+  it("omits allowFrames when the original explicitly disables it", async () => {
+    const { project, context } = setup();
+    const page = await createPage(context, { name: "Home" });
+    project.pages.at(page.id)?.set("allowFrames", false, "system");
+    const copy = await duplicatePage(context, page.id, "Home copy");
+    expect(project.pages.get(copy.id)).not.toHaveProperty("allowFrames");
   });
 
   it("fails with not_found for a missing page without calling the API", async () => {
@@ -277,6 +288,21 @@ describe("page properties", () => {
     expect(project.pages.get(page.id)?.meta).toEqual({ tags: [] });
     expect(setPageKind(context, MISSING, "screen")).toBe(false);
     expect(addPageMetaTag(context, MISSING)).toBeNull();
+  });
+
+  it("writes allowFrames only when enabled and skips unchanged or missing pages", async () => {
+    const { project, context } = setup();
+    const page = await createPage(context, { name: "Home" });
+    const origins: unknown[] = [];
+    project.doc.on("afterTransaction", (tx: Y.Transaction) => origins.push(transactionOrigin(tx)));
+    expect(setPageAllowFrames(context, MISSING, true)).toBe(false);
+    expect(setPageAllowFrames(context, page.id, false)).toBe(false);
+    expect(setPageAllowFrames(context, page.id, true)).toBe(true);
+    expect(project.pages.get(page.id)?.allowFrames).toBe(true);
+    expect(setPageAllowFrames(context, page.id, true)).toBe(false);
+    expect(setPageAllowFrames(context, page.id, false)).toBe(true);
+    expect(project.pages.at(page.id)?.y.has("allowFrames")).toBe(false);
+    expect(origins).toEqual(["user", "user"]);
   });
 
   it("orders tags by key and moves one without touching the others", async () => {
@@ -585,6 +611,7 @@ describe("permissions", () => {
       expect(() => removePageMetaTag(context, page.id, "m0")).toThrow(ForbiddenError);
       expect(() => movePageMetaTag(context, page.id, "m0", null)).toThrow(ForbiddenError);
       expect(() => setPageDeterministic(context, page.id, false)).toThrow(ForbiddenError);
+      expect(() => setPageAllowFrames(context, page.id, true)).toThrow(ForbiddenError);
       const asset = AssetId.parse("c0c0c0c0-0000-4000-8000-000000000001");
       expect(() => addPageAttachment(context, page.id, asset)).toThrow(ForbiddenError);
       expect(() => removePageAttachment(context, page.id, asset)).toThrow(ForbiddenError);

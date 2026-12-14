@@ -36,6 +36,8 @@ export const Page = z.object({
   datasets: z.record(z.string(), z.record(z.string(), z.unknown())),
   kind: PageKind,
   deterministic: z.boolean(),
+  /** Page code may embed frames from blob, data and HTTPS URLs. Absent keeps them blocked. */
+  allowFrames: z.boolean().optional(),
   origin: PageOrigin.optional(),
 });
 export type Page = z.infer<typeof Page>;

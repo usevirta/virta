@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
-import { ids, nodeFixtures, projectFixture } from "../doc/fixtures";
+import { ids, nodeFixtures, pageFixture, projectFixture } from "../doc/fixtures";
 import { BoardId, ComponentId, NodeId, PageId, SnapshotId } from "../doc/ids";
 import { ConnectorNode, SectionNode } from "../doc/nodes";
-import { addNode } from "../index";
+import { addNode, addPage, Page } from "../index";
 import { reorderNode } from "../ops/node-ops";
 import { BOARD, emptyProject } from "../ops/node-test-utils";
 import { readZOrder } from "../ops/z-order";
@@ -982,10 +982,21 @@ describe("schema migrations", () => {
     for (let pass = 0; pass < 2; pass++) {
       project.meta.y.set("schemaVersion", 15);
       migrateDoc(project.doc);
-      expect(getSchemaVersion(project.doc)).toBe(16);
+      expect(getSchemaVersion(project.doc)).toBe(CURRENT_SCHEMA_VERSION);
       const meta = SectionNode.parse(nodes.get(section.id)).wireframe!;
       expect(meta.adoption?.adoptedId).toBe(first.id);
       expect(meta.proposals.map((p) => p.status)).toEqual(["adopted", "archived", "active"]);
     }
+  });
+
+  it("version 17 keeps nested frames blocked on existing pages", () => {
+    const project = emptyProject();
+    const page = addPage(project, Page.parse(pageFixture), "system");
+    project.meta.y.set("schemaVersion", 16);
+    const before = projectDocToJSON(project.doc).pages;
+    migrateDoc(project.doc);
+    expect(getSchemaVersion(project.doc)).toBe(CURRENT_SCHEMA_VERSION);
+    expect(projectDocToJSON(project.doc).pages).toEqual(before);
+    expect(project.pages.get(page.id)).not.toHaveProperty("allowFrames");
   });
 });

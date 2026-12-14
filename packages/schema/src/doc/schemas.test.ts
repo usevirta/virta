@@ -77,6 +77,14 @@ describe("Page and Snapshot", () => {
     expect(Snapshot.safeParse(snapshotFixture).success).toBe(true);
   });
 
+  it("accepts only a boolean when the page specifies allowFrames", () => {
+    expect(Page.parse(pageFixture)).not.toHaveProperty("allowFrames");
+    for (const allowFrames of [true, false]) {
+      expect(Page.parse({ ...pageFixture, allowFrames }).allowFrames).toBe(allowFrames);
+    }
+    expect(Page.safeParse({ ...pageFixture, allowFrames: "true" }).success).toBe(false);
+  });
+
   it("rejects an invalid page kind or a missing or invalid source doc id", () => {
     expect(Page.safeParse({ ...pageFixture, kind: "popup" }).success).toBe(false);
     expect(Page.safeParse(omit(pageFixture, "sourceDocId")).success).toBe(false);
