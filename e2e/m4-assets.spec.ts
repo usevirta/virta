@@ -112,7 +112,8 @@ test("workspace assets render through the render origin and track their usages",
     await card(original.name).first().click();
     await drawer.getByRole("textbox", { name: "Alias" }).fill("logo");
     await drawer.getByRole("button", { name: "Save alias" }).click();
-    await expect(drawer.getByText("asset://@logo", { exact: true })).toBeVisible();
+    // The alias field hint repeats the reference: check the saved one, shown first.
+    await expect(drawer.getByText("asset://@logo", { exact: true }).first()).toBeVisible();
     await closeDrawer(drawer);
   });
 
