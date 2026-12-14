@@ -1,10 +1,11 @@
 import { UserId, can, type BoardId, type NodeId } from "@virta/schema";
 import { ensureBoard, readBoards, type BoardSummary } from "@virta/schema/ops";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { useLocation } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { useApi } from "../../app/api-context";
 import { useApiResource } from "../../app/use-api-resource";
 import { createCameraStore } from "../../canvas/camera";
+import { screenToBoard, type Point } from "../../canvas/coords";
 import { AssetAliasEvents } from "../../canvas/frame/asset-alias-events";
 import { createFrameModeStore } from "../../canvas/frame/frame-mode";
 import { FrameDropLayer } from "../../canvas/frame/FrameDropLayer";
@@ -17,6 +18,7 @@ import { contentBounds } from "../../canvas/nodes/node-box";
 import { FlowArrows } from "../../canvas/prototype/FlowArrows";
 import { createPrototypeStore, PrototypeContext } from "../../canvas/prototype/prototype-store";
 import { boundsOfNodes, readBoardNodes } from "../../canvas/selection/board-nodes";
+import { hitTest } from "../../canvas/selection/hit-test";
 import { createSelectionStore } from "../../canvas/selection/selection-store";
 import { SelectionLayer } from "../../canvas/selection/SelectionLayer";
 import { DockExtras } from "../../canvas/tools/DockExtras";
@@ -77,7 +79,7 @@ import "../tokens/TokensEditor";
 import { openPanel } from "../../shell/panels/registry";
 import { Shell } from "../../shell/Shell";
 import { useShortcut, useShortcutFormat } from "../../shortcuts/useShortcut";
-import { Badge, Button, EmptyState, Icon, useToast } from "../../ui";
+import { Badge, Button, EmptyState, Icon, useSmallScreen, useToast } from "../../ui";
 import { AuthContext } from "../auth/auth-context";
 import { CommentFrames, useCommentMode, type ThreadSummary } from "../comments/CommentMode";
 import { CommentPins, type CommentPinActions } from "../comments/CommentPins";
@@ -145,6 +147,8 @@ export function EditorRoute({
   connectTimeoutMs = CONNECT_TIMEOUT_MS,
 }: Props) {
   const t = useT("common");
+  const compact = useSmallScreen();
+  const navigate = useNavigate();
   const share = useContext(ShareNavigation);
   const api = useApi();
   const offset = useServerOffset(api);
@@ -173,6 +177,7 @@ export function EditorRoute({
     combo: TOKENS_SHORTCUT,
     group: "panels",
     labelKey: "tokens.editor",
+    when: () => !compact,
     run: () => {
       openPanel(TOKENS_PANEL);
     },
@@ -191,7 +196,8 @@ export function EditorRoute({
     share ? undefined : (selfId ?? undefined),
     locks,
   );
-  const editable = can(project.role, "editProject") && !doc.readOnly;
+  const readOnly = compact || doc.readOnly;
+  const editable = can(project.role, "editProject") && !readOnly;
   const synced = doc.status === "synced";
   const history = useMemo(
     () => ({ projectId: project.id, editable, synced }),
@@ -211,7 +217,7 @@ export function EditorRoute({
     combo: "mod+shift+e",
     group: "panels",
     labelKey: "exports.title",
-    when: () => canExport,
+    when: () => !compact && canExport,
     run: openExport,
   });
   const openHistory = useCallback((save = false) => openPanel("versions.history", { save }), []);
@@ -220,7 +226,7 @@ export function EditorRoute({
     combo: "mod+shift+s",
     group: "panels",
     labelKey: "versions.save",
-    when: () => can(project.role, "editProject") && !doc.readOnly,
+    when: () => editable,
     run: () => openHistory(true),
   });
   // Presence on the project document (10 · Multiplayer): who is here, where and what they selected.
@@ -342,22 +348,30 @@ export function EditorRoute({
     ) ?? NO_BOARDS;
   const currentBoard = boards.find((board) => board.id === activeBoardId) ?? boards[0];
   const activeId = currentBoard?.id;
+  const ready = doc.project !== null && doc.openable === true;
+  const showBoard = ready && !doc.denied && doc.failure === null;
   const prototype = useMemo(
     () =>
       createPrototypeStore(
         activeId
           ? (target) => {
-              if (share) return share(prototypePath(project.id, activeId, target));
-              window.open(
-                prototypePath(project.id, activeId, target),
-                "_blank",
-                "noopener,noreferrer",
-              );
+              const path = prototypePath(project.id, activeId, target);
+              if (share) return share(path);
+              if (compact) return void navigate(path);
+              window.open(path, "_blank", "noopener,noreferrer");
             }
           : null,
       ),
-    [activeId, project.id, share],
+    [activeId, project.id, share, compact, navigate],
   );
+  const onTap = (point: Point) => {
+    if (!doc.project || !activeId) return;
+    const frames = readBoardNodes(doc.project, activeId)
+      .filter(({ box }) => box.type === "frame")
+      .map(({ id, box }) => ({ id, ...box }));
+    const frameId = hitTest(frames, screenToBoard(point, camera.getSnapshot()));
+    if (frameId) prototype.present?.({ frameId });
+  };
   useEffect(() => {
     if (!activeId || !thumbnailScope) return;
     void api
@@ -378,6 +392,10 @@ export function EditorRoute({
     }),
     [doc.project, activeId, selection],
   );
+  // The viewport has measured itself and published its bounds. A linked frame takes precedence.
+  useEffect(() => {
+    if (compact && showBoard && activeId) camera.zoomToFit();
+  }, [compact, showBoard, activeId, camera]);
   // A node to show once its board is open (`reveal` from another board).
   const pendingReveal = useRef<string | null>(null);
   useEffect(() => {
@@ -423,8 +441,8 @@ export function EditorRoute({
     });
     return () => cancelAnimationFrame(request);
   }, [search, doc.openable, activeId, reveal]);
-  useBoardUndo(doc.project, doc.readOnly, pageUndoLive);
-  useToolShortcuts(tools);
+  useBoardUndo(doc.project, doc.readOnly, () => compact || pageUndoLive());
+  useToolShortcuts(tools, !compact);
   useDevHandle(doc.project);
 
   // A project that never syncs (server down, blocked socket) must not spin forever.
@@ -443,19 +461,17 @@ export function EditorRoute({
     setAttempt((n) => n + 1);
   };
 
-  const ready = doc.project !== null && doc.openable === true;
   const pins = useRef<CommentPinActions>(null);
-  const canComment = can(project.role, "comment");
+  const canComment = !compact && can(project.role, "comment");
   const [jumpThread, setJumpThread] = useState<ThreadSummary | null>(null);
   const comments = useCommentMode(doc.project, project.id, doc.events, tool === "comment");
   const directoryPath = canComment ? comments.path + "/people" : undefined;
-  const showBoard = ready && !doc.denied && doc.failure === null;
 
   // A synced project without boards (concurrent deletes of the last ones) gets a default board.
   const empty = showBoard && boards.length === 0;
   useEffect(() => {
-    if (empty && !doc.readOnly && doc.project) ensureBoard(doc.project);
-  }, [empty, doc.readOnly, doc.project]);
+    if (empty && !readOnly && doc.project) ensureBoard(doc.project);
+  }, [empty, readOnly, doc.project]);
 
   // Page sources open on demand through the pool (frames, code editor); never here.
   const pageOps = useMemo(
@@ -494,7 +510,7 @@ export function EditorRoute({
             boardId: activeId ?? null,
             onBoardChange: setActiveBoard,
             selection,
-            readOnly: doc.readOnly,
+            readOnly,
             pageOps,
             prototype,
             recordFrame,
@@ -511,7 +527,7 @@ export function EditorRoute({
       boards,
       activeId,
       selection,
-      doc.readOnly,
+      readOnly,
       pageOps,
       prototype,
       recordFrame,
@@ -530,7 +546,7 @@ export function EditorRoute({
     boardId: activeId ?? null,
     selection,
     pageOps,
-    readOnly: doc.readOnly,
+    readOnly,
     deletes,
     modes: frameModes,
     present: prototype.present ? (frameId) => prototype.present?.({ frameId }) : null,
@@ -635,7 +651,7 @@ export function EditorRoute({
       edits={edits}
     >
       <NotificationsContext value={notifications}>
-        <PageLocksContext value={locksContext}>
+        <PageLocksContext value={compact ? null : locksContext}>
           <ProjectAssetsContext value={projectAssets}>
             <LeftPanelProvider value={leftPanel}>
               {/* Signed asset URLs reach the frames and the component previews of the panels. */}
@@ -680,7 +696,7 @@ export function EditorRoute({
                       boardId={currentBoard?.id ?? null}
                       onBoardChange={setActiveBoard}
                       tools={
-                        showBoard ? (
+                        showBoard && !compact ? (
                           <>
                             <Toolbar store={tools} camera={camera} />
                             {currentBoard && <DockExtras />}
@@ -688,7 +704,7 @@ export function EditorRoute({
                           </>
                         ) : null
                       }
-                      zoom={showBoard ? <ZoomPill camera={camera} /> : null}
+                      zoom={showBoard && !compact ? <ZoomPill camera={camera} /> : null}
                       notifications={notifications ? <NotificationsBell /> : null}
                       presence={
                         ready ? (
@@ -721,9 +737,9 @@ export function EditorRoute({
                       }
                       boardsList={ready ? <BoardsList /> : null}
                     >
-                      {doc.project && showBoard && !(empty && doc.readOnly) ? (
+                      {doc.project && showBoard && !(empty && readOnly) ? (
                         <>
-                          {currentBoard ? (
+                          {currentBoard && !compact ? (
                             <EditShortcuts
                               project={doc.project}
                               boardId={currentBoard.id}
@@ -733,13 +749,16 @@ export function EditorRoute({
                               deletes={deletes}
                             />
                           ) : null}
-                          <FrameDeleteDialog requests={deletes} />
+                          {!compact && <FrameDeleteDialog requests={deletes} />}
                           <Viewport
                             camera={camera}
-                            handTool={tool === "hand"}
+                            browse={compact ? { onTap } : undefined}
+                            handTool={!compact && tool === "hand"}
                             bounds={bounds}
                             overlay={
-                              currentBoard ? (
+                              compact ? (
+                                <SpotlightBanner follow={follow} />
+                              ) : currentBoard ? (
                                 <>
                                   <SelectionLayer
                                     project={doc.project}

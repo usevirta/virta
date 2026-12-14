@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Editor shell: the app frame around the one canvas, Classic and Focus chrome.
+   Editor shell: the app frame around the one canvas, Classic, Focus and Compact chrome.
    Look from the mock (shell.css, classic.css, focus.css), values from tokens.
    ========================================================================== */
 
@@ -19,7 +19,7 @@
   overflow: hidden;
 }
 
-/* ---------- Pieces shared by both modes ---------- */
+/* ---------- Shared pieces ---------- */
 
 .v-logo {
   display: flex;
@@ -266,6 +266,36 @@
 .ins-tabs .v-tab.ins-tab--flow[data-state="active"] {
   background: var(--flow-soft);
   color: var(--flow);
+}
+
+/* ==========================================================================
+   Compact: board navigation and playback.
+   ========================================================================== */
+
+.v-app[data-mode="compact"] {
+  grid-template:
+    "top" 48px
+    "canvas" minmax(0, 1fr) / minmax(0, 1fr);
+  -webkit-touch-callout: none;
+}
+
+.compact-top {
+  grid-area: top;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: 0 var(--sp-1);
+  background: var(--chrome);
+  border-bottom: var(--bw) solid var(--line);
+}
+
+.compact-top .v-crumb__ws,
+.compact-top .v-crumb__board,
+.compact-top .v-btn--icon {
+  min-width: 44px;
+  height: 44px;
+  line-height: 44px;
 }
 
 /* ==========================================================================

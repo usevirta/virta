@@ -42,6 +42,8 @@ export type TabNodes = Record<"sidebar-tab" | "inspector-tab", HTMLDivElement>;
 export type ShellContextValue = {
   store: ShellStore;
   mode: UiMode;
+  /** Small screens temporarily replace the saved editor layout with board browsing. */
+  compact: boolean;
   /** Switches mode and keeps the canvas content where it was on screen. */
   setMode: (mode: UiMode) => void;
   /** Notified with the canvas offset change after a mode switch, to keep the camera in place. */

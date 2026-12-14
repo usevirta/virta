@@ -3,7 +3,7 @@ import { type PageOpsContext } from "@virta/schema/ops";
 import { createSnapshot, readFrameNode } from "@virta/schema/ops";
 import { BOARD, DESKTOP, frame, MOBILE, projectWith, TABLET } from "@virta/schema/ops/test-utils";
 import { MemoryRouter } from "react-router";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { Shell } from "../../shell/Shell";
@@ -15,6 +15,11 @@ import { SelectionLayer } from "../selection/SelectionLayer";
 import { Viewport } from "../Viewport";
 import { createFrameModeStore, type FrameModeStore } from "./frame-mode";
 import { useFrameMenu } from "./use-frame-menu";
+
+// The editor is laid out for phones below 700 px wide.
+beforeEach(async () => {
+  await page.viewport(1440, 900);
+});
 
 const PAGE = PageId.parse("page00000001");
 const FIRST = NodeId.parse("frame0000001");

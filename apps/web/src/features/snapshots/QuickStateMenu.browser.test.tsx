@@ -2,13 +2,18 @@ import { addPage, DocId } from "@virta/schema";
 import { readPageSnapshots, readFrameNode } from "@virta/schema/ops";
 import { BOARD, frame, projectWith } from "@virta/schema/ops/test-utils";
 import { MemoryRouter } from "react-router";
-import { expect, it } from "vitest";
+import { beforeEach, expect, it } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { Shell } from "../../shell/Shell";
 import { UiPrefsProvider } from "../../shell/UiPrefsProvider";
 import { ThemeProvider, ToastProvider } from "../../ui";
 import { QuickStateMenu } from "./QuickStateMenu";
+
+// The editor is laid out for phones below 700 px wide.
+beforeEach(async () => {
+  await page.viewport(1440, 900);
+});
 
 it("names a default state and adds a forced hover to its frame", async () => {
   const node = frame("frame0000001");

@@ -81,7 +81,12 @@ function Canvas({ onShell }: { onShell: (shell: ShellContextValue) => void }) {
 }
 
 async function renderShell(
-  options: { saved?: UiPrefs | null; save?: (patch: UiPrefsPatch) => Promise<void> } = {},
+  options: {
+    saved?: UiPrefs | null;
+    save?: (patch: UiPrefsPatch) => Promise<void>;
+    onPresent?: () => void;
+    onBoardChange?: (id: string) => void;
+  } = {},
 ) {
   let latest: ShellContextValue | null = null;
   await render(
@@ -98,6 +103,8 @@ async function renderShell(
                 { id: "b2", name: "Board 2" },
               ]}
               boardId="b1"
+              onPresent={options.onPresent}
+              onBoardChange={options.onBoardChange}
               tools={<span>tools slot</span>}
             >
               <Canvas
@@ -147,6 +154,41 @@ const running = (el: HTMLElement) =>
   el.getAnimations().filter((animation) => animation.playState !== "finished").length;
 
 describe("shell modes", () => {
+  it("shows only navigation and playback on a phone and preserves the saved layout", async () => {
+    await page.viewport(390, 844);
+    const save = vi.fn(() => Promise.resolve());
+    const onPresent = vi.fn();
+    const onBoardChange = vi.fn();
+    const shell = await renderShell({
+      saved: { mode: "focus", theme: "system" },
+      save,
+      onPresent,
+      onBoardChange,
+    });
+    expect(appMode()).toBe("compact");
+    expect(shell().compact).toBe(true);
+    expect(document.documentElement.dataset["mode"]).toBe("compact");
+    expect(
+      document.querySelector(".cl-top, .cl-left, .cl-right, .fc-file, .v-modeswitch"),
+    ).toBeNull();
+    expect(page.getByText("tools slot").query()).toBeNull();
+    const canvas = element("main.v-canvas-wrap");
+    expect(canvas.clientWidth).toBe(390);
+    await page.getByRole("button", { name: "Board 1" }).click();
+    await page.getByText("Board 2").click();
+    expect(onBoardChange).toHaveBeenCalledExactlyOnceWith("b2");
+    await page.getByRole("button", { name: "Present" }).click();
+    expect(onPresent).toHaveBeenCalledOnce();
+    await userEvent.keyboard(MOD_BACKSLASH);
+    expect(save).not.toHaveBeenCalled();
+
+    await page.viewport(1440, 900);
+    await expect.poll(appMode).toBe("focus");
+    expect(shell().compact).toBe(false);
+    expect(element("main.v-canvas-wrap")).toBe(canvas);
+    expect(save).not.toHaveBeenCalled();
+  });
+
   it("renders the Classic chrome around the canvas and the Focus pills over it", async () => {
     await renderShell();
     expect(appMode()).toBe("classic");

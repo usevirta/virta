@@ -8,10 +8,10 @@ export function useActiveTool(store: ToolStore): ToolId {
 }
 
 /**
- * Binds the tool keys (V, H, F, ...) and Esc back to select. Disabled tools keep their binding,
- * so the help lists them, but the key does nothing until the tool lands.
+ * Binds the tool keys (V, H, F, ...) and Esc back to select while the toolbar is available.
+ * Disabled tools keep their binding so the help lists them, but the key does nothing.
  */
-export function useToolShortcuts(store: ToolStore): void {
+export function useToolShortcuts(store: ToolStore, enabled = true): void {
   const shortcuts: Shortcut[] = [
     ...TOOLS.flatMap((tool, index): Shortcut[] =>
       tool.key === undefined
@@ -42,5 +42,5 @@ export function useToolShortcuts(store: ToolStore): void {
       },
     },
   ];
-  useShortcuts(shortcuts);
+  useShortcuts(enabled ? shortcuts : []);
 }

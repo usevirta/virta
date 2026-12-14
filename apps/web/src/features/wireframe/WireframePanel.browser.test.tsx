@@ -8,11 +8,16 @@ import {
 } from "@virta/schema/ops";
 import { BOARD, frame, MOBILE } from "@virta/schema/ops/test-utils";
 import { createCollection } from "@virta/tokens";
-import { expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
 import { linkedLibrariesStore } from "../../canvas/frame/linked-libraries";
 import { renderWhiteboard, TEST_PROJECT_ID } from "../../canvas/whiteboard/whiteboard-test-utils";
 import type * as Y from "yjs";
+
+// The editor is laid out for phones below 700 px wide.
+beforeEach(async () => {
+  await page.viewport(1440, 900);
+});
 
 const section = { name: "Checkout", x: 50, y: 80, w: 400, h: 300 };
 const role = () => page.getByRole("switch", { name: "Wireframe section" });

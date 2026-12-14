@@ -1,5 +1,5 @@
 import { MemoryRouter } from "react-router";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { Shell } from "../shell/Shell";
@@ -7,15 +7,15 @@ import { MODE_STORAGE_KEY } from "../shell/ui-prefs";
 import { UiPrefsProvider } from "../shell/UiPrefsProvider";
 import { ThemeProvider, ToastProvider } from "../ui";
 import { createCameraStore, type CameraStore } from "./camera";
-import { boardToScreen, screenToBoard } from "./coords";
+import { boardToScreen, screenToBoard, type Point } from "./coords";
 import { Viewport } from "./Viewport";
 import { ZoomPill } from "./ZoomControls";
 
-async function renderViewport(camera: CameraStore) {
+async function renderViewport(camera: CameraStore, onTap?: (point: Point) => void) {
   await render(
     <ThemeProvider>
       <ToastProvider>
-        <UiPrefsProvider saved={null}>
+        <UiPrefsProvider saved={{ mode: "classic", theme: "system" }}>
           <MemoryRouter>
             <Shell
               aria-label="Project editor"
@@ -25,7 +25,7 @@ async function renderViewport(camera: CameraStore) {
               boardId="b1"
               zoom={<ZoomPill camera={camera} />}
             >
-              <Viewport camera={camera}>
+              <Viewport camera={camera} browse={onTap ? { onTap } : undefined}>
                 <div
                   data-testid="marker"
                   style={{ position: "absolute", left: 100, top: 50, width: 40, height: 20 }}
@@ -68,6 +68,47 @@ function wheel(target: HTMLElement, init: WheelEventInit) {
 }
 
 describe("viewport", () => {
+  it("browses with touch pan, pinch and canvas-relative taps without capturing touch", async () => {
+    const camera = createCameraStore();
+    const onTap = vi.fn();
+    await renderViewport(camera, onTap);
+    const root = canvas();
+    const capture = vi.spyOn(root, "setPointerCapture");
+    const { left, top } = root.getBoundingClientRect();
+    const touch = (type: string, pointerId: number, x: number, y: number) => {
+      root.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          pointerType: "touch",
+          pointerId,
+          clientX: left + x,
+          clientY: top + y,
+        }),
+      );
+    };
+    expect(root.querySelector(".bd-hint, .bd-zoom")).toBeNull();
+    for (const type of ["gesturestart", "gesturechange"]) {
+      expect(root.dispatchEvent(new Event(type, { cancelable: true }))).toBe(false);
+    }
+
+    touch("pointerdown", 1, 50, 80);
+    touch("pointermove", 1, 70, 100);
+    expect(camera.getSnapshot()).toEqual({ x: 20, y: 20, zoom: 1 });
+    touch("pointerdown", 2, 170, 100);
+    touch("pointermove", 2, 270, 100);
+    expect(camera.getSnapshot()).toEqual({ x: -30, y: -60, zoom: 2 });
+    touch("pointerup", 2, 270, 100);
+    touch("pointerup", 1, 70, 100);
+    touch("pointerdown", 3, 10, 20);
+    touch("pointercancel", 3, 10, 20);
+    touch("pointerdown", 4, 60, 90);
+    touch("pointerup", 4, 60, 90);
+    expect(onTap).toHaveBeenCalledExactlyOnceWith({ x: 60, y: 90 });
+    expect(capture).not.toHaveBeenCalled();
+    capture.mockRestore();
+  });
+
   it("writes the camera to the layer transform without React", async () => {
     const camera = createCameraStore({ x: 40, y: 30, zoom: 2 });
     await renderViewport(camera);

@@ -4,14 +4,15 @@ import {
   CURRENT_SCHEMA_VERSION,
   DocId,
   newId,
+  NodeId,
   PageId,
   pageSourceDoc,
   PRESENCE_FIELD,
   projectDoc,
 } from "@virta/schema";
-import { readBoards } from "@virta/schema/ops";
+import { createNode, readBoards } from "@virta/schema/ops";
 import { readUiPrefs } from "@virta/schema/ui-prefs";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
@@ -28,6 +29,7 @@ import {
 import { actor, playPeer, presenceOn } from "../../test/fake-presence";
 import { ThemeProvider, ToastProvider } from "../../ui";
 import { AuthContext } from "../auth/auth-context";
+import { ShareNavigation } from "../share/share-navigation";
 import { EditorRoute } from "./EditorRoute";
 import type { FrameEnv } from "../../canvas/frame/frame-env";
 import type { Project } from "../projects/project-schemas";
@@ -52,13 +54,22 @@ const PROJECT: Project = {
   archivedAt: null,
 };
 
+function LocationProbe() {
+  const { pathname, search } = useLocation();
+  return (
+    <span hidden data-testid="location">
+      {pathname + search}
+    </span>
+  );
+}
+
 // Browser test files share one origin (and its localStorage) while they run in parallel, so the
 // mode is saved here instead of read from the cache another file may have set to Focus.
 async function open(
   collab: FakeCollab,
   onLeave: () => void = () => undefined,
   connectTimeoutMs?: number,
-  archive?: () => void,
+  options: { archive?: () => void; share?: (path: string) => void } = {},
 ) {
   const screen = await render(
     <ThemeProvider>
@@ -66,12 +77,17 @@ async function open(
         <UiPrefsProvider saved={{ mode: "classic", theme: "system" }}>
           <CollabContext value={{ connect: collab.connect }}>
             <MemoryRouter>
-              <EditorRoute
-                project={PROJECT}
-                chrome={archive ? { archive, workspace: null } : undefined}
-                onLeave={onLeave}
-                connectTimeoutMs={connectTimeoutMs}
-              />
+              <LocationProbe />
+              <ShareNavigation value={options.share ?? null}>
+                <EditorRoute
+                  project={PROJECT}
+                  chrome={
+                    options.archive ? { archive: options.archive, workspace: null } : undefined
+                  }
+                  onLeave={onLeave}
+                  connectTimeoutMs={connectTimeoutMs}
+                />
+              </ShareNavigation>
             </MemoryRouter>
           </CollabContext>
         </UiPrefsProvider>
@@ -96,16 +112,106 @@ afterEach(() => {
 });
 
 describe("editor route", () => {
+  it("fits the board and opens the topmost tapped frame in the same tab on a phone", async () => {
+    await page.viewport(390, 844);
+    const collab = fakeCollab(projectFixture(), { status: "synced" });
+    const project = projectDoc(collab.doc);
+    const board = readBoards(project)[0];
+    if (!board) throw new Error("Missing board");
+    const pageId = PageId.parse(newId());
+    addPage(
+      project,
+      {
+        id: pageId,
+        name: "Home",
+        sourceDocId: DocId.parse(crypto.randomUUID()),
+        kind: "screen",
+        deterministic: false,
+        meta: { tags: [] },
+        attachments: [],
+        datasets: {},
+      },
+      "system",
+    );
+    const top = NodeId.parse(newId());
+    for (const id of [NodeId.parse(newId()), top]) {
+      createNode(project, board.id, {
+        id,
+        type: "frame",
+        name: "Home",
+        x: 2000,
+        y: -900,
+        w: 1200,
+        h: 800,
+        rotation: 0,
+        locked: false,
+        pageId,
+        snapshotId: null,
+        viewport: { width: 1200, height: 800 },
+        clip: true,
+      });
+    }
+    await open(collab);
+    const frame = () => document.querySelector(`[data-node-id="${top}"]`)?.getBoundingClientRect();
+    await expect.poll(() => frame()?.left).toBeCloseTo(48, 1);
+    const rect = frame();
+    const canvas = document.querySelector(".cv");
+    if (!rect || !canvas) throw new Error("Missing canvas or frame");
+    expect(rect.width).toBeCloseTo(390 - 2 * 48, 1);
+    expect(document.querySelector(".sel, .sel-box, .bd-zoom, .bd-hint")).toBeNull();
+    const tap = (clientX: number, clientY: number) => {
+      for (const type of ["pointerdown", "pointerup"]) {
+        canvas.dispatchEvent(
+          new PointerEvent(type, {
+            pointerType: "touch",
+            pointerId: 1,
+            bubbles: true,
+            cancelable: true,
+            clientX,
+            clientY,
+          }),
+        );
+      }
+    };
+    tap(10, rect.top);
+    const location = page.getByTestId("location");
+    expect(location.element().textContent).toBe("/");
+    tap(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    await expect
+      .element(location)
+      .toHaveTextContent(`/p/${PROJECT.id}/proto/${board.id}?frame=${top}`);
+    expect(document.querySelector(".sel-box")).toBeNull();
+  });
+
+  it("keeps phone playback inside the shared session", async () => {
+    await page.viewport(390, 844);
+    const collab = fakeCollab(projectFixture(), { status: "synced", readOnly: true });
+    const board = readBoards(projectDoc(collab.doc))[0];
+    const share = vi.fn();
+    await open(collab, undefined, undefined, { share });
+    await page.getByRole("button", { name: "Present" }).click();
+    expect(share).toHaveBeenCalledExactlyOnceWith(`/p/${PROJECT.id}/proto/${board?.id}?frame=`);
+    expect(page.getByTestId("location").element().textContent).toBe("/");
+  });
+
+  it("leaves an empty project untouched on a phone even for an editor", async () => {
+    await page.viewport(390, 844);
+    const collab = fakeCollab(projectFixture(), { status: "synced" });
+    const boards = collab.doc.getMap("boards");
+    boards.clear();
+    await open(collab);
+    await expect.element(page.getByText("No boards yet")).toBeVisible();
+    await expect.element(page.getByRole("button", { name: "Present" })).toBeDisabled();
+    expect(boards.size).toBe(0);
+  });
+
   it.each([true, false])(
     "uses the project archive action only when available (%s)",
     async (allowed) => {
       const archive = vi.fn();
-      await open(
-        fakeCollab(projectFixture(), { status: "synced" }),
-        undefined,
-        undefined,
-        allowed ? archive : undefined,
-      );
+      await open(fakeCollab(projectFixture(), { status: "synced" }), undefined, undefined, {
+        archive: allowed ? archive : undefined,
+      });
       await expect.element(boardButton(FIRST_BOARD_NAME)).toBeVisible();
       openPanel("project.settings");
       await page.getByRole("button", { name: "Danger zone" }).click();

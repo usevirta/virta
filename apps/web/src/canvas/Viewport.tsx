@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useEffectEvent, useLayoutEffect, useRef, type ReactNode } from "react";
 import { useShell } from "../shell/shell-context";
 import { isEditableTarget, type Shortcut } from "../shortcuts/registry";
 import { useShortcuts } from "../shortcuts/useShortcut";
@@ -11,7 +11,8 @@ import {
 } from "./camera";
 import { CameraContext } from "./camera-hooks";
 import { CanvasHint } from "./CanvasHint";
-import { clientToScreen } from "./coords";
+import { clientToScreen, type Point } from "./coords";
+import { createTouchGestures } from "./touch-gestures";
 import { ZoomDock, ZOOM_SHORTCUTS } from "./ZoomControls";
 import "./canvas.css";
 
@@ -19,6 +20,8 @@ type Props = {
   camera: CameraStore;
   /** The hand tool is active: a plain drag pans. */
   handTool?: boolean;
+  /** Browse the board with any pointer. Taps are relative to the canvas. */
+  browse?: { onTap: (point: Point) => void };
   /** Bounds for "zoom to fit" and "zoom to selection" (board units). */
   bounds?: BoundsProviders;
   /** Board content, positioned in board coordinates inside the transformed layer. */
@@ -48,8 +51,10 @@ function gridStep(zoom: number): number {
  * grid behind it. Camera changes reach the DOM through a store subscription and one rAF write, so
  * wheel and drag never re-render React. Fills the shell's canvas slot.
  */
-export function Viewport({ camera, handTool = false, bounds, children, overlay }: Props) {
-  const { mode, onCanvasShift } = useShell();
+export function Viewport({ camera, handTool = false, browse, bounds, children, overlay }: Props) {
+  const { mode, compact, onCanvasShift } = useShell();
+  const browsing = browse !== undefined;
+  const onTap = useEffectEvent((point: Point) => browse?.onTap(point));
   const rootRef = useRef<HTMLDivElement>(null);
   const layerRef = useRef<HTMLDivElement>(null);
 
@@ -61,7 +66,7 @@ export function Viewport({ camera, handTool = false, bounds, children, overlay }
   useLayoutEffect(() => {
     const root = rootRef.current;
     if (!root) return;
-    const insets = mode === "focus" ? FOCUS_INSETS : undefined;
+    const insets = !compact && mode === "focus" ? FOCUS_INSETS : undefined;
     const measure = () => {
       camera.setViewport({ width: root.clientWidth, height: root.clientHeight }, insets);
     };
@@ -71,7 +76,7 @@ export function Viewport({ camera, handTool = false, bounds, children, overlay }
     return () => {
       observer.disconnect();
     };
-  }, [camera, mode]);
+  }, [camera, mode, compact]);
 
   // Store to DOM: the layer transform and the grid are written directly, once per frame.
   useLayoutEffect(() => {
@@ -112,18 +117,10 @@ export function Viewport({ camera, handTool = false, bounds, children, overlay }
     [camera, onCanvasShift],
   );
 
-  // Wheel, pinch and drag-to-pan.
+  // Wheel and trackpad gestures work while editing and browsing.
   useLayoutEffect(() => {
     const root = rootRef.current;
     if (!root) return;
-    let space = false;
-    let panning: { id: number; x: number; y: number } | null = null;
-
-    const syncCursor = () => {
-      root.classList.toggle("is-hand", space || handTool);
-    };
-    syncCursor();
-
     const onWheel = (event: WheelEvent) => {
       event.preventDefault();
       const intent = wheelIntent(event);
@@ -134,6 +131,51 @@ export function Viewport({ camera, handTool = false, bounds, children, overlay }
       const rect = root.getBoundingClientRect();
       camera.zoomAt(intent.factor, clientToScreen({ x: event.clientX, y: event.clientY }, rect));
     };
+    root.addEventListener("wheel", onWheel, { passive: false });
+    return () => root.removeEventListener("wheel", onWheel);
+  }, [camera]);
+
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    if (browsing) {
+      const gestures = createTouchGestures(camera, (point) => onTap(point));
+      const point = (event: PointerEvent) =>
+        clientToScreen({ x: event.clientX, y: event.clientY }, root.getBoundingClientRect());
+      const down = (event: PointerEvent) => {
+        if (event.button !== 0) return;
+        if (event.target instanceof Element && event.target.closest(INTERACTIVE)) return;
+        event.preventDefault();
+        gestures.down(event.pointerId, point(event), event.timeStamp);
+        // Touch already has implicit capture on the original target.
+        if (event.pointerType !== "touch" && event.isTrusted) {
+          root.setPointerCapture(event.pointerId);
+        }
+      };
+      const move = (event: PointerEvent) => gestures.move(event.pointerId, point(event));
+      const up = (event: PointerEvent) =>
+        gestures.up(event.pointerId, point(event), event.timeStamp);
+      const cancel = (event: PointerEvent) => gestures.cancel(event.pointerId);
+      const preventZoom = (event: Event) => event.preventDefault();
+      const controller = new AbortController();
+      const { signal } = controller;
+      root.addEventListener("pointerdown", down, { signal });
+      root.addEventListener("pointermove", move, { signal });
+      root.addEventListener("pointerup", up, { signal });
+      root.addEventListener("pointercancel", cancel, { signal });
+      root.addEventListener("lostpointercapture", cancel, { signal });
+      root.addEventListener("gesturestart", preventZoom, { passive: false, signal });
+      root.addEventListener("gesturechange", preventZoom, { passive: false, signal });
+      return () => controller.abort();
+    }
+
+    let space = false;
+    let panning: { id: number; x: number; y: number } | null = null;
+
+    const syncCursor = () => {
+      root.classList.toggle("is-hand", space || handTool);
+    };
+    syncCursor();
 
     const canPan = (event: PointerEvent) =>
       event.button === 1 || (event.button === 0 && (space || handTool));
@@ -180,7 +222,6 @@ export function Viewport({ camera, handTool = false, bounds, children, overlay }
       syncCursor();
     };
 
-    root.addEventListener("wheel", onWheel, { passive: false });
     root.addEventListener("pointerdown", onPointerDown, { capture: true });
     root.addEventListener("pointermove", onPointerMove);
     root.addEventListener("pointerup", endPan);
@@ -189,7 +230,7 @@ export function Viewport({ camera, handTool = false, bounds, children, overlay }
     window.addEventListener("keyup", onKeyUp);
     window.addEventListener("blur", onBlur);
     return () => {
-      root.removeEventListener("wheel", onWheel);
+      root.classList.remove("is-hand", "is-panning");
       root.removeEventListener("pointerdown", onPointerDown, { capture: true });
       root.removeEventListener("pointermove", onPointerMove);
       root.removeEventListener("pointerup", endPan);
@@ -198,7 +239,7 @@ export function Viewport({ camera, handTool = false, bounds, children, overlay }
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", onBlur);
     };
-  }, [camera, handTool]);
+  }, [camera, handTool, browsing]);
 
   // View shortcuts, through the shortcut registry (they stay out of text fields).
   useShortcuts([
@@ -213,12 +254,12 @@ export function Viewport({ camera, handTool = false, bounds, children, overlay }
   return (
     <CameraContext value={camera}>
       <div ref={rootRef} className="cv" data-tool={handTool ? "hand" : undefined}>
-        <div ref={layerRef} className="cv__layer">
+        <div ref={layerRef} className="cv__layer" inert={browsing}>
           {children}
         </div>
         {overlay}
-        <CanvasHint />
-        {mode === "classic" ? <ZoomDock camera={camera} /> : null}
+        {!browsing && <CanvasHint />}
+        {!browsing && mode === "classic" ? <ZoomDock camera={camera} /> : null}
       </div>
     </CameraContext>
   );
