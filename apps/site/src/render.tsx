@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { Brand } from "../../web/src/ui/components/Brand";
-import { REPO_URL, SIGNUP_URL, SITE_URL, SITEMAP_NAMESPACE } from "./config";
+import { AUTHOR_URL, REPO_URL, SIGNUP_URL, SITE_URL, SITEMAP_NAMESPACE } from "./config";
 import { Docs, guides } from "./Docs";
 import { Home } from "./Home";
 import { Icon } from "./Icon";
@@ -75,6 +75,9 @@ function Footer() {
           <a href="/docs/shortcuts/">Shortcuts</a>
           <a href={REPO_URL}>
             GitHub <Icon name="external" size={14} />
+          </a>
+          <a href={AUTHOR_URL}>
+            Made by Gabriele Partiti <Icon name="external" size={14} />
           </a>
         </nav>
       </div>

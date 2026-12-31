@@ -2,6 +2,7 @@ export const CLOUD_URL = "https://app.usevirta.com";
 export const SIGNUP_URL = `${CLOUD_URL}/login`;
 export const REPO_URL = "https://github.com/usevirta/virta";
 export const SITE_URL = "https://usevirta.com";
+export const AUTHOR_URL = "https://partiti.dev/en";
 
 export const LOCAL_APP = "http://localhost:8180";
 export const MAILPIT = "http://localhost:8035";
