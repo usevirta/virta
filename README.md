@@ -232,6 +232,7 @@ request.
 ## License
 
 Virta is licensed under the [GNU Affero General Public License v3.0 only](LICENSE) (`AGPL-3.0-only`).
+It is created and maintained by [Gabriele Partiti](https://partiti.dev/en).
 
 ## Security
 
